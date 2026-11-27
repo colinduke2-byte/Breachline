@@ -1,42 +1,357 @@
 import Phaser from 'phaser';
-import { COLORS, GAME_HEIGHT, PLAY_AREA, SIDE_PANEL } from '../layout';
+import { standardContent } from '@data/standard';
+import { DT } from '@sim/constants';
+import { createWorld, type World } from '@sim/world';
+import { AudioManager, attachSimAudio } from '@audio/index';
+import { DEPTHS, FEEL, MATCH } from '../config';
+import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
+import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
+import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
+import { FixedStepper } from '../loop/stepper';
+import { buildMatchContent } from '../matchContent';
+import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { SimUiPort } from '../ui/simPort';
+import { Effects } from '../views/Effects';
+import { GhostView } from '../views/GhostView';
+import { ProjectileViews } from '../views/ProjectileViews';
+import { TowerViews } from '../views/TowerViews';
+import { UnitViews } from '../views/UnitViews';
+
+/** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
+const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
+
+/** Test/debug hook on `window.__breachlineTest` (e2e drives and inspects the game through it). */
+export interface GameTestHook {
+  port: SimUiPort;
+  readonly world: World;
+  touch: boolean;
+  stats(): FrameStats;
+  counts(): { units: number; projectiles: number; towers: number; pops: number };
+  /** Logical position of the touch ✓ button centre, or null when hidden. */
+  confirmButton(): Point | null;
+}
 
 /**
- * Phase 0 shell: draws the 1280×900 play area and the 320×900 side panel outlines.
- * Phase 1 adds the sim loop (fixed-step accumulator × speed), unit/tower views and the HUD.
+ * The match scene (P1-03): sim loop (fixed step × speed), views, input, HUD over `SimUiPort`,
+ * audio and effects. The sim is only read here; every change goes through port actions →
+ * `world.enqueue` (golden rule 3).
+ *
+ * Query flags: `debug=1` (frame overlay), `touch=1|0` (force the touch/PC placement flow),
+ * `seed=N`, `stress=N` (dev: round 1 = N units, for the frame-time check).
  */
 export class GameScene extends Phaser.Scene {
-  private removeOverlay: (() => void) | null = null;
+  private port!: SimUiPort;
+  private hud!: Hud;
+  private units!: UnitViews;
+  private projectiles!: ProjectileViews;
+  private towers!: TowerViews;
+  private ghost!: GhostView;
+  private effects!: Effects;
+  private overlay!: FrameOverlay;
+  private audio!: AudioManager;
+  private pausedText!: Phaser.GameObjects.Text;
+  private readonly stepper = new FixedStepper({
+    stepMs: DT * 1000,
+    maxFrameMs: FEEL.maxFrameMs,
+    maxStepsPerSpeed: FEEL.maxStepsPerSpeed,
+  });
+  private touch = false;
+  private dragging = false;
+  private finger: Point | null = null;
+  private userPaused = false;
+  private hiddenPaused = false;
+  private portraitPaused = false;
+  private cleanup: (() => void)[] = [];
 
   constructor() {
     super('Game');
   }
 
   create(): void {
-    const g = this.add.graphics();
-    g.fillStyle(COLORS.playArea, 1);
-    g.fillRect(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h);
-    g.fillStyle(COLORS.panel, 1);
-    g.fillRect(SIDE_PANEL.x, SIDE_PANEL.y, SIDE_PANEL.w, SIDE_PANEL.h);
-    g.lineStyle(3, COLORS.outline, 1);
-    g.strokeRect(PLAY_AREA.x + 1.5, PLAY_AREA.y + 1.5, PLAY_AREA.w - 3, PLAY_AREA.h - 3);
-    g.lineStyle(3, COLORS.accent, 1);
-    g.strokeRect(SIDE_PANEL.x + 1.5, SIDE_PANEL.y + 1.5, SIDE_PANEL.w - 3, SIDE_PANEL.h - 3);
+    const params = new URLSearchParams(window.location.search);
+    const dev = this.sys.game.device;
+    const touchParam = params.get('touch');
+    this.touch =
+      touchParam === '1' ? true : touchParam === '0' ? false : dev.input.touch && !dev.os.desktop;
+    const stress = Number(params.get('stress') ?? 0) || 0;
+    let seed = Number(params.get('seed') ?? NaN);
+    if (!Number.isFinite(seed)) seed = Math.floor(Math.random() * 0x7fffffff);
 
-    this.add
-      .text(PLAY_AREA.w / 2, GAME_HEIGHT / 2, 'BREACHLINE', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '64px',
-        color: COLORS.text,
+    const content = buildMatchContent(standardContent, {
+      finalRound: MATCH.finalRound,
+      stressUnits: stress,
+    });
+
+    this.audio = new AudioManager();
+    this.audio.attachUnlock();
+
+    this.port = new SimUiPort({
+      createWorld: () =>
+        createWorld(
+          {
+            content,
+            mapId: MATCH.mapId,
+            difficultyId: MATCH.difficultyId,
+            ...(MATCH.unlockAll ? {} : { unlocks: { unlockAll: false } }),
+          },
+          seed++ >>> 0,
+        ),
+      toastMs: FEEL.toastMs,
+      softRefreshMs: FEEL.softRefreshMs,
+      popsRefreshMs: FEEL.popsRefreshMs,
+      playSound: (s) => void this.audio.play(s),
+    });
+
+    // Background: the map's art (fallback: flat play-area fill).
+    const bgKey = this.port.world.content.map.backgroundKey;
+    if (bgKey && this.textures.exists(bgKey)) {
+      this.add
+        .image(PLAY_AREA.x, PLAY_AREA.y, bgKey)
+        .setOrigin(0)
+        .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
+        .setDepth(DEPTHS.background);
+    } else {
+      this.add
+        .rectangle(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
+        .setOrigin(0)
+        .setDepth(DEPTHS.background);
+    }
+
+    this.towers = new TowerViews(this);
+    this.units = new UnitViews(this);
+    this.projectiles = new ProjectileViews(this);
+    this.effects = new Effects(this, false);
+    this.ghost = new GhostView(this);
+
+    let offAudio: (() => void) | null = null;
+    let offTowers: (() => void)[] = [];
+    this.cleanup.push(
+      this.port.onWorld((w) => {
+        offAudio?.();
+        offAudio = attachSimAudio(w.events, this.audio);
+        for (const off of offTowers) off();
+        const dirty = (): void => this.towers.markDirty();
+        offTowers = [
+          w.events.on('towerPlaced', dirty),
+          w.events.on('towerSold', dirty),
+          w.events.on('towerUpgraded', dirty),
+        ];
+        this.towers.reset();
+        this.units.setWorld(w);
+        this.projectiles.setWorld(w);
+        this.effects.setWorld(w);
+        this.stepper.reset();
+      }),
+      () => {
+        offAudio?.();
+        for (const off of offTowers) off();
+      },
+    );
+
+    this.hud = new Hud(this, this.port, {
+      touch: this.touch,
+      ghostAnchor: () => this.confirmAnchorPoint(),
+      onSettings: () => this.togglePause(),
+    });
+
+    this.pausedText = this.add
+      .text(PLAY_AREA.w / 2, GAME_HEIGHT / 2, 'PAUSED', {
+        fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif',
+        fontSize: '96px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#0b1020',
+        strokeThickness: 10,
       })
       .setOrigin(0.5)
-      .setAlpha(0.25);
+      .setDepth(DEPTHS.ghost + 10)
+      .setVisible(false);
 
-    this.removeOverlay = installRotateOverlay((portrait) => {
-      if (portrait) this.scene.pause();
-      else this.scene.resume();
+    this.overlay = new FrameOverlay(this, params.get('debug') === '1');
+    this.installInput();
+    this.installPauses();
+
+    const port = this.port;
+    const hook: GameTestHook = {
+      port,
+      get world() {
+        return port.world;
+      },
+      touch: this.touch,
+      stats: () => this.overlay.stats(),
+      counts: () => ({
+        units: this.port.world.units.count,
+        projectiles: this.port.world.projectiles.count,
+        towers: this.port.world.towerList().length,
+        pops: this.port.getViewModel().result?.pops ?? 0,
+      }),
+      confirmButton: () => {
+        const a = this.confirmAnchorPoint();
+        if (!a || !this.touch) return null;
+        // Mirrors Hud.positionConfirm: holder x clamped, ✓ at +6..+62, top at anchor.y + 44.
+        const s = CONFIRM_LAYOUT.size;
+        const x = Math.min(PLAY_AREA.w - s - 12, Math.max(s + 12, a.x));
+        const y = Math.min(GAME_HEIGHT - s - 12, a.y + CONFIRM_LAYOUT.dy);
+        return { x: x + 6 + s / 2, y: y + s / 2 };
+      },
+    };
+    (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
+  }
+
+  override update(time: number, delta: number): void {
+    const world = this.port.world;
+    this.effects.update(time);
+
+    const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || world.isOver;
+    if (!paused) {
+      const n = this.stepper.advance(delta, world.state.speed);
+      if (n > 0) {
+        const t0 = performance.now();
+        for (let i = 0; i < n && !world.isOver; i++) world.tick();
+        this.overlay.addSimTime(performance.now() - t0);
+        this.port.afterTicks();
+      }
+    }
+    const alpha = paused ? 1 : this.stepper.alpha;
+
+    this.port.update(delta);
+    this.hud.update();
+
+    this.towers.draw(world, delta, this.port.selectedTowerId);
+    this.units.draw(world, alpha);
+    this.projectiles.draw(world, alpha);
+    const g = this.port.ghost();
+    this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
+
+    this.pausedText.setVisible(this.userPaused && !world.isOver);
+    this.overlay.setExtra(
+      `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
+    );
+    this.overlay.update(time);
+  }
+
+  // ── input ──────────────────────────────────────────────────────────────────────────────
+
+  private installInput(): void {
+    this.input.mouse?.disableContextMenu();
+    const inPlay = (p: Phaser.Input.Pointer): boolean =>
+      p.x >= PLAY_AREA.x && p.x < PLAY_AREA.x + PLAY_AREA.w && p.y >= 0 && p.y < GAME_HEIGHT;
+
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!this.port.placingDef) return;
+      if (p.wasTouch && this.touch) {
+        // Touch: the ghost only follows a finger that started on the map.
+        if (!this.dragging) return;
+        this.finger = { x: p.x, y: p.y };
+        const gp = ghostFromPointer(p.x, p.y, true, FEEL.touchGhostOffset, PLAY_AREA);
+        this.port.setGhost(gp.x, gp.y);
+        return;
+      }
+      if (inPlay(p)) this.port.setGhost(p.x, p.y);
+      else if (!this.touch) this.port.clearGhost();
     });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.removeOverlay?.());
+
+    this.input.on(
+      'pointerdown',
+      (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+        if (over.length > 0 || !inPlay(p)) return;
+        const vm = this.port.getViewModel();
+        if (vm.result) return;
+        if (p.rightButtonDown()) {
+          if (vm.placing) this.port.cancelPlacement();
+          else this.port.selectTower(null);
+          return;
+        }
+        if (vm.placing) {
+          const offset = p.wasTouch && this.touch;
+          const gp = ghostFromPointer(p.x, p.y, offset, FEEL.touchGhostOffset, PLAY_AREA);
+          this.port.setGhost(gp.x, gp.y);
+          if (this.touch) {
+            this.dragging = true;
+            this.finger = { x: p.x, y: p.y };
+          } else {
+            this.port.confirmPlacement();
+          }
+          return;
+        }
+        const list = this.port.world.towerList();
+        const picks = list.map((t) => ({
+          x: t.state.x,
+          y: t.state.y,
+          footprint: this.port.world.content.towers.get(t.state.type)?.def.footprint ?? 20,
+        }));
+        const i = pickTower(picks, p.x, p.y, FEEL.selectSlop, FEEL.selectMinRadius);
+        this.port.selectTower(i >= 0 ? (list[i]?.state.id ?? null) : null);
+      },
+    );
+
+    const endDrag = (): void => {
+      this.dragging = false;
+    };
+    this.input.on('pointerup', endDrag);
+    this.input.on('pointerupoutside', endDrag);
+
+    const onKey = (ev: KeyboardEvent): void => {
+      if (ev.key === '`') {
+        this.overlay.toggle();
+        return;
+      }
+      if (this.port.getViewModel().result) return;
+      const sel = this.port.selectedTowerId;
+      if (ev.key === 'Tab') {
+        ev.preventDefault();
+        this.port.cycleTargeting();
+      } else if ((ev.key === ',' || ev.key === '.') && sel !== null) {
+        this.port.upgrade(sel, ev.key === ',' ? 0 : 1);
+      } else if (ev.key === 'p' || ev.key === 'P') {
+        this.togglePause();
+      }
+    };
+    this.input.keyboard?.on('keydown', onKey);
+    this.cleanup.push(() => this.input.keyboard?.off('keydown', onKey));
+  }
+
+  /** Where the HUD should put the touch ✓ / ✕ (hidden while the finger is still down). */
+  private confirmAnchorPoint(): Point | null {
+    const g = this.port.ghost();
+    if (!g || this.dragging) return null;
+    return confirmAnchor(g, this.finger, CONFIRM_LAYOUT);
+  }
+
+  // ── pauses ─────────────────────────────────────────────────────────────────────────────
+
+  private togglePause(): void {
+    if (this.port.world.isOver) return;
+    this.userPaused = !this.userPaused;
+    this.stepper.reset();
+  }
+
+  private installPauses(): void {
+    const onVis = (): void => {
+      this.hiddenPaused = document.hidden;
+      this.stepper.reset();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    this.hiddenPaused = document.hidden;
+    const removeOverlay = installRotateOverlay((portrait) => {
+      this.portraitPaused = portrait;
+      this.stepper.reset();
+    });
+    this.cleanup.push(() => document.removeEventListener('visibilitychange', onVis), removeOverlay);
+  }
+
+  private shutdown(): void {
+    for (const fn of this.cleanup) fn();
+    this.cleanup = [];
+    this.hud.destroy();
+    this.units.destroy();
+    this.projectiles.destroy();
+    this.towers.destroy();
+    this.ghost.destroy();
+    this.effects.destroy();
+    this.overlay.destroy();
   }
 }

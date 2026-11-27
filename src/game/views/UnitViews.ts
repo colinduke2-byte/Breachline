@@ -1,0 +1,132 @@
+/**
+ * Draws sim units (read-only, PLAN §2.1). One pooled Image per unit SLOT, refreshed every frame
+ * from `world.units` (zero-copy typed columns). Steady state: no allocations; the pool only grows
+ * when more units are alive than ever before.
+ *
+ * Identity: slots compact when units die, so a sprite can move to a different unit between
+ * frames. Each sprite remembers the unit id it drew last (`spriteId`); per-unit state (facing) is
+ * reset when the id changes, so nothing leaks from one unit to another. Position needs no
+ * per-id history: the sim's `prevX/prevY` columns give the interpolation start.
+ *
+ * Texture: `content.units[type].def.visualKey`, swapped in place when a layer pops (same id,
+ * new type). Camo units are drawn translucent, flying units larger (simple tells for Phase 1).
+ */
+import type Phaser from 'phaser';
+import { MOD_CAMO, MOD_FLYING } from '@sim/masks';
+import type { World } from '@sim/world';
+import { DEPTHS, FEEL } from '../config';
+
+const HALF_PI = Math.PI / 2;
+const CAMO_ALPHA = 0.55;
+const FLYING_SCALE = 1.2;
+
+export class UnitViews {
+  private readonly sprites: Phaser.GameObjects.Image[] = [];
+  private spriteType = new Int32Array(64).fill(-1);
+  private spriteId = new Float64Array(64).fill(-1);
+  private spriteAngle = new Float64Array(64);
+  private spriteMods = new Int32Array(64).fill(-1);
+  private visible = 0;
+  /** Per unit type: texture key and display size. */
+  private keys: string[] = [];
+  private sizes: number[] = [];
+
+  constructor(private readonly scene: Phaser.Scene) {}
+
+  /** Resolve textures for a (new) world's unit types. */
+  setWorld(world: World): void {
+    const tex = this.scene.textures;
+    this.keys = world.content.units.map((u) =>
+      tex.exists(u.def.visualKey) ? u.def.visualKey : '__MISSING',
+    );
+    this.sizes = world.content.units.map((u) => u.def.size * FEEL.unitDisplayPerSize);
+    this.spriteType.fill(-1);
+    this.spriteId.fill(-1);
+    this.spriteMods.fill(-1);
+  }
+
+  /** Number of unit sprites drawn last frame (debug overlay). */
+  get drawn(): number {
+    return this.visible;
+  }
+
+  draw(world: World, alpha: number): void {
+    const u = world.units;
+    const n = u.count;
+    this.ensure(n);
+    for (let i = 0; i < n; i++) {
+      const s = this.sprites[i] as Phaser.GameObjects.Image;
+      const id = u.id[i] as number;
+      const type = u.type[i] as number;
+      const mods = u.mods[i] as number;
+      const x = u.x[i] as number;
+      const y = u.y[i] as number;
+      const px = u.prevX[i] as number;
+      const py = u.prevY[i] as number;
+      if (this.spriteId[i] !== id) {
+        this.spriteId[i] = id;
+        this.spriteAngle[i] = 0;
+      }
+      if (this.spriteType[i] !== type) {
+        this.spriteType[i] = type;
+        s.setTexture(this.keys[type] ?? '__MISSING');
+        this.spriteMods[i] = -1; // force a size refresh
+      }
+      if (this.spriteMods[i] !== mods) {
+        this.spriteMods[i] = mods;
+        const size = (this.sizes[type] ?? 32) * (mods & MOD_FLYING ? FLYING_SCALE : 1);
+        s.setDisplaySize(size, size);
+        s.setAlpha(mods & MOD_CAMO ? CAMO_ALPHA : 1);
+        s.setDepth(mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units);
+      }
+      const dx = x - px;
+      const dy = y - py;
+      if (dx * dx + dy * dy > 1e-6) this.spriteAngle[i] = Math.atan2(dy, dx);
+      const a = this.spriteAngle[i] as number;
+      s.setRotation(a);
+      // Art faces +x; keep it upright when travelling left.
+      s.setFlipY(a > HALF_PI || a < -HALF_PI);
+      s.setPosition(px + dx * alpha, py + dy * alpha);
+      if (!s.visible) s.setVisible(true);
+    }
+    for (let i = n; i < this.visible; i++) {
+      (this.sprites[i] as Phaser.GameObjects.Image).setVisible(false);
+      this.spriteId[i] = -1;
+    }
+    this.visible = n;
+  }
+
+  destroy(): void {
+    for (const s of this.sprites) s.destroy();
+    this.sprites.length = 0;
+  }
+
+  private ensure(n: number): void {
+    if (n <= this.sprites.length) return;
+    if (n > this.spriteType.length) {
+      let cap = this.spriteType.length;
+      while (cap < n) cap *= 2;
+      this.spriteType = growI32(this.spriteType, cap, -1);
+      this.spriteMods = growI32(this.spriteMods, cap, -1);
+      this.spriteId = growF64(this.spriteId, cap, -1);
+      this.spriteAngle = growF64(this.spriteAngle, cap, 0);
+    }
+    while (this.sprites.length < n) {
+      const s = this.scene.add.image(-100, -100, '__MISSING');
+      s.setDepth(DEPTHS.units).setVisible(false);
+      this.sprites.push(s);
+    }
+  }
+}
+
+function growI32(a: Int32Array, cap: number, fill: number): Int32Array<ArrayBuffer> {
+  const b = new Int32Array(cap).fill(fill);
+  b.set(a);
+  return b;
+}
+
+function growF64(a: Float64Array, cap: number, fill: number): Float64Array<ArrayBuffer> {
+  const b = new Float64Array(cap).fill(fill);
+  b.set(a);
+  return b;
+}

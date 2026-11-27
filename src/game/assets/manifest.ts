@@ -73,7 +73,24 @@ const urls = import.meta.glob('../../../assets/svg/**/*.svg', {
 export function assetUrl(path: string): string {
   const url = urls[`../../../${path}`];
   if (url === undefined) throw new Error(`asset not bundled: ${path}`);
-  return url;
+  return toLoadableUrl(url);
+}
+
+/**
+ * Production builds inline small SVGs as URL-encoded data URIs (`data:image/svg+xml,%3csvg…`).
+ * Phaser's loader assumes every `data:` URI is base64 and calls `atob` on it, which throws.
+ * Re-encode such URIs as base64 (UTF-8 safe). Other URLs pass through unchanged.
+ */
+export function toLoadableUrl(url: string): string {
+  if (!url.startsWith('data:')) return url;
+  const comma = url.indexOf(',');
+  const meta = url.slice(5, comma);
+  if (meta.endsWith(';base64')) return url;
+  const text = decodeURIComponent(url.slice(comma + 1));
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] as number);
+  return `data:${meta || 'text/plain'};base64,${btoa(bin)}`;
 }
 
 /** Queue every manifest SVG on the scene's loader (call from `preload`). */
