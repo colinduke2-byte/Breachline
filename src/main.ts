@@ -2,6 +2,11 @@ import Phaser from 'phaser';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '@game/layout';
 import { BootScene } from '@game/scenes/Boot';
 import { GameScene } from '@game/scenes/Game';
+import { HudPreviewScene } from '@game/scenes/HudPreview';
+import './pwa';
+
+// `?scene=hud-preview` boots the HUD against the mock port (dev tool).
+const hudPreview = new URLSearchParams(window.location.search).get('scene') === 'hud-preview';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -13,7 +18,7 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, GameScene],
+  scene: hudPreview ? [HudPreviewScene] : [BootScene, GameScene],
 });
 
 // Exposed for e2e smoke tests and debugging.

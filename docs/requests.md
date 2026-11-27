@@ -32,4 +32,4 @@ Template:
 ## 2026-11-27 · G0 F4 · Same-round sell refund
 - **Request:** PLAN §1.4 says selling gives 100% in the same round it was placed. That is an infinite-cash exploit with economy abilities, and it lets you rent towers for free.
 - **Default applied:** full refund only if the tower has **not fired, used an ability or generated cash** since placement, and it's still the same build phase; otherwise 70%.
-- **Status:** default applied; awaiting user confirmation.
+- **Status:** ✅ Confirmed by the user 2026-11-27.

@@ -16,17 +16,65 @@ const NONDETERMINISM_BANS = [
 ];
 
 /**
- * Transcendental Math functions are not specified bit-exact across JS engines, so they would
- * break cross-engine determinism. A lookup table built with them at runtime has the same
- * problem; use literal constant tables or an arithmetic-only approximation (sim/trig.ts).
+ * Math is an ALLOW-LIST in src/sim and src/data (G0 delta D5). Transcendental functions are not
+ * specified bit-exact across JS engines, and the `**` operator has the same latitude as
+ * Math.pow. Use + - * / and the exact functions below, literal constant tables, or the
+ * arithmetic-only helpers in sim/trig.ts (and x * x instead of Math.pow / Math.hypot).
  */
-const MATH_BANS = ['sin', 'cos', 'tan', 'atan2', 'asin', 'acos', 'exp', 'log', 'pow', 'hypot'].map(
-  (property) => ({
-    object: 'Math',
-    property,
-    message: `Math.${property} is not bit-exact across JS engines. Use + - * / and Math.sqrt, a literal constant table, or the arithmetic-only helpers in sim/trig.ts (and x * x instead of Math.pow / Math.hypot).`,
-  }),
-);
+export const MATH_ALLOWED = [
+  'abs',
+  'floor',
+  'ceil',
+  'round',
+  'trunc',
+  'min',
+  'max',
+  'sqrt',
+  'sign',
+  'imul',
+  'fround',
+  'clz32',
+  'PI',
+];
+const MATH_MESSAGE =
+  'Only exact Math functions are allowed here (Math.abs/floor/ceil/round/trunc/min/max/sqrt/sign/imul/fround/clz32/PI): other Math members are not bit-exact across JS engines (or, for random, not seeded). Use + - * /, a literal constant table, or sim/trig.ts.';
+const POW_MESSAGE =
+  'The ** operator is not bit-exact across JS engines (same as Math.pow). Use repeated multiplication (x * x) or a literal table.';
+
+/** Allow-list Math members, ban `**` / `**=`, and ban destructuring members off Math. */
+const MATH_SYNTAX_BANS = [
+  {
+    selector: `MemberExpression[object.name='Math']:not([property.name=/^(${MATH_ALLOWED.join('|')})$/])`,
+    message: MATH_MESSAGE,
+  },
+  {
+    selector: `VariableDeclarator[init.name='Math'][id.type='ObjectPattern']`,
+    message: 'Do not destructure Math; call the allowed members directly.',
+  },
+  { selector: `BinaryExpression[operator='**']`, message: POW_MESSAGE },
+  { selector: `AssignmentExpression[operator='**=']`, message: POW_MESSAGE },
+];
+
+/** Render/meta/audio layers must not reach the sim's escape hatch (G0 delta D6). */
+export const RENDER_LAYER_GUARD_RULES = /** @type {const} */ ({
+  'no-restricted-imports': [
+    'error',
+    {
+      patterns: [
+        {
+          group: ['@sim/testing', '**/sim/testing', '**/sim/testing.ts'],
+          message:
+            'src/game, src/meta and src/audio must not import the sim testing escape hatch (@sim/testing).',
+        },
+        {
+          group: ['@sim/world', '**/sim/world', '**/sim/world.ts'],
+          importNames: ['WORLD_INTERNALS'],
+          message: 'WORLD_INTERNALS is the sim escape hatch; the render layer must never use it.',
+        },
+      ],
+    },
+  ],
+});
 
 export const SIM_GUARD_RULES = /** @type {const} */ ({
   'no-restricted-imports': [
@@ -84,12 +132,14 @@ export const SIM_GUARD_RULES = /** @type {const} */ ({
     })),
     { name: 'Date', message: 'src/sim must not use Date; use world.tick.' },
   ],
-  'no-restricted-properties': ['error', ...NONDETERMINISM_BANS, ...MATH_BANS],
+  'no-restricted-properties': ['error', ...NONDETERMINISM_BANS],
+  'no-restricted-syntax': ['error', ...MATH_SYNTAX_BANS],
 });
 
 /** Also applied to `src/data/**`, which runs inside the sim (patch, validate, generators). */
 export const DATA_GUARD_RULES = /** @type {const} */ ({
   'no-restricted-properties': ['error', ...NONDETERMINISM_BANS],
+  'no-restricted-syntax': ['error', ...MATH_SYNTAX_BANS],
   'no-restricted-globals': [
     'error',
     { name: 'Date', message: 'src/data must not use Date; it runs inside the sim.' },
@@ -134,6 +184,10 @@ export default tseslint.config(
   {
     files: ['src/data/**/*.ts'],
     rules: DATA_GUARD_RULES,
+  },
+  {
+    files: ['src/game/**/*.ts', 'src/meta/**/*.ts', 'src/audio/**/*.ts'],
+    rules: RENDER_LAYER_GUARD_RULES,
   },
   {
     files: ['tests/**/*.ts', '*.config.ts', '*.config.js', 'tools/**/*.ts'],

@@ -4,8 +4,10 @@
  * The semantics are documented on `UpgradePatchSchema` in `./schemas.ts` and are frozen:
  *  1. structural ops (removeBehavior → addBehavior → removeAbility → addAbility), canonical order
  *     A1..A4 then B1..B4; both paths touching the same behavior/ability id is an error
- *  2. per stat path: a `set` at tier t discards the same upgrade path's earlier add/mul/append;
- *     the same path set from both upgrade paths is an error
+ *  2. per stat path, by PREFIX: a `set` of K at tier t discards the same upgrade path's earlier
+ *     ops on K and beneath it (`K.…`); re-adding/removing behavior or ability X discards the same
+ *     path's earlier ops under `behaviors.X.` / `abilities.X.`; the same stat path set from both
+ *     upgrade paths is an error
  *  3. set (shallow paths first) → append → value = (setOrBase + Σadd) × Πmul
  * Paths listed in a patch's `optional` are skipped when their target is absent.
  *
@@ -201,20 +203,47 @@ function effectiveOps(patches: readonly UpgradePatch[], pathOf: readonly number[
     push('add', p.add);
     push('mul', p.mul);
   });
-  // lastSet[path][key] = idx of the latest set of `key` on that upgrade path
-  const lastSet = new Map<string, Map<number, number>>();
+  // The same stat path set from both upgrade paths is an error (exact key).
+  const setBy = new Map<string, number>();
   for (const op of all) {
     if (op.kind !== 'set') continue;
     const path = pathOf[op.idx] ?? 0;
-    let m = lastSet.get(op.key);
-    if (!m) lastSet.set(op.key, (m = new Map()));
-    m.set(path, op.idx);
-    if (m.size > 1) throw new PatchError(`set "${op.key}" from both upgrade paths`);
+    const prev = setBy.get(op.key);
+    if (prev !== undefined && prev !== path) {
+      throw new PatchError(`set "${op.key}" from both upgrade paths`);
+    }
+    setBy.set(op.key, path);
   }
+  // Barriers (G0-delta D2): a `set` of K at tier t discards the SAME upgrade path's earlier ops on
+  // K and on every path beneath K (`K.…`); adding or removing behavior/ability X at tier t discards
+  // the same path's earlier ops under `behaviors.X.` / `abilities.X.`. Ops of the same patch and
+  // of the other upgrade path are never discarded.
+  const barriers: { prefix: string; exact: string | null; idx: number; path: number }[] = [];
+  for (const op of all) {
+    if (op.kind === 'set') {
+      barriers.push({
+        prefix: `${op.key}.`,
+        exact: op.key,
+        idx: op.idx,
+        path: pathOf[op.idx] ?? 0,
+      });
+    }
+  }
+  patches.forEach((p, idx) => {
+    const path = pathOf[idx] ?? 0;
+    for (const id of [...p.removeBehavior, ...p.addBehavior.map((b) => b.id)]) {
+      barriers.push({ prefix: `behaviors.${id}.`, exact: null, idx, path });
+    }
+    for (const id of [...p.removeAbility, ...p.addAbility.map((a) => a.id)]) {
+      barriers.push({ prefix: `abilities.${id}.`, exact: null, idx, path });
+    }
+  });
   return all.filter((op) => {
-    const s = lastSet.get(op.key)?.get(pathOf[op.idx] ?? 0);
-    if (s === undefined) return true;
-    return op.kind === 'set' ? op.idx === s : op.idx > s;
+    const path = pathOf[op.idx] ?? 0;
+    return !barriers.some(
+      (b) =>
+        b.path === path && b.idx > op.idx && (op.key === b.exact || op.key.startsWith(b.prefix)),
+    );
   });
 }
 

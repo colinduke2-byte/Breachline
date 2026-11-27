@@ -10,6 +10,7 @@ import type {
   GameRules,
   HeroDef,
   MapDef,
+  ProjectileSpec,
   RoundDef,
   SupportDropDef,
   TowerDef,
@@ -18,7 +19,7 @@ import type {
 } from '@data/schemas';
 import { LanePath } from './lanes';
 import { damageMask } from './masks';
-import { TICK_RATE } from './constants';
+import { HIT_LIST_MAX, HIT_LIST_MIN, TICK_RATE } from './constants';
 
 export interface CompiledUnit {
   readonly index: number;
@@ -72,6 +73,93 @@ export interface CompiledContent {
   readonly towers: ReadonlyMap<string, CompiledTower>;
   readonly heroes: ReadonlyMap<string, HeroDef>;
   readonly supportDrops: ReadonlyMap<string, SupportDropDef>;
+  /**
+   * Every ProjectileSpec object the content can fire (all tower loadouts, `addBehavior` ability
+   * effects, hero bases and level `addBehavior`s), interned in a deterministic order. A pooled
+   * projectile stores the index, so snapshots stay plain numbers.
+   */
+  readonly projectileSpecs: readonly ProjectileSpec[];
+  /** Spec object → index into `projectileSpecs` (identity lookup, allocation-free). */
+  readonly specIndex: ReadonlyMap<ProjectileSpec, number>;
+  /** `projectileSpecs[i].visualKey` as an index into `projectileVisualKeys`. */
+  readonly specVisual: readonly number[];
+  /** Distinct projectile visual keys, first-seen order. `ProjectileView.visual` indexes it. */
+  readonly projectileVisualKeys: readonly string[];
+  /** Largest unit hitbox radius (spatial query slack). */
+  readonly maxUnitSize: number;
+  /**
+   * Projectile hit-list ring size in unit ids (G1 F4): `hitListCapFor(projectileSpecs, units)`,
+   * the largest interned pierce × the most ids one hit can record, clamped to
+   * [HIT_LIST_MIN, HIT_LIST_MAX].
+   */
+  readonly hitListCap: number;
+}
+
+/**
+ * Hit-list ring size for a match (G1 F4). One direct hit records the unit plus every extra
+ * child its overkill spawns; the most it can record is the unit type's leaf count
+ * (`ids(u) = 1` for a unit without children, else the sum of count × ids(child)). A projectile
+ * with pierce P therefore records at most P × max(ids) ids, so a ring that size never forgets
+ * a unit while the shot still has pierce. Clamped to [HIT_LIST_MIN, HIT_LIST_MAX]; pierce buffs
+ * (sampled at fire time) can exceed it and then fall back to the ring's oldest-forgotten rule.
+ */
+export function hitListCapFor(
+  specs: readonly ProjectileSpec[],
+  units: readonly CompiledUnit[],
+): number {
+  let pierce = 1;
+  for (const s of specs) if (s.pierce > pierce) pierce = s.pierce;
+  // memoized recursion (the unit graph is a DAG; schemas reject cycles)
+  const ids = new Array<number>(units.length).fill(-1);
+  const leafIds = (i: number): number => {
+    const known = ids[i] as number;
+    if (known >= 0) return known;
+    const u = units[i] as CompiledUnit;
+    let n = 0;
+    for (const c of u.children) n += c.count * leafIds(c.type);
+    const v = n < 1 ? 1 : n > HIT_LIST_MAX ? HIT_LIST_MAX : n; // capped: only the bound matters
+    ids[i] = v;
+    return v;
+  };
+  let fan = 1;
+  for (let i = 0; i < units.length; i++) fan = Math.max(fan, leafIds(i));
+  const need = pierce * fan;
+  return need < HIT_LIST_MIN ? HIT_LIST_MIN : need > HIT_LIST_MAX ? HIT_LIST_MAX : need;
+}
+
+/** Intern every projectile spec reachable from towers and heroes (see `projectileSpecs`). */
+function internSpecs(towers: readonly CompiledTower[], heroes: readonly HeroDef[]) {
+  const specs: ProjectileSpec[] = [];
+  const specIndex = new Map<ProjectileSpec, number>();
+  const keys: string[] = [];
+  const keyIndex = new Map<string, number>();
+  const specVisual: number[] = [];
+  const add = (spec: ProjectileSpec): void => {
+    if (specIndex.has(spec)) return;
+    specIndex.set(spec, specs.length);
+    specs.push(spec);
+    let k = keyIndex.get(spec.visualKey);
+    if (k === undefined) {
+      k = keys.length;
+      keyIndex.set(spec.visualKey, k);
+      keys.push(spec.visualKey);
+    }
+    specVisual.push(k);
+  };
+  const scanBehaviors = (bs: readonly { kind: string; projectile?: ProjectileSpec }[]): void => {
+    for (const b of bs) if (b.projectile) add(b.projectile);
+  };
+  const scan = (l: TowerLoadout): void => {
+    scanBehaviors(l.behaviors);
+    for (const a of l.abilities)
+      for (const fx of a.effects) if (fx.effect === 'addBehavior') scanBehaviors([fx.behavior]);
+  };
+  for (const t of towers) for (const l of t.loadouts) if (l) scan(l);
+  for (const h of heroes) {
+    scan(h.base);
+    for (const lvl of h.levels) scanBehaviors(lvl.patch.addBehavior);
+  }
+  return { specs, specIndex, specVisual, keys };
 }
 
 export function compileContent(
@@ -102,6 +190,11 @@ export function compileContent(
     children: def.children.map((c) => ({ type: unitIndex.get(c.unit) as number, count: c.count })),
   }));
 
+  const towers = new Map(
+    content.towers.map((t) => [t.id, { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)) }]),
+  );
+  const interned = internSpecs([...towers.values()], content.heroes);
+
   return {
     content,
     contentHash: hashString(JSON.stringify(content)),
@@ -114,11 +207,15 @@ export function compileContent(
     airLane,
     units,
     unitIndex,
-    towers: new Map(
-      content.towers.map((t) => [t.id, { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)) }]),
-    ),
+    towers,
     heroes: new Map(content.heroes.map((h) => [h.id, h])),
     supportDrops: new Map(content.supportDrops.map((s) => [s.id, s])),
+    projectileSpecs: interned.specs,
+    specIndex: interned.specIndex,
+    specVisual: interned.specVisual,
+    projectileVisualKeys: interned.keys,
+    maxUnitSize: content.units.reduce((m, u) => Math.max(m, u.size), 0),
+    hitListCap: hitListCapFor(interned.specs, units),
   };
 }
 

@@ -1,0 +1,46 @@
+{
+  "outline": "#1b2233",
+  "team": {
+    "white": "#f4f8ff",
+    "whiteShade": "#cfe0f0",
+    "cyan": "#3fd0f0",
+    "cyanLight": "#b8f1ff",
+    "cyanDark": "#1a8fb0",
+    "orange": "#ff9a3c",
+    "orangeDark": "#c9651a",
+    "metal": "#2a3550"
+  },
+  "layers": {
+    "red": "#e8413c",
+    "blue": "#2f7de1",
+    "green": "#38b34a",
+    "yellow": "#f5c518",
+    "pink": "#ff6fb5",
+    "black": "#2b2b3a",
+    "white": "#eef3f8",
+    "grey": "#8d99a6",
+    "bronze": "#b97a3b"
+  },
+  "terrain": {
+    "sand": "#ebb86e",
+    "sandLight": "#f5cf8e",
+    "sandDark": "#d99a52",
+    "path": "#c98a4b",
+    "pathLight": "#dba468",
+    "pathBorder": "#6b3f1e",
+    "rock": "#c4693a",
+    "rockLight": "#e08a52",
+    "rockDark": "#8c4524",
+    "metal": "#6c7a8c",
+    "metalLight": "#a9b6c6",
+    "shaft": "#1a1424"
+  },
+  "ui": {
+    "cash": "#f5c518",
+    "lives": "#ff4f6a",
+    "kinetic": "#c8d2de",
+    "blast": "#ff7a2e",
+    "cryo": "#58d6ff",
+    "energy": "#ffd93a"
+  }
+}

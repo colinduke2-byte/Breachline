@@ -7,4 +7,26 @@ export const DT = 1 / TICK_RATE;
 /** Seconds → whole ticks (rounded). Use for every data-time → tick conversion. */
 export const secondsToTicks = (s: number): number => Math.round(s * TICK_RATE);
 /** Snapshot format version. Bump with a migration in `src/meta/` when the shape changes. */
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
+
+/**
+ * Safety clamp on the combined rate-buff factor (src/sim/buffs.ts `rateFactor`). NOT a balance
+ * knob: legitimate content stays far below it. It bounds shots per tick so a runaway stack of
+ * buffs can't stall the sim.
+ */
+export const MAX_RATE_FACTOR = 16;
+
+/** Spatial grid cell size in px (src/sim/spatial.ts). Performance tuning, not balance. */
+export const GRID_CELL = 64;
+
+/**
+ * Bounds of a projectile's hit-list ring (src/sim/projectiles.ts), in unit ids. The world sizes
+ * the ring once per match from the content (`CompiledContent.hitListCap`, G1 F4): the largest
+ * interned pierce × the most ids one hit can record (the unit plus every extra child of its
+ * deepest overkill), clamped to [HIT_LIST_MIN, HIT_LIST_MAX]. Past the cap the OLDEST id is
+ * forgotten (the bounded fallback; only pierce buffs or huge fan-outs can get there). Memory and
+ * perf tuning, not balance: `hasHit` scans only the used entries, so low-pierce shots cost the
+ * same whatever the cap.
+ */
+export const HIT_LIST_MIN = 32;
+export const HIT_LIST_MAX = 256;

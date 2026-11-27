@@ -1,0 +1,118 @@
+/**
+ * Pure placement-input helpers (no Phaser): where the ghost is drawn relative to the pointer, and
+ * where the touch ✓ / ✕ buttons go so they never sit under the finger that just placed the ghost.
+ * Unit-tested in tests/game/placement.test.ts.
+ */
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Ghost position for a pointer. Touch draws the ghost `touchOffset` px ABOVE the finger so the
+ * finger doesn't cover it (PLAN §2.5). The result is clamped into the play area so a finger at
+ * the very top can still place along the top edge.
+ */
+export function ghostFromPointer(
+  px: number,
+  py: number,
+  isTouch: boolean,
+  touchOffset: number,
+  area: Rect,
+): Point {
+  const y = isTouch ? py - touchOffset : py;
+  return {
+    x: clamp(px, area.x, area.x + area.w),
+    y: clamp(y, area.y, area.y + area.h),
+  };
+}
+
+/** Geometry of the HUD's confirm pair (see `Hud.positionConfirm`): holder at anchor.y + `dy`. */
+export interface ConfirmLayout {
+  /** The HUD places the buttons' top edge at `anchor.y + dy`. */
+  dy: number;
+  /** Button size (square). */
+  size: number;
+  /** Clearance kept between the buttons and the ghost / finger. */
+  gap: number;
+  /** Ghost visual radius (the tower art). */
+  ghostRadius: number;
+}
+
+/**
+ * Anchor to hand the HUD for the ✓ / ✕ pair. Preferred: just ABOVE the ghost. If there is no
+ * room above (ghost near the top edge), BELOW the finger instead. Either way the buttons never
+ * overlap the finger position, so lifting the finger can't trigger them.
+ * Returns the anchor (the HUD adds `dy` itself).
+ */
+export function confirmAnchor(ghost: Point, finger: Point | null, l: ConfirmLayout): Point {
+  const topAbove = ghost.y - l.ghostRadius - l.gap - l.size;
+  if (topAbove >= l.gap) return { x: ghost.x, y: topAbove - l.dy };
+  const below = Math.max(ghost.y + l.ghostRadius, finger ? finger.y + l.gap * 2 : 0) + l.gap;
+  return { x: ghost.x, y: below - l.dy };
+}
+
+/**
+ * Texture key for a tower's turret head: the art of the highest owned tier on either path that
+ * declares a `visualKey` (T3/T4 swaps), else `<towerVisualKey>-head`.
+ */
+export function towerHeadKey(
+  towerVisualKey: string,
+  paths: readonly { tiers: readonly { visualKey?: string | undefined }[] }[],
+  tiers: readonly [number, number],
+): string {
+  let best = -1;
+  let key = `${towerVisualKey}-head`;
+  for (let p = 0; p < paths.length; p++) {
+    const owned = tiers[p as 0 | 1] ?? 0;
+    const path = paths[p];
+    if (!path) continue;
+    for (let t = owned - 1; t >= 0; t--) {
+      const vk = path.tiers[t]?.visualKey;
+      if (vk) {
+        if (t > best) {
+          best = t;
+          key = vk;
+        }
+        break;
+      }
+    }
+  }
+  return key;
+}
+
+/** Index of the tower whose footprint (+ slop) contains the point, nearest first; -1 if none. */
+export function pickTower(
+  towers: readonly { x: number; y: number; footprint: number }[],
+  x: number,
+  y: number,
+  slop: number,
+  minRadius: number,
+): number {
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < towers.length; i++) {
+    const t = towers[i] as { x: number; y: number; footprint: number };
+    const r = Math.max(t.footprint + slop, minRadius);
+    const dx = t.x - x;
+    const dy = t.y - y;
+    const d = dx * dx + dy * dy;
+    if (d <= r * r && d < bestD) {
+      best = i;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}

@@ -5,15 +5,20 @@
  *
  * Layering (frozen): upgrades resolve first (the tower's frozen loadout for its tiers), then
  * buffs: effective = (resolved + Σ add) × Π mul per generic stat (resolved rate = 1).
- * A behavior must read its numbers through these helpers, e.g.
- *   const range = buffedRange(def.range ?? self.loadout.range, self.buffs);
- *   state.cooldown += buffedInterval(def.interval, self.buffs);
+ * Who applies which stat (G0-delta D1, frozen):
+ *  - BEHAVIORS apply range and rate:
+ *      const range = buffedRange(def.range ?? self.loadout.range, self.buffs);
+ *      state.cooldown -= ctx.dt * rateFactor(self.buffs);   // fire while <= 0, += def.interval
+ *  - The WORLD applies damage and pierce at the ctx boundary (`fireProjectile` samples them at
+ *    fire time and stores the result on the pooled projectile; `damageUnit` at call time, its
+ *    `scale` multiplying on top). Behaviors never call `buffedDamage` / `buffedPierce`.
  * Stats a tower does not have are simply never read, so a buff on them is skipped.
  *
  * Phase 2 owns the runtime (timed buffs, aura recompute in the tick-order slot); this module is
  * pure and allocation-free so it can run every tick.
  */
 import type { Buff } from '@data/schemas';
+import { MAX_RATE_FACTOR } from './constants';
 
 /** Combined effect of all applying buffs on one tower. Neutral = `neutralBuffs()`. */
 export interface TowerBuffs {
@@ -46,15 +51,22 @@ export interface ActiveBuff {
   readonly buff: Buff;
 }
 
-/** True if `a` wins over `b` for the same stackKey: higher priority, then lower source id. */
-function beats(a: ActiveBuff, b: ActiveBuff): boolean {
+/**
+ * True if `a` (at list position `ia`) wins over `b` (at `ib`) for the same stackKey: higher
+ * priority, then lower source id, then earlier list position. A TOTAL order, so exactly one buff
+ * per key applies even when two share priority and source (research nodes, support drops: -1).
+ */
+function beats(a: ActiveBuff, ia: number, b: ActiveBuff, ib: number): boolean {
   if (a.buff.priority !== b.buff.priority) return a.buff.priority > b.buff.priority;
-  return a.sourceId < b.sourceId;
+  if (a.sourceId !== b.sourceId) return a.sourceId < b.sourceId;
+  return ia < ib;
 }
 
 /**
  * Combine `active` into `out` (overwritten) with the stacking rule: per stackKey exactly one
  * buff applies (see `beats`); different keys stack. O(n²) over a tower's buffs, no allocation.
+ * `active` must be in a deterministic order: the Phase 2 runtime keeps it in APPLICATION order
+ * (oldest first; same-tick applications in tick-order), which is also the last tie-break.
  */
 export function combineBuffs(active: readonly ActiveBuff[], out: TowerBuffs): TowerBuffs {
   out.rangeAdd = 0;
@@ -71,7 +83,7 @@ export function combineBuffs(active: readonly ActiveBuff[], out: TowerBuffs): To
     let wins = true;
     for (let j = 0; j < active.length && wins; j++) {
       const b = active[j] as ActiveBuff;
-      if (j !== i && b.buff.stackKey === a.buff.stackKey && beats(b, a)) wins = false;
+      if (j !== i && b.buff.stackKey === a.buff.stackKey && beats(b, j, a, i)) wins = false;
     }
     if (!wins) continue;
     const { add, mul } = a.buff;
@@ -92,10 +104,20 @@ export function combineBuffs(active: readonly ActiveBuff[], out: TowerBuffs): To
 export const buffedRange = (range: number, b: Readonly<TowerBuffs>): number =>
   Math.max(0, (range + b.rangeAdd) * b.rangeMul);
 
-/** Rate factor (1 = unbuffed). */
-export const rateFactor = (b: Readonly<TowerBuffs>): number => (1 + b.rateAdd) * b.rateMul;
+/**
+ * Rate factor (1 = unbuffed), clamped to [0, MAX_RATE_FACTOR]. Timers scale ELAPSED time by it
+ * (`state.cooldown -= ctx.dt * rateFactor(self.buffs)`), so a buff acts on the current reload
+ * immediately, 0 simply stops the timer, and no Infinity ever reaches behavior state (D3).
+ */
+export function rateFactor(b: Readonly<TowerBuffs>): number {
+  const f = (1 + b.rateAdd) * b.rateMul;
+  return f > 0 ? (f < MAX_RATE_FACTOR ? f : MAX_RATE_FACTOR) : 0;
+}
 
-/** A timer interval (s) after rate buffs. A non-positive rate factor means "never fires". */
+/**
+ * UI DISPLAY ONLY ("fires every 0.4 s"): an interval after rate buffs, Infinity when stopped.
+ * Never store it in behavior state and never use it for timing; use `rateFactor`.
+ */
 export function buffedInterval(interval: number, b: Readonly<TowerBuffs>): number {
   const f = rateFactor(b);
   return f > 0 ? interval / f : Number.POSITIVE_INFINITY;
