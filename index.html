@@ -8,11 +8,16 @@
     />
     <meta name="theme-color" content="#10141c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Breachline" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Breachline</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="game"></div>
+    <div id="game" style="touch-action: none"></div>
     <div id="rotate-overlay" role="alert" aria-live="assertive">
       <div class="rotate-icon" aria-hidden="true"></div>
       <p>Rotate your device to landscape</p>
