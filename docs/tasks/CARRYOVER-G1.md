@@ -11,3 +11,6 @@ All items are **additive** UI-port changes (src/game/ui/port.ts). Note them for 
 Also from G1, not port changes:
 - Per-spec `ProjectileSpec.targets` override (F5). The domain is the tower's `loadout.targets` today. Add the override only when a tower needs a mixed loadout.
 - Hit-list ring (F4): pierce buffs can push a projectile past `CompiledContent.hitListCap` (max 256), and it then falls back to forgetting the oldest id. When the Phase 2 buff runtime lands, consider including the largest possible buffed pierce in the sizing.
+
+## From G1 delta 1
+- **D1 [minor, opus]:** a homing shot keeps re-aiming at a target it can no longer damage (the target popped into an immune layer). Clear homing when the shot is in reach but can't hit it, add a test, and amend the schema `homing` comment.
