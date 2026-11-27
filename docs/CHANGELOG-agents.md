@@ -43,3 +43,9 @@
 - Lint (G0 D5/D6): Math is now an allow-list in src/sim and src/data (`no-restricted-syntax`; `**`, `**=` and `const {x} = Math` banned); `RENDER_LAYER_GUARD_RULES` blocks `@sim/testing` and `WORLD_INTERNALS` in src/game, src/meta, src/audio. Fixture tests in tests/lint/sim-guard.test.ts. No existing code needed changes.
 - Tests: tests/sim/content-standard.test.ts (validateAll, map geometry, Pulse numbers, rounds). Beatability is an analytic fluid-model check only.
 - TODO: the real-sim zero-leak test for r1-10 is an `it.todo` until P1-01's `projectile` module lands. Round tuning is first-pass for the Phase 4 balance runner.
+
+## P1-06 art (sonnet-builder)
+- Added original SVG art: units (spark/drone/striker + 2 pop frames each, face +x), Pulse base/heads (base, a3, a4, b3, b4; heads point +x, pivot at 96x96 centre), projectile, 13 UI icons, Dustfall Mine background; `assets/palette.json`.
+- `tools/gen-dustfall-bg.ts` generates the background from `dustfall-mine.json` (run `node tools/gen-dustfall-bg.ts`; `npx tsx` is not installed). Path surface is 2*halfWidth+4, border 2*halfWidth+16.
+- `src/game/assets/manifest.ts` (`manifest`, `preloadAll(scene)`, 2x raster, bundler URLs via import.meta.glob) + `tests/assets/`. `docs/art/preview.{html,png}` is the contact sheet.
+- TODO: `tower-pulse` key = static base, `tower-pulse-head` = base head; renderer must draw the head per tier key. Remaining roster art and `ability-*` icons beyond storm are Phase 2.
