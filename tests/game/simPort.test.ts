@@ -5,7 +5,7 @@ import { SimUiPort, type UiSound } from '@game/ui/simPort';
 import type { RuleModifiersInput } from '@data/schemas';
 import { createWorld, type Unlocks } from '@sim/world';
 
-const content = buildMatchContent(standardContent, { finalRound: 'authored' });
+const content = buildMatchContent(standardContent, { finalRound: 10 });
 const SPOT = { x: 300, y: 265 };
 
 function makePort(opts: { rules?: RuleModifiersInput; unlocks?: Partial<Unlocks> } = {}) {
