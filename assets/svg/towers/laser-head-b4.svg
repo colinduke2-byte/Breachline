@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<g transform="rotate(-36 48 48)">    <rect x="50" y="43" width="36" height="10" rx="3" fill="#cfe0f0"/>
+    <rect x="80" y="41" width="8" height="14" rx="2" fill="#ff9a3c"/></g>
+<g transform="rotate(-18 48 48)">    <rect x="50" y="43" width="36" height="10" rx="3" fill="#cfe0f0"/>
+    <rect x="80" y="41" width="8" height="14" rx="2" fill="#ff9a3c"/></g>
+<g transform="rotate(0 48 48)">    <rect x="50" y="43" width="36" height="10" rx="3" fill="#cfe0f0"/>
+    <rect x="80" y="41" width="8" height="14" rx="2" fill="#ffffff"/></g>
+<g transform="rotate(18 48 48)">    <rect x="50" y="43" width="36" height="10" rx="3" fill="#cfe0f0"/>
+    <rect x="80" y="41" width="8" height="14" rx="2" fill="#ff9a3c"/></g>
+<g transform="rotate(36 48 48)">    <rect x="50" y="43" width="36" height="10" rx="3" fill="#cfe0f0"/>
+    <rect x="80" y="41" width="8" height="14" rx="2" fill="#ff9a3c"/></g>
+    <circle cx="48" cy="48" r="20" fill="#b8f1ff"/>
+  </g>  <polygon points="48,38 58,48 48,58 38,48" fill="#ffffff" stroke="#1b2233" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="48" cy="48" r="3.5" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
+</svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<g transform="rotate(0 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(30 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(60 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(90 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(120 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(150 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(180 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(210 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(240 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(270 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(300 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+<g transform="rotate(330 48 48)">    <rect x="62" y="44" width="14" height="8" rx="3" fill="#3fd0f0"/></g>
+    <circle cx="48" cy="48" r="19" fill="#f4f8ff"/>
+  </g>  <path d="M34.5 41.25 A15 15 0 0 1 48 33" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>  <circle cx="48" cy="48" r="12" fill="none" stroke="#b8f1ff" stroke-width="3.5"/>  <circle cx="48" cy="48" r="5" fill="#b8f1ff" stroke="#1b2233" stroke-width="2.5"/>
+</svg>
