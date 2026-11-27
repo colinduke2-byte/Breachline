@@ -1,0 +1,54 @@
+{
+  "id": "dustfall-mine",
+  "name": "Dustfall Mine",
+  "flavor": "The first ore shipment never left. Something came up the shaft.",
+  "tier": "beginner",
+  "size": { "w": 1280, "h": 900 },
+  "backgroundKey": "bg-dustfall-mine",
+  "lanes": [
+    {
+      "id": "ground-0",
+      "kind": "ground",
+      "halfWidth": 22,
+      "points": [
+        [0, 150],
+        [1100, 150],
+        [1100, 380],
+        [180, 380],
+        [180, 610],
+        [1100, 610],
+        [1100, 800],
+        [1280, 800]
+      ]
+    },
+    {
+      "id": "air",
+      "kind": "air",
+      "points": [
+        [0, 760],
+        [1280, 70]
+      ]
+    }
+  ],
+  "blocked": [
+    [
+      [500, 225],
+      [780, 215],
+      [800, 305],
+      [520, 315]
+    ],
+    [
+      [430, 455],
+      [700, 450],
+      [720, 535],
+      [450, 540]
+    ],
+    [
+      [60, 710],
+      [330, 700],
+      [350, 850],
+      [80, 860]
+    ]
+  ],
+  "padZones": []
+}

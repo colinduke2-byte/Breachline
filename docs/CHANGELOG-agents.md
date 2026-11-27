@@ -37,3 +37,9 @@
 - F15: pulse-turret.ts descriptions are now qualitative and the header says numbers live only in patches. tests/sim/world.test.ts: state-carry test now asserts identity and exact pre-upgrade state via an onDefChanged spy (prev/next checked); added targetRequired tests (point ability: missing, partial, NaN, Infinity rejected; valid accepted; untargeted needs none).
 - F16: .github/workflows/ci.yml e2e job now also runs on pushes to wave/** branches.
 - TODO/not done: `heroAlreadyPlaced` is still untestable (placeHero is unconditionally notImplemented until Phase 3). Also the pre-existing numbers in src/data/examples/patch-patterns.ts descriptions were already qualitative; no change.
+
+## P1-02 (Phase 1 game data + lint hardening)
+- Data: `src/data/units.ts` (Spark/Drone/Striker), `src/data/towers/pulse.ts` (Pulse Turret: cost 200, range 160, interval 0.95, dmg 1, pierce 2, speed 900; A: x0.8 / count 2 / x0.55 / x0.8 + storm ability; B: +40 range / +1 pierce + AP / +4 pierce, speed and lifetime x1.5 / pierce 100 + dmg 2), `src/data/maps/dustfall-mine.json` (serpentine ground lane, 6 bends, 3770 px, halfWidth 22, air lane, 3 blocked), `src/data/rounds/standard.ts` (r1-10), `src/data/standard.ts` (`standardContent`, `dustfallMine`). The bundle is `partial` (10 rounds < finalRound) until Phase 2.
+- Lint (G0 D5/D6): Math is now an allow-list in src/sim and src/data (`no-restricted-syntax`; `**`, `**=` and `const {x} = Math` banned); `RENDER_LAYER_GUARD_RULES` blocks `@sim/testing` and `WORLD_INTERNALS` in src/game, src/meta, src/audio. Fixture tests in tests/lint/sim-guard.test.ts. No existing code needed changes.
+- Tests: tests/sim/content-standard.test.ts (validateAll, map geometry, Pulse numbers, rounds). Beatability is an analytic fluid-model check only.
+- TODO: the real-sim zero-leak test for r1-10 is an `it.todo` until P1-01's `projectile` module lands. Round tuning is first-pass for the Phase 4 balance runner.
