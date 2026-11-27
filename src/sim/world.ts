@@ -83,6 +83,7 @@ import { createDefaultRegistry } from './behaviors';
 import type { BehaviorRegistry } from './behaviors/registry';
 import {
   NO_UNIT,
+  SCRATCH_SLOTS,
   SIGNAL_COLLECT,
   type AnyBehaviorModule,
   type BehaviorContext,
@@ -349,13 +350,16 @@ export class World {
   readonly #rng: Rng;
   private s: WorldState;
   private readonly store = new UnitStore();
-  private readonly proj = new ProjectileStore();
+  /** Hit-list ring sized from the content (G1 F4). */
+  private readonly proj: ProjectileStore;
   private readonly grid: SpatialGrid;
   /** Spatial candidates (grid cells + tail), then filtered in place. Sized to the unit store. */
   private near = new Int32Array(2048);
   /** Projectile collision candidates and their parameter along the travel segment. */
   private cand = new Int32Array(256);
   private candT = new Float64Array(256);
+  /** `ctx.scratch` buffers (rule 1), one per slot; grown by doubling, never shrunk. */
+  private readonly scratchBufs: Int32Array[] = [];
   private readonly registry: BehaviorRegistry;
   private readonly roundGenerator: RoundGenerator | null;
   /** RoundDef of the current/last started round (authored or generated). */
@@ -385,6 +389,7 @@ export class World {
     if (!config.allowMissingBehaviors) this.checkModules();
     this.#rng = new Rng(this.seed);
     this.grid = new SpatialGrid(this.content.map.size.w, this.content.map.size.h, GRID_CELL);
+    this.proj = new ProjectileStore(512, this.content.hitListCap);
     this.ctx = this.makeContext();
 
     const d = this.content.difficulty;
@@ -1266,6 +1271,10 @@ export class World {
       this.content.units[u.type[i] as number] as (typeof this.content.units)[number]
     ).def.id;
     e.livesLost = lost;
+    const lane = this.content.lanes[u.lane[i] as number] as (typeof this.content.lanes)[number];
+    e.x = lane.xs[lane.segments] as number;
+    e.y = lane.ys[lane.segments] as number;
+    e.lane = lane.id;
     const r = this.events.push('unitRemoved');
     r.unitId = id;
     r.reason = 'leaked';
@@ -1621,21 +1630,28 @@ export class World {
       const hx = u.x[k] as number;
       const hy = u.y[k] as number;
       const hitId = u.id[k] as number;
+      // F3: a homing shot stops steering once it has hit its target (the unit keeps its id
+      // through pops, and a unit in the hit list can't be hit again): it flies straight on
+      if ((p.homing[i] as number) === hitId) p.homing[i] = -1;
+      // F2: every unit spawned from here on is a child of this hit; splash must skip them
+      const firstNewId = this.s.nextUnitId;
       this.hitUnit(k, p.damage[i] as number, spec.damage, towerId, credit, i);
       for (let s = 0; s < spec.onHit.length; s++) {
         if (u.alive[k] === 1) this.applyStatusTo(credit, k, spec.onHit[s] as StatusApplication);
       }
-      if (spec.splash) this.splash(i, spec, hx, hy, hitId, towerId, credit);
+      if (spec.splash) this.splash(i, spec, hx, hy, hitId, firstNewId, towerId, credit);
     }
     if ((p.pierce[i] as number) <= 0) p.kill(i);
   }
 
   /**
-   * Splash from projectile i's hit at (x, y): up to `splashPierce` OTHER live units (not the one
-   * hit directly, `exceptId`) within `splash.radius` (+ unit size) take the splash damage, picked
-   * in store order. Same domain rule as the projectile; immune units are skipped. Children it
-   * spawns are not added to the projectile's hit list (the splash pass is query-then-damage, so
-   * it never hits them either).
+   * Splash from projectile i's hit at (x, y): up to `splashPierce` OTHER live units within
+   * `splash.radius` (+ unit size) take the splash damage, picked in store order. "Other" means
+   * neither the unit hit directly (`exceptId`, which keeps its id through pops) nor any unit the
+   * direct hit spawned (id >= `firstNewId`, the world's next unit id before the direct hit; G1
+   * F2), so the blast sees the stack as it was when the shot landed. Same domain rule as the
+   * projectile; immune units are skipped. Children the splash spawns are not added to the
+   * projectile's hit list (the splash pass is query-then-damage, so it never hits them either).
    */
   private splash(
     i: number,
@@ -1643,6 +1659,7 @@ export class World {
     x: number,
     y: number,
     exceptId: number,
+    firstNewId: number,
     towerId: number,
     credit: TowerRuntime | null,
   ): void {
@@ -1663,7 +1680,8 @@ export class World {
     let m = 0;
     for (let q = 0; q < n; q++) {
       const k = near[q] as number;
-      if ((u.id[k] as number) === exceptId) continue;
+      const uid = u.id[k] as number;
+      if (uid === exceptId || uid >= firstNewId) continue;
       const domain = (u.mods[k] as number) & MOD_FLYING ? HIT_AIR : HIT_GROUND;
       if ((targets & domain) === 0) continue;
       const cu = c.units[u.type[k] as number] as (typeof c.units)[number];
@@ -1803,12 +1821,30 @@ export class World {
         world.markUsed(self);
         world.changeCash(amount, 'economy', self.id);
       },
+      scratch: (slot, minLength) => world.scratch(slot, minLength),
       aim(self, dirX, dirY) {
         const st = (self as TowerRuntime).state;
         st.aimX = dirX;
         st.aimY = dirY;
       },
     };
+  }
+
+  /** `ctx.scratch` (G1 F5): a reusable world-owned Int32Array of at least `minLength`. */
+  private scratch(slot: number, minLength: number): Int32Array {
+    if (!(slot >= 0 && slot < SCRATCH_SLOTS) || slot !== (slot | 0)) {
+      throw new Error(`ctx.scratch: slot ${slot} is outside [0, ${SCRATCH_SLOTS})`);
+    }
+    const bufs = this.scratchBufs;
+    while (bufs.length <= slot) bufs.push(new Int32Array(256));
+    let b = bufs[slot] as Int32Array;
+    if (b.length < minLength) {
+      let cap = b.length;
+      while (cap < minLength) cap *= 2;
+      b = new Int32Array(cap);
+      bufs[slot] = b;
+    }
+    return b;
   }
 
   /** `ctx.fireProjectile`: buffs are sampled here, at fire time (D1). */

@@ -552,6 +552,7 @@ export class SimUiPort implements UiPort {
       pops: st.pops,
       sellValue: sellValue(st.spent, undo, this.w.content.rules),
       targeting: st.targeting as TargetingModeVM,
+      targetingModes: [...def.targetingModes] as TargetingModeVM[],
       hasTargeting: def.targetingModes.length > 0,
       paths: [
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 0),

@@ -1,5 +1,18 @@
 /** Pure formatting helpers for the HUD. No Phaser, no DOM (unit-tested in tests/ui). */
-import type { StatDeltaVM, UpgradeSlotVM } from '../port';
+import type { StatDeltaVM, TargetingModeVM, UpgradeSlotVM } from '../port';
+
+/**
+ * The mode after `current` in the tower's allowed `modes` (wrapping). A `current` that is not in
+ * the list (or an empty list) yields the first allowed mode (or `current` when there is none).
+ */
+export function nextTargetingMode(
+  modes: readonly TargetingModeVM[],
+  current: TargetingModeVM,
+): TargetingModeVM {
+  if (modes.length === 0) return current;
+  const i = modes.indexOf(current);
+  return modes[(i + 1) % modes.length] as TargetingModeVM;
+}
 
 /** `1234` → `$1,234`. Negative and fractional values are clamped/floored (cash is whole dollars). */
 export function formatCash(n: number): string {

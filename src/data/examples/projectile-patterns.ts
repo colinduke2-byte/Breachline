@@ -6,10 +6,12 @@
  * - `count` + `spreadDeg`: a fan of 3 shots spread over 30° centred on the target. With
  *   `spreadDeg: 360` the shots form a full ring (Scatter Node style).
  * - a second behavior with its own `id` and a `range` override (outranges the tower), firing
- *   `homing` projectiles that steer toward the unit they were aimed at.
+ *   `homing` projectiles that steer toward the unit they were aimed at. Once a homing shot has
+ *   hit that unit it flies straight on, so spare pierce hits whatever is behind it (G1 F3).
  * - A1 `set` creating `projectile.splash` (Missile style): on each hit the hit unit takes
  *   `damage`, and up to `splash.pierce` OTHER units within `splash.radius` take the splash
- *   damage (`splash.damage`, else `damage`). Splash honours immunities like any hit.
+ *   damage (`splash.damage`, else `damage`). Splash honours immunities like any hit, and never
+ *   hits the children the direct hit just spawned (G1 F2).
  * - A2 `append` of an `onHit` status (applied by the Phase 2 status engine; already legal).
  * - B1/B2: `bypassImmunity`, `vsFlying` and `vsBoss` multipliers on the damage spec.
  * Damage and pierce buffs are applied by the world when a shot is fired; never pre-multiply.

@@ -24,7 +24,10 @@
  *
  * ── Rules for implementers (Fable checks these at G2a) ───────────────────────────────────────
  *  1. `update` and the round hooks MUST NOT ALLOCATE: no object/array literals, closures,
- *     spread, `map/filter`, string building. Use `ctx` scratch buffers and mutate `state`.
+ *     spread, `map/filter`, string building. Mutate `state`; for unit lists use the world-owned
+ *     `ctx.scratch(slot, minLength)` buffers (e.g. `ctx.scratch(0, ctx.units.count)` as the
+ *     `out` of `queryRadius`). Never keep a module-level buffer: the world owns, grows and
+ *     reuses the scratch, so it is safe with several worlds (tests, the balance runner).
  *  2. Read every number from `def` (the EFFECTIVE def for the tower's tiers; frozen, never
  *     mutate it) or from `self.loadout`. No tuning constants in module code. Buffs (G0-delta D1):
  *     a behavior applies ONLY range and rate itself, through `../buffs.ts` with `self.buffs`
@@ -73,8 +76,9 @@
  *  obtained this tick stays valid (points at the same unit id or at a dead slot) until the world
  *  compacts at the end of the tick, and query-then-damage loops are safe (a query taken BEFORE
  *  damaging never contains the children the damage spawns, which is the AoE pass's hit list):
- *      const n = ctx.queryRadius(self, x, y, r, dmg, scratch);
- *      for (let i = 0; i < n; i++) ctx.damageUnit(self, scratch[i]!, dmg, 1);
+ *      const buf = ctx.scratch(0, ctx.units.count);       // rule 1: world-owned, reused
+ *      const n = ctx.queryRadius(self, x, y, r, dmg, buf);
+ *      for (let i = 0; i < n; i++) ctx.damageUnit(self, buf[i]!, dmg, 1);
  */
 import type {
   BehaviorDefOf,
@@ -191,10 +195,14 @@ export interface BehaviorContext {
    * pierce buffs NOW and stores the result on the projectile; it then moves it at `spec.speed`,
    * collides it (swept, so fast shots can't tunnel), runs each hit through the damage pipeline,
    * tracks hits so pierce never hits a unit twice, and expires it after `spec.lifetime` s or when
-   * its pierce is used up. Collision honours the tower's `targets` (ground/air) and immunities
-   * (an immune unit is passed through) but NOT camo: camo only blocks targeting.
-   * `homingUnitId` (used only when `spec.homing`): the unit id to steer toward each tick; if it
-   * dies the projectile flies straight on. Emits `projectileFired`. Marks the tower used.
+   * its pierce is used up. Collision honours immunities (an immune unit is passed through) and
+   * the ground/air domain, which is the TOWER's `self.loadout.targets` (no per-behavior or
+   * per-spec override), but NOT camo: camo only blocks targeting. Splash skips the unit hit
+   * directly and the children that hit spawned.
+   * `homingUnitId` (used only when `spec.homing`): the unit id to steer toward each tick. Once
+   * the projectile has hit it, or it is gone, the projectile stops steering and flies straight
+   * on with its remaining pierce (it never retargets). Emits `projectileFired`. Marks the tower
+   * used.
    */
   fireProjectile(
     self: TowerSelf,
@@ -233,7 +241,21 @@ export interface BehaviorContext {
 
   /** Economy towers: pay cash now (`cashChanged` reason `economy`, `towerId` = self.id). */
   grantCash(self: TowerSelf, amount: number): void;
+
+  /**
+   * A world-owned scratch buffer of at least `minLength` entries (rule 1), for unit lists such
+   * as the `out` of `queryRadius`. There are SCRATCH_SLOTS independent slots (0, 1, ...), so a
+   * behavior can hold two lists at once (chain: candidates + already-hit). The contents are
+   * unspecified on return and the buffer is valid until the next `scratch` call for the same
+   * slot (any behavior, any tower), so fill and use it within one call. It grows (doubling) only
+   * when `minLength` exceeds its size, which amortizes to no allocation per tick. Throws on a
+   * slot outside [0, SCRATCH_SLOTS).
+   */
+  scratch(slot: number, minLength: number): Int32Array;
 }
+
+/** Number of independent `ctx.scratch` slots. */
+export const SCRATCH_SLOTS = 2;
 
 /**
  * A behavior implementation for one `kind`. `S` is the module's own state shape.

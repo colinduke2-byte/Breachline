@@ -63,7 +63,12 @@ export interface SelectedTowerVM {
   pops: number;
   sellValue: number;
   targeting: TargetingModeVM;
-  /** False for towers with no targeting (e.g. economy). */
+  /**
+   * The modes this tower allows, in the data's order (cycle through these; G1 F6). Empty when
+   * the tower has no targeting. `setTargeting` with a mode outside this list is rejected.
+   */
+  targetingModes: TargetingModeVM[];
+  /** False for towers with no targeting (e.g. economy). Same as `targetingModes.length > 0`. */
   hasTargeting: boolean;
   paths: [UpgradeSlotVM, UpgradeSlotVM];
 }

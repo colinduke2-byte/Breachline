@@ -3,7 +3,8 @@
  * - pop debris: on `layerPopped`, the popped layer's `<visualKey>-pop-0` frame, switching to
  *   `-pop-1` halfway, growing and fading over `FEEL.popMs`. A fixed ring of Images: when full,
  *   the oldest debris is recycled (so a mass pop never allocates).
- * - leak flash: on `unitLeaked`, a red pulse at every ground-lane exit.
+ * - leak flash: on `unitLeaked`, a red pulse at the exit of the lane the unit leaked from
+ *   (`lane` / `x`, `y` on the event; each exit pulses on its own timer).
  * - screen shake: only on `bossDamaged` (none in Phase 1, wired for later), rate-limited.
  *
  * `reducedEffects` (Graphics: Low, later) quarters the debris pool and disables shake.
@@ -31,9 +32,10 @@ export class Effects {
   private popNext = 0;
   private readonly cap: number;
   private keys = new Map<string, PopKeys>();
-  private exits: { x: number; y: number }[] = [];
+  /** One per lane: where its leak flash plays and when it last started. */
+  private exits: { lane: string; x: number; y: number; start: number }[] = [];
   private readonly leakGfx: Phaser.GameObjects.Graphics;
-  private leakStart = -Infinity;
+  private leakDrawn = false;
   private lastShake = -Infinity;
   private now = 0;
   private offs: (() => void)[] = [];
@@ -66,9 +68,12 @@ export class Effects {
       const f1 = tex.exists(`${k}-pop-1`) ? `${k}-pop-1` : f0;
       this.keys.set(u.def.id, { f0, f1, size: u.def.size * FEEL.unitDisplayPerSize });
     }
-    this.exits = world.content.lanes
-      .filter((l) => l.kind === 'ground')
-      .map((l) => ({ x: l.xs[l.xs.length - 1] as number, y: l.ys[l.ys.length - 1] as number }));
+    this.exits = world.content.lanes.map((l) => ({
+      lane: l.id,
+      x: l.xs[l.xs.length - 1] as number,
+      y: l.ys[l.ys.length - 1] as number,
+      start: -Infinity,
+    }));
     for (let i = 0; i < this.cap; i++) {
       this.popActive[i] = 0;
       (this.pops[i] as Phaser.GameObjects.Image).setVisible(false);
@@ -76,9 +81,7 @@ export class Effects {
     const ev = world.events;
     this.offs = [
       ev.on('layerPopped', (e) => this.spawnPop(e.unitType, e.x, e.y)),
-      ev.on('unitLeaked', () => {
-        this.leakStart = this.now;
-      }),
+      ev.on('unitLeaked', (e) => this.flashLeak(e.lane, e.x, e.y)),
       ev.on('bossDamaged', () => this.shake()),
     ];
   }
@@ -104,18 +107,28 @@ export class Effects {
       s.setDisplaySize(size, size);
       s.setAlpha(1 - t * t);
     }
-    const lt = (nowMs - this.leakStart) / FEEL.leakMs;
     const g = this.leakGfx;
-    if (lt >= 0 && lt < 1) {
-      g.clear();
-      for (const p of this.exits) {
-        g.fillStyle(LEAK_COLOR, 0.45 * (1 - lt));
-        g.fillCircle(p.x, p.y, LEAK_RADIUS * (0.6 + 0.4 * lt));
-      }
-    } else if (lt >= 1 && lt < 2) {
-      g.clear();
-      this.leakStart = -Infinity;
+    let active = false;
+    for (const p of this.exits) {
+      const lt = (nowMs - p.start) / FEEL.leakMs;
+      if (!(lt >= 0 && lt < 1)) continue;
+      if (!active) g.clear();
+      active = true;
+      g.fillStyle(LEAK_COLOR, 0.45 * (1 - lt));
+      g.fillCircle(p.x, p.y, LEAK_RADIUS * (0.6 + 0.4 * lt));
     }
+    if (!active && this.leakDrawn) g.clear();
+    this.leakDrawn = active;
+  }
+
+  /** Start the leak pulse at the exit of `lane` (the event's own x/y if the lane is unknown). */
+  private flashLeak(lane: string, x: number, y: number): void {
+    let exit = this.exits.find((p) => p.lane === lane);
+    if (!exit) {
+      exit = { lane, x, y, start: -Infinity };
+      this.exits.push(exit);
+    }
+    exit.start = this.now;
   }
 
   /** Active debris count (debug overlay). */

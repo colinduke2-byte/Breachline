@@ -239,6 +239,7 @@ export function createMockUiPort(): MockUiPort {
       pops: t.pops,
       sellValue: Math.floor(t.spent * rules.sellRefund),
       targeting: t.targeting,
+      targetingModes: ['first', 'last', 'strong', 'close'],
       hasTargeting: true,
       paths: [slot(t, 0), slot(t, 1)],
     };

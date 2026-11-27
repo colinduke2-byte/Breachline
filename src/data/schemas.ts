@@ -40,7 +40,13 @@ export const DAMAGE_TYPES = ['kinetic', 'blast', 'cryo', 'energy'] as const;
 export const DamageTypeSchema = z.enum(DAMAGE_TYPES);
 export type DamageType = z.infer<typeof DamageTypeSchema>;
 
-/** Which unit domains a tower/behavior can hit. Flying units are `air`; everything else `ground`. */
+/**
+ * Which unit domains a tower can hit. Flying units are `air`; everything else `ground`. Set per
+ * TOWER (`TowerLoadout.targets`): it filters the tower's targeting queries, and every projectile
+ * the tower fires collides only with units of those domains. There is no per-behavior or
+ * per-projectile override yet (an optional `ProjectileSpec.targets` can be added later,
+ * additively).
+ */
 export const TargetsSchema = z.enum(['ground', 'air', 'both']);
 export type Targets = z.infer<typeof TargetsSchema>;
 
@@ -288,8 +294,10 @@ export const ProjectileSpecSchema = z.object({
   /** Hit radius in px (added to unit size for collision). */
   radius: Px.default(4),
   /**
-   * Re-aims toward the unit it was fired at every tick (Homing Darts); flies straight on once
-   * that unit is gone.
+   * Re-aims toward the unit it was fired at every tick (Homing Darts). It stops steering and
+   * flies straight on (along its current direction) once it has HIT that unit, so any pierce
+   * left goes into whatever is behind it, or once that unit is gone (destroyed or leaked). It
+   * never retargets.
    */
   homing: z.boolean().default(false),
   /** Statuses applied to each unit it hits (status engine: Phase 2). */
@@ -297,7 +305,10 @@ export const ProjectileSpecSchema = z.object({
   /**
    * Splash on each hit (Missile Battery): the hit unit takes `damage`; up to `pierce` OTHER units
    * within `radius` (+ their size) of it take `splash.damage` (else `damage`), picked in store
-   * order, skipping units immune to it. Damage and pierce buffs apply to splash too.
+   * order, skipping units immune to it. "Other" excludes the directly hit unit AND every child
+   * the direct hit just spawned (the blast sees the units as they were when the shot landed, so
+   * splash never pops a second layer of the unit it hit). Damage and pierce buffs apply to
+   * splash too.
    */
   splash: z
     .object({ radius: Px, pierce: Int.min(1), damage: DamageSpecSchema.optional() })

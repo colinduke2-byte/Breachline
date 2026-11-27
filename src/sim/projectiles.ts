@@ -11,13 +11,15 @@
  * of the projectile's behaviour (speed, radius, homing, damage type, onHit, splash radius) is read
  * from its interned `ProjectileSpec` (`spec` = index into `CompiledContent.projectileSpecs`).
  *
- * Hit list (PLAN §2.4, G0 F7): each projectile remembers the ids of the units it hit (and of the
- * extra children those hits spawned) in a fixed ring of HIT_LIST_CAP ids, so pierce never hits
- * the same unit (or a sibling it just split off) twice. Past the cap the oldest id is forgotten.
+ * Hit list (PLAN §2.4, G0 F7, G1 F4): each projectile remembers the ids of the units it hit (and
+ * of the extra children those hits spawned) in a fixed ring of `hitCap` ids, so pierce never
+ * hits the same unit (or a sibling it just split off) twice. The world passes
+ * `CompiledContent.hitListCap` (sized from the content's largest pierce and fan-out, bounded by
+ * HIT_LIST_MIN/MAX in constants.ts). Past the cap the oldest id is forgotten.
  *
  * `prevX` / `prevY` are render-only (interpolation) and not snapshotted.
  */
-import { HIT_LIST_CAP } from './constants';
+import { HIT_LIST_MIN } from './constants';
 
 export interface ProjectileStoreSnapshot {
   count: number;
@@ -37,7 +39,7 @@ export interface ProjectileStoreSnapshot {
   homing: number[];
   targets: number[];
   hitCount: number[];
-  /** Per projectile: its ring entries [0, min(hitCount, HIT_LIST_CAP)). */
+  /** Per projectile: its ring entries [0, min(hitCount, hitCap)). */
   hits: number[][];
 }
 
@@ -115,13 +117,17 @@ export class ProjectileStore implements ProjectileView {
   homing: Int32Array;
   /** HIT_GROUND | HIT_AIR. */
   targets: Uint8Array;
-  /** Total hits recorded (the ring position is hitCount % HIT_LIST_CAP). */
+  /** Total hits recorded (the ring position is hitCount % hitCap). */
   hitCount: Int32Array;
-  /** Ring of unit ids, HIT_LIST_CAP per projectile. */
+  /** Ring of unit ids, `hitCap` per projectile. */
   hits: Int32Array;
   alive: Uint8Array;
+  /** Ring size per projectile (ids). Fixed for the store's lifetime. */
+  readonly hitCap: number;
 
-  constructor(capacity = 512) {
+  constructor(capacity = 512, hitCap = HIT_LIST_MIN) {
+    if (!(hitCap >= 1) || hitCap !== (hitCap | 0)) throw new Error(`bad hit-list cap ${hitCap}`);
+    this.hitCap = hitCap;
     this.id = new Int32Array(capacity);
     this.tower = new Int32Array(capacity);
     this.spec = new Int32Array(capacity);
@@ -140,7 +146,7 @@ export class ProjectileStore implements ProjectileView {
     this.homing = new Int32Array(capacity);
     this.targets = new Uint8Array(capacity);
     this.hitCount = new Int32Array(capacity);
-    this.hits = new Int32Array(capacity * HIT_LIST_CAP);
+    this.hits = new Int32Array(capacity * hitCap);
     this.alive = new Uint8Array(capacity);
   }
 
@@ -162,7 +168,7 @@ export class ProjectileStore implements ProjectileView {
       next.set(old);
       cols[f] = next;
     }
-    const hits = new Int32Array(cap * HIT_LIST_CAP);
+    const hits = new Int32Array(cap * this.hitCap);
     hits.set(this.hits);
     this.hits = hits;
   }
@@ -187,8 +193,9 @@ export class ProjectileStore implements ProjectileView {
   /** True if unit `unitId` is in projectile i's hit list. */
   hasHit(i: number, unitId: number): boolean {
     const n = this.hitCount[i] as number;
-    const m = n < HIT_LIST_CAP ? n : HIT_LIST_CAP;
-    const base = i * HIT_LIST_CAP;
+    const cap = this.hitCap;
+    const m = n < cap ? n : cap;
+    const base = i * cap;
     for (let k = 0; k < m; k++) if (this.hits[base + k] === unitId) return true;
     return false;
   }
@@ -196,13 +203,15 @@ export class ProjectileStore implements ProjectileView {
   /** Record a hit (overwrites the oldest entry when the ring is full). */
   addHit(i: number, unitId: number): void {
     const n = this.hitCount[i] as number;
-    this.hits[i * HIT_LIST_CAP + (n % HIT_LIST_CAP)] = unitId;
+    const cap = this.hitCap;
+    this.hits[i * cap + (n % cap)] = unitId;
     this.hitCount[i] = n + 1;
   }
 
   /** Remove dead slots, keeping survivors in order. World-only, once per tick. No allocation. */
   compact(): void {
     if (this.deadCount === 0) return;
+    const cap = this.hitCap;
     let w = 0;
     for (let r = 0; r < this.count; r++) {
       if (this.alive[r] !== 1) continue;
@@ -211,7 +220,10 @@ export class ProjectileStore implements ProjectileView {
           const col = this[MOVED[f] as Moved];
           col[w] = col[r] as number;
         }
-        this.hits.copyWithin(w * HIT_LIST_CAP, r * HIT_LIST_CAP, (r + 1) * HIT_LIST_CAP);
+        // only the used entries matter (hasHit never reads past min(hitCount, cap))
+        const n = this.hitCount[w] as number;
+        const used = n < cap ? n : cap;
+        if (used > 0) this.hits.copyWithin(w * cap, r * cap, r * cap + used);
         this.alive[w] = 1;
       }
       w++;
@@ -228,8 +240,9 @@ export class ProjectileStore implements ProjectileView {
     for (const f of FIELDS) out[f] = Array.from(this[f].subarray(0, n));
     out.hits = [];
     for (let i = 0; i < n; i++) {
-      const m = Math.min(this.hitCount[i] as number, HIT_LIST_CAP);
-      out.hits.push(Array.from(this.hits.subarray(i * HIT_LIST_CAP, i * HIT_LIST_CAP + m)));
+      const cap = this.hitCap;
+      const m = Math.min(this.hitCount[i] as number, cap);
+      out.hits.push(Array.from(this.hits.subarray(i * cap, i * cap + m)));
     }
     return out;
   }
@@ -240,7 +253,9 @@ export class ProjectileStore implements ProjectileView {
     this.deadCount = 0;
     for (const f of FIELDS) (this[f] as Column).set(s[f] as number[]);
     for (let i = 0; i < s.count; i++) {
-      this.hits.set(s.hits[i] ?? [], i * HIT_LIST_CAP);
+      const h = s.hits[i] ?? [];
+      if (h.length > this.hitCap) throw new Error('projectile snapshot hit list exceeds the cap');
+      this.hits.set(h, i * this.hitCap);
       this.prevX[i] = this.x[i] as number;
       this.prevY[i] = this.y[i] as number;
     }
