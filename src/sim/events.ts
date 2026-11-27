@@ -1,0 +1,248 @@
+/**
+ * Sim → outside world events. FROZEN at G1 (names and payload fields). Adding a new event is an
+ * additive change (opus-engineer + flagged at the next gate); renaming or removing one is not.
+ *
+ * Semantics (frozen):
+ * - Events are QUEUED during a tick and FLUSHED, in emission order, at the end of `world.tick()`.
+ *   Listeners therefore always see a consistent end-of-tick state.
+ * - Payload objects are POOLED and reused next tick. A listener must copy any field it wants to
+ *   keep (`{ ...e }`) and must never hold a reference to the payload.
+ * - Listeners must not mutate sim state. They may `world.enqueue()` commands (applied next tick).
+ * - Ids: `unitId` and `towerId` are integers, never reused within a match. `-1` means "none"
+ *   (e.g. `towerId` of a pop caused by a support drop, `parentId` of a unit spawned by a round).
+ * - Unit identity across pops: when a layer pops, its FIRST child keeps the parent's `unitId`
+ *   (so lock-on beams and projectile hit-lists keep tracking it); each additional child is a new
+ *   unit with `unitSpawned.parentId` = the parent's id. A unit with no children emits
+ *   `unitRemoved { reason: 'destroyed' }`.
+ * - `modifiers` fields are bitmasks (see `masks.ts`).
+ */
+import type { CommandType, RejectReason } from './commands';
+
+export type CashReason =
+  | 'pop'
+  | 'roundBonus'
+  | 'towerBought'
+  | 'upgradeBought'
+  | 'towerSold'
+  | 'economy'
+  | 'ability'
+  | 'supportDrop'
+  | 'sandbox';
+
+export type LivesReason = 'leak' | 'regen' | 'ability' | 'supportDrop' | 'sandbox';
+
+export interface SimEventMap {
+  unitSpawned: {
+    unitId: number;
+    unitType: string;
+    lane: string;
+    modifiers: number;
+    /** -1 when spawned by a round group. */
+    parentId: number;
+    x: number;
+    y: number;
+  };
+  /**
+   * One LAYER destroyed (its HP reached 0; multi-HP shells emit this once, not per HP).
+   * Children are announced by `unitSpawned` (extra children) right after it.
+   */
+  layerPopped: {
+    unitId: number;
+    /** The layer type that was destroyed. */
+    unitType: string;
+    /** Tower credited with the pop, -1 if none. */
+    towerId: number;
+    x: number;
+    y: number;
+    /** Cash paid for this pop (after freeplay scaling). */
+    cash: number;
+  };
+  unitRemoved: { unitId: number; reason: 'destroyed' | 'leaked' };
+  unitLeaked: { unitId: number; unitType: string; livesLost: number };
+  towerPlaced: { towerId: number; towerType: string; x: number; y: number; cost: number };
+  towerUpgraded: { towerId: number; towerType: string; path: 0 | 1; tier: number; cost: number };
+  towerSold: { towerId: number; towerType: string; refund: number };
+  projectileFired: {
+    towerId: number;
+    behaviorId: string;
+    projectileId: number;
+    x: number;
+    y: number;
+    dirX: number;
+    dirY: number;
+    visualKey: string;
+  };
+  /** `hasPoint` false → x/y are the tower position. */
+  abilityUsed: { towerId: number; abilityId: string; hasPoint: boolean; x: number; y: number };
+  supportDropUsed: { dropId: string; hasPoint: boolean; x: number; y: number };
+  cashChanged: { cash: number; delta: number; reason: CashReason };
+  livesChanged: { lives: number; delta: number; reason: LivesReason };
+  roundStarted: { round: number };
+  roundEnded: { round: number; bonus: number };
+  gameWon: { round: number };
+  gameLost: { round: number };
+  speedChanged: { speed: number };
+  /** One per applied command, in application order. */
+  commandResult: { seq: number; command: CommandType; ok: boolean; reason: RejectReason | null };
+}
+
+export type SimEventType = keyof SimEventMap;
+export type SimEventOf<K extends SimEventType> = { type: K } & SimEventMap[K];
+export type SimEvent = { [K in SimEventType]: SimEventOf<K> }[SimEventType];
+
+/** Default payloads; also the pool factory. Every field is overwritten on emit. */
+const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
+  unitSpawned: () => ({
+    type: 'unitSpawned',
+    unitId: -1,
+    unitType: '',
+    lane: '',
+    modifiers: 0,
+    parentId: -1,
+    x: 0,
+    y: 0,
+  }),
+  layerPopped: () => ({
+    type: 'layerPopped',
+    unitId: -1,
+    unitType: '',
+    towerId: -1,
+    x: 0,
+    y: 0,
+    cash: 0,
+  }),
+  unitRemoved: () => ({ type: 'unitRemoved', unitId: -1, reason: 'destroyed' }),
+  unitLeaked: () => ({ type: 'unitLeaked', unitId: -1, unitType: '', livesLost: 0 }),
+  towerPlaced: () => ({ type: 'towerPlaced', towerId: -1, towerType: '', x: 0, y: 0, cost: 0 }),
+  towerUpgraded: () => ({
+    type: 'towerUpgraded',
+    towerId: -1,
+    towerType: '',
+    path: 0,
+    tier: 0,
+    cost: 0,
+  }),
+  towerSold: () => ({ type: 'towerSold', towerId: -1, towerType: '', refund: 0 }),
+  projectileFired: () => ({
+    type: 'projectileFired',
+    towerId: -1,
+    behaviorId: '',
+    projectileId: -1,
+    x: 0,
+    y: 0,
+    dirX: 0,
+    dirY: 0,
+    visualKey: '',
+  }),
+  abilityUsed: () => ({
+    type: 'abilityUsed',
+    towerId: -1,
+    abilityId: '',
+    hasPoint: false,
+    x: 0,
+    y: 0,
+  }),
+  supportDropUsed: () => ({ type: 'supportDropUsed', dropId: '', hasPoint: false, x: 0, y: 0 }),
+  cashChanged: () => ({ type: 'cashChanged', cash: 0, delta: 0, reason: 'pop' }),
+  livesChanged: () => ({ type: 'livesChanged', lives: 0, delta: 0, reason: 'leak' }),
+  roundStarted: () => ({ type: 'roundStarted', round: 0 }),
+  roundEnded: () => ({ type: 'roundEnded', round: 0, bonus: 0 }),
+  gameWon: () => ({ type: 'gameWon', round: 0 }),
+  gameLost: () => ({ type: 'gameLost', round: 0 }),
+  speedChanged: () => ({ type: 'speedChanged', speed: 1 }),
+  commandResult: () => ({
+    type: 'commandResult',
+    seq: -1,
+    command: 'startRound',
+    ok: true,
+    reason: null,
+  }),
+};
+
+export const SIM_EVENT_TYPES = Object.keys(DEFAULTS) as SimEventType[];
+
+type Listener<K extends SimEventType> = (e: SimEventOf<K>) => void;
+type AnyListener = (e: SimEvent) => void;
+
+/**
+ * Pooled, typed event queue. The sim calls `push(type)` and fills every field of the returned
+ * object; `flush()` dispatches in order and recycles the payloads. Steady state: zero allocations.
+ */
+export class EventQueue {
+  private readonly pools = new Map<SimEventType, SimEvent[]>();
+  private readonly used = new Map<SimEventType, number>();
+  private queue: SimEvent[] = [];
+  private length = 0;
+  private readonly listeners = new Map<SimEventType, Listener<never>[]>();
+  private anyListeners: AnyListener[] = [];
+  private flushing = false;
+
+  /** Get a pooled payload for `type`. The caller MUST set every field. Sim-internal. */
+  push<K extends SimEventType>(type: K): SimEventOf<K> {
+    if (this.flushing) throw new Error(`event "${type}" emitted during flush`);
+    let pool = this.pools.get(type);
+    if (!pool) this.pools.set(type, (pool = []));
+    const n = this.used.get(type) ?? 0;
+    let e = pool[n] as SimEventOf<K> | undefined;
+    if (!e) {
+      e = DEFAULTS[type]() as SimEventOf<K>;
+      pool.push(e as SimEvent);
+    }
+    this.used.set(type, n + 1);
+    if (this.length < this.queue.length) this.queue[this.length] = e as SimEvent;
+    else this.queue.push(e as SimEvent);
+    this.length++;
+    return e;
+  }
+
+  /** Number of queued events. */
+  get pending(): number {
+    return this.length;
+  }
+
+  /** Dispatch queued events in order, then recycle payloads. Called by `world.tick()`. */
+  flush(): void {
+    this.flushing = true;
+    try {
+      for (let i = 0; i < this.length; i++) {
+        const e = this.queue[i] as SimEvent;
+        const ls = this.listeners.get(e.type);
+        if (ls) for (let j = 0; j < ls.length; j++) (ls[j] as AnyListener)(e);
+        for (let j = 0; j < this.anyListeners.length; j++) (this.anyListeners[j] as AnyListener)(e);
+      }
+    } finally {
+      this.length = 0;
+      this.used.clear();
+      this.flushing = false;
+    }
+  }
+
+  /** Drop queued events without dispatching (used by `restore`). */
+  clear(): void {
+    this.length = 0;
+    this.used.clear();
+  }
+
+  /** Subscribe to one event type. Returns an unsubscribe function. */
+  on<K extends SimEventType>(type: K, fn: Listener<K>): () => void {
+    let ls = this.listeners.get(type);
+    if (!ls) this.listeners.set(type, (ls = []));
+    ls.push(fn as Listener<never>);
+    return () => {
+      const cur = this.listeners.get(type);
+      if (cur)
+        this.listeners.set(
+          type,
+          cur.filter((f) => f !== (fn as Listener<never>)),
+        );
+    };
+  }
+
+  /** Subscribe to every event (debug overlay, replay recorder, tests). */
+  onAny(fn: AnyListener): () => void {
+    this.anyListeners.push(fn);
+    return () => {
+      this.anyListeners = this.anyListeners.filter((f) => f !== fn);
+    };
+  }
+}
