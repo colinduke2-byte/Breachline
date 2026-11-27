@@ -126,3 +126,9 @@
 - **Contracts touched:** no frozen contract changed. `port.ts`, the HUD, sim events, schemas and the behavior interface are untouched. Additive changes: `window.__breachlineTest` (a `GameTestHook`; `window.__breachline` is still the Phaser.Game), and `assetUrl` now returns base64 data URIs (`toLoadableUrl` export) in `src/game/assets/manifest.ts`.
 - Known gaps: Storm Gatling's `buffTowers` effect is not implemented in the sim yet, so using the ability toasts "Coming soon". The camera shake moves the HUD too (main camera). `unitLeaked` has no position, so the leak flash plays at every ground exit. iPad in desktop-mode Safari is detected as PC (use `?touch=1`). WebKit was not run (no browser available here). Phase 1 runs `unlockAll`, so the T3/T4 XP gates are not exercised in play (they are covered in simPort tests).
 - Suggested Sonnet tasks: (1) settings panel behind the pause button (volume, Graphics Low → `Effects(reducedEffects)`), (2) floating "+$N" text and a muzzle flash on `projectileFired`, (3) per-tower e2e screenshots for upgraded heads (a3/a4/b3/b4) once more towers exist.
+
+## G1-fix-sonnet (F1: e2e touch/mouse flow)
+- tests/e2e/play.spec.ts: expected flow now comes from `info.project.use.hasTouch`, not the project name, so `iphone-13-landscape` expects touch and the `touch === (tag === 'pixel7')` assertion is gone.
+- Added a ready wait (sim in `build` phase and canvas laid out) before the first interaction, to make the WebKit/iPhone path less timing dependent.
+- Only desktop-chromium and pixel-7-landscape write to the committed docs/screens/p1-03-*.png; other projects write to the Playwright output dir.
+- Local: desktop-chromium and pixel-7-landscape pass (7 passed, 1 skipped). iPhone/WebKit not run locally; needs GitHub CI. TODO: if a WebKit-only failure appears, escalate to opus.
