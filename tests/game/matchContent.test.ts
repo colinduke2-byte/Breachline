@@ -6,7 +6,7 @@ describe('buildMatchContent', () => {
   it("'authored' caps finalRound at the authored round count without touching data", () => {
     const c = buildMatchContent(standardContent, { finalRound: 'authored' });
     const authored = c.roundSets[0]!.rounds.length;
-    expect(c.difficulties.find((d) => d.id === 'medium')!.finalRound).toBe(authored);
+    expect(c.difficulties.find((d) => d.id === 'medium')!.finalRound).toBe(Math.min(60, authored));
     expect(standardContent.difficulties!.find((d) => d.id === 'medium')!.finalRound).toBe(60);
   });
   it("'data' keeps the difficulty values; a number caps them", () => {
