@@ -1,0 +1,27 @@
+/**
+ * The standard content bundle (Phase 1 slice): rules + difficulties + units + towers + rounds +
+ * maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
+ * It is `partial` until Phase 2 fills rounds up to each difficulty's `finalRound`.
+ * Same shape as `./examples/index.ts`.
+ */
+import { difficulties } from './difficulties';
+import dustfallMineJson from './maps/dustfall-mine.json';
+import { standardRounds } from './rounds/standard';
+import { rules } from './rules';
+import { MapDefSchema, type GameContentInput } from './schemas';
+import { pulseTurret } from './towers/pulse';
+import { units } from './units';
+
+/** Parsed (not cast) so a malformed map JSON fails loudly at import. */
+export const dustfallMine = MapDefSchema.parse(dustfallMineJson);
+
+export { pulseTurret, standardRounds, units };
+
+export const standardContent: GameContentInput = {
+  rules,
+  difficulties,
+  units,
+  towers: [pulseTurret],
+  roundSets: [standardRounds],
+  maps: [dustfallMine],
+};
