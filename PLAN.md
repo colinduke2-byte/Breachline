@@ -108,7 +108,7 @@ Children inherit `camo`, `regen` and `flying`. Visual tells:
 
 Rounds 1–14 must be beatable by any single tower type, so new players aren't stuck. **RBE** (Red Bloon Equivalent; here, total layers) is computed automatically from the data and used for leak damage, round budgets and balance reports.
 
-### 1.4 Towers (8 for v1.0)
+### 1.4 Towers (9 for v1.0)
 
 Every tower has: cost, footprint radius, range, attack interval, damage, pierce, damage type, `targets: ground | air | both`, camo detection (bool), and targeting modes (**First / Last / Strong / Close**).
 
