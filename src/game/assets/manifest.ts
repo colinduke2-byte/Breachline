@@ -28,10 +28,37 @@ const unit = (id: string): AssetEntry[] => [
   e(`unit-${id}-pop-1`, `units/unit-${id}-pop-1.svg`, 64, 64),
 ];
 
+/** Boss: body, 3 damage overlays (`-dmg-0..2`) and a 4-frame explosion (`-pop-0..3`). */
+const bossUnit = (id: string, size: number): AssetEntry[] => [
+  e(`unit-${id}`, `units/unit-${id}.svg`, size, size),
+  ...[0, 1, 2].map((i) => e(`unit-${id}-dmg-${i}`, `units/unit-${id}-dmg-${i}.svg`, size, size)),
+  ...[0, 1, 2, 3].map((i) => e(`unit-${id}-pop-${i}`, `units/unit-${id}-pop-${i}.svg`, size, size)),
+];
+
 export const manifest: readonly AssetEntry[] = [
   ...unit('spark'),
   ...unit('drone'),
   ...unit('striker'),
+
+  // units (P2-12) -- append-only block; keep separate from other builders' entries
+  ...unit('racer'),
+  ...unit('swarmer'),
+  ...unit('void'),
+  ...unit('cryo'),
+  ...unit('hybrid'),
+  ...unit('plated'),
+  ...unit('prism'),
+  ...unit('bulwark'),
+  ...bossUnit('carrier', 128),
+  ...bossUnit('dreadnought', 192),
+  ...bossUnit('titan', 256),
+  e('fx-camo', 'fx/fx-camo.svg', 64, 64),
+  e('fx-regen', 'fx/fx-regen.svg', 64, 64),
+  e('fx-flying', 'fx/fx-flying.svg', 64, 64),
+  e('fx-frozen', 'fx/fx-frozen.svg', 64, 64),
+  e('fx-burn', 'fx/fx-burn.svg', 64, 64),
+  e('fx-stun', 'fx/fx-stun.svg', 64, 64),
+  // end units (P2-12)
 
   e('tower-pulse', 'towers/pulse-base.svg', 96, 96),
   e('tower-pulse-head', 'towers/pulse-head-base.svg', 96, 96),
