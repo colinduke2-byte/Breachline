@@ -55,6 +55,11 @@ export function formatStatValue(value: number, unit: StatDeltaVM['unit']): strin
       return `${Number(value.toFixed(2))}s`;
     case 'px':
       return `${Math.round(value)}`;
+    // P2-02 (G1 F6): money and percentages
+    case '$':
+      return `$${Number.isInteger(value) ? value : Number(value.toFixed(2))}`;
+    case '%':
+      return `${Number(value.toFixed(1))}%`;
     default:
       return Number.isInteger(value) ? `${value}` : `${Number(value.toFixed(2))}`;
   }

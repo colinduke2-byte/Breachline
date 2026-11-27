@@ -386,6 +386,22 @@ export class Hud {
       );
       uy += 52;
     }
+    // P2-02 (G1 F6): economy towers with pickups or a vault
+    if (sel.canCollect) {
+      c.add(
+        makeButton(s, {
+          x: PAD,
+          y: uy - 4,
+          w: INNER_W,
+          h: 48,
+          label: `Collect ${formatCash(sel.collectable)}`,
+          fill: C.cyan,
+          shade: C.cyanDark,
+          onClick: () => this.port.collect(sel.towerId),
+        }),
+      );
+      uy += 52;
+    }
 
     const sellY = MID_BOTTOM - 48;
     const colW = (INNER_W - CARD_GAP) / 2;

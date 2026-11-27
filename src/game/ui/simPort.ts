@@ -19,6 +19,7 @@
  */
 import { tierIndex } from '@data/patch';
 import type { DamageType, TargetingMode, TowerDef, TowerLoadout } from '@data/schemas';
+import { economyCollectable, hasCollectable } from '@sim/behaviors/economy'; // P2-02
 import type { CommandResult } from '@sim/commands';
 import { isUndoSale, priceOf, sellValue } from '@sim/economy';
 import type { SimEventMap } from '@sim/events';
@@ -88,6 +89,8 @@ export class SimUiPort implements UiPort {
   private totalPops = 0;
   /** Pop count of the selected tower as last shown (throttled). */
   private shownPops = 0;
+  /** P2-02: collectable cash of the selected tower as last shown. */
+  private shownCollectable = 0;
   // Last-seen soft values (change detection without allocating).
   private seenCash = NaN;
   private seenLives = NaN;
@@ -147,6 +150,13 @@ export class SimUiPort implements UiPort {
     if (this.selectedId !== null && this.clock - this.lastPopsRefresh >= this.opts.popsRefreshMs) {
       const t = this.w.getTower(this.selectedId);
       if (t && t.state.pops !== this.shownPops) soft = true;
+    }
+    // P2-02: pickups / vault growth on the selected economy tower (no event announces them)
+    if (this.selectedId !== null && this.vm.selected?.canCollect) {
+      const t = this.w.getTower(this.selectedId);
+      if (t && economyCollectable(t.loadout, t.state.behaviors).cash !== this.shownCollectable) {
+        soft = true;
+      }
     }
 
     if (this.hard || (soft && this.clock - this.lastBuild >= this.opts.softRefreshMs)) {
@@ -348,6 +358,14 @@ export class SimUiPort implements UiPort {
     this.w.enqueue({ type: 'useAbility', towerId, abilityId });
   }
 
+  /** P2-02 (G1 F6): collect an economy tower's pickups / vault. */
+  collect(towerId: number): void {
+    const r = this.w.check({ type: 'collectTower', towerId });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.w.enqueue({ type: 'collectTower', towerId });
+  }
+
   restart(): void {
     for (const off of this.offWorld) off();
     this.offWorld = [];
@@ -538,6 +556,8 @@ export class SimUiPort implements UiPort {
     const undo = isUndoSale(st.used, st.placedEpoch, s.epoch, s.phase === 'build');
     this.shownPops = st.pops;
     this.lastPopsRefresh = this.clock;
+    const canCollect = hasCollectable(loadout); // P2-02
+    this.shownCollectable = canCollect ? economyCollectable(loadout, st.behaviors).cash : 0;
     const tiers: [number, number] = [st.tiers[0] as number, st.tiers[1] as number];
     return {
       towerId: st.id,
@@ -554,6 +574,8 @@ export class SimUiPort implements UiPort {
       targeting: st.targeting as TargetingModeVM,
       targetingModes: [...def.targetingModes] as TargetingModeVM[],
       hasTargeting: def.targetingModes.length > 0,
+      canCollect,
+      collectable: this.shownCollectable,
       paths: [
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 0),
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 1),

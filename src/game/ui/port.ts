@@ -26,8 +26,12 @@ export interface StatDeltaVM {
   label: string;
   from: number;
   to: number;
-  /** Display unit hint: 's' for seconds, '' for plain counts, 'px' for range. */
-  unit: 's' | 'px' | '';
+  /**
+   * Display unit hint: 's' for seconds, '' for plain counts, 'px' for range. P2-02 (G1 F6):
+   * '$' for money (income, payouts; `from`/`to` are dollars) and '%' for percentages (interest,
+   * slow, buff strength; `from`/`to` are already percent, e.g. 5 for 5%).
+   */
+  unit: 's' | 'px' | '' | '$' | '%';
   /** True if a bigger value is better (range, pierce); false for intervals. Used for green/red color. */
   higherIsBetter: boolean;
 }
@@ -70,6 +74,14 @@ export interface SelectedTowerVM {
   targetingModes: TargetingModeVM[];
   /** False for towers with no targeting (e.g. economy). Same as `targetingModes.length > 0`. */
   hasTargeting: boolean;
+  /**
+   * P2-02 (G1 F6). True for towers the player collects from by hand (an economy behavior with
+   * ore pickups or a vault): show the Collect button. False for everything else, including
+   * Auto-Collect extractors without a vault.
+   */
+  canCollect: boolean;
+  /** Cash waiting to be collected (pickups + vault), whole dollars. 0 when `!canCollect`. */
+  collectable: number;
   paths: [UpgradeSlotVM, UpgradeSlotVM];
 }
 
@@ -138,6 +150,8 @@ export interface UiActions {
   startOrFastForward(): void;
   setAutoStart(on: boolean): void;
   useAbility(towerId: number, abilityId: string): void;
+  /** P2-02 (G1 F6). Collect pickups / the vault of an economy tower (`canCollect`). */
+  collect(towerId: number): void;
   restart(): void;
   dismissToast(id: number): void;
 }

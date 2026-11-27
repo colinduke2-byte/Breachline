@@ -12,11 +12,12 @@
  *      b. match timers: ability cooldowns, timed-effect and buff durations (Phase 2); expired
  *         timed effects end here
  *   4. recompute buffs / auras into each tower's `buffs` (Phase 2 slot; runs in every phase)
- *   5. tower behaviors `update` (ascending tower id)
+ *   5. tower behaviors `update` (ascending tower id), then the `world.drones` view is rebuilt
  *   6. projectiles, every phase (fire order): homing re-aim, move, swept collision → damage
  *      pipeline, expiry
- *   7. round phase only: status ticks (burn damage, freeze/stun expiry) and regen (Phase 2), then
- *      units move; leaks cost lives; lives ≤ 0 → `gameLost`
+ *   7. round phase only: status ticks (burn damage, freeze/stun expiry; Phase 2) and regen growth
+ *      (P2-02 `stepRegen`), then units move (× the freeplay speed scale); leaks cost lives;
+ *      lives ≤ 0 → `gameLost`
  *   8. compact the unit store and the projectile pool (dead removed; survivors keep their order)
  *   9. round phase only: round end check → bonus cash, `roundEnded`, maybe `gameWon`
  *  10. aggregated pop `cashChanged`, `tick++`, flush events
@@ -51,6 +52,9 @@
  *   world.projectiles: ProjectileView  per projectile slot i < projectiles.count
  *     id, x, y, prevX, prevY (same interpolation), dirX/dirY (sprite angle =
  *     Math.atan2(dirY, dirX)), visual[i] → world.projectileVisualKeys[visual[i]], tower[i]
+ *   world.drones: DroneView (P2-02)    per drone i < drones.count: key[i] (stable sprite key),
+ *     tower, x, y, prevX, prevY (same interpolation), dirX/dirY (heading), visual[i] →
+ *     world.droneVisualKeys[visual[i]]. See src/sim/drones.ts.
  *   world.towerList()                  towers in ascending id; `.state` has x, y, type, tiers,
  *     targeting and aimX/aimY: the normalized facing (turret angle = Math.atan2(aimY, aimX);
  *     (0, -1) = never aimed yet). Facing snaps; tween it in the renderer if you like.
@@ -80,6 +84,7 @@ import {
   type TowerLoadout,
 } from '@data/schemas';
 import { createDefaultRegistry } from './behaviors';
+import { writeDrones, type DroneState } from './behaviors/drone'; // P2-02
 import type { BehaviorRegistry } from './behaviors/registry';
 import {
   NO_UNIT,
@@ -109,9 +114,12 @@ import {
   MOD_CAMO,
   MOD_FLYING,
   MOD_FORTIFIED,
+  MOD_REGEN,
   damageMask,
   modifierMask,
 } from './masks';
+import { DroneStore, type DroneView } from './drones'; // P2-02
+import { buildRegenTable, regenParent } from './modifiers'; // P2-02
 import { checkPlacement } from './placement';
 import {
   HIT_AIR,
@@ -121,6 +129,13 @@ import {
   type ProjectileView,
 } from './projectiles';
 import { Rng, type RngState } from './rng';
+import {
+  groundLaneFor,
+  neutralScaling,
+  roundScaling,
+  usesLaneCursor,
+  type RoundScaling,
+} from './rounds'; // P2-02
 import { SpatialGrid, sortIndices } from './spatial';
 import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade } from './upgrades';
@@ -372,6 +387,18 @@ export class World {
   private towers: TowerRuntime[] = [];
   private pending: QueuedCommand[] = [];
   private readonly ctx: BehaviorContext;
+  // ── P2-02 ──
+  /** Freeplay scaling of the current round (derived from state; recomputed on round start/restore). */
+  private readonly scaling: RoundScaling;
+  /** `buildRegenTable(content.units)` (src/sim/modifiers.ts). */
+  private readonly regenTable: Int32Array;
+  /** Per unit type: full HP of every boss layer inside it (bossDamaged.belowHp). Per round. */
+  private bossBelow: Float64Array;
+  private readonly droneStore = new DroneStore();
+  /** Drone visual keys (first-seen order over the content) and their indices. */
+  private readonly droneKeys: string[] = [];
+  private readonly droneKeyIndex = new Map<string, number>();
+  // ── end P2-02 ──
 
   constructor(config: WorldConfig, seed: number) {
     this.seed = seed >>> 0;
@@ -391,6 +418,11 @@ export class World {
     this.grid = new SpatialGrid(this.content.map.size.w, this.content.map.size.h, GRID_CELL);
     this.proj = new ProjectileStore(512, this.content.hitListCap);
     this.ctx = this.makeContext();
+    // P2-02
+    this.scaling = neutralScaling(this.content.rules);
+    this.regenTable = buildRegenTable(this.content.units);
+    this.bossBelow = this.computeBossBelow();
+    this.internDroneKeys();
 
     const d = this.content.difficulty;
     this.s = {
@@ -433,6 +465,16 @@ export class World {
   /** Read-only view of the projectiles in flight (see the header). */
   get projectiles(): ProjectileView {
     return this.proj;
+  }
+
+  /** P2-02. Read-only view of every drone (render layer; see src/sim/drones.ts). */
+  get drones(): DroneView {
+    return this.droneStore;
+  }
+
+  /** P2-02. `DroneView.visual` → visual key (atlas frame). */
+  get droneVisualKeys(): readonly string[] {
+    return this.droneKeys;
   }
 
   /** `ProjectileView.visual` → visual key (atlas frame). */
@@ -513,9 +555,11 @@ export class World {
       }
       // 4. buff / aura recompute (Phase 2)
       this.stepBehaviors(); // 5
+      this.refreshDrones(); // 5 (P2-02: render view of the drones)
       this.stepProjectiles(); // 6
       if (s.phase === 'round' && !this.isOver) {
         // 7. status ticks + regen (Phase 2), then movement
+        this.stepRegen(); // P2-02
         this.stepUnits();
         this.grid.invalidate();
       }
@@ -579,6 +623,8 @@ export class World {
       return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers));
     });
     this.roundDef = this.s.round > 0 ? this.roundFor(this.s.round) : null;
+    this.updateScaling(); // P2-02
+    this.refreshDrones(); // P2-02
   }
 
   // ── commands ─────────────────────────────────────────────────────────────────────────────
@@ -799,6 +845,8 @@ export class World {
       case 'sellTower': {
         const i = this.towers.findIndex((x) => x.state.id === cmd.towerId);
         const t = this.towers[i] as TowerRuntime;
+        // P2-02: selling collects pickups / the vault first (economy behaviors)
+        for (let b = 0; b < t.loadout.behaviors.length; b++) this.signal(t, b, SIGNAL_COLLECT, 0);
         const undo = isUndoSale(t.state.used, t.state.placedEpoch, s.epoch, s.phase === 'build');
         const refund = sellValue(t.state.spent, undo, this.content.rules);
         this.towers.splice(i, 1);
@@ -1035,6 +1083,7 @@ export class World {
     s.roundTick = 0;
     s.autoStartTick = -1;
     this.roundDef = this.roundFor(s.round);
+    this.updateScaling(); // P2-02
     s.groupSpawned = this.roundDef ? this.roundDef.groups.map(() => 0) : [];
     const e = this.events.push('roundStarted');
     e.round = s.round;
@@ -1120,7 +1169,7 @@ export class World {
         const grp = r.groups[g] as (typeof r.groups)[number];
         let n = s.groupSpawned[g] as number;
         while (n < grp.count && s.roundTick >= spawnTick(grp.delay, grp.spacing, n)) {
-          this.spawnFromGroup(grp.unit, grp.modifiers, grp.lane);
+          this.spawnFromGroup(grp.unit, grp.modifiers, grp.lane, g);
           n++;
         }
         s.groupSpawned[g] = n;
@@ -1129,30 +1178,38 @@ export class World {
     s.roundTick++;
   }
 
-  private spawnFromGroup(unitId: string, modifiers: readonly ModifierKey[], lane: string): void {
+  private spawnFromGroup(
+    unitId: string,
+    modifiers: readonly ModifierKey[],
+    lane: string,
+    group: number,
+  ): void {
     const c = this.content;
     const type = c.unitIndex.get(unitId) as number;
     const cu = c.units[type] as (typeof c.units)[number];
     let mods = modifierMask(modifiers);
     if (cu.def.boss && this.ruleMods.forceFortifiedBosses) mods |= MOD_FORTIFIED;
+    // P2-02: lane rules in src/sim/rounds.ts
     let laneIdx: number;
     if (mods & MOD_FLYING) laneIdx = c.airLane;
-    else if (lane === 'ground-0' || lane === 'ground-1') {
-      laneIdx = c.groundLanes[Number(lane.charAt(7)) % c.groundLanes.length] as number;
-    } else {
-      laneIdx = c.groundLanes[this.s.laneCursor++ % c.groundLanes.length] as number;
+    else {
+      const alt = c.map.laneAlternation;
+      laneIdx = groundLaneFor(lane, c.groundLanes, alt, this.s.round, group, this.s.laneCursor);
+      if (usesLaneCursor(lane, alt)) this.s.laneCursor++;
     }
     this.spawnUnit(type, type, laneIdx, 0, this.layerHp(type, mods), mods, -1, 0);
   }
 
   /**
    * Full HP of one layer of `type` with modifiers `mods`: authored hp × 2 if fortified × rules
-   * `unitHpMul`, rounded up. The single place layer HP is computed (round spawns and pops), so
-   * Phase 3 freeplay scaling goes here.
+   * `unitHpMul` × the freeplay HP scale of the current round (P2-02, src/sim/rounds.ts), rounded
+   * up. The single place layer HP is computed (round spawns, pops, regen growth).
    */
   private layerHp(type: number, mods: number): number {
     const def = (this.content.units[type] as (typeof this.content.units)[number]).def;
-    return Math.ceil(def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul);
+    return Math.ceil(
+      def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul * this.scaling.hpMul,
+    );
   }
 
   /** Append a unit at full HP (`hp` includes every multiplier; it is also the layer's maxHp). */
@@ -1172,6 +1229,7 @@ export class World {
     const lane = this.content.lanes[laneIdx] as (typeof this.content.lanes)[number];
     const seg = lane.locate(distance, segHint);
     u.seg[i] = seg;
+    u.regen[i] = this.content.rules.regenInterval; // P2-02
     const x = lane.xAt(distance, seg);
     const y = lane.yAt(distance, seg);
     u.x[i] = x;
@@ -1232,7 +1290,7 @@ export class World {
       if (u.alive[i] !== 1) continue;
       const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
       const lane = c.lanes[u.lane[i] as number] as (typeof c.lanes)[number];
-      const d = (u.distance[i] as number) + cu.speedPx * DT;
+      const d = (u.distance[i] as number) + cu.speedPx * this.scaling.speedMul * DT; // P2-02 scale
       u.distance[i] = d;
       if (d >= lane.length) {
         this.leak(i);
@@ -1394,7 +1452,7 @@ export class World {
       popped++;
       u.hp[i] = 0;
       if (cu.def.boss) this.emitBossDamaged(i);
-      const cash = c.rules.cashPerLayer;
+      const cash = this.scaling.popCash; // P2-02: freeplay pop income
       this.creditPop(cash);
       if (credit) credit.state.pops++;
       const kids = cu.children;
@@ -1424,6 +1482,7 @@ export class World {
       u.hp[i] = chp;
       u.maxHp[i] = chp;
       u.mods[i] = childMods;
+      u.regen[i] = c.rules.regenInterval; // P2-02: a pop restarts the regen countdown
       if (proj >= 0)
         for (let e = extraFrom; e < extraTo; e++) this.proj.addHit(proj, u.id[e] as number);
       if (!(raw > 0)) return popped;
@@ -1484,6 +1543,9 @@ export class World {
     e.unitId = u.id[i] as number;
     e.hp = u.hp[i] as number;
     e.maxHp = u.maxHp[i] as number;
+    const type = u.type[i] as number;
+    e.unitType = (this.content.units[type] as (typeof this.content.units)[number]).def.id; // P2-02
+    e.belowHp = this.bossBelow[type] as number; // P2-02
   }
 
   /**
@@ -1699,6 +1761,104 @@ export class World {
       this.hitUnit(near[q] as number, amount, dmg, towerId, credit, -1);
   }
 
+  // ── P2-02: modifiers, freeplay scaling, drones ──────────────────────────────────────────
+
+  /**
+   * Regen (tick step 7, round phase, before movement; src/sim/modifiers.ts). A live MOD_REGEN unit
+   * below its origin counts down `regen[i]`; at 0 it grows one layer (`regenParent`) at full HP,
+   * keeps its id, position and modifiers, and restarts the countdown. Emits `unitRegrew`.
+   * Allocation-free.
+   */
+  private stepRegen(): void {
+    const u = this.store;
+    const c = this.content;
+    const n = c.units.length;
+    const interval = c.rules.regenInterval;
+    for (let i = 0; i < u.count; i++) {
+      if (u.alive[i] !== 1 || ((u.mods[i] as number) & MOD_REGEN) === 0) continue;
+      const type = u.type[i] as number;
+      const up = regenParent(this.regenTable, n, u.origin[i] as number, type);
+      if (up < 0) continue;
+      const left = (u.regen[i] as number) - DT;
+      if (left > 1e-9) {
+        u.regen[i] = left;
+        continue;
+      }
+      u.type[i] = up;
+      const hp = this.layerHp(up, u.mods[i] as number);
+      u.hp[i] = hp;
+      u.maxHp[i] = hp;
+      u.regen[i] = interval;
+      const e = this.events.push('unitRegrew');
+      e.unitId = u.id[i] as number;
+      e.unitType = (c.units[up] as (typeof c.units)[number]).def.id;
+    }
+  }
+
+  /** Recompute the round's freeplay scaling (and what depends on it) from the state. */
+  private updateScaling(): void {
+    const s = this.s;
+    const c = this.content;
+    const before = this.scaling.hpMul;
+    roundScaling(c.rules, s.round, c.difficulty.finalRound, s.freeplay, this.scaling);
+    if (this.scaling.hpMul !== before) this.bossBelow = this.computeBossBelow();
+  }
+
+  /** `bossBelow[t]` = full HP (current scaling, unfortified) of every boss layer inside type t. */
+  private computeBossBelow(): Float64Array {
+    const units = this.content.units;
+    const out = new Float64Array(units.length).fill(-1);
+    const below = (t: number): number => {
+      if ((out[t] as number) >= 0) return out[t] as number;
+      let sum = 0;
+      for (const ch of (units[t] as (typeof units)[number]).children) {
+        const cu = units[ch.type] as (typeof units)[number];
+        sum += ch.count * ((cu.def.boss ? this.layerHp(ch.type, 0) : 0) + below(ch.type));
+      }
+      out[t] = sum;
+      return sum;
+    };
+    for (let t = 0; t < units.length; t++) below(t);
+    return out;
+  }
+
+  /** Visual keys of every drone behavior the content can produce (render atlas frames). */
+  private internDroneKeys(): void {
+    const add = (b: { kind: string; visualKey?: string }): void => {
+      if (b.kind !== 'drone' || !b.visualKey || this.droneKeyIndex.has(b.visualKey)) return;
+      this.droneKeyIndex.set(b.visualKey, this.droneKeys.length);
+      this.droneKeys.push(b.visualKey);
+    };
+    const scan = (l: TowerLoadout): void => {
+      for (const b of l.behaviors) add(b);
+      for (const a of l.abilities)
+        for (const fx of a.effects) if (fx.effect === 'addBehavior') add(fx.behavior);
+    };
+    for (const t of this.content.towers.values()) for (const l of t.loadouts) if (l) scan(l);
+    for (const h of this.content.heroes.values()) {
+      scan(h.base);
+      for (const lvl of h.levels) for (const b of lvl.patch.addBehavior) add(b);
+    }
+  }
+
+  /** Rebuild `world.drones` from the drone behaviors' states (after tick step 5, and restore). */
+  private refreshDrones(): void {
+    const d = this.droneStore;
+    d.count = 0;
+    for (let t = 0; t < this.towers.length; t++) {
+      const rt = this.towers[t] as TowerRuntime;
+      const defs = rt.loadout.behaviors;
+      for (let b = 0; b < defs.length; b++) {
+        const def = defs[b] as (typeof defs)[number];
+        if (def.kind !== 'drone') continue;
+        const st = (rt.state.behaviors[b] as BehaviorSlot).state as DroneState;
+        writeDrones(st, rt.state.id, b, this.droneKeyIndex.get(def.visualKey) ?? 0, d);
+      }
+    }
+  }
+
+  // ── end P2-02 ──
+
   // ── behavior context ─────────────────────────────────────────────────────────────────────
 
   private targetable(i: number, self: TowerSelf, dmgBit: number, bypass: number): boolean {
@@ -1820,6 +1980,14 @@ export class World {
       grantCash(self, amount) {
         world.markUsed(self);
         world.changeCash(amount, 'economy', self.id);
+        // P2-02: position for the floating "+$N"
+        if (amount !== 0) {
+          const e = world.events.push('towerCash');
+          e.towerId = self.id;
+          e.x = self.x;
+          e.y = self.y;
+          e.amount = amount;
+        }
       },
       scratch: (slot, minLength) => world.scratch(slot, minLength),
       aim(self, dirX, dirY) {

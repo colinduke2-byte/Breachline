@@ -21,7 +21,7 @@ import { hitListCapFor, type CompiledUnit } from '@sim/content';
 import { ProjectileStore } from '@sim/projectiles';
 import { internals } from '@sim/testing';
 import { arena, collect, gun, placeAt, spawn } from './combat-helpers';
-import { run } from './helpers';
+import { run, P } from './helpers';
 
 const LANE_Y = 450;
 
@@ -50,7 +50,7 @@ function range(
     (raw) =>
       raw.towers!.push(
         gun('gun', (t) => {
-          Object.assign(t.base.behaviors![0]!.projectile, spec);
+          Object.assign(t.base.behaviors!.map(P)[0]!.projectile, spec);
           patch?.(t);
         }),
       ),

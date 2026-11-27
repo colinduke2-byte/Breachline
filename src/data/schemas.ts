@@ -338,6 +338,93 @@ export const ProjectileBehaviorSchema = z.object({
   projectile: ProjectileSpecSchema,
 });
 
+// ── P2-02: drone + economy behaviors ────────────────────────────────────────────────────────
+
+/** Most drones one `drone` behavior may own (render keys reserve 16 per behavior). */
+export const MAX_DRONES = 16;
+
+/**
+ * `drone` (Drone Bay): `count` drones that fly around the tower and shoot on their own. Runtime:
+ * src/sim/behaviors/drone.ts; reference content: src/data/examples/drone-bay.ts.
+ * Patrol (`patrol`):
+ *   orbit    a circle of `patrolRadius` around the tower, one lap per `patrolPeriod`; drones are
+ *            spaced evenly around it
+ *   figure8  a figure-eight (lemniscate) of `patrolRadius` half-width, same timing and spacing
+ *   hunt     orbits while idle; when a unit is inside the TOWER's range (from the tower), the
+ *            drones lock onto the tower's best target (targeting mode, `airPriority`) and chase
+ *            it with max `speed` and `turnRate`; they return to their orbit slots when it is
+ *            gone or leaves the tower's range. A chasing drone circles its target within
+ *            about two turning radii (speed / turnRate in rad/s), so keep `range` above that.
+ * A drone flies at most `speed` px/s and turns at most `turnRate` deg/s. Leaving its slot (hunt)
+ * or arriving at it (spawned at the tower), it steers; once it reaches its slot it follows the
+ * patrol path exactly.
+ * Attack: each drone has its own reload (`interval`, rate buffs apply) and fires `projectile`
+ * from its own position at a target within `range` of the DRONE (range buffs apply), chosen with
+ * the tower's targeting mode. `airPriority`: flying targets in range are preferred over ground
+ * ones (Drone Bay is the anti-air tower). Domain, camo and immunities are the tower's, as for
+ * every behavior.
+ * `strafe` (Strafing Run): the signal `strafe` makes every drone hit everything in a line of
+ * `length` px ahead of it (half-width `halfWidth`, at most `pierce` units per drone, store order).
+ */
+export const DroneBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('drone'),
+  count: Int.min(1).max(MAX_DRONES).default(1),
+  patrol: z.enum(['orbit', 'figure8', 'hunt']).default('orbit'),
+  patrolRadius: z.number().positive(),
+  /** Seconds per lap of the patrol path. */
+  patrolPeriod: PositiveSeconds,
+  /** Max flight speed in px/s (steering only; on the patrol path the drone follows the path). */
+  speed: z.number().positive(),
+  /** Max turn rate in degrees per second while steering. */
+  turnRate: z.number().positive(),
+  interval: PositiveSeconds,
+  /** Attack range measured from the drone. */
+  range: Px,
+  airPriority: z.boolean().default(false),
+  projectile: ProjectileSpecSchema,
+  strafe: z
+    .object({ length: Px, halfWidth: Px, damage: DamageSpecSchema, pierce: Int.min(1) })
+    .optional(),
+  /** Drone sprite (atlas frame); the world lists them in `world.droneVisualKeys`. */
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `economy` (Ore Extractor): makes cash during rounds. Runtime: src/sim/behaviors/economy.ts;
+ * reference content: src/data/examples/ore-extractor.ts. All cash amounts are whole dollars.
+ * Payouts: `payouts` per round, one every `interval` seconds of round time (rate buffs apply);
+ * any not yet made when the round ends are made at the round end, so short rounds pay in full.
+ * Nothing accrues in the build phase (behavior rule 7).
+ * Each payout of `amount` goes:
+ *   - into the vault, if `vault` is set (capped at `vault.capacity`; any excess is lost);
+ *   - else straight to the player (`delivery: 'auto'`, Auto-Collect);
+ *   - else to an ore PICKUP at the tower (`delivery: 'pickup'`) that waits until the player
+ *     collects (the `collectTower` command, `SIGNAL_COLLECT`). Pickups never expire.
+ * Round end, after the payouts: `roundEndBonus` is paid directly, then the vault earns
+ * `floor(stored × vault.interest)` (capped at capacity).
+ * Collect pays every pickup and the whole vault. Signal `withdraw` (Central Reserve, via a
+ * `signalBehavior` ability) pays the vault × (1 + `vault.withdrawBonus`), rounded down.
+ * Selling the tower collects first, so nothing stored is lost.
+ */
+export const EconomyBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('economy'),
+  amount: Int.min(1),
+  payouts: Int.min(1),
+  interval: PositiveSeconds,
+  delivery: z.enum(['auto', 'pickup']).default('pickup'),
+  roundEndBonus: NonNegInt.default(0),
+  vault: z
+    .object({
+      capacity: Int.min(1),
+      interest: z.number().min(0).max(1),
+      withdrawBonus: z.number().nonnegative().default(0),
+    })
+    .optional(),
+});
+// ── end P2-02 ───────────────────────────────────────────────────────────────────────────────
+
 /**
  * All behavior kinds. To add a kind (Wave 2.0):
  *  1. add `XxxBehaviorSchema` with `kind: z.literal('xxx')` and append it below;
@@ -347,7 +434,11 @@ export const ProjectileBehaviorSchema = z.object({
  * Planned kinds: burst, chain, aoe, freeze, beam (line pierce), rampBeam (Laser Lance),
  * drone, aura, economy.
  */
-export const BehaviorDefSchema = z.discriminatedUnion('kind', [ProjectileBehaviorSchema]);
+export const BehaviorDefSchema = z.discriminatedUnion('kind', [
+  ProjectileBehaviorSchema,
+  DroneBehaviorSchema, // P2-02
+  EconomyBehaviorSchema, // P2-02
+]);
 export type BehaviorDef = z.infer<typeof BehaviorDefSchema>;
 export type BehaviorDefInput = z.input<typeof BehaviorDefSchema>;
 export type BehaviorKind = BehaviorDef['kind'];
@@ -604,7 +695,8 @@ export type UnitDefInput = z.input<typeof UnitDefSchema>;
 
 /**
  * Lane selector for a spawn group.
- * - `auto`: flying units take the air lane; ground units round-robin across the map's ground lanes.
+ * - `auto`: flying units take the air lane; ground units alternate across the map's ground lanes
+ *   per the map's `laneAlternation` (P2-02: per unit, or per spawn group).
  * - `ground-N`: a specific ground lane (taken modulo the map's ground lane count).
  * - `air`: only legal together with the `flying` modifier.
  */
@@ -663,6 +755,15 @@ export const MapDefSchema = z.object({
   /** Only towers with `allowPadZones` may be placed inside these. */
   padZones: z.array(PolygonSchema).default([]),
   backgroundKey: z.string().min(1),
+  /**
+   * P2-02. How `lane: 'auto'` ground spawns alternate on a map with several ground lanes
+   * (src/sim/rounds.ts `groundLaneFor`):
+   *   unit   every auto ground spawn takes the next ground lane (a match-wide round-robin)
+   *   group  every unit of a group takes the same lane; group g of round r takes ground lane
+   *          (r - 1 + g) mod n, so groups alternate within a round and the pattern shifts each round
+   * Irrelevant with one ground lane. Flying units always take the air lane.
+   */
+  laneAlternation: z.enum(['unit', 'group']).default('unit'),
 });
 export type MapDef = z.infer<typeof MapDefSchema>;
 export type MapDefInput = z.input<typeof MapDefSchema>;
@@ -795,9 +896,39 @@ export const GameRulesSchema = z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),
     popIncomeMul: Multiplier,
+    /**
+     * P2-02. In freeplay, round r past the difficulty's `finalRound` (k = r - finalRound) spawns
+     * layers with HP × (1 + hpScalePerRound × k) (rounded up) and speed × (1 + speedScalePerRound × k).
+     */
     hpScalePerRound: z.number().nonnegative(),
     speedScalePerRound: z.number().nonnegative(),
   }),
+  /** P2-02. Freeplay round generator (src/data/roundgen.ts). Required by `createRoundGenerator`. */
+  roundgen: z
+    .object({
+      /** RBE budget of round r = rbeBase + rbePerRound × r + rbePerRound2 × r². */
+      rbeBase: z.number().nonnegative(),
+      rbePerRound: z.number().nonnegative(),
+      rbePerRound2: z.number().nonnegative(),
+      /** Spawn groups per round: uniform in [groupsMin, groupsMax]. */
+      groupsMin: Int.min(1),
+      groupsMax: Int.min(1),
+      /** A group picks uniformly among the `choices` heaviest unit types that fit its budget. */
+      choices: Int.min(1),
+      /** Most units in one group (a group never exceeds its budget share by more than one unit). */
+      maxCount: Int.min(1),
+      /** Seconds each group spawns over: min(durationMax, durationBase + durationPerRound × r). */
+      durationBase: PositiveSeconds,
+      durationPerRound: Seconds,
+      durationMax: PositiveSeconds,
+      /** Per-group modifier chances (non-boss units for camo/regen/flying; fortifiable for fortified). */
+      camoChance: z.number().min(0).max(1),
+      regenChance: z.number().min(0).max(1),
+      flyingChance: z.number().min(0).max(1),
+      fortifiedChance: z.number().min(0).max(1),
+    })
+    .refine((g) => g.groupsMin <= g.groupsMax, 'groupsMin must be <= groupsMax')
+    .optional(),
 });
 export type GameRules = z.infer<typeof GameRulesSchema>;
 
