@@ -43,3 +43,9 @@
 - Lint (G0 D5/D6): Math is now an allow-list in src/sim and src/data (`no-restricted-syntax`; `**`, `**=` and `const {x} = Math` banned); `RENDER_LAYER_GUARD_RULES` blocks `@sim/testing` and `WORLD_INTERNALS` in src/game, src/meta, src/audio. Fixture tests in tests/lint/sim-guard.test.ts. No existing code needed changes.
 - Tests: tests/sim/content-standard.test.ts (validateAll, map geometry, Pulse numbers, rounds). Beatability is an analytic fluid-model check only.
 - TODO: the real-sim zero-leak test for r1-10 is an `it.todo` until P1-01's `projectile` module lands. Round tuning is first-pass for the Phase 4 balance runner.
+
+## P1-07 (starter SFX)
+- `src/audio/`: `sfxr.ts` (pure seeded synth), `presets.ts` (15 presets), `throttle.ts` (pure), `AudioManager.ts` (lazy unlock/bake on first pointerdown/keydown/touchend, SFX/music gains, DynamicsCompressor limiter, music crossfade stub), `events.ts` (`attachSimAudio`, type-only sim imports). Docs: `docs/audio.md`.
+- Throttle: 50 ms window; pop group (pop1..4, rotating) max 3, pulseShot 2, leak 1, others 2.
+- Tests in `tests/audio/audio.test.ts` (determinism, range, preset length, throttle, mock AudioContext, event mapping).
+- TODO: no music tracks; `popBig` is not wired to any event (needs a boss/big-layer signal); `roundEnded` is unmapped (only `gameWon` plays `roundWin`).
