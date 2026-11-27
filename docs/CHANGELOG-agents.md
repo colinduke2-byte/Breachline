@@ -43,3 +43,9 @@
 - Lint (G0 D5/D6): Math is now an allow-list in src/sim and src/data (`no-restricted-syntax`; `**`, `**=` and `const {x} = Math` banned); `RENDER_LAYER_GUARD_RULES` blocks `@sim/testing` and `WORLD_INTERNALS` in src/game, src/meta, src/audio. Fixture tests in tests/lint/sim-guard.test.ts. No existing code needed changes.
 - Tests: tests/sim/content-standard.test.ts (validateAll, map geometry, Pulse numbers, rounds). Beatability is an analytic fluid-model check only.
 - TODO: the real-sim zero-leak test for r1-10 is an `it.todo` until P1-01's `projectile` module lands. Round tuning is first-pass for the Phase 4 balance runner.
+
+## P1-04 (side panel HUD against the UI port)
+- `src/game/ui/hud/` (Hud, format, diff, theme, widgets) renders `UiViewModel` and calls `UiActions` only; sections rebuild on signature change, once per frame in `Hud.update()`. Icons are placeholders keyed by `iconKey` (an atlas texture with the same key is used automatically).
+- `src/game/ui/mockPort.ts` (`createMockUiPort`, fake state machine + debug hooks), `src/game/scenes/HudPreview.ts` reachable via `?scene=hud-preview` (`&touch=1`, `&state=tower|upgraded|placing|boss|toast|won|lost`); `src/main.ts` only got the query switch.
+- Tests: `tests/ui/` (format, diff/versioning, mock port; no Phaser). Screenshots: `docs/screens/p1-04-{desktop,pixel7}-*.png`.
+- Notes: single global `version` in the port, so per-section diffing uses derived signatures. Support Drops row not built (not in the port). Upgrade cards are tight at 22px in the 2-column layout; long deltas wrap. Settings button is a stub (`onSettings` option).
