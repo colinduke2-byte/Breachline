@@ -14,3 +14,4 @@ Source: docs/reviews/G0-delta-1.md
 - **G1** re-checks D1–D6 before freezing contracts.
 - HUD polish (Phase 2 UI): upgrade cards cramped at 22px two-column; damage-type icon placeholder; Support Drops row needs a port field (Phase 3).
 - HUD polish (Phase 2 UI): upgrade cards cramped at 22px two-column; damage-type icon placeholder; Support Drops row needs a port field (Phase 3).
+- Balance (Phase 4): rounds 1–10 are very easy (3 plain Pulses: zero leaks, $1676 banked by r10). Tighten toward BTD5 feel.
