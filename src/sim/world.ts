@@ -3,6 +3,7 @@
  * Pure TypeScript: no Phaser, no DOM, no Math.random, no Date (enforced by lint + tsconfig.sim).
  *
  * Tick order (frozen at G1; documented so behaviors can rely on it):
+ *   0. record previous positions (render interpolation); the spatial grid goes stale
  *   1. apply queued commands (FIFO) → `commandResult` events; ability effects and
  *      `onSignal` hooks run here
  *   2. auto-start the next round if due
@@ -12,22 +13,52 @@
  *         timed effects end here
  *   4. recompute buffs / auras into each tower's `buffs` (Phase 2 slot; runs in every phase)
  *   5. tower behaviors `update` (ascending tower id)
- *   6. projectiles (Phase 1)
+ *   6. projectiles, every phase (fire order): homing re-aim, move, swept collision → damage
+ *      pipeline, expiry
  *   7. round phase only: status ticks (burn damage, freeze/stun expiry) and regen (Phase 2), then
  *      units move; leaks cost lives; lives ≤ 0 → `gameLost`
- *   8. compact the unit store (dead units removed; survivors keep their order)
+ *   8. compact the unit store and the projectile pool (dead removed; survivors keep their order)
  *   9. round phase only: round end check → bonus cash, `roundEnded`, maybe `gameWon`
  *  10. aggregated pop `cashChanged`, `tick++`, flush events
  *
  * Build phase rule (frozen): ALL match timers pause in the build phase (ability cooldowns, buff
- * and timed-effect durations, status durations, regen). Behavior `update` still runs every tick
- * (its own internal timers keep counting; there is nothing to shoot).
+ * and timed-effect durations, status durations, regen). Behavior `update` still runs every tick;
+ * attack timers idle at 0 with nothing to shoot, and time-based accrual must check
+ * `ctx.inRound` (rule 7 in src/sim/behaviors/types.ts).
  *
  * Determinism: same content + config + seed + command stream (by tick) ⇒ identical snapshots.
  * The sim uses only + - * / and Math.sqrt/floor/round/ceil/abs/min/max/imul, which are exact
- * across JS engines. No Math.sin/cos/tan/atan2/pow/exp/log: a lookup table built with them at
- * runtime has the same cross-engine variance, so tables must be literal constants or use an
- * arithmetic-only approximation (`sim/trig.ts`, Phase 1).
+ * across JS engines. No Math.sin/cos/tan/atan2/pow/exp/log and no `**`: the fan spread uses the
+ * arithmetic-only `sim/trig.ts`, and facing is an aim VECTOR (the renderer does atan2).
+ *
+ * ── Render read API (for src/game; P1-03) ────────────────────────────────────────────────────
+ * The renderer reads the world BETWEEN ticks (after `tick()` returns) and never mutates it.
+ * Everything below is zero-copy: typed-array columns indexed by slot, valid until the next tick.
+ * Between ticks there are no dead slots, so every index in [0, count) is live.
+ *
+ *   world.units: UnitView            per unit slot i < units.count
+ *     id[i]            stable unit id (key your sprite pool by it; never reused in a match)
+ *     x[i], y[i]       position now;  prevX[i], prevY[i]  position at the end of the previous
+ *                      tick (= spawn position for units spawned this tick).
+ *                      Draw at prev + (cur - prev) × alpha, alpha = accumulator / DT ∈ [0, 1).
+ *     type[i]          index into world.content.units → `.def` (visualKey, layerColor, size,
+ *                      boss); changes IN PLACE when a layer pops (same id)
+ *     lane[i]          index into world.content.lanes (`.id`, `.kind`)
+ *     mods[i]          modifier bitmask: MOD_CAMO / MOD_REGEN / MOD_FLYING / MOD_FORTIFIED
+ *                      (src/sim/masks.ts)
+ *     hp[i], maxHp[i]  current layer HP (boss bars)
+ *     alive[i]         always 1 between ticks
+ *   world.projectiles: ProjectileView  per projectile slot i < projectiles.count
+ *     id, x, y, prevX, prevY (same interpolation), dirX/dirY (sprite angle =
+ *     Math.atan2(dirY, dirX)), visual[i] → world.projectileVisualKeys[visual[i]], tower[i]
+ *   world.towerList()                  towers in ascending id; `.state` has x, y, type, tiers,
+ *     targeting and aimX/aimY: the normalized facing (turret angle = Math.atan2(aimY, aimX);
+ *     (0, -1) = never aimed yet). Facing snaps; tween it in the renderer if you like.
+ *   world.state                        cash, lives, round, phase, speed, ...
+ *   world.events                       `on(type, fn)` / `onAny(fn)`; payloads are pooled: copy
+ *     what you keep. Visual triggers: unitSpawned, layerPopped (pop fx at x/y), unitRemoved,
+ *     unitLeaked, projectileFired (muzzle flash), bossDamaged, towerPlaced/Upgraded/Sold, ...
+ * A unit or projectile that disappears between two ticks was removed: the events say why.
  */
 import { tierIndex, type Tiers } from '@data/patch';
 import {
@@ -39,10 +70,12 @@ import {
   type EffectKind,
   type GameContent,
   type ModifierKey,
+  type ProjectileSpec,
   type RuleModifiers,
   type RuleModifiersInput,
   RoundDefSchema,
   type RoundDef,
+  type StatusApplication,
   type TargetingMode,
   type TowerLoadout,
 } from '@data/schemas';
@@ -58,7 +91,7 @@ import {
   type UnitRef,
 } from './behaviors/types';
 import { OK, reject, type Command, type CommandResult } from './commands';
-import { neutralBuffs, type TowerBuffs } from './buffs';
+import { buffedDamage, buffedPierce, neutralBuffs, type TowerBuffs } from './buffs';
 import {
   compileContent,
   spawnTick,
@@ -66,12 +99,28 @@ import {
   type CompiledTower,
   type RoundGenerator,
 } from './content';
-import { DT, SNAPSHOT_VERSION, secondsToTicks } from './constants';
+import { DT, GRID_CELL, SNAPSHOT_VERSION, secondsToTicks } from './constants';
 import { isUndoSale, priceOf, roundBonus, sellValue } from './economy';
 import { EventQueue, type CashReason, type LivesReason } from './events';
-import { DAMAGE_BIT, MOD_CAMO, MOD_FLYING, MOD_FORTIFIED, damageMask, modifierMask } from './masks';
+import {
+  DAMAGE_BIT,
+  INHERITED_MODS,
+  MOD_CAMO,
+  MOD_FLYING,
+  MOD_FORTIFIED,
+  damageMask,
+  modifierMask,
+} from './masks';
 import { checkPlacement } from './placement';
+import {
+  HIT_AIR,
+  HIT_GROUND,
+  ProjectileStore,
+  type ProjectileStoreSnapshot,
+  type ProjectileView,
+} from './projectiles';
 import { Rng, type RngState } from './rng';
+import { SpatialGrid, sortIndices } from './spatial';
 import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade } from './upgrades';
 
@@ -143,7 +192,11 @@ export interface TowerState {
   placedEpoch: number;
   /** Set on first shot, damage, status, cash generated or ability use; ends the undo window. */
   used: boolean;
+  /** Layers popped by this tower (projectiles and instant hits; children of overkill count). */
   pops: number;
+  /** Facing for rendering (normalized; see `ctx.aim`). (0, -1) until the tower first aims. */
+  aimX: number;
+  aimY: number;
   /** Seconds left, parallel to `loadout.abilities`. */
   abilityCooldowns: number[];
   behaviors: BehaviorSlot[];
@@ -200,6 +253,7 @@ export interface WorldSnapshot {
   state: WorldState;
   rng: RngState;
   units: UnitStoreSnapshot;
+  projectiles: ProjectileStoreSnapshot;
   pending: QueuedCommand[];
 }
 
@@ -220,15 +274,33 @@ export const WORLD_INTERNALS: unique symbol = Symbol('breachline.world.internals
 export interface WorldInternals {
   readonly state: WorldState;
   readonly units: UnitStore;
+  readonly projectiles: ProjectileStore;
   /** Pay pop cash (aggregated into one `cashChanged` per tick). Used by the damage pipeline. */
   creditPop(amount: number): void;
+  /**
+   * The mutable buff block of a tower (tests and sandbox, until the Phase 2 buff runtime owns
+   * it; once tick step 4 recomputes buffs, values written here are overwritten each tick).
+   */
+  buffs(towerId: number): TowerBuffs;
+  /**
+   * Spawn a unit as a round would (`unitSpawned`, parentId -1) at `distance` along a lane:
+   * `lane` = index into `content.lanes`, default the first ground lane (air lane if flying).
+   * Returns its unit id. Tests, perf benchmarks and sandbox tooling only.
+   */
+  spawn(
+    unitType: string,
+    distance: number,
+    modifiers?: readonly ModifierKey[],
+    lane?: number,
+  ): number;
+  /**
+   * Run a hit through the damage pipeline as tower `towerId` would (-1 = no tower). `amount`
+   * is final (buffs/scale already applied). Returns layers popped.
+   */
+  hit(ref: number, damage: DamageSpec, amount: number, towerId: number): number;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-
-const notYet = (what: string): never => {
-  throw new Error(`${what}: not implemented until Phase 1`);
-};
 
 /** Live tower = serializable state + compiled def + effective loadout. Implements `TowerSelf`. */
 class TowerRuntime implements TowerSelf {
@@ -269,10 +341,21 @@ export class World {
   readonly unlocks: Unlocks;
   readonly seed: number;
   readonly events = new EventQueue();
-  readonly rng: Rng;
 
+  /**
+   * Truly private (G0-delta D6, an ES `#` field, not reachable even with a cast): only behaviors
+   * (through `ctx.rng`) and the world itself draw from it. Snapshots carry its state.
+   */
+  readonly #rng: Rng;
   private s: WorldState;
   private readonly store = new UnitStore();
+  private readonly proj = new ProjectileStore();
+  private readonly grid: SpatialGrid;
+  /** Spatial candidates (grid cells + tail), then filtered in place. Sized to the unit store. */
+  private near = new Int32Array(2048);
+  /** Projectile collision candidates and their parameter along the travel segment. */
+  private cand = new Int32Array(256);
+  private candT = new Float64Array(256);
   private readonly registry: BehaviorRegistry;
   private readonly roundGenerator: RoundGenerator | null;
   /** RoundDef of the current/last started round (authored or generated). */
@@ -300,7 +383,8 @@ export class World {
     this.registry = config.behaviors ?? createDefaultRegistry();
     this.roundGenerator = config.roundGenerator ?? null;
     if (!config.allowMissingBehaviors) this.checkModules();
-    this.rng = new Rng(this.seed);
+    this.#rng = new Rng(this.seed);
+    this.grid = new SpatialGrid(this.content.map.size.w, this.content.map.size.h, GRID_CELL);
     this.ctx = this.makeContext();
 
     const d = this.content.difficulty;
@@ -336,14 +420,54 @@ export class World {
     return this.s;
   }
 
-  /** Read-only view of the units (render layer interpolates from it). */
+  /** Read-only view of the units (render layer interpolates from it; see the header). */
   get units(): UnitView {
     return this.store;
   }
 
+  /** Read-only view of the projectiles in flight (see the header). */
+  get projectiles(): ProjectileView {
+    return this.proj;
+  }
+
+  /** `ProjectileView.visual` → visual key (atlas frame). */
+  get projectileVisualKeys(): readonly string[] {
+    return this.content.projectileVisualKeys;
+  }
+
   /** See `internals()` in src/sim/testing.ts. */
   [WORLD_INTERNALS](): WorldInternals {
-    return { state: this.s, units: this.store, creditPop: (n) => this.creditPop(n) };
+    return {
+      state: this.s,
+      units: this.store,
+      projectiles: this.proj,
+      creditPop: (n) => this.creditPop(n),
+      buffs: (id) => {
+        const t = this.findTower(id);
+        if (!t) throw new Error(`no tower ${id}`);
+        return t.buffs;
+      },
+      spawn: (unitType, distance, modifiers = [], lane) => {
+        const type = this.content.unitIndex.get(unitType);
+        if (type === undefined) throw new Error(`unknown unit "${unitType}"`);
+        const mods = modifierMask(modifiers);
+        const c = this.content;
+        const laneIdx = lane ?? (mods & MOD_FLYING ? c.airLane : (c.groundLanes[0] as number));
+        const i = this.spawnUnit(
+          type,
+          type,
+          laneIdx,
+          distance,
+          this.layerHp(type, mods),
+          mods,
+          -1,
+          0,
+        );
+        return this.store.id[i] as number;
+      },
+      hit: (ref, damage, amount, towerId) =>
+        this.hitUnit(ref, amount, damage, towerId, this.findTower(towerId) ?? null, -1),
+    };
   }
 
   get time(): number {
@@ -369,6 +493,8 @@ export class World {
   /** Advance one fixed step (1/60 s). See the tick order in the header. */
   tick(): void {
     const s = this.s;
+    this.store.savePrev(); // 0
+    this.grid.invalidate();
     this.applyPending(); // 1
     if (!this.isOver) {
       if (s.phase === 'build' && s.autoStart && s.autoStartTick >= 0 && s.tick >= s.autoStartTick) {
@@ -382,13 +508,16 @@ export class World {
       }
       // 4. buff / aura recompute (Phase 2)
       this.stepBehaviors(); // 5
-      // 6. projectiles (Phase 1)
-      if (s.phase === 'round') {
+      this.stepProjectiles(); // 6
+      if (s.phase === 'round' && !this.isOver) {
         // 7. status ticks + regen (Phase 2), then movement
         this.stepUnits();
+        this.grid.invalidate();
       }
     }
     this.store.compact(); // 8
+    this.proj.compact();
+    this.grid.invalidate();
     if (s.phase === 'round') this.checkRoundEnd(); // 9
     this.flushPopCash(); // 10
     s.tick++;
@@ -413,8 +542,9 @@ export class World {
       difficultyId: this.content.difficulty.id,
       mode: this.mode,
       state: clone(this.s),
-      rng: this.rng.getState(),
+      rng: this.#rng.getState(),
       units: this.store.snapshot(),
+      projectiles: this.proj.snapshot(),
       pending: clone(this.pending),
     };
   }
@@ -431,8 +561,10 @@ export class World {
       throw new Error('snapshot was taken with different game content');
     }
     this.s = clone(snap.state);
-    this.rng.setState(snap.rng);
+    this.#rng.setState(snap.rng);
     this.store.restore(snap.units);
+    this.proj.restore(snap.projectiles);
+    this.grid.invalidate();
     this.pending = clone(snap.pending);
     this.events.clear();
     this.popCash = 0;
@@ -589,7 +721,7 @@ export class World {
       case 'collectTower': {
         const t = this.findTower(cmd.towerId);
         if (!t) return reject('towerNotFound');
-        const any = t.loadout.behaviors.some((b) => this.module(b.kind)?.onSignal !== undefined);
+        const any = t.loadout.behaviors.some((b) => this.handles(b.kind, SIGNAL_COLLECT));
         return any ? OK : reject('notInteractive');
       }
       default:
@@ -616,6 +748,8 @@ export class World {
           placedEpoch: s.epoch,
           used: false,
           pops: 0,
+          aimX: 0,
+          aimY: -1,
           abilityCooldowns: loadout.abilities.map((a) => a.initialCooldown),
           behaviors: [],
         };
@@ -736,11 +870,17 @@ export class World {
     }
   }
 
-  /** Deliver a signal to behavior slot `b` of tower `t` (no-op if its module has no hook). */
+  /** True if the module for `kind` declares `signal` in its `signals` list (D4). */
+  private handles(kind: BehaviorKind, signal: string): boolean {
+    const m = this.module(kind);
+    return m?.onSignal !== undefined && (m.signals?.includes(signal) ?? false);
+  }
+
+  /** Deliver a signal to behavior slot `b` of tower `t` if its module declares it (D4). */
   private signal(t: TowerRuntime, b: number, signal: string, value: number): void {
     const def = t.loadout.behaviors[b];
     const slot = t.state.behaviors[b];
-    if (!def || !slot) return;
+    if (!def || !slot || !this.handles(def.kind, signal)) return;
     this.module(def.kind)?.onSignal?.(def, slot.state, t, this.ctx, signal, value);
   }
 
@@ -805,7 +945,7 @@ export class World {
     if (n === undefined) return base ? [...base] : null;
     const pool = base ? [...base] : [...this.content.towers.keys()];
     for (let i = pool.length - 1; i > 0; i--) {
-      const j = this.rng.int(0, i + 1);
+      const j = this.#rng.int(0, i + 1);
       [pool[i], pool[j]] = [pool[j] as string, pool[i] as string];
     }
     return pool.slice(0, n);
@@ -927,16 +1067,30 @@ export class World {
     e.round = this.s.round;
   }
 
-  /** Throw if a behavior kind the content can produce has no registered module (G0 F12). */
+  /**
+   * Throw if a behavior kind the content can produce has no registered module (G0 F12), or if a
+   * `signalBehavior` effect targets a behavior whose module doesn't declare that signal (D4).
+   */
   private checkModules(): void {
     const missing = new Set<string>();
+    const deaf: string[] = [];
     const need = (kind: BehaviorKind, where: string): void => {
       if (!this.registry.has(kind)) missing.add(`"${kind}" (${where})`);
     };
     const scan = (l: TowerLoadout, where: string): void => {
       for (const b of l.behaviors) need(b.kind, where);
       for (const a of l.abilities)
-        for (const fx of a.effects) if (fx.effect === 'addBehavior') need(fx.behavior.kind, where);
+        for (const fx of a.effects) {
+          if (fx.effect === 'addBehavior') need(fx.behavior.kind, where);
+          if (fx.effect === 'signalBehavior') {
+            const b = l.behaviors.find((x) => x.id === fx.behaviorId);
+            if (b && this.registry.has(b.kind) && !this.handles(b.kind, fx.signal)) {
+              deaf.push(
+                `${where}: ability "${a.id}" signals "${fx.signal}" to "${b.id}" (${b.kind})`,
+              );
+            }
+          }
+        }
     };
     for (const [id, t] of this.content.towers) for (const l of t.loadouts) if (l) scan(l, id);
     for (const [id, h] of this.content.heroes) {
@@ -945,6 +1099,9 @@ export class World {
     }
     if (missing.size > 0) {
       throw new Error(`no behavior module registered for ${[...missing].join(', ')}`);
+    }
+    if (deaf.length > 0) {
+      throw new Error(`signal not declared by the target module: ${[...new Set(deaf)].join('; ')}`);
     }
   }
 
@@ -980,8 +1137,17 @@ export class World {
     } else {
       laneIdx = c.groundLanes[this.s.laneCursor++ % c.groundLanes.length] as number;
     }
-    const hp = Math.ceil(cu.def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul);
-    this.spawnUnit(type, type, laneIdx, 0, hp, mods, -1);
+    this.spawnUnit(type, type, laneIdx, 0, this.layerHp(type, mods), mods, -1, 0);
+  }
+
+  /**
+   * Full HP of one layer of `type` with modifiers `mods`: authored hp × 2 if fortified × rules
+   * `unitHpMul`, rounded up. The single place layer HP is computed (round spawns and pops), so
+   * Phase 3 freeplay scaling goes here.
+   */
+  private layerHp(type: number, mods: number): number {
+    const def = (this.content.units[type] as (typeof this.content.units)[number]).def;
+    return Math.ceil(def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul);
   }
 
   /** Append a unit at full HP (`hp` includes every multiplier; it is also the layer's maxHp). */
@@ -993,23 +1159,28 @@ export class World {
     hp: number,
     mods: number,
     parentId: number,
+    segHint: number,
   ): number {
     const id = this.s.nextUnitId++;
     const u = this.store;
     const i = u.add(id, type, origin, laneIdx, distance, hp, hp, mods);
     const lane = this.content.lanes[laneIdx] as (typeof this.content.lanes)[number];
-    const seg = lane.locate(distance, 0);
+    const seg = lane.locate(distance, segHint);
     u.seg[i] = seg;
-    u.x[i] = lane.xAt(distance, seg);
-    u.y[i] = lane.yAt(distance, seg);
+    const x = lane.xAt(distance, seg);
+    const y = lane.yAt(distance, seg);
+    u.x[i] = x;
+    u.y[i] = y;
+    u.prevX[i] = x;
+    u.prevY[i] = y;
     const e = this.events.push('unitSpawned');
     e.unitId = id;
     e.unitType = (this.content.units[type] as (typeof this.content.units)[number]).def.id;
     e.lane = lane.id;
     e.modifiers = mods;
     e.parentId = parentId;
-    e.x = u.x[i] as number;
-    e.y = u.y[i] as number;
+    e.x = x;
+    e.y = y;
     return i;
   }
 
@@ -1102,6 +1273,414 @@ export class World {
     this.changeLives(-lost, 'leak');
   }
 
+  // ── spatial queries (allocation-free) ───────────────────────────────────────────────────
+
+  /** Rebuild the spatial grid if positions/indices changed since it was built. */
+  private ensureGrid(): void {
+    if (!this.grid.valid) {
+      const u = this.store;
+      this.grid.rebuild(u.x, u.y, u.alive, u.count);
+    }
+  }
+
+  /**
+   * Write into `this.near` the index of every live unit whose grid cell overlaps the box (plus
+   * every live unit appended since the grid was built). A superset: callers apply the exact test.
+   * Returns the count. `this.near` is world-owned scratch; consume it before the next call.
+   */
+  private nearby(minX: number, minY: number, maxX: number, maxY: number): number {
+    this.ensureGrid();
+    const u = this.store;
+    if (this.near.length < u.count) {
+      let cap = this.near.length;
+      while (cap < u.count) cap *= 2;
+      this.near = new Int32Array(cap);
+    }
+    const g = this.grid;
+    const near = this.near;
+    const c0 = g.col(minX);
+    const c1 = g.col(maxX);
+    const r0 = g.row(minY);
+    const r1 = g.row(maxY);
+    let n = 0;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const cell = r * g.cols + c;
+        const end = g.start[cell + 1] as number;
+        for (let k = g.start[cell] as number; k < end; k++) {
+          const i = g.items[k] as number;
+          if (u.alive[i] === 1) near[n++] = i;
+        }
+      }
+    }
+    for (let i = g.builtCount; i < u.count; i++) if (u.alive[i] === 1) near[n++] = i;
+    return n;
+  }
+
+  // ── damage pipeline ──────────────────────────────────────────────────────────────────────
+
+  private towerById(id: number): TowerRuntime | null {
+    const ts = this.towers;
+    for (let t = 0; t < ts.length; t++)
+      if ((ts[t] as TowerRuntime).state.id === id) return ts[t] as TowerRuntime;
+    return null;
+  }
+
+  /**
+   * One hit through the damage pipeline (src/sim/behaviors/types.ts "Damage pipeline").
+   * `amount` is final for the hit (buffs and scale already applied). `towerId` / `credit` get the
+   * pop credit (-1 / null for none). `proj` >= 0: the projectile whose hit list receives the extra
+   * children this hit spawns. Returns layers popped, children included.
+   */
+  private hitUnit(
+    i: number,
+    amount: number,
+    dmg: DamageSpec,
+    towerId: number,
+    credit: TowerRuntime | null,
+    proj: number,
+  ): number {
+    if (!this.store.isAlive(i) || !(amount > 0)) return 0;
+    if (credit) credit.state.used = true;
+    const bit = DAMAGE_BIT[dmg.type];
+    const bypass = damageMask(dmg.bypassImmunity);
+    return this.damageLayers(i, amount, bit, bypass, dmg, towerId, credit, proj);
+  }
+
+  /**
+   * Apply `raw` damage to unit slot i, popping layers and carrying overkill into every child
+   * (recursing into extra children). `raw` is before per-layer multipliers.
+   */
+  private damageLayers(
+    i: number,
+    raw: number,
+    bit: number,
+    bypass: number,
+    dmg: DamageSpec,
+    towerId: number,
+    credit: TowerRuntime | null,
+    proj: number,
+  ): number {
+    const u = this.store;
+    const c = this.content;
+    let popped = 0;
+    for (;;) {
+      const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
+      if (cu.immunityMask & bit & ~bypass) return popped;
+      const mods = u.mods[i] as number;
+      let mult = 1;
+      if (cu.def.boss) mult *= dmg.vsBoss;
+      if (mods & MOD_FLYING) mult *= dmg.vsFlying;
+      if (mods & MOD_FORTIFIED && dmg.ignoreFortified) mult *= 2;
+      const eff = raw * mult;
+      if (!(eff > 0)) return popped;
+      const hp = u.hp[i] as number;
+      if (eff < hp) {
+        u.hp[i] = hp - eff;
+        if (cu.def.boss) this.emitBossDamaged(i);
+        return popped;
+      }
+      // the layer pops; the leftover goes on as raw damage
+      raw = (eff - hp) / mult;
+      popped++;
+      u.hp[i] = 0;
+      if (cu.def.boss) this.emitBossDamaged(i);
+      const cash = c.rules.cashPerLayer;
+      this.creditPop(cash);
+      if (credit) credit.state.pops++;
+      const kids = cu.children;
+      const first = kids[0];
+      const pe = this.events.push('layerPopped');
+      pe.unitId = u.id[i] as number;
+      pe.unitType = cu.def.id;
+      pe.towerId = towerId;
+      pe.x = u.x[i] as number;
+      pe.y = u.y[i] as number;
+      pe.cash = cash;
+      pe.childType = first ? (c.units[first.type] as (typeof c.units)[number]).def.id : '';
+      if (!first) {
+        u.kill(i);
+        const r = this.events.push('unitRemoved');
+        r.unitId = u.id[i] as number;
+        r.reason = 'destroyed';
+        return popped;
+      }
+      const childMods = mods & INHERITED_MODS;
+      const extraFrom = u.count;
+      this.spawnExtraChildren(i, kids, childMods);
+      const extraTo = u.count;
+      // the first child replaces the parent in place: same id, index and distance
+      u.type[i] = first.type;
+      const chp = this.layerHp(first.type, childMods);
+      u.hp[i] = chp;
+      u.maxHp[i] = chp;
+      u.mods[i] = childMods;
+      if (proj >= 0)
+        for (let e = extraFrom; e < extraTo; e++) this.proj.addHit(proj, u.id[e] as number);
+      if (!(raw > 0)) return popped;
+      for (let e = extraFrom; e < extraTo; e++) {
+        popped += this.damageLayers(e, raw, bit, bypass, dmg, towerId, credit, proj);
+      }
+    }
+  }
+
+  /**
+   * Append every child of the unit at slot i except the first (which replaces it in place).
+   * Extra child j of n (j = 1..n-1) is placed along the lane at offset
+   * ±rules.childSpread × ceil(j/2) / ceil((n-1)/2): odd j behind, even j ahead, clamped to the
+   * lane. Deterministic (no RNG).
+   */
+  private spawnExtraChildren(
+    i: number,
+    kids: readonly { readonly type: number; readonly count: number }[],
+    childMods: number,
+  ): void {
+    const u = this.store;
+    let total = 0;
+    for (let k = 0; k < kids.length; k++) total += (kids[k] as { count: number }).count;
+    if (total < 2) return;
+    const laneIdx = u.lane[i] as number;
+    const lane = this.content.lanes[laneIdx] as (typeof this.content.lanes)[number];
+    const parentId = u.id[i] as number;
+    const origin = u.origin[i] as number;
+    const d0 = u.distance[i] as number;
+    const seg = u.seg[i] as number;
+    const spread = this.content.rules.childSpread;
+    const half = Math.ceil((total - 1) / 2);
+    let j = 0;
+    for (let k = 0; k < kids.length; k++) {
+      const kid = kids[k] as { type: number; count: number };
+      for (let m = 0; m < kid.count; m++, j++) {
+        if (j === 0) continue;
+        const off = (spread * Math.ceil(j / 2)) / half;
+        let d = j % 2 === 1 ? d0 - off : d0 + off;
+        d = d < 0 ? 0 : d > lane.length ? lane.length : d;
+        this.spawnUnit(
+          kid.type,
+          origin,
+          laneIdx,
+          d,
+          this.layerHp(kid.type, childMods),
+          childMods,
+          parentId,
+          seg,
+        );
+      }
+    }
+  }
+
+  private emitBossDamaged(i: number): void {
+    const u = this.store;
+    const e = this.events.push('bossDamaged');
+    e.unitId = u.id[i] as number;
+    e.hp = u.hp[i] as number;
+    e.maxHp = u.maxHp[i] as number;
+  }
+
+  /**
+   * Status application hook. Phase 1: the status engine is Phase 2, so this does nothing (and
+   * never throws). Phase 2 implements the stacking rule (src/sim/status.ts) here; both
+   * `ctx.applyStatus` and projectile `onHit` come through it.
+   */
+  private applyStatusTo(
+    _credit: TowerRuntime | null,
+    _ref: number,
+    _status: StatusApplication,
+  ): void {
+    // Phase 2
+  }
+
+  // ── projectiles (tick step 6) ────────────────────────────────────────────────────────────
+
+  private stepProjectiles(): void {
+    const p = this.proj;
+    if (p.count === 0) return;
+    const specs = this.content.projectileSpecs;
+    const w = this.content.map.size.w;
+    const h = this.content.map.size.h;
+    for (let i = 0; i < p.count; i++) {
+      if (p.alive[i] !== 1) continue;
+      const spec = specs[p.spec[i] as number] as ProjectileSpec;
+      if (spec.homing && (p.homing[i] as number) >= 0) {
+        const r = this.store.indexOf(p.homing[i] as number);
+        if (r < 0) p.homing[i] = -1;
+        else {
+          const dx = (this.store.x[r] as number) - (p.x[i] as number);
+          const dy = (this.store.y[r] as number) - (p.y[i] as number);
+          const len = Math.sqrt(dx * dx + dy * dy);
+          if (len > 0) {
+            p.dirX[i] = dx / len;
+            p.dirY[i] = dy / len;
+          }
+        }
+      }
+      const x0 = p.x[i] as number;
+      const y0 = p.y[i] as number;
+      const step = spec.speed * DT;
+      const x1 = x0 + (p.dirX[i] as number) * step;
+      const y1 = y0 + (p.dirY[i] as number) * step;
+      p.prevX[i] = x0;
+      p.prevY[i] = y0;
+      p.x[i] = x1;
+      p.y[i] = y1;
+      this.collide(i, spec, x0, y0, x1, y1);
+      if (p.alive[i] !== 1) continue;
+      const life = (p.life[i] as number) - DT;
+      p.life[i] = life;
+      const m = this.content.maxUnitSize + spec.radius;
+      if (life <= 1e-9 || x1 < -m || y1 < -m || x1 > w + m || y1 > h + m) p.kill(i);
+    }
+  }
+
+  /** Can projectile i collide with unit slot k? Domain, immunity, and not already hit. */
+  private projectileCanHit(i: number, k: number, bit: number, bypass: number): boolean {
+    const u = this.store;
+    if (u.alive[k] !== 1) return false;
+    const p = this.proj;
+    const domain = (u.mods[k] as number) & MOD_FLYING ? HIT_AIR : HIT_GROUND;
+    if (((p.targets[i] as number) & domain) === 0) return false;
+    const immune = (this.content.units[u.type[k] as number] as (typeof this.content.units)[number])
+      .immunityMask;
+    if (immune & bit & ~bypass) return false;
+    return !p.hasHit(i, u.id[k] as number);
+  }
+
+  /**
+   * Swept collision of projectile i over (x0,y0)→(x1,y1): every unit whose hitbox (size + spec
+   * radius) the segment touches, hit in order along the segment (ties: store order), until
+   * pierce runs out.
+   */
+  private collide(
+    i: number,
+    spec: ProjectileSpec,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const p = this.proj;
+    const u = this.store;
+    const c = this.content;
+    const bit = DAMAGE_BIT[spec.damage.type];
+    const bypass = damageMask(spec.damage.bypassImmunity);
+    const slack = spec.radius + c.maxUnitSize;
+    const n = this.nearby(
+      (x0 < x1 ? x0 : x1) - slack,
+      (y0 < y1 ? y0 : y1) - slack,
+      (x0 > x1 ? x0 : x1) + slack,
+      (y0 > y1 ? y0 : y1) + slack,
+    );
+    if (n === 0) return;
+    const sx = x1 - x0;
+    const sy = y1 - y0;
+    const len2 = sx * sx + sy * sy;
+    if (this.cand.length < n) {
+      let cap = this.cand.length;
+      while (cap < n) cap *= 2;
+      this.cand = new Int32Array(cap);
+      this.candT = new Float64Array(cap);
+    }
+    const cand = this.cand;
+    const candT = this.candT;
+    let m = 0;
+    for (let q = 0; q < n; q++) {
+      const k = this.near[q] as number;
+      if (!this.projectileCanHit(i, k, bit, bypass)) continue;
+      const ux = (u.x[k] as number) - x0;
+      const uy = (u.y[k] as number) - y0;
+      let t = len2 > 0 ? (ux * sx + uy * sy) / len2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = ux - sx * t;
+      const ey = uy - sy * t;
+      const reach =
+        spec.radius + (c.units[u.type[k] as number] as (typeof c.units)[number]).def.size;
+      if (ex * ex + ey * ey > reach * reach) continue;
+      // insertion by (t, index)
+      let j = m++;
+      while (
+        j > 0 &&
+        ((candT[j - 1] as number) > t ||
+          ((candT[j - 1] as number) === t && (cand[j - 1] as number) > k))
+      ) {
+        cand[j] = cand[j - 1] as number;
+        candT[j] = candT[j - 1] as number;
+        j--;
+      }
+      cand[j] = k;
+      candT[j] = t;
+    }
+    if (m === 0) return;
+    const towerId = p.tower[i] as number;
+    const credit = this.towerById(towerId);
+    for (let q = 0; q < m && (p.pierce[i] as number) > 0; q++) {
+      const k = cand[q] as number;
+      // an earlier hit's splash may have changed or destroyed this unit
+      if (!this.projectileCanHit(i, k, bit, bypass)) continue;
+      p.addHit(i, u.id[k] as number);
+      p.pierce[i] = (p.pierce[i] as number) - 1;
+      const hx = u.x[k] as number;
+      const hy = u.y[k] as number;
+      const hitId = u.id[k] as number;
+      this.hitUnit(k, p.damage[i] as number, spec.damage, towerId, credit, i);
+      for (let s = 0; s < spec.onHit.length; s++) {
+        if (u.alive[k] === 1) this.applyStatusTo(credit, k, spec.onHit[s] as StatusApplication);
+      }
+      if (spec.splash) this.splash(i, spec, hx, hy, hitId, towerId, credit);
+    }
+    if ((p.pierce[i] as number) <= 0) p.kill(i);
+  }
+
+  /**
+   * Splash from projectile i's hit at (x, y): up to `splashPierce` OTHER live units (not the one
+   * hit directly, `exceptId`) within `splash.radius` (+ unit size) take the splash damage, picked
+   * in store order. Same domain rule as the projectile; immune units are skipped. Children it
+   * spawns are not added to the projectile's hit list (the splash pass is query-then-damage, so
+   * it never hits them either).
+   */
+  private splash(
+    i: number,
+    spec: ProjectileSpec,
+    x: number,
+    y: number,
+    exceptId: number,
+    towerId: number,
+    credit: TowerRuntime | null,
+  ): void {
+    const sp = spec.splash;
+    if (!sp) return;
+    const dmg = sp.damage ?? spec.damage;
+    const amount = this.proj.splashDamage[i] as number;
+    const limit = this.proj.splashPierce[i] as number;
+    if (!(amount > 0) || limit <= 0) return;
+    const u = this.store;
+    const c = this.content;
+    const bit = DAMAGE_BIT[dmg.type];
+    const bypass = damageMask(dmg.bypassImmunity);
+    const targets = this.proj.targets[i] as number;
+    const slack = sp.radius + c.maxUnitSize;
+    const n = this.nearby(x - slack, y - slack, x + slack, y + slack);
+    const near = this.near;
+    let m = 0;
+    for (let q = 0; q < n; q++) {
+      const k = near[q] as number;
+      if ((u.id[k] as number) === exceptId) continue;
+      const domain = (u.mods[k] as number) & MOD_FLYING ? HIT_AIR : HIT_GROUND;
+      if ((targets & domain) === 0) continue;
+      const cu = c.units[u.type[k] as number] as (typeof c.units)[number];
+      if (cu.immunityMask & bit & ~bypass) continue;
+      const dx = (u.x[k] as number) - x;
+      const dy = (u.y[k] as number) - y;
+      const reach = sp.radius + cu.def.size;
+      if (dx * dx + dy * dy > reach * reach) continue;
+      near[m++] = k;
+    }
+    sortIndices(near, m);
+    const hits = m < limit ? m : limit;
+    // `near` is reused by nobody inside hitUnit (no queries), so it is safe to read while hitting
+    for (let q = 0; q < hits; q++)
+      this.hitUnit(near[q] as number, amount, dmg, towerId, credit, -1);
+  }
+
   // ── behavior context ─────────────────────────────────────────────────────────────────────
 
   private targetable(i: number, self: TowerSelf, dmgBit: number, bypass: number): boolean {
@@ -1130,29 +1709,33 @@ export class World {
       get tick() {
         return world.s.tick;
       },
+      get inRound() {
+        return world.s.phase === 'round';
+      },
       dt: DT,
-      rng: world.rng,
+      rng: world.#rng,
       units: world.store,
       findTarget(self, x, y, range, mode, damage): UnitRef {
         const u = world.store;
+        const c = world.content;
         const dmgBit = dmgBitOf(damage);
         const bypass = bypassOf(damage);
+        const slack = range + c.maxUnitSize;
+        const n = world.nearby(x - slack, y - slack, x + slack, y + slack);
+        const near = world.near;
         let best = NO_UNIT;
         let bestA = 0;
         let bestB = 0;
-        for (let i = 0; i < u.count; i++) {
+        for (let q = 0; q < n; q++) {
+          const i = near[q] as number;
           if (!world.targetable(i, self, dmgBit, bypass)) continue;
-          const cu = world.content.units[
-            u.type[i] as number
-          ] as (typeof world.content.units)[number];
+          const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
           const dx = (u.x[i] as number) - x;
           const dy = (u.y[i] as number) - y;
           const d2 = dx * dx + dy * dy;
           const reach = range + cu.def.size;
           if (d2 > reach * reach) continue;
-          const lane = world.content.lanes[
-            u.lane[i] as number
-          ] as (typeof world.content.lanes)[number];
+          const lane = c.lanes[u.lane[i] as number] as (typeof c.lanes)[number];
           const remaining = lane.length - (u.distance[i] as number);
           // Higher (a, b) is better; then lower id.
           let a: number;
@@ -1178,43 +1761,110 @@ export class World {
       },
       queryRadius(self, x, y, radius, damage, out): number {
         const u = world.store;
+        const c = world.content;
         const dmgBit = dmgBitOf(damage);
         const bypass = bypassOf(damage);
-        let n = 0;
-        // store order; truncation keeps the first `out.length` matches
-        for (let i = 0; i < u.count && n < out.length; i++) {
+        const slack = radius + c.maxUnitSize;
+        const n = world.nearby(x - slack, y - slack, x + slack, y + slack);
+        const near = world.near;
+        let m = 0;
+        for (let q = 0; q < n; q++) {
+          const i = near[q] as number;
           if (!world.targetable(i, self, dmgBit, bypass)) continue;
-          const cu = world.content.units[
-            u.type[i] as number
-          ] as (typeof world.content.units)[number];
+          const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
           const dx = (u.x[i] as number) - x;
           const dy = (u.y[i] as number) - y;
           const reach = radius + cu.def.size;
           if (dx * dx + dy * dy > reach * reach) continue;
-          out[n++] = i;
+          near[m++] = i;
         }
-        return n;
+        // store order; truncation keeps the first `out.length` matches
+        sortIndices(near, m);
+        const k = m < out.length ? m : out.length;
+        for (let q = 0; q < k; q++) out[q] = near[q] as number;
+        return k;
       },
       resolveUnit: (unitId) => world.store.indexOf(unitId),
       isAlive: (ref) => world.store.isAlive(ref),
       rbeOf: (ref) => world.rbeAt(ref),
-      fireProjectile(self) {
-        world.markUsed(self);
-        notYet('fireProjectile');
+      fireProjectile(self, behaviorId, spec, x, y, dirX, dirY, homingUnitId) {
+        world.fire(self as TowerRuntime, behaviorId, spec, x, y, dirX, dirY, homingUnitId);
       },
-      damageUnit(self): number {
+      damageUnit(self, ref, damage, scale): number {
         world.markUsed(self);
-        return notYet('damageUnit');
+        const amount = buffedDamage(damage.amount, self.buffs) * scale;
+        return world.hitUnit(ref, amount, damage, self.id, self as TowerRuntime, -1);
       },
-      applyStatus(self) {
+      applyStatus(self, ref, status) {
         world.markUsed(self);
-        notYet('applyStatus');
+        world.applyStatusTo(self as TowerRuntime, ref, status);
       },
       grantCash(self, amount) {
         world.markUsed(self);
         world.changeCash(amount, 'economy', self.id);
       },
+      aim(self, dirX, dirY) {
+        const st = (self as TowerRuntime).state;
+        st.aimX = dirX;
+        st.aimY = dirY;
+      },
     };
+  }
+
+  /** `ctx.fireProjectile`: buffs are sampled here, at fire time (D1). */
+  private fire(
+    t: TowerRuntime,
+    behaviorId: string,
+    spec: ProjectileSpec,
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    homingUnitId: number,
+  ): void {
+    const si = this.content.specIndex.get(spec);
+    if (si === undefined) {
+      throw new Error(
+        `fireProjectile: spec of "${t.type}" behavior "${behaviorId}" is not from the content ` +
+          '(pass def.projectile, never a copy)',
+      );
+    }
+    t.state.used = true;
+    const p = this.proj;
+    const id = this.s.nextProjectileId++;
+    const i = p.add(id);
+    const b = t.buffs;
+    p.tower[i] = t.state.id;
+    p.spec[i] = si;
+    p.visual[i] = this.content.specVisual[si] as number;
+    p.x[i] = x;
+    p.y[i] = y;
+    p.prevX[i] = x;
+    p.prevY[i] = y;
+    p.dirX[i] = dirX;
+    p.dirY[i] = dirY;
+    p.life[i] = spec.lifetime;
+    p.pierce[i] = buffedPierce(spec.pierce, b);
+    p.damage[i] = buffedDamage(spec.damage.amount, b);
+    if (spec.splash) {
+      p.splashDamage[i] = buffedDamage((spec.splash.damage ?? spec.damage).amount, b);
+      p.splashPierce[i] = buffedPierce(spec.splash.pierce, b);
+    } else {
+      p.splashDamage[i] = 0;
+      p.splashPierce[i] = 0;
+    }
+    p.homing[i] = spec.homing ? homingUnitId : -1;
+    const tg = t.loadout.targets;
+    p.targets[i] = tg === 'both' ? HIT_GROUND | HIT_AIR : tg === 'air' ? HIT_AIR : HIT_GROUND;
+    const e = this.events.push('projectileFired');
+    e.towerId = t.state.id;
+    e.behaviorId = behaviorId;
+    e.projectileId = id;
+    e.x = x;
+    e.y = y;
+    e.dirX = dirX;
+    e.dirY = dirY;
+    e.visualKey = spec.visualKey;
   }
 }
 

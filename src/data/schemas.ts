@@ -172,22 +172,27 @@ export const StatModsSchema = z.object({
 export type StatMods = z.infer<typeof StatModsSchema>;
 
 /**
- * The fixed vocabulary of GENERIC tower stats a cross-tower buff may change. Every attack
- * behavior honours them through the helpers in src/sim/buffs.ts (`buffedRange`,
- * `buffedInterval`, `buffedDamage`, `buffedPierce`), so a buff never needs to know a target's
- * behavior ids:
- *   range   tower range (and behavior `range` overrides) in px
- *   rate    attack frequency factor, base 1 (`mul: { rate: 3 }` = 3× faster; `add: { rate: 0.1 }`
- *           = +10%); every behavior timer interval is divided by it
- *   damage  `amount` of every DamageSpec the tower deals
- *   pierce  projectile / splash pierce (integers: rounded half up, minimum 1)
+ * The fixed vocabulary of GENERIC tower stats a cross-tower buff may change, so a buff never
+ * needs to know a target's behavior ids. Who applies what (G0-delta D1, frozen):
+ *   range   BEHAVIOR applies it: `buffedRange(def.range ?? self.loadout.range, self.buffs)`
+ *   rate    BEHAVIOR applies it: timers run at `rateFactor(self.buffs)` × real time
+ *           (`state.cooldown -= ctx.dt * rateFactor(self.buffs)`). Base 1; `mul: { rate: 3 }` =
+ *           3× faster, `add: { rate: 0.1 }` = +10%. The combined factor is clamped to
+ *           [0, MAX_RATE_FACTOR]; 0 stops the timer.
+ *   damage  WORLD applies it to `amount` of every DamageSpec the tower deals (ctx.fireProjectile
+ *           samples it at fire time, ctx.damageUnit at call time, statuses at application)
+ *   pierce  WORLD applies it to projectile and splash pierce, sampled at fire time (integers:
+ *           rounded half up, minimum 1)
+ * A single buff may not make rate non-positive on its own: `mul.rate` must be > 0 and
+ * `add.rate` > -1.
  */
 export const BUFF_STATS = ['range', 'rate', 'damage', 'pierce'] as const;
 export type BuffStat = (typeof BUFF_STATS)[number];
 const BuffStatAdd = z
   .object({
     range: z.number().optional(),
-    rate: z.number().optional(),
+    /** > -1: on its own a buff never stops a tower (1 + add > 0). */
+    rate: z.number().gt(-1).optional(),
     damage: z.number().optional(),
     pierce: z.number().optional(),
   })
@@ -195,7 +200,8 @@ const BuffStatAdd = z
 const BuffStatMul = z
   .object({
     range: Multiplier.optional(),
-    rate: Multiplier.optional(),
+    /** > 0: a zero rate multiplier is not a buff (D3). */
+    rate: z.number().positive().optional(),
     damage: Multiplier.optional(),
     pierce: Multiplier.optional(),
   })
@@ -209,8 +215,10 @@ const BuffStatMul = z
  * buffs (resolved rate = 1). A stat the target does not have (damage on an economy tower) is
  * skipped, never an error.
  * Stacking rule (frozen): buffs with the same `stackKey` do not stack. Exactly one of them
- * applies: highest `priority`, ties broken by lowest source id (deterministic). Different keys
- * stack via the formula above.
+ * applies: highest `priority`, then lowest source id, then EARLIEST in the tower's active-buff
+ * list (a total order; the list is kept in application order, oldest first, so research nodes
+ * and support drops that share source id -1 still resolve to exactly one). Different keys stack
+ * via the formula above.
  * `grantCamo` is the only boolean a buff may change (Command Relay, Commander Rook).
  * `pathMods` address the target's own stat paths and are legal ONLY when the selector scope is
  * `self` (validated against the owning tower's loadouts); a missing path at runtime is skipped.
@@ -279,16 +287,25 @@ export const ProjectileSpecSchema = z.object({
   lifetime: PositiveSeconds,
   /** Hit radius in px (added to unit size for collision). */
   radius: Px.default(4),
-  /** Re-aims toward its target each tick (Homing Darts). */
+  /**
+   * Re-aims toward the unit it was fired at every tick (Homing Darts); flies straight on once
+   * that unit is gone.
+   */
   homing: z.boolean().default(false),
+  /** Statuses applied to each unit it hits (status engine: Phase 2). */
   onHit: z.array(StatusApplicationSchema).default([]),
-  /** Splash on each hit (Missile Battery). Splash damage uses `damage` unless overridden. */
+  /**
+   * Splash on each hit (Missile Battery): the hit unit takes `damage`; up to `pierce` OTHER units
+   * within `radius` (+ their size) of it take `splash.damage` (else `damage`), picked in store
+   * order, skipping units immune to it. Damage and pierce buffs apply to splash too.
+   */
   splash: z
     .object({ radius: Px, pierce: Int.min(1), damage: DamageSpecSchema.optional() })
     .optional(),
   visualKey: z.string().min(1),
 });
 export type ProjectileSpec = z.infer<typeof ProjectileSpecSchema>;
+export type ProjectileSpecInput = z.input<typeof ProjectileSpecSchema>;
 
 const BehaviorBase = {
   /** Unique within the tower. Stat paths use it: `behaviors.<id>.…`. `main` by convention. */
@@ -425,11 +442,15 @@ export type AbilityDefInput = z.input<typeof AbilityDefSchema>;
  * Patches are taken in canonical order A1..A4 then B1..B4.
  *  1. Structural ops: removeBehavior → addBehavior → removeAbility → addAbility.
  *     Both upgrade paths touching (removing or adding) the same behavior/ability id is an error.
- *  2. Per stat path, within ONE upgrade path: tiers are bought in order, so a `set` at tier t
- *     discards that same path's earlier `add`/`mul`/`append` on the same stat path; later tiers
- *     of that path stack on top again. The latest `set` of a path wins.
- *     Setting the same stat path from BOTH upgrade paths is an error. The other path's
- *     `add`/`mul`/`append` always apply on top of the set.
+ *  2. Per stat path, within ONE upgrade path: tiers are bought in order, so a `set` of path K at
+ *     tier t discards that same upgrade path's earlier `set`/`add`/`mul`/`append` on K AND ON
+ *     EVERY PATH BENEATH K (`K.…`): setting `behaviors.main.projectile.damage` to a new object
+ *     drops an earlier tier's `add` on `….damage.amount`. Likewise a tier that adds or removes
+ *     behavior/ability X (a kind swap or restatement) discards that path's earlier ops under
+ *     `behaviors.X.` / `abilities.X.`. Later tiers of that path stack on top again.
+ *     Setting the same stat path from BOTH upgrade paths is an error. The other path's ops are
+ *     never discarded: they always apply on top (and need `optional` if their target may be
+ *     absent).
  *     One patch may not both `set` and `add`/`mul`/`append` the same stat path.
  *  3. Apply order: `set` (shallower paths first, so setting an object then a field inside it
  *     works) → `append` (canonical order) → value = (setOrBase + Σ add) × Π mul.

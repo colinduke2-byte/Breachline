@@ -229,6 +229,13 @@ export class EventQueue {
     return this.length;
   }
 
+  /** Payload objects allocated so far, all types (perf tests: must stop growing after warm-up). */
+  get pooled(): number {
+    let n = 0;
+    for (const p of this.pools.values()) n += p.length;
+    return n;
+  }
+
   /** Dispatch queued events in order, then recycle payloads. Called by `world.tick()`. */
   flush(): void {
     this.flushing = true;

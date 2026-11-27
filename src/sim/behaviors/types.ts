@@ -17,33 +17,62 @@
  *   signal          → onSignal?(def, state, self, ctx, signal, value): a `signalBehavior` ability
  *                     effect (Solar Lance 'fill-ramp', Central Reserve 'withdraw') or the
  *                     `collectTower` command (signal `SIGNAL_COLLECT`). Runs during command
- *                     application (tick step 1). Each module documents the signals it handles
- *                     and ignores the rest.
+ *                     application (tick step 1). A module DECLARES the signals it handles in
+ *                     `signals`; the world delivers only those (`collectTower` is accepted only
+ *                     by towers with a behavior declaring SIGNAL_COLLECT, and `createWorld`
+ *                     rejects a `signalBehavior` effect whose target doesn't declare its signal).
  *
  * ── Rules for implementers (Fable checks these at G2a) ───────────────────────────────────────
  *  1. `update` and the round hooks MUST NOT ALLOCATE: no object/array literals, closures,
  *     spread, `map/filter`, string building. Use `ctx` scratch buffers and mutate `state`.
  *  2. Read every number from `def` (the EFFECTIVE def for the tower's tiers; frozen, never
- *     mutate it) or from `self.loadout`, and pass the generic stats through the buff helpers in
- *     `../buffs.ts` with `self.buffs` (range, rate, damage, pierce; camo is applied by ctx
- *     queries). No tuning constants in module code.
+ *     mutate it) or from `self.loadout`. No tuning constants in module code. Buffs (G0-delta D1):
+ *     a behavior applies ONLY range and rate itself, through `../buffs.ts` with `self.buffs`
+ *     (`buffedRange(...)`, `rateFactor(...)`, see rule 6). DAMAGE and PIERCE buffs are applied by
+ *     the WORLD at the ctx boundary: pass the def's `ProjectileSpec` / `DamageSpec` unchanged;
+ *     `fireProjectile` samples the buffs at fire time, `damageUnit` at call time and multiplies
+ *     its `scale` on top, statuses (burn) use the value at application. Camo buffs are applied
+ *     by the ctx queries.
  *  3. `state` must be plain JSON data (numbers, booleans, strings, nested plain objects/arrays).
  *     Refer to units by `unitId` (stable), never by `UnitRef` (an index valid for one tick).
  *  4. Randomness only via `ctx.rng`. Time only via `ctx.tick` / `ctx.dt` (fixed 1/60 s).
  *  5. Affect the world only through `ctx` methods (`ctx.units` is a read-only view). Every ctx
  *     call that fires, damages, applies a status or pays cash marks the tower USED, which ends
  *     its full-refund undo window (G0 F4).
- *  6. Timers: count down in seconds with `state.cooldown -= ctx.dt` and fire while
- *     `state.cooldown <= 0` (`+= interval`), so fire rate is exact at any interval.
+ *  6. Timers (G0-delta D3/D4): scale ELAPSED time by the rate factor and never bank shots:
+ *         const f = rateFactor(self.buffs);           // clamped to [0, MAX_RATE_FACTOR]
+ *         if (f <= 0) return;                          // stopped: the timer does not run
+ *         state.cooldown -= ctx.dt * f;
+ *         if (state.cooldown > 0) return;
+ *         const t = ctx.findTarget(...);
+ *         if (t === NO_UNIT) { state.cooldown = 0; return; }   // idle: clamp, no banked burst
+ *         while (state.cooldown <= 0) { fire(...); state.cooldown += def.interval; }
+ *     Fire rate is exact at any interval, a buff acts on the current reload at once, and no
+ *     Infinity can reach state. `src/sim/behaviors/projectile.ts` is the reference.
+ *  7. Phase (D4): `update` runs every tick in EVERY phase (build too). Attack behaviors find
+ *     nothing to shoot in the build phase and idle (rule 6). Anything that ACCRUES with time
+ *     (income, interest, charge or ramp meters) must check `ctx.inRound` and accrue only while
+ *     it is true, or do its accrual in `onRoundEnd`; otherwise idling between rounds pays.
  *
- * ── Damage pipeline (owned by the world, Phase 1) ───────────────────────────────────────────
- *  `ctx.damageUnit` / projectile hits apply, in order: immunity check (minus `bypassImmunity`,
- *  minus `vulnerable.removeImmunity`), × scale, + vulnerable bonusDamage, × vsBoss / vsFlying,
- *  fortified handling, then layer popping with overkill carried into children, cash and events.
- *  Pops transform the unit IN PLACE (first child keeps id and index); extra children are
- *  appended; a destroyed unit is only marked dead. So every `UnitRef` obtained this tick stays
- *  valid (points at the same unit id or at a dead slot) until the world compacts at the end of
- *  the tick, and query-then-damage loops are safe:
+ * ── Damage pipeline (owned by the world; src/sim/world.ts `hitUnit`) ───────────────────────
+ *  `ctx.damageUnit` / projectile hits apply, in order:
+ *   1. amount = buffedDamage(damage.amount, self.buffs) × scale (projectiles: the amount sampled
+ *      at fire time); + vulnerable bonusDamage (Phase 2)
+ *   2. per LAYER: immunity check (the layer's immunities minus `bypassImmunity`, minus
+ *      `vulnerable.removeImmunity` in Phase 2): an immune layer takes nothing and stops the hit;
+ *      × vsBoss (boss layers) × vsFlying (flying units); × 2 on a fortified layer when
+ *      `ignoreFortified` (its HP was doubled at spawn)
+ *   3. if the result >= the layer's HP the layer POPS: cash (`rules.cashPerLayer`, aggregated),
+ *      `layerPopped`, pop credit to the tower; children spawn and the OVERKILL carries into
+ *      EVERY child: the leftover is converted back to raw damage (÷ this layer's multiplier) and
+ *      step 2 runs again for each child. One hit can therefore pop several layers.
+ *      Otherwise the HP is reduced (`bossDamaged` for bosses) and the hit ends.
+ *  Pops transform the unit IN PLACE (the first child keeps id, index and distance); extra
+ *  children are appended (spread by up to `rules.childSpread` along the lane) and, for a
+ *  projectile, added to its hit list; a destroyed unit is only marked dead. So every `UnitRef`
+ *  obtained this tick stays valid (points at the same unit id or at a dead slot) until the world
+ *  compacts at the end of the tick, and query-then-damage loops are safe (a query taken BEFORE
+ *  damaging never contains the children the damage spawns, which is the AoE pass's hit list):
  *      const n = ctx.queryRadius(self, x, y, r, dmg, scratch);
  *      for (let i = 0; i < n; i++) ctx.damageUnit(self, scratch[i]!, dmg, 1);
  */
@@ -106,6 +135,11 @@ export interface BehaviorContext {
   /** The sim's seeded RNG. */
   readonly rng: Rng;
   /**
+   * True during a round (phase 'round'); false in the build phase. Time-based accrual (income,
+   * charge, ramp decay) must happen only while this is true (rule 7).
+   */
+  readonly inRound: boolean;
+  /**
    * Read-only unit data (struct-of-arrays). Use `units.count`, `units.x[ref]`, `units.id[ref]`…
    * Skip slots where `units.alive[ref] === 0`.
    */
@@ -151,8 +185,16 @@ export interface BehaviorContext {
   rbeOf(ref: UnitRef): number;
 
   /**
-   * Spawn a pooled projectile (pierce, hit tracking and collision are handled by the world).
-   * (dirX, dirY) must be normalized. `homingUnitId` = -1 for none. Emits `projectileFired`.
+   * Spawn a pooled projectile at (x, y) travelling along (dirX, dirY), which must be normalized.
+   * `spec` must be a ProjectileSpec from the tower's def (the world interns every spec in the
+   * content at compile time; any other object throws). The world samples the tower's damage and
+   * pierce buffs NOW and stores the result on the projectile; it then moves it at `spec.speed`,
+   * collides it (swept, so fast shots can't tunnel), runs each hit through the damage pipeline,
+   * tracks hits so pierce never hits a unit twice, and expires it after `spec.lifetime` s or when
+   * its pierce is used up. Collision honours the tower's `targets` (ground/air) and immunities
+   * (an immune unit is passed through) but NOT camo: camo only blocks targeting.
+   * `homingUnitId` (used only when `spec.homing`): the unit id to steer toward each tick; if it
+   * dies the projectile flies straight on. Emits `projectileFired`. Marks the tower used.
    */
   fireProjectile(
     self: TowerSelf,
@@ -166,16 +208,28 @@ export interface BehaviorContext {
   ): void;
 
   /**
-   * Instant hit (hitscan, chain, beam, aoe) through the full damage pipeline. `scale` multiplies
-   * `damage.amount` for this hit only (Laser Lance ramp, Prism boost) so the shared def is never
-   * mutated; pass 1 otherwise. Returns the number of layers popped (0 if none or immune).
+   * Instant hit (hitscan, chain, beam, aoe) through the full damage pipeline. The world applies
+   * the tower's damage buffs, then `scale` multiplies on top for this hit only (Laser Lance
+   * ramp, Prism boost) so the shared def is never mutated; pass 1 otherwise. Returns the number
+   * of layers popped, children included (0 if none or immune).
    * The unit was destroyed by this hit iff `!ctx.isAlive(ref)` afterwards (equivalently
    * `ctx.resolveUnit(id) === NO_UNIT`): Refractor's "on kill" check.
    */
   damageUnit(self: TowerSelf, ref: UnitRef, damage: DamageSpec, scale: number): number;
 
-  /** Apply a status (freeze, slow, stun, burn, vulnerable) with the stacking rule. */
+  /**
+   * Apply a status (freeze, slow, stun, burn, vulnerable) with the stacking rule. Phase 1: the
+   * status engine is Phase 2, so this marks the tower used and otherwise does nothing (it never
+   * throws, so content with `onHit` statuses already plays).
+   */
   applyStatus(self: TowerSelf, ref: UnitRef, status: StatusApplication): void;
+
+  /**
+   * Set the tower's facing for rendering: (dirX, dirY) normalized, toward what it is shooting.
+   * Stored on `TowerState.aimX/aimY`; the renderer turns it into an angle with Math.atan2 (the
+   * sim never uses trig for facing). Does not mark the tower used.
+   */
+  aim(self: TowerSelf, dirX: number, dirY: number): void;
 
   /** Economy towers: pay cash now (`cashChanged` reason `economy`, `towerId` = self.id). */
   grantCash(self: TowerSelf, amount: number): void;
@@ -190,6 +244,11 @@ export interface BehaviorModule<
   S extends BehaviorState = BehaviorState,
 > {
   readonly kind: K;
+  /**
+   * Signals this module handles in `onSignal` (e.g. `[SIGNAL_COLLECT]`, `['fill-ramp']`). The
+   * world delivers only these. Omit (or leave empty) for a module without `onSignal`.
+   */
+  readonly signals?: readonly string[];
   /** Fresh state when the behavior appears on a tower. May allocate. */
   init(def: BehaviorDefOf<K>, self: TowerSelf): S;
   /** Every tick while the game is running. MUST NOT allocate. */
@@ -199,8 +258,8 @@ export interface BehaviorModule<
   onRoundStart?(def: BehaviorDefOf<K>, state: S, self: TowerSelf, ctx: BehaviorContext): void;
   onRoundEnd?(def: BehaviorDefOf<K>, state: S, self: TowerSelf, ctx: BehaviorContext): void;
   /**
-   * A signal for this behavior (see Lifecycle). Unknown signals must be ignored. Should not
-   * allocate. `value` defaults to 0.
+   * A signal for this behavior (see Lifecycle). Called only for signals listed in `signals`.
+   * Should not allocate. `value` defaults to 0.
    */
   onSignal?(
     def: BehaviorDefOf<K>,
