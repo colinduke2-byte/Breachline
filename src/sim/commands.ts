@@ -1,0 +1,70 @@
+/**
+ * Outside world → sim commands. FROZEN at G1 (type names and fields; adding is additive).
+ *
+ * Semantics (frozen):
+ * - The UI calls `world.enqueue(cmd)`, which returns a sequence number. Commands are applied at
+ *   the START of the next tick, in enqueue order. Each produces a `commandResult` event.
+ * - `world.check(cmd)` runs the same validation WITHOUT applying it, for UI previews (greyed-out
+ *   buttons, red placement ghost). It is pure.
+ * - Commands are plain JSON so replays and the balance runner can record and re-feed them.
+ */
+import type { TargetingMode } from '@data/schemas';
+
+export type Command =
+  | { type: 'placeTower'; towerType: string; x: number; y: number }
+  | { type: 'upgradeTower'; towerId: number; path: 0 | 1 }
+  | { type: 'sellTower'; towerId: number }
+  | { type: 'setTargeting'; towerId: number; mode: TargetingMode }
+  /** `towerId` is the tower or hero instance owning the ability. x/y for point abilities. */
+  | { type: 'useAbility'; towerId: number; abilityId: string; x?: number; y?: number }
+  | { type: 'startRound' }
+  | { type: 'setSpeed'; speed: number }
+  | { type: 'setAutoStart'; enabled: boolean }
+  | { type: 'useSupportDrop'; dropId: string; x?: number; y?: number }
+  | { type: 'placeHero'; heroType: string; x: number; y: number }
+  /** Manual collection on an economy tower: delivers `SIGNAL_COLLECT` to its behaviors. */
+  | { type: 'collectTower'; towerId: number }
+  /** After a standard-mode win: keep playing past the final round (phase won → build). */
+  | { type: 'continueFreeplay' };
+
+export type CommandType = Command['type'];
+export type CommandOf<T extends CommandType> = Extract<Command, { type: T }>;
+
+/** Why a command was rejected. Stable strings; the UI maps them to copy ("Path capped", …). */
+export type RejectReason =
+  | 'gameOver'
+  | 'insufficientCash'
+  | 'invalidPlacement'
+  | 'unknownTower'
+  | 'towerNotFound'
+  | 'towerLocked'
+  | 'maxTier'
+  | 'pathCapped'
+  | 'upgradeLocked'
+  | 'sellingDisabled'
+  | 'invalidTargetingMode'
+  | 'abilityNotFound'
+  | 'abilityOnCooldown'
+  | 'targetRequired'
+  | 'roundInProgress'
+  | 'noMoreRounds'
+  | 'invalidSpeed'
+  | 'forcedByRules'
+  | 'supportDropUnavailable'
+  | 'heroAlreadyPlaced'
+  /** `collectTower` on a tower with no behavior that handles signals. */
+  | 'notInteractive'
+  /** `continueFreeplay` outside a standard-mode win. */
+  | 'freeplayUnavailable'
+  | 'notImplemented'
+  | 'invalidCommand';
+
+/** Detail for `invalidPlacement` so the ghost can explain itself. */
+export type PlacementIssue = 'outOfBounds' | 'onPath' | 'blocked' | 'padOnly' | 'overlapsTower';
+
+export type CommandResult =
+  { ok: true } | { ok: false; reason: RejectReason; detail?: PlacementIssue };
+
+export const OK: CommandResult = Object.freeze({ ok: true }) as CommandResult;
+export const reject = (reason: RejectReason, detail?: PlacementIssue): CommandResult =>
+  detail === undefined ? { ok: false, reason } : { ok: false, reason, detail };

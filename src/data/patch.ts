@@ -1,0 +1,379 @@
+/**
+ * Upgrade patch resolution: (TowerDef, tiers) → effective TowerLoadout.
+ *
+ * The semantics are documented on `UpgradePatchSchema` in `./schemas.ts` and are frozen:
+ *  1. structural ops (removeBehavior → addBehavior → removeAbility → addAbility), canonical order
+ *     A1..A4 then B1..B4; both paths touching the same behavior/ability id is an error
+ *  2. per stat path: a `set` at tier t discards the same upgrade path's earlier add/mul/append;
+ *     the same path set from both upgrade paths is an error
+ *  3. set (shallow paths first) → append → value = (setOrBase + Σadd) × Πmul
+ * Paths listed in a patch's `optional` are skipped when their target is absent.
+ *
+ * Pure and deterministic. Allocates (clones the loadout), so call it on load / on upgrade,
+ * never per tick. The sim precomputes every legal combination at world creation
+ * (`resolveAllLoadouts`) and freezes the results.
+ *
+ * `applyPathMods` is the lenient runtime variant used for self-buff `pathMods`: it never throws.
+ */
+import {
+  MAX_TIER,
+  SECONDARY_PATH_CAP,
+  TowerLoadoutSchema,
+  type StatMods,
+  type TowerLoadout,
+  type UpgradePatch,
+  type UpgradePath,
+} from './schemas';
+
+export class PatchError extends Error {
+  override name = 'PatchError';
+}
+
+export type Tiers = readonly [number, number];
+
+/** Index into the 5×5 combination table returned by `resolveAllLoadouts`. */
+export const tierIndex = (tiers: Tiers): number => tiers[0] * (MAX_TIER + 1) + tiers[1];
+
+/** True if a tier pair obeys the 2×4 rule (one path up to 4, the other at most 2). */
+export function isLegalTiers(tiers: Tiers): boolean {
+  const [a, b] = tiers;
+  if (a < 0 || b < 0 || a > MAX_TIER || b > MAX_TIER) return false;
+  return Math.min(a, b) <= SECONDARY_PATH_CAP;
+}
+
+interface Patchable {
+  base: TowerLoadout;
+  paths: readonly [UpgradePath, UpgradePath];
+}
+
+/**
+ * Optional trace filled by resolution: for each patch object, the stat paths whose ops were
+ * actually applied. `validateAll` uses it to reject `optional` entries that never apply.
+ */
+export type PatchTrace = Map<UpgradePatch, Set<string>>;
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Locate the object holding the final segment of `path`. Returns an error message instead of
+ * throwing so callers can honour `optional`. `mustExist` = the final field must be present.
+ */
+function locate(
+  loadout: TowerLoadout,
+  path: string,
+  mustExist: boolean,
+): { obj: Obj; key: string } | string {
+  const segs = path.split('.');
+  const root = segs[0];
+  if (segs.length === 1 && root !== undefined) {
+    if (root === 'range' || root === 'camoDetection' || root === 'targets') {
+      return { obj: loadout as unknown as Obj, key: root };
+    }
+    return `unknown stat path "${path}"`;
+  }
+  const listName = root;
+  const id = segs[1];
+  if ((listName !== 'behaviors' && listName !== 'abilities') || id === undefined) {
+    return `unknown stat path "${path}"`;
+  }
+  const list = loadout[listName] as unknown as { id: string }[];
+  let cur: unknown = list.find((e) => e.id === id);
+  if (cur === undefined) return `stat path "${path}": no ${listName} entry "${id}"`;
+  for (let i = 2; i < segs.length - 1; i++) {
+    const seg = segs[i] as string;
+    const next: unknown = (cur as Obj)[seg];
+    if (!isObj(next)) return `stat path "${path}": "${seg}" is not an object`;
+    cur = next;
+  }
+  const key = segs[segs.length - 1] as string;
+  if (mustExist && !(key in (cur as object))) return `stat path "${path}": no field "${key}"`;
+  return { obj: cur as Obj, key };
+}
+
+/** True if `path` exists in `loadout` (and holds a number, if `numeric`). */
+export function hasStatPath(loadout: TowerLoadout, path: string, numeric = false): boolean {
+  const loc = locate(loadout, path, true);
+  if (typeof loc === 'string') return false;
+  return !numeric || typeof loc.obj[loc.key] === 'number';
+}
+
+const kindOf = (v: unknown): string =>
+  Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
+
+/**
+ * Apply self-buff `pathMods` to a loadout IN PLACE: (value + Σadd) × Πmul per path.
+ * Lenient: a path that is missing or not numeric on this loadout is skipped (never throws).
+ * Allocates; call it when a buff starts/ends, never per tick.
+ */
+export function applyPathMods(loadout: TowerLoadout, mods: readonly StatMods[]): void {
+  const add = new Map<string, number>();
+  const mul = new Map<string, number>();
+  for (const m of mods) {
+    for (const [p, v] of Object.entries(m.add)) add.set(p, (add.get(p) ?? 0) + v);
+    for (const [p, v] of Object.entries(m.mul)) mul.set(p, (mul.get(p) ?? 1) * v);
+  }
+  const paths = new Set([...add.keys(), ...mul.keys()]);
+  for (const p of paths) {
+    const loc = locate(loadout, p, true);
+    if (typeof loc === 'string' || typeof loc.obj[loc.key] !== 'number') continue;
+    loc.obj[loc.key] = ((loc.obj[loc.key] as number) + (add.get(p) ?? 0)) * (mul.get(p) ?? 1);
+  }
+}
+
+type OpKind = 'set' | 'append' | 'add' | 'mul';
+interface Op {
+  kind: OpKind;
+  key: string;
+  /** Index of the patch in canonical order. */
+  idx: number;
+  value: unknown;
+  optional: boolean;
+}
+
+function structural(
+  out: TowerLoadout,
+  patches: readonly UpgradePatch[],
+  pathOf: readonly number[],
+) {
+  const behaviorBy = new Map<string, number>();
+  const abilityBy = new Map<string, number>();
+  const touch = (m: Map<string, number>, what: string, id: string, path: number): void => {
+    const prev = m.get(id);
+    if (prev !== undefined && prev !== path) {
+      throw new PatchError(
+        `${what} "${id}" is added/removed by both upgrade paths; ` +
+          'only one path may swap it (use append/set/add/mul on the other)',
+      );
+    }
+    m.set(id, path);
+  };
+  patches.forEach((p, i) => {
+    const path = pathOf[i] ?? 0;
+    for (const id of p.removeBehavior) {
+      touch(behaviorBy, 'behavior', id, path);
+      const j = out.behaviors.findIndex((b) => b.id === id);
+      if (j < 0) throw new PatchError(`removeBehavior: no behavior "${id}"`);
+      out.behaviors.splice(j, 1);
+    }
+    for (const b of p.addBehavior) {
+      touch(behaviorBy, 'behavior', b.id, path);
+      if (out.behaviors.some((x) => x.id === b.id)) {
+        throw new PatchError(`addBehavior: duplicate behavior id "${b.id}"`);
+      }
+      out.behaviors.push(clone(b));
+    }
+    for (const id of p.removeAbility) {
+      touch(abilityBy, 'ability', id, path);
+      const j = out.abilities.findIndex((a) => a.id === id);
+      if (j < 0) throw new PatchError(`removeAbility: no ability "${id}"`);
+      out.abilities.splice(j, 1);
+    }
+    for (const a of p.addAbility) {
+      touch(abilityBy, 'ability', a.id, path);
+      if (out.abilities.some((x) => x.id === a.id)) {
+        throw new PatchError(`addAbility: duplicate ability id "${a.id}"`);
+      }
+      out.abilities.push(clone(a));
+    }
+  });
+}
+
+/** Collect the ops that survive the per-path "set discards earlier ops" rule. */
+function effectiveOps(patches: readonly UpgradePatch[], pathOf: readonly number[]): Op[] {
+  const all: Op[] = [];
+  patches.forEach((p, idx) => {
+    const opt = new Set(p.optional);
+    const push = (kind: OpKind, rec: Record<string, unknown>): void => {
+      for (const [key, value] of Object.entries(rec)) {
+        all.push({ kind, key, idx, value, optional: opt.has(key) });
+      }
+    };
+    for (const key of Object.keys(p.set)) {
+      if (key in p.add || key in p.mul || key in p.append) {
+        throw new PatchError(`one patch both sets and adds/muls/appends "${key}"`);
+      }
+    }
+    push('set', p.set);
+    push('append', p.append);
+    push('add', p.add);
+    push('mul', p.mul);
+  });
+  // lastSet[path][key] = idx of the latest set of `key` on that upgrade path
+  const lastSet = new Map<string, Map<number, number>>();
+  for (const op of all) {
+    if (op.kind !== 'set') continue;
+    const path = pathOf[op.idx] ?? 0;
+    let m = lastSet.get(op.key);
+    if (!m) lastSet.set(op.key, (m = new Map()));
+    m.set(path, op.idx);
+    if (m.size > 1) throw new PatchError(`set "${op.key}" from both upgrade paths`);
+  }
+  return all.filter((op) => {
+    const s = lastSet.get(op.key)?.get(pathOf[op.idx] ?? 0);
+    if (s === undefined) return true;
+    return op.kind === 'set' ? op.idx === s : op.idx > s;
+  });
+}
+
+/**
+ * Apply a list of patches (already in canonical order). `pathOf[i]` tags patch i's upgrade path
+ * (all 0 for a single-path tree such as hero levels).
+ */
+export function applyPatches(
+  base: TowerLoadout,
+  patches: readonly UpgradePatch[],
+  pathOf: readonly number[] = [],
+  trace?: PatchTrace,
+): TowerLoadout {
+  const out = clone(base);
+  structural(out, patches, pathOf);
+  const ops = effectiveOps(patches, pathOf);
+  const applied = (op: Op): void => {
+    if (!trace) return;
+    const p = patches[op.idx] as UpgradePatch;
+    let s = trace.get(p);
+    if (!s) trace.set(p, (s = new Set()));
+    s.add(op.key);
+  };
+  const fail = (op: Op, msg: string): void => {
+    if (!op.optional) throw new PatchError(msg);
+  };
+
+  // set: shallower paths first, then canonical order
+  const depth = (k: string): number => k.split('.').length;
+  const sets = ops
+    .filter((o) => o.kind === 'set')
+    .sort((a, b) => depth(a.key) - depth(b.key) || a.idx - b.idx);
+  for (const op of sets) {
+    const loc = locate(out, op.key, false);
+    if (typeof loc === 'string') {
+      fail(op, loc);
+      continue;
+    }
+    const old = loc.obj[loc.key];
+    if (old !== undefined && kindOf(old) !== kindOf(op.value)) {
+      const want = kindOf(op.value) === 'array' ? 'array' : typeof op.value;
+      throw new PatchError(`set "${op.key}": type ${want} does not match ${kindOf(old)}`);
+    }
+    loc.obj[loc.key] = clone(op.value);
+    applied(op);
+  }
+
+  // append: canonical order
+  for (const op of ops) {
+    if (op.kind !== 'append') continue;
+    const loc = locate(out, op.key, false);
+    if (typeof loc === 'string') {
+      fail(op, loc);
+      continue;
+    }
+    const old = loc.obj[loc.key];
+    if (old !== undefined && !Array.isArray(old)) {
+      throw new PatchError(`append "${op.key}": target is ${kindOf(old)}, not an array`);
+    }
+    loc.obj[loc.key] = [...((old as unknown[] | undefined) ?? []), ...clone(op.value as unknown[])];
+    applied(op);
+  }
+
+  // (v + Σadd) × Πmul
+  const add = new Map<string, Op[]>();
+  const mul = new Map<string, Op[]>();
+  for (const op of ops) {
+    const m = op.kind === 'add' ? add : op.kind === 'mul' ? mul : null;
+    if (!m) continue;
+    const list = m.get(op.key);
+    if (list) list.push(op);
+    else m.set(op.key, [op]);
+  }
+  const numeric = (key: string, list: Op[]): { obj: Obj; key: string } | null => {
+    const loc = locate(out, key, true);
+    const bad =
+      typeof loc === 'string'
+        ? loc
+        : typeof loc.obj[loc.key] !== 'number'
+          ? `"${key}" is not numeric`
+          : null;
+    if (bad === null) return loc as { obj: Obj; key: string };
+    for (const op of list) fail(op, bad);
+    return null;
+  };
+  for (const [key, list] of add) {
+    const loc = numeric(key, list);
+    if (!loc) continue;
+    let sum = 0;
+    for (const op of list) {
+      sum += op.value as number;
+      applied(op);
+    }
+    loc.obj[loc.key] = (loc.obj[loc.key] as number) + sum;
+  }
+  for (const [key, list] of mul) {
+    const loc = numeric(key, list);
+    if (!loc) continue;
+    let prod = 1;
+    for (const op of list) {
+      prod *= op.value as number;
+      applied(op);
+    }
+    loc.obj[loc.key] = (loc.obj[loc.key] as number) * prod;
+  }
+  return out;
+}
+
+/**
+ * The patched loadout BEFORE re-parsing (no defaults filled into created/appended values, unknown
+ * fields kept). `validateAll` uses it to report precise errors; everything else wants
+ * `resolveLoadout`.
+ */
+export function resolveLoadoutRaw(def: Patchable, tiers: Tiers, trace?: PatchTrace): TowerLoadout {
+  if (!isLegalTiers(tiers)) throw new PatchError(`illegal tiers [${tiers.join(',')}]`);
+  const patches: UpgradePatch[] = [];
+  const pathOf: number[] = [];
+  for (let p = 0; p < 2; p++) {
+    const path = def.paths[p] as UpgradePath;
+    for (let t = 0; t < (tiers[p] as number); t++) {
+      patches.push(path.tiers[t]!.patch);
+      pathOf.push(p);
+    }
+  }
+  return applyPatches(def.base, patches, pathOf, trace);
+}
+
+/** Re-parse a patched loadout so values created by `set`/`append` get their schema defaults. */
+export function parseLoadout(raw: TowerLoadout, where: string): TowerLoadout {
+  const r = TowerLoadoutSchema.safeParse(raw);
+  if (r.success) return r.data;
+  const issues = r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+  throw new PatchError(`${where}: patched loadout is invalid (${issues})`);
+}
+
+/**
+ * Effective (parsed) loadout for a tower at the given tiers. Throws PatchError on illegal tiers,
+ * bad patches or an invalid result.
+ */
+export function resolveLoadout(def: Patchable, tiers: Tiers, trace?: PatchTrace): TowerLoadout {
+  return parseLoadout(resolveLoadoutRaw(def, tiers, trace), `[${tiers.join(',')}]`);
+}
+
+/** Every legal combination, indexed by `tierIndex`; illegal combos are `null`. */
+export function resolveAllLoadouts(def: Patchable): (TowerLoadout | null)[] {
+  const out: (TowerLoadout | null)[] = [];
+  for (let a = 0; a <= MAX_TIER; a++) {
+    for (let b = 0; b <= MAX_TIER; b++) {
+      out.push(isLegalTiers([a, b]) ? resolveLoadout(def, [a, b]) : null);
+    }
+  }
+  return out;
+}
+
+/** Recursively freeze a value (compiled loadouts are shared by every tower of a type/tier). */
+export function deepFreeze<T>(v: T): T {
+  if (v !== null && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.keys(v)) deepFreeze((v as Obj)[k]);
+  }
+  return v;
+}

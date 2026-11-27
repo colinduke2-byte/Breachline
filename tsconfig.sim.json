@@ -1,0 +1,9 @@
+{
+  "//": "Guard: src/sim and src/data are typechecked WITHOUT DOM or Node types, so any DOM/Node API use fails `npm run typecheck`.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/sim", "src/data"]
+}
