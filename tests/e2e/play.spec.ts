@@ -73,7 +73,19 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  const tag = info.project.name.startsWith('pixel') ? 'pixel7' : 'desktop';
+  // Flow comes from the project's device config (not its name); the screenshot tag is the name.
+  const expectTouch = info.project.use.hasTouch === true;
+  const shot = (name: string): string => {
+    const reviewed = { 'desktop-chromium': 'desktop', 'pixel-7-landscape': 'pixel7' } as Record<
+      string,
+      string
+    >;
+    const t = reviewed[info.project.name];
+    // Only the two hand-reviewed projects overwrite the committed screenshots.
+    return t
+      ? `docs/screens/p1-03-${t}-${name}.png`
+      : info.outputPath(`${info.project.name}-${name}.png`);
+  };
 
   await page.goto('/?seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
@@ -83,9 +95,19 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
       timeout: 20_000,
     })
     .toBe(true);
+  // Ready = sim in build phase and the canvas laid out (WebKit mobile sizes it a beat later).
+  await expect
+    .poll(
+      async () => {
+        const box = await page.locator('#game canvas').boundingBox();
+        return (await state(page)).phase === 'build' && !!box && box.width > 100 && box.height > 50;
+      },
+      { timeout: 20_000, intervals: [100] },
+    )
+    .toBe(true);
   const s0 = await state(page);
   const touch = s0.touch;
-  expect(touch).toBe(tag === 'pixel7');
+  expect(touch).toBe(expectTouch);
   expect(s0.phase).toBe('build');
 
   // Pick the Pulse Turret from the shop.
@@ -96,14 +118,14 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
     // Finger 70 px below the spot: the ghost is drawn above the finger.
     await press(page, true, SPOT.x, SPOT.y + 70);
     await expect.poll(async () => (await state(page)).confirm).not.toBeNull();
-    await page.screenshot({ path: `docs/screens/p1-03-${tag}-placing.png` });
+    await page.screenshot({ path: shot('placing') });
     const c = (await state(page)).confirm!;
     await press(page, true, c.x, c.y);
   } else {
     const p = await toPage(page, SPOT.x, SPOT.y);
     await page.mouse.move(p.x, p.y);
     await page.waitForTimeout(150);
-    await page.screenshot({ path: `docs/screens/p1-03-${tag}-placing.png` });
+    await page.screenshot({ path: shot('placing') });
     await page.mouse.click(p.x, p.y);
   }
   await expect.poll(async () => (await state(page)).towers).toBe(1);
@@ -129,13 +151,13 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
       { timeout: 30_000, intervals: [100] },
     )
     .toBe(true);
-  await page.screenshot({ path: `docs/screens/p1-03-${tag}-round.png` });
+  await page.screenshot({ path: shot('round') });
 
   // Select the tower mid-round (tower panel with deltas), then deselect.
   await press(page, touch, SPOT.x, SPOT.y);
   await expect.poll(async () => (await state(page)).selected).not.toBeNull();
   await page.waitForTimeout(200);
-  await page.screenshot({ path: `docs/screens/p1-03-${tag}-tower.png` });
+  await page.screenshot({ path: shot('tower') });
   await press(page, touch, 640, 520);
   await expect.poll(async () => (await state(page)).selected).toBeNull();
 
