@@ -9,7 +9,8 @@ import { playRounds, printTable, spamPulse, SPOTS, standardWorld } from './stand
 function singleTowerBot(): (w: World, round: number) => Command[] {
   const queue: { path: 0 | 1 }[] = [{ path: 0 }, { path: 0 }, { path: 1 }, { path: 1 }];
   return (w, round) => {
-    if (round === 1) return [{ type: 'placeTower', towerType: 'pulse-turret', x: SPOTS[0].x, y: SPOTS[0].y }];
+    if (round === 1)
+      return [{ type: 'placeTower', towerType: 'pulse-turret', x: SPOTS[0].x, y: SPOTS[0].y }];
     const cmds: Command[] = [];
     // check() sees current state only, so buy at most what check accepts one per round-gap pass.
     while (queue.length > 0) {

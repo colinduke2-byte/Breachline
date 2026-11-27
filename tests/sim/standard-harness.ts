@@ -72,7 +72,8 @@ export function playRounds(
 
 export function printTable(title: string, rows: RoundRow[]): void {
   const lines = rows.map(
-    (r) => `${String(r.round).padStart(5)} ${String(r.leaks).padStart(6)} ${String(r.cash).padStart(6)} ${String(r.lives).padStart(6)}`,
+    (r) =>
+      `${String(r.round).padStart(5)} ${String(r.leaks).padStart(6)} ${String(r.cash).padStart(6)} ${String(r.lives).padStart(6)}`,
   );
   console.info(`${title}\nround  leaks   cash  lives\n${lines.join('\n')}`);
 }
@@ -100,7 +101,8 @@ export function spamPulse(w: World, used: Set<string>): Command[] {
     cash -= cost;
     // Commands apply next tick; a later candidate overlapping this one is rejected by the sim,
     // which is fine (cash is only spent on success), but keep neighbours apart ourselves.
-    for (const q of candidateSpots()) if (Math.abs(q.x - p.x) < 40 && Math.abs(q.y - p.y) < 40) used.add(`${q.x},${q.y}`);
+    for (const q of candidateSpots())
+      if (Math.abs(q.x - p.x) < 40 && Math.abs(q.y - p.y) < 40) used.add(`${q.x},${q.y}`);
   }
   return cmds;
 }

@@ -5,14 +5,29 @@
  *   the oldest debris is recycled (so a mass pop never allocates).
  * - leak flash: on `unitLeaked`, a red pulse at the exit of the lane the unit leaked from
  *   (`lane` / `x`, `y` on the event; each exit pulses on its own timer).
- * - screen shake: only on `bossDamaged` (none in Phase 1, wired for later), rate-limited.
+ * - screen shake: only on `bossDamaged` and boss death, rate-limited. It scrolls the main camera
+ *   by a decaying wobble; the HUD roots use scroll factor 0 so the side panel never moves.
+ * - floating "+$N" (P2-14): from `cashChanged` of economy-type reasons at the earning tower, and
+ *   from a boss dying (its summed pop cash). Lazily created pool of Text objects.
+ * - muzzle flash (P2-14): on `projectileFired`, a short pooled flash drawn with one Graphics.
  *
- * `reducedEffects` (Graphics: Low, later) quarters the debris pool and disables shake.
+ * `reducedEffects` (Graphics: Low) quarters the debris pool and disables shake
+ * (`setReducedEffects` switches it live).
  * Event payloads are pooled by the sim: handlers copy the fields they need immediately.
  */
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
+import { PLAY_AREA } from '../layout';
+import { JUICE } from './effectsConfig';
+import {
+  floatAlpha,
+  floatProgress,
+  floatRise,
+  formatFloatCash,
+  shakeOffset,
+  type Offset,
+} from './effectsMath';
 
 interface PopKeys {
   f0: string;
@@ -30,31 +45,76 @@ export class Effects {
   private readonly popF1: string[];
   private readonly popActive: Uint8Array;
   private popNext = 0;
-  private readonly cap: number;
+  private readonly fullCap: number;
+  private cap: number;
   private keys = new Map<string, PopKeys>();
   /** One per lane: where its leak flash plays and when it last started. */
   private exits: { lane: string; x: number; y: number; start: number }[] = [];
   private readonly leakGfx: Phaser.GameObjects.Graphics;
   private leakDrawn = false;
   private lastShake = -Infinity;
+  private shakeStart = -Infinity;
+  private shakeMs = 0;
+  private shakeAmp = 0;
+  private shaking = false;
+  private readonly shakeOut: Offset = { x: 0, y: 0 };
   private now = 0;
+  private world: World | null = null;
+  // floating cash text (lazy pool)
+  private floats: Phaser.GameObjects.Text[] | null = null;
+  private readonly floatStart = new Float64Array(JUICE.floatPool).fill(-Infinity);
+  private readonly floatX = new Float64Array(JUICE.floatPool);
+  private readonly floatY = new Float64Array(JUICE.floatPool);
+  private floatNext = 0;
+  // muzzle flash ring (lazy graphics)
+  private muzzleGfx: Phaser.GameObjects.Graphics | null = null;
+  private readonly muzzleStart = new Float64Array(JUICE.muzzlePool).fill(-Infinity);
+  private readonly muzzleX = new Float64Array(JUICE.muzzlePool);
+  private readonly muzzleY = new Float64Array(JUICE.muzzlePool);
+  private muzzleNext = 0;
+  private muzzleDrawn = false;
+  // boss death tracking
+  private bossId = -1;
+  private bossCash = 0;
+  private bossX = 0;
+  private bossY = 0;
   private offs: (() => void)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly reducedEffects: boolean,
+    private reducedEffects: boolean,
   ) {
-    this.cap = reducedEffects ? Math.max(8, Math.floor(FEEL.popPool / 4)) : FEEL.popPool;
-    this.popStart = new Float64Array(this.cap);
-    this.popSize = new Float64Array(this.cap);
-    this.popActive = new Uint8Array(this.cap);
-    this.popF1 = new Array<string>(this.cap).fill('__MISSING');
-    for (let i = 0; i < this.cap; i++) {
+    this.fullCap = FEEL.popPool;
+    this.cap = this.capFor(reducedEffects);
+    this.popStart = new Float64Array(this.fullCap);
+    this.popSize = new Float64Array(this.fullCap);
+    this.popActive = new Uint8Array(this.fullCap);
+    this.popF1 = new Array<string>(this.fullCap).fill('__MISSING');
+    for (let i = 0; i < this.fullCap; i++) {
       this.pops.push(
         scene.add.image(-100, -100, '__MISSING').setDepth(DEPTHS.effects).setVisible(false),
       );
     }
     this.leakGfx = scene.add.graphics().setDepth(DEPTHS.effects + 1);
+  }
+
+  private capFor(reduced: boolean): number {
+    return reduced
+      ? Math.max(JUICE.reducedPopMin, Math.floor(FEEL.popPool / JUICE.reducedPopDivisor))
+      : this.fullCap;
+  }
+
+  /** Graphics Low/High, live: pop pool ÷4 and no shake when reduced. */
+  setReducedEffects(reduced: boolean): void {
+    if (reduced === this.reducedEffects) return;
+    this.reducedEffects = reduced;
+    this.cap = this.capFor(reduced);
+    this.popNext = 0;
+    for (let i = this.cap; i < this.fullCap; i++) {
+      this.popActive[i] = 0;
+      (this.pops[i] as Phaser.GameObjects.Image).setVisible(false);
+    }
+    if (reduced) this.stopShake();
   }
 
   /** Subscribe to a (new) world's events and resolve its pop textures. */
@@ -74,15 +134,50 @@ export class Effects {
       y: l.ys[l.ys.length - 1] as number,
       start: -Infinity,
     }));
-    for (let i = 0; i < this.cap; i++) {
+    for (let i = 0; i < this.fullCap; i++) {
       this.popActive[i] = 0;
       (this.pops[i] as Phaser.GameObjects.Image).setVisible(false);
     }
+    this.world = world;
+    this.bossId = -1;
+    this.bossCash = 0;
+    this.floatStart.fill(-Infinity);
+    this.muzzleStart.fill(-Infinity);
+    this.stopShake();
     const ev = world.events;
     this.offs = [
-      ev.on('layerPopped', (e) => this.spawnPop(e.unitType, e.x, e.y)),
+      ev.on('layerPopped', (e) => {
+        this.spawnPop(e.unitType, e.x, e.y);
+        if (e.unitId === this.bossId) {
+          this.bossCash += e.cash;
+          this.bossX = e.x;
+          this.bossY = e.y;
+        }
+      }),
       ev.on('unitLeaked', (e) => this.flashLeak(e.lane, e.x, e.y)),
-      ev.on('bossDamaged', () => this.shake()),
+      ev.on('bossDamaged', (e) => {
+        if (e.unitId !== this.bossId) {
+          this.bossId = e.unitId;
+          this.bossCash = 0;
+        }
+        this.shake(JUICE.shakeMs, JUICE.shakeIntensity, JUICE.shakeCooldownMs);
+      }),
+      ev.on('unitRemoved', (e) => {
+        if (e.unitId !== this.bossId) return;
+        if (e.reason === 'destroyed') {
+          if (this.bossCash > 0) this.spawnFloat(this.bossX, this.bossY, this.bossCash);
+          this.shake(JUICE.bossDeathShakeMs, JUICE.bossDeathShakeIntensity, 0);
+        }
+        this.bossId = -1;
+        this.bossCash = 0;
+      }),
+      ev.on('cashChanged', (e) => {
+        if (e.delta <= 0 || e.towerId < 0) return;
+        if (!(JUICE.floatReasons as readonly string[]).includes(e.reason)) return;
+        const t = this.world?.getTower(e.towerId);
+        if (t) this.spawnFloat(t.state.x, t.state.y - FEEL.towerDisplay / 2, e.delta);
+      }),
+      ev.on('projectileFired', (e) => this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY)),
     ];
   }
 
@@ -90,7 +185,7 @@ export class Effects {
   update(nowMs: number): void {
     this.now = nowMs;
     const life = FEEL.popMs;
-    for (let i = 0; i < this.cap; i++) {
+    for (let i = 0; i < this.fullCap; i++) {
       if (this.popActive[i] === 0) continue;
       const s = this.pops[i] as Phaser.GameObjects.Image;
       const t = (nowMs - (this.popStart[i] as number)) / life;
@@ -119,6 +214,69 @@ export class Effects {
     }
     if (!active && this.leakDrawn) g.clear();
     this.leakDrawn = active;
+    this.updateFloats(nowMs);
+    this.updateMuzzle(nowMs);
+    this.updateShake(nowMs);
+  }
+
+  private updateFloats(nowMs: number): void {
+    const texts = this.floats;
+    if (!texts) return;
+    for (let i = 0; i < texts.length; i++) {
+      const t = texts[i] as Phaser.GameObjects.Text;
+      if (!t.visible) continue;
+      const p = floatProgress(nowMs, this.floatStart[i] as number, JUICE.floatMs);
+      if (p < 0) {
+        t.setVisible(false);
+        continue;
+      }
+      t.setY((this.floatY[i] as number) - floatRise(p, JUICE.floatRisePx));
+      t.setAlpha(floatAlpha(p));
+    }
+  }
+
+  private updateMuzzle(nowMs: number): void {
+    const g = this.muzzleGfx;
+    if (!g) return;
+    let active = false;
+    for (let i = 0; i < JUICE.muzzlePool; i++) {
+      const t = (nowMs - (this.muzzleStart[i] as number)) / JUICE.muzzleMs;
+      if (!(t >= 0 && t < 1)) continue;
+      if (!active) g.clear();
+      active = true;
+      const x = this.muzzleX[i] as number;
+      const y = this.muzzleY[i] as number;
+      g.fillStyle(JUICE.muzzleColor, 0.85 * (1 - t));
+      g.fillCircle(x, y, JUICE.muzzleRadius * (1 - 0.5 * t));
+      g.fillStyle(JUICE.muzzleCoreColor, 1 - t);
+      g.fillCircle(x, y, JUICE.muzzleRadius * 0.5 * (1 - t));
+    }
+    if (!active && this.muzzleDrawn) g.clear();
+    this.muzzleDrawn = active;
+  }
+
+  private updateShake(nowMs: number): void {
+    if (!this.shaking) return;
+    const cam = this.scene.cameras.main;
+    const o = shakeOffset(
+      nowMs - this.shakeStart,
+      this.shakeMs,
+      this.shakeAmp,
+      JUICE.shakeFreqX,
+      JUICE.shakeFreqY,
+      this.shakeOut,
+    );
+    cam.scrollX = o.x;
+    cam.scrollY = o.y;
+    if (nowMs - this.shakeStart >= this.shakeMs) this.stopShake();
+  }
+
+  private stopShake(): void {
+    if (!this.shaking) return;
+    this.shaking = false;
+    const cam = this.scene.cameras.main;
+    cam.scrollX = 0;
+    cam.scrollY = 0;
   }
 
   /** Start the leak pulse at the exit of `lane` (the event's own x/y if the lane is unknown). */
@@ -142,6 +300,9 @@ export class Effects {
     for (const off of this.offs) off();
     for (const s of this.pops) s.destroy();
     this.leakGfx.destroy();
+    this.muzzleGfx?.destroy();
+    for (const t of this.floats ?? []) t.destroy();
+    this.stopShake();
   }
 
   private spawnPop(unitType: string, x: number, y: number): void {
@@ -162,10 +323,58 @@ export class Effects {
     this.popActive[i] = 1;
   }
 
-  private shake(): void {
+  /**
+   * Shake the play area only: the main camera scrolls, and every HUD root has scroll factor 0.
+   * Off in Graphics Low. `cooldownMs` rate-limits repeated hits.
+   */
+  private shake(ms: number, intensity: number, cooldownMs: number): void {
     if (this.reducedEffects) return;
-    if (this.now - this.lastShake < FEEL.shakeCooldownMs) return;
+    if (this.now - this.lastShake < cooldownMs) return;
     this.lastShake = this.now;
-    this.scene.cameras.main.shake(FEEL.shakeMs, FEEL.shakeIntensity);
+    this.shakeStart = this.now;
+    this.shakeMs = ms;
+    this.shakeAmp = intensity * PLAY_AREA.w;
+    this.shaking = true;
+  }
+
+  private spawnFloat(x: number, y: number, amount: number): void {
+    if (!this.floats) {
+      this.floats = [];
+      for (let i = 0; i < JUICE.floatPool; i++) {
+        this.floats.push(
+          this.scene.add
+            .text(0, 0, '', {
+              fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif',
+              fontSize: `${JUICE.floatFontPx}px`,
+              fontStyle: 'bold',
+              color: JUICE.floatColor,
+              stroke: JUICE.floatStroke,
+              strokeThickness: 5,
+            })
+            .setOrigin(0.5)
+            .setDepth(DEPTHS.effects + 2)
+            .setVisible(false),
+        );
+      }
+    }
+    const i = this.floatNext;
+    this.floatNext = (i + 1) % JUICE.floatPool;
+    const t = this.floats[i] as Phaser.GameObjects.Text;
+    t.setText(formatFloatCash(amount));
+    this.floatX[i] = x;
+    this.floatY[i] = y;
+    this.floatStart[i] = this.now;
+    t.setPosition(x, y).setAlpha(1).setVisible(true);
+  }
+
+  private spawnMuzzle(x: number, y: number, dirX: number, dirY: number): void {
+    if (!this.muzzleGfx) {
+      this.muzzleGfx = this.scene.add.graphics().setDepth(DEPTHS.effects + 1);
+    }
+    const i = this.muzzleNext;
+    this.muzzleNext = (i + 1) % JUICE.muzzlePool;
+    this.muzzleX[i] = x + dirX * JUICE.muzzleForwardPx;
+    this.muzzleY[i] = y + dirY * JUICE.muzzleForwardPx;
+    this.muzzleStart[i] = this.now;
   }
 }

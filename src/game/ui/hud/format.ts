@@ -1,5 +1,5 @@
 /** Pure formatting helpers for the HUD. No Phaser, no DOM (unit-tested in tests/ui). */
-import type { StatDeltaVM, TargetingModeVM, UpgradeSlotVM } from '../port';
+import type { DamageTypeVM, StatDeltaVM, TargetingModeVM, UpgradeSlotVM } from '../port';
 
 /**
  * The mode after `current` in the tower's allowed `modes` (wrapping). A `current` that is not in
@@ -112,4 +112,23 @@ export function speedGlyph(speed: 1 | 2 | 3): string {
 
 export function formatPercent01(v: number): string {
   return `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
+}
+
+const DAMAGE_LABELS: Record<DamageTypeVM, string> = {
+  kinetic: 'Kinetic',
+  blast: 'Blast',
+  cryo: 'Cryo',
+  energy: 'Energy',
+  none: 'Support',
+};
+
+export function damageTypeLabel(type: DamageTypeVM): string {
+  return DAMAGE_LABELS[type];
+}
+
+/** Equal gap between badges so a row of widths fills `total` (never negative). */
+export function spreadBadgeGap(widths: readonly number[], total: number): number {
+  if (widths.length < 2) return 0;
+  const used = widths.reduce((a, b) => a + b, 0);
+  return Math.max(0, (total - used) / (widths.length - 1));
 }

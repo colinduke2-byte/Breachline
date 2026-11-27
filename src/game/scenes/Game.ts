@@ -3,6 +3,7 @@ import { standardContent } from '@data/standard';
 import { DT } from '@sim/constants';
 import { createWorld, type World } from '@sim/world';
 import { AudioManager, attachSimAudio } from '@audio/index';
+import { SettingsStore, type Settings } from '@meta/settings';
 import { DEPTHS, FEEL, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
@@ -11,6 +12,7 @@ import { FixedStepper } from '../loop/stepper';
 import { buildMatchContent } from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
 import { Effects } from '../views/Effects';
 import { GhostView } from '../views/GhostView';
@@ -50,7 +52,8 @@ export class GameScene extends Phaser.Scene {
   private effects!: Effects;
   private overlay!: FrameOverlay;
   private audio!: AudioManager;
-  private pausedText!: Phaser.GameObjects.Text;
+  private settings!: SettingsStore;
+  private settingsPanel!: SettingsPanel;
   private readonly stepper = new FixedStepper({
     stepMs: DT * 1000,
     maxFrameMs: FEEL.maxFrameMs,
@@ -83,8 +86,11 @@ export class GameScene extends Phaser.Scene {
       stressUnits: stress,
     });
 
+    this.settings = new SettingsStore();
     this.audio = new AudioManager();
     this.audio.attachUnlock();
+    this.audio.setMusicVolume(this.settings.get().musicVolume);
+    this.audio.setSfxVolume(this.settings.get().sfxVolume);
 
     this.port = new SimUiPort({
       createWorld: () =>
@@ -121,7 +127,7 @@ export class GameScene extends Phaser.Scene {
     this.towers = new TowerViews(this);
     this.units = new UnitViews(this);
     this.projectiles = new ProjectileViews(this);
-    this.effects = new Effects(this, false);
+    this.effects = new Effects(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
 
     let offAudio: (() => void) | null = null;
@@ -142,6 +148,8 @@ export class GameScene extends Phaser.Scene {
         this.projectiles.setWorld(w);
         this.effects.setWorld(w);
         this.stepper.reset();
+        // The auto-start default applies to every new match (also after Restart).
+        if (this.settings.get().autoStart) this.port.setAutoStart(true);
       }),
       () => {
         offAudio?.();
@@ -149,24 +157,23 @@ export class GameScene extends Phaser.Scene {
       },
     );
 
+    this.settingsPanel = new SettingsPanel(this, {
+      store: this.settings,
+      onResume: () => this.closeSettings(),
+      onRestart: () => {
+        this.port.restart();
+        this.closeSettings();
+      },
+      // TODO(menu): no menu scene exists yet (Phase 3); the panel shows a "later update" note.
+      onQuit: () => {},
+    });
     this.hud = new Hud(this, this.port, {
       touch: this.touch,
       ghostAnchor: () => this.confirmAnchorPoint(),
-      onSettings: () => this.togglePause(),
+      onSettings: () => this.toggleSettings(),
+      isBlocked: () => this.settingsPanel.isOpen,
     });
-
-    this.pausedText = this.add
-      .text(PLAY_AREA.w / 2, GAME_HEIGHT / 2, 'PAUSED', {
-        fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif',
-        fontSize: '96px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#0b1020',
-        strokeThickness: 10,
-      })
-      .setOrigin(0.5)
-      .setDepth(DEPTHS.ghost + 10)
-      .setVisible(false);
+    this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
 
     this.overlay = new FrameOverlay(this, params.get('debug') === '1');
     this.installInput();
@@ -226,7 +233,6 @@ export class GameScene extends Phaser.Scene {
     const g = this.port.ghost();
     this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
 
-    this.pausedText.setVisible(this.userPaused && !world.isOver);
     this.overlay.setExtra(
       `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
     );
@@ -299,6 +305,11 @@ export class GameScene extends Phaser.Scene {
         this.overlay.toggle();
         return;
       }
+      if (ev.key === 'Escape' && this.settingsPanel.isOpen) {
+        this.closeSettings();
+        return;
+      }
+      if (this.settingsPanel.isOpen && ev.key !== 'p' && ev.key !== 'P') return;
       if (this.port.getViewModel().result) return;
       const sel = this.port.selectedTowerId;
       if (ev.key === 'Tab') {
@@ -307,7 +318,7 @@ export class GameScene extends Phaser.Scene {
       } else if ((ev.key === ',' || ev.key === '.') && sel !== null) {
         this.port.upgrade(sel, ev.key === ',' ? 0 : 1);
       } else if (ev.key === 'p' || ev.key === 'P') {
-        this.togglePause();
+        this.toggleSettings();
       }
     };
     this.input.keyboard?.on('keydown', onKey);
@@ -323,10 +334,31 @@ export class GameScene extends Phaser.Scene {
 
   // ── pauses ─────────────────────────────────────────────────────────────────────────────
 
-  private togglePause(): void {
+  /** The pause button and `P`: pause the sim and show the settings panel (or resume). */
+  private toggleSettings(): void {
+    if (this.settingsPanel.isOpen) this.closeSettings();
+    else this.openSettings();
+  }
+
+  private openSettings(): void {
     if (this.port.world.isOver) return;
-    this.userPaused = !this.userPaused;
+    this.userPaused = true;
     this.stepper.reset();
+    this.settingsPanel.open();
+  }
+
+  private closeSettings(): void {
+    this.settingsPanel.close();
+    this.userPaused = false;
+    this.stepper.reset();
+  }
+
+  /** Push changed settings into audio, effects and the match. */
+  private applySettings(st: Readonly<Settings>, changed: readonly (keyof Settings)[]): void {
+    if (changed.includes('musicVolume')) this.audio.setMusicVolume(st.musicVolume);
+    if (changed.includes('sfxVolume')) this.audio.setSfxVolume(st.sfxVolume);
+    if (changed.includes('graphics')) this.effects.setReducedEffects(st.graphics === 'low');
+    if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }
 
   private installPauses(): void {
@@ -347,6 +379,7 @@ export class GameScene extends Phaser.Scene {
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
     this.hud.destroy();
+    this.settingsPanel.destroy();
     this.units.destroy();
     this.projectiles.destroy();
     this.towers.destroy();
