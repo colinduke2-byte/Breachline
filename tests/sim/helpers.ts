@@ -18,7 +18,13 @@ export function content(mutate?: (c: GameContentInput) => void): GameContent {
 
 export function world(overrides: Partial<WorldConfig> = {}, seed = 1234): World {
   return createWorld(
-    { content: content(), mapId: 'example-outpost', difficultyId: 'medium', ...overrides },
+    {
+      content: content(),
+      mapId: 'example-outpost',
+      difficultyId: 'medium',
+      allowMissingBehaviors: overrides.behaviors === undefined,
+      ...overrides,
+    },
     seed,
   );
 }

@@ -92,9 +92,22 @@ export const AppliesToSchema = z.enum(['all', 'boss', 'nonBoss']);
 
 /**
  * A status applied to a unit (on hit, by an aura, or by an ability).
- * Stacking rule (frozen): statuses with the same `status` AND `stackKey` do not stack; a new
- * application refreshes duration to the max of the two and keeps the stronger magnitude.
+ *
+ * Stacking rule (frozen): statuses with the same `status` AND `stackKey` do not stack. When a new
+ * application meets an existing one, `isStrongerStatus(next, current)` (src/sim/status.ts) decides:
+ *  - strictly stronger → the new application REPLACES the old one wholesale (every field, the
+ *    duration, and the credited source tower);
+ *  - otherwise → the old fields and credited tower stay; only the duration is extended to
+ *    max(remaining, new duration).
+ * "Stronger" per status (compared in order, first difference wins):
+ *   freeze:     bypassImmunity (true beats false), then lower bossSlowFactor (absent = no boss slow)
+ *   slow:       lower factor
+ *   stun:       never stronger (refresh only)
+ *   burn:       higher damage per second (damage.amount / tickInterval)
+ *   vulnerable: more removeImmunity entries, then higher bonusDamage
+ * Pop credit for damage dealt BY a status (burn ticks) goes to the credited source tower.
  * Different stackKeys coexist (two different `vulnerable` sources add up).
+ * Status durations pause in the build phase (see the tick order in src/sim/world.ts).
  */
 const StatusBase = {
   duration: PositiveSeconds,
@@ -135,9 +148,9 @@ export type StatusKind = StatusApplication['status'];
  *   `range` | `camoDetection` | `targets`
  *   `behaviors.<behaviorId>.<field>[.<field>...]`   e.g. `behaviors.main.projectile.damage.amount`
  *   `abilities.<abilityId>.<field>[.<field>...]`    e.g. `abilities.storm.cooldown`
- * Array ELEMENTS are not addressable. A string array may be replaced whole with `set`; to change
- * an array of objects (e.g. `onHit`), remove and re-add the behavior (structural ops run first, so
- * numeric mods from the other path still apply to the replacement).
+ * Array ELEMENTS are not addressable. Arrays are changed with `set` (string arrays, replaced
+ * whole) or `append` (any array, e.g. `behaviors.main.projectile.onHit`). Remove/re-add a
+ * behavior only for a true kind swap.
  * `validateAll` resolves every path against every legal tier combination.
  */
 export const StatPathSchema = z
@@ -149,8 +162,8 @@ export const StatPathSchema = z
 export type StatPath = z.infer<typeof StatPathSchema>;
 
 /**
- * Numeric stat modifications, shared by upgrade patches and runtime buffs.
- * Formula (frozen): value = (base + Σ add) × Π mul, evaluated per stat path.
+ * Numeric modifications addressed by stat path. Used by `Buff.pathMods` (self buffs only).
+ * value = (value + Σ add) × Π mul. A path missing on the target is skipped (never throws).
  */
 export const StatModsSchema = z.object({
   add: z.record(StatPathSchema, z.number()).default({}),
@@ -159,31 +172,85 @@ export const StatModsSchema = z.object({
 export type StatMods = z.infer<typeof StatModsSchema>;
 
 /**
+ * The fixed vocabulary of GENERIC tower stats a cross-tower buff may change. Every attack
+ * behavior honours them through the helpers in src/sim/buffs.ts (`buffedRange`,
+ * `buffedInterval`, `buffedDamage`, `buffedPierce`), so a buff never needs to know a target's
+ * behavior ids:
+ *   range   tower range (and behavior `range` overrides) in px
+ *   rate    attack frequency factor, base 1 (`mul: { rate: 3 }` = 3× faster; `add: { rate: 0.1 }`
+ *           = +10%); every behavior timer interval is divided by it
+ *   damage  `amount` of every DamageSpec the tower deals
+ *   pierce  projectile / splash pierce (integers: rounded half up, minimum 1)
+ */
+export const BUFF_STATS = ['range', 'rate', 'damage', 'pierce'] as const;
+export type BuffStat = (typeof BUFF_STATS)[number];
+const BuffStatAdd = z
+  .object({
+    range: z.number().optional(),
+    rate: z.number().optional(),
+    damage: z.number().optional(),
+    pierce: z.number().optional(),
+  })
+  .strict();
+const BuffStatMul = z
+  .object({
+    range: Multiplier.optional(),
+    rate: Multiplier.optional(),
+    damage: Multiplier.optional(),
+    pierce: Multiplier.optional(),
+  })
+  .strict();
+
+/**
  * A buff placed on a tower by an aura, ability, hero or research node.
+ *
+ * Layering (frozen): upgrades resolve first (the tower's loadout for its tiers); buffs layer on
+ * top. For each generic stat s: effective = (resolved + Σ add_s) × Π mul_s over the applying
+ * buffs (resolved rate = 1). A stat the target does not have (damage on an economy tower) is
+ * skipped, never an error.
  * Stacking rule (frozen): buffs with the same `stackKey` do not stack. Exactly one of them
  * applies: highest `priority`, ties broken by lowest source id (deterministic). Different keys
- * stack via the StatMods formula. `grantCamo` is the only boolean a buff may change
- * (Command Relay, Commander Rook).
+ * stack via the formula above.
+ * `grantCamo` is the only boolean a buff may change (Command Relay, Commander Rook).
+ * `pathMods` address the target's own stat paths and are legal ONLY when the selector scope is
+ * `self` (validated against the owning tower's loadouts); a missing path at runtime is skipped.
+ * Heroes are buff targets like towers: they match `self`/`range`/`radius`/`global`, may be
+ * named in `towerIds`, and never match a `categories` filter (heroes have no category).
+ * Buff durations pause in the build phase.
  */
 export const BuffSchema = z.object({
   stackKey: z.string().min(1),
   /** Same-key tie-break: e.g. use the upgrade tier so a T4 aura beats a T2 one. */
   priority: Int.default(0),
-  mods: StatModsSchema.default({ add: {}, mul: {} }),
+  add: BuffStatAdd.default({}),
+  mul: BuffStatMul.default({}),
+  pathMods: StatModsSchema.optional(),
   grantCamo: z.boolean().default(false),
 });
 export type Buff = z.infer<typeof BuffSchema>;
+export type BuffInput = z.input<typeof BuffSchema>;
 
-/** Picks towers for auras / buff abilities / research. All present filters must match. */
-export const TowerSelectorSchema = z.object({
-  /** `self` = only the source tower (Storm Gatling). */
-  scope: z.enum(['self', 'radius', 'global']),
-  /** Required when scope = radius (measured center to center). */
-  radius: Px.optional(),
-  towerIds: z.array(IdSchema).optional(),
-  categories: z.array(TowerCategorySchema).optional(),
-  includeSelf: z.boolean().default(false),
-});
+/**
+ * Picks towers (and heroes) for auras / buff abilities / research. All present filters must match.
+ * Scopes:
+ *   self    only the source tower (Storm Gatling)
+ *   range   towers within the source tower's CURRENT effective range (an aura that grows with
+ *           range upgrades needs no second patch)
+ *   radius  towers within `radius` px (required), measured center to center
+ *   global  every tower (research nodes must use this)
+ */
+export const TowerSelectorSchema = z
+  .object({
+    scope: z.enum(['self', 'range', 'radius', 'global']),
+    radius: Px.optional(),
+    towerIds: z.array(IdSchema).optional(),
+    categories: z.array(TowerCategorySchema).optional(),
+    includeSelf: z.boolean().default(false),
+  })
+  .refine((s) => (s.scope === 'radius') === (s.radius !== undefined), {
+    message: '`radius` is required for scope "radius" and only allowed there',
+    path: ['radius'],
+  });
 export type TowerSelector = z.infer<typeof TowerSelectorSchema>;
 
 /** Picks units (or a spot) for ability / support-drop effects. */
@@ -271,14 +338,19 @@ export const EffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('grantCash'), amount: NonNegInt }),
   /** Shield Patch. */
   z.object({ effect: z.literal('grantLives'), amount: NonNegInt }),
-  /** Storm Gatling (self, 3× rate), Rally (radius), Overwatch-style buffs. */
-  z.object({
-    effect: z.literal('buffTowers'),
-    selector: TowerSelectorSchema,
-    buff: BuffSchema,
-    duration: PositiveSeconds,
-  }),
-  /** Maelstrom: the source tower gains a behavior for `duration`. */
+  /** Storm Gatling (self, 3× rate), Rally (range/radius), Overwatch-style buffs. */
+  z
+    .object({
+      effect: z.literal('buffTowers'),
+      selector: TowerSelectorSchema,
+      buff: BuffSchema,
+      duration: PositiveSeconds,
+    })
+    .refine((e) => e.buff.pathMods === undefined || e.selector.scope === 'self', {
+      message: '`buff.pathMods` is only allowed with selector scope "self"',
+      path: ['buff', 'pathMods'],
+    }),
+  /** Maelstrom: the source tower gains a behavior for `duration`. Its id must not collide. */
   z.object({
     effect: z.literal('addBehavior'),
     behavior: BehaviorDefSchema,
@@ -307,8 +379,18 @@ export const EffectSchema = z.discriminatedUnion('effect', [
     duration: PositiveSeconds.optional(),
     visualKey: z.string().min(1),
   }),
-  /** Laser Lance Solar Lance: set the source's ramp to its max. */
-  z.object({ effect: z.literal('fillRamp'), behaviorId: IdSchema }),
+  /**
+   * Deliver `signal` (+ `value`) to one behavior of the SOURCE tower through the module's
+   * `onSignal` hook (src/sim/behaviors/types.ts). Each module documents the signals it handles.
+   * Solar Lance: `{ behaviorId: 'main', signal: 'fill-ramp' }`; Central Reserve:
+   * `{ behaviorId: 'bank', signal: 'withdraw' }`. Tower/hero abilities only (not support drops).
+   */
+  z.object({
+    effect: z.literal('signalBehavior'),
+    behaviorId: IdSchema,
+    signal: IdSchema,
+    value: z.number().default(0),
+  }),
 ]);
 export type Effect = z.infer<typeof EffectSchema>;
 export type EffectKind = Effect['effect'];
@@ -340,22 +422,48 @@ export type AbilityDefInput = z.input<typeof AbilityDefSchema>;
  *
  * Resolution (frozen, see `src/data/patch.ts`): the effective loadout is a pure function of
  * (TowerDef, tierA, tierB), NOT of purchase order, so UI previews, saves and replays agree.
- *  1. Structural ops run in canonical order A1..A4 then B1..B4:
- *     removeBehavior → addBehavior → removeAbility → addAbility.
- *  2. `set` runs in the same canonical order (later tier of the same path wins).
- *     Setting the same stat path from BOTH paths is a validation error.
- *  3. All `add`s of all purchased tiers are summed onto the value, then all `mul`s multiply it:
- *     value = (setOrBase + Σadd) × Πmul.
- *     A stat path that is `set` to a number anywhere in a tower's tree must not also be
- *     `add`/`mul`'d in that tree (validation error), so authors never get surprise stacking.
+ * Patches are taken in canonical order A1..A4 then B1..B4.
+ *  1. Structural ops: removeBehavior → addBehavior → removeAbility → addAbility.
+ *     Both upgrade paths touching (removing or adding) the same behavior/ability id is an error.
+ *  2. Per stat path, within ONE upgrade path: tiers are bought in order, so a `set` at tier t
+ *     discards that same path's earlier `add`/`mul`/`append` on the same stat path; later tiers
+ *     of that path stack on top again. The latest `set` of a path wins.
+ *     Setting the same stat path from BOTH upgrade paths is an error. The other path's
+ *     `add`/`mul`/`append` always apply on top of the set.
+ *     One patch may not both `set` and `add`/`mul`/`append` the same stat path.
+ *  3. Apply order: `set` (shallower paths first, so setting an object then a field inside it
+ *     works) → `append` (canonical order) → value = (setOrBase + Σ add) × Π mul.
+ * `set` may CREATE a field the schema allows but the base lacks (e.g. `behaviors.main.range`, or
+ * a whole `behaviors.main.projectile.splash` object); its parent must exist. Typos still fail:
+ * the result is re-parsed and unknown fields are errors.
+ * Paths are strict: a missing target is an error, unless the path is listed in this patch's
+ * `optional`, in which case the op is silently skipped in combinations where the target is
+ * absent (use it when the other path swaps a behavior's kind). An `optional` entry must name a
+ * path the same patch uses and must apply in at least one combination.
+ *
+ * Example (Hyperrail): `set: { 'behaviors.main.projectile.pierce': 100 }` gives pierce 100
+ * whatever B2/B3 added, plus anything path A adds.
  */
 export const UpgradePatchSchema = z.object({
-  /** Numbers, booleans, strings, or string arrays (e.g. `damage.bypassImmunity`). */
+  /** Numbers, booleans, strings, string arrays (e.g. `damage.bypassImmunity`) or objects. */
   set: z
-    .record(StatPathSchema, z.union([z.number(), z.boolean(), z.string(), z.array(z.string())]))
+    .record(
+      StatPathSchema,
+      z.union([
+        z.number(),
+        z.boolean(),
+        z.string(),
+        z.array(z.string()),
+        z.record(z.string(), z.unknown()),
+      ]),
+    )
     .default({}),
   add: z.record(StatPathSchema, z.number()).default({}),
   mul: z.record(StatPathSchema, Multiplier).default({}),
+  /** Elements appended to an array (e.g. a status for `behaviors.main.projectile.onHit`). */
+  append: z.record(StatPathSchema, z.array(z.unknown()).min(1)).default({}),
+  /** Stat paths whose ops in THIS patch are skipped when the target is absent. */
+  optional: z.array(StatPathSchema).default([]),
   addBehavior: z.array(BehaviorDefSchema).default([]),
   /** Behavior ids to remove. */
   removeBehavior: z.array(IdSchema).default([]),
@@ -531,7 +639,11 @@ export type MapDefInput = z.input<typeof MapDefSchema>;
 // Heroes (stub: framework is Phase 3, shape frozen now)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A hero is a tower-like unit with levels instead of upgrade paths. Level patches are cumulative. */
+/**
+ * A hero is a tower-like unit with levels instead of upgrade paths. Level patches are cumulative
+ * and follow the upgrade patch rules as ONE path (levels in order: a later `set` discards earlier
+ * levels' `add`/`mul` on that stat). Heroes are buff targets (see `BuffSchema`).
+ */
 export const HeroDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
@@ -594,7 +706,7 @@ export const ChallengeDefSchema = z.object({
 });
 export type ChallengeDef = z.infer<typeof ChallengeDefSchema>;
 
-/** Permanent effects of a research node (applied at match start). */
+/** Permanent effects of a research node (applied at match start). `towerBuff` must use scope `global`, no `pathMods`. */
 export const ResearchEffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('towerBuff'), selector: TowerSelectorSchema, buff: BuffSchema }),
   z.object({ effect: z.literal('startCash'), add: Int }),
@@ -631,7 +743,11 @@ export const GameRulesSchema = z.object({
   roundBonusBase: NonNegInt,
   roundBonusPerRound: NonNegInt,
   sellRefund: z.number().min(0).max(1),
-  /** Refund when sold in the same round phase it was placed (undo). */
+  /**
+   * Undo refund: applies only while the tower is UNUSED (has not fired, damaged, applied a status,
+   * generated cash or used an ability) and it is still the build phase it was placed in.
+   * Otherwise `sellRefund` applies. (G0 F4; docs/requests.md.)
+   */
   sameRoundRefund: z.number().min(0).max(1),
   /** Prices are rounded to the nearest multiple of this after the difficulty multiplier. */
   priceRounding: Int.min(1),

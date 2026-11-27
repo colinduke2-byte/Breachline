@@ -6,6 +6,7 @@ import type { Command } from '@sim/commands';
 import { TICK_RATE } from '@sim/constants';
 import type { SimEvent } from '@sim/events';
 import { createWorld, type World, type WorldConfig } from '@sim/world';
+import { internals } from '@sim/testing';
 import { SPOT, abilityTower, content, copy, exec, run, world } from './helpers';
 
 /**
@@ -180,7 +181,10 @@ describe('round flow', () => {
     const c = content((raw) => {
       raw.difficulties![1]!.finalRound = 1;
     });
-    const w = createWorld({ content: c, mapId: 'example-outpost', difficultyId: 'medium' }, 1);
+    const w = createWorld(
+      { content: c, mapId: 'example-outpost', difficultyId: 'medium', allowMissingBehaviors: true },
+      1,
+    );
     let won = 0;
     w.events.on('gameWon', () => won++);
     exec(w, { type: 'startRound' });
@@ -214,7 +218,7 @@ describe('commands: economy and upgrades', () => {
     exec(w, { type: 'placeTower', towerType: 'pulse-turret', x: SPOT.x, y: SPOT.y });
     run(w, 100);
     const before = (w.getTower(1)!.state.behaviors[0]!.state as FakeState).rolls;
-    w.state.cash = 10_000;
+    internals(w).state.cash = 10_000;
     exec(w, { type: 'upgradeTower', towerId: 1, path: 1 });
     const t = w.getTower(1)!;
     expect(t.state.tiers).toEqual([0, 1]);
@@ -255,7 +259,7 @@ describe('command rejection reasons', () => {
       name: 'not enough cash',
       cmd: place(),
       reason: 'insufficientCash',
-      setup: (w) => void (w.state.cash = 10),
+      setup: (w) => void (internals(w).state.cash = 10),
     },
     {
       name: 'player level too low',
@@ -354,7 +358,7 @@ describe('command rejection reasons', () => {
   it('pathCapped and maxTier come from the 2×4 rule', () => {
     const w = world();
     exec(w, place());
-    w.state.cash = 1_000_000;
+    internals(w).state.cash = 1_000_000;
     for (let i = 0; i < 4; i++)
       expect(exec(w, { type: 'upgradeTower', towerId: 1, path: 0 }).ok).toBe(true);
     expect(exec(w, { type: 'upgradeTower', towerId: 1, path: 0 }).reason).toBe('maxTier');
@@ -367,13 +371,13 @@ describe('command rejection reasons', () => {
   it('upgradeLocked when tower XP is below xpRequired (unless unlockAll)', () => {
     const w = world({ unlocks: { towerXp: { 'pulse-turret': 299 } } });
     exec(w, place());
-    w.state.cash = 1_000_000;
+    internals(w).state.cash = 1_000_000;
     exec(w, { type: 'upgradeTower', towerId: 1, path: 0 });
     exec(w, { type: 'upgradeTower', towerId: 1, path: 0 });
     expect(exec(w, { type: 'upgradeTower', towerId: 1, path: 0 }).reason).toBe('upgradeLocked');
     const all = world({ unlocks: { unlockAll: true } });
     exec(all, place());
-    all.state.cash = 1_000_000;
+    internals(all).state.cash = 1_000_000;
     for (let i = 0; i < 3; i++)
       expect(exec(all, { type: 'upgradeTower', towerId: 1, path: 0 }).ok).toBe(true);
   });
@@ -381,7 +385,7 @@ describe('command rejection reasons', () => {
   it('upgrade with too little cash → insufficientCash', () => {
     const w = world();
     exec(w, place());
-    w.state.cash = 0;
+    internals(w).state.cash = 0;
     expect(exec(w, { type: 'upgradeTower', towerId: 1, path: 0 }).reason).toBe('insufficientCash');
   });
 
@@ -389,15 +393,15 @@ describe('command rejection reasons', () => {
     const w = world();
     exec(w, { type: 'startRound' });
     expect(exec(w, { type: 'startRound' }).reason).toBe('roundInProgress');
-    w.state.phase = 'build';
-    w.state.round = 3;
+    internals(w).state.phase = 'build';
+    internals(w).state.round = 3;
     expect(exec(w, { type: 'startRound' }).reason).toBe('noMoreRounds');
   });
 
   it('abilities: unsupported effects → notImplemented; cooldowns tick only during rounds', () => {
     const w = world();
     exec(w, place());
-    w.state.cash = 1_000_000;
+    internals(w).state.cash = 1_000_000;
     for (let i = 0; i < 4; i++) exec(w, { type: 'upgradeTower', towerId: 1, path: 0 });
     // Storm Gatling uses `buffTowers`, which lands in Phase 2.
     expect(exec(w, { type: 'useAbility', towerId: 1, abilityId: 'storm' }).reason).toBe(
@@ -405,7 +409,10 @@ describe('command rejection reasons', () => {
     );
 
     const c = content((raw) => raw.towers!.push(abilityTower()));
-    const a = createWorld({ content: c, mapId: 'example-outpost', difficultyId: 'medium' }, 1);
+    const a = createWorld(
+      { content: c, mapId: 'example-outpost', difficultyId: 'medium', allowMissingBehaviors: true },
+      1,
+    );
     exec(a, { type: 'placeTower', towerType: 'cash-turret', x: SPOT.x, y: SPOT.y });
     const cash = a.state.cash;
     expect(exec(a, { type: 'useAbility', towerId: 1, abilityId: 'payday' }).ok).toBe(true);
@@ -435,7 +442,12 @@ describe('command rejection reasons', () => {
         },
       ];
     });
-    const base = { content: c, mapId: 'example-outpost', difficultyId: 'medium' } as const;
+    const base = {
+      content: c,
+      mapId: 'example-outpost',
+      difficultyId: 'medium',
+      allowMissingBehaviors: true,
+    } as const;
     const none = createWorld(base, 1);
     expect(exec(none, { type: 'useSupportDrop', dropId: 'cash-crate' }).reason).toBe(
       'supportDropUnavailable',

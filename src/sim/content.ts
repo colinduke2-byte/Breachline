@@ -2,7 +2,7 @@
  * Compiles validated `GameContent` for one match (map + difficulty) into index-based tables the
  * hot paths can use without string lookups. Runs once at `createWorld`; allocation is fine here.
  */
-import { resolveAllLoadouts } from '@data/patch';
+import { deepFreeze, resolveAllLoadouts } from '@data/patch';
 import { computeRbe } from '@data/rbe';
 import type {
   DifficultyDef,
@@ -33,12 +33,33 @@ export interface CompiledUnit {
 
 export interface CompiledTower {
   readonly def: TowerDef;
-  /** Indexed by `tierIndex([a, b])`; null for illegal combos. */
+  /**
+   * Indexed by `tierIndex([a, b])`; null for illegal combos. DEEP-FROZEN: every tower of this
+   * type and tier shares the same object, so nothing may mutate it (a write throws).
+   */
   readonly loadouts: readonly (TowerLoadout | null)[];
+}
+
+/**
+ * Freeplay round source (G0 F6): rounds past the authored set come from a PURE seeded generator
+ * supplied by Phase 3. Same (round, rules, seed) ⇒ same RoundDef (it is re-run on restore).
+ */
+export type RoundGenerator = (round: number, rules: GameRules, seed: number) => RoundDef;
+
+/** FNV-1a (32-bit) of a string, as 8 hex chars. Deterministic and engine-independent. */
+export function hashString(str: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 export interface CompiledContent {
   readonly content: GameContent;
+  /** Hash of the whole content bundle; stamped into snapshots so a resume can't load stale data. */
+  readonly contentHash: string;
   readonly rules: GameRules;
   readonly map: MapDef;
   readonly difficulty: DifficultyDef;
@@ -83,6 +104,7 @@ export function compileContent(
 
   return {
     content,
+    contentHash: hashString(JSON.stringify(content)),
     rules: content.rules,
     map,
     difficulty,
@@ -92,7 +114,9 @@ export function compileContent(
     airLane,
     units,
     unitIndex,
-    towers: new Map(content.towers.map((t) => [t.id, { def: t, loadouts: resolveAllLoadouts(t) }])),
+    towers: new Map(
+      content.towers.map((t) => [t.id, { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)) }]),
+    ),
     heroes: new Map(content.heroes.map((h) => [h.id, h])),
     supportDrops: new Map(content.supportDrops.map((s) => [s.id, s])),
   };

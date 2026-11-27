@@ -4,28 +4,41 @@
  * Shape errors come from zod; meaning errors come from here:
  * - unique ids per collection
  * - unit children exist and the child graph has no cycles
- * - towers: exactly 2 paths × 4 tiers, unique behavior/ability ids, every legal tier combination
- *   resolves (stat paths exist, types match) and re-parses against the schemas, no numeric stat
- *   path is both `set` and `add`/`mul`'d, point-area effects only on point-targeted abilities
+ * - towers: exactly 2 paths × 4 tiers; every legal tier combination resolves (stat paths exist,
+ *   types match, no cross-path set or structural conflicts) and the WHOLE resolved loadout
+ *   re-parses against `TowerLoadoutSchema` with no unknown fields; `optional` patch entries are
+ *   used by their patch and apply somewhere; per combination: unique behavior/ability ids,
+ *   point-area effects only on point-targeted abilities, `addBehavior` effect ids don't collide,
+ *   `signalBehavior` targets an existing behavior, self-buff `pathMods` paths exist (numeric)
+ * - heroes: the same loadout checks for every cumulative level (one-path patch rules)
  * - rounds: contiguous 1..N, units exist, modifier legality (fortified only on fortifiable units,
  *   no camo/regen/flying on bosses), lane legality
- * - difficulties/challenges/research/heroes/maps reference things that exist
+ * - research `towerBuff` uses scope `global` and no `pathMods`; support drops use no
+ *   source-tower effects (`signalBehavior`, `addBehavior`, `buffTowers` scope self/range)
+ * - difficulties/challenges/research/maps reference things that exist
  *
  * Use it in tests and at boot. It never throws on bad data; it returns all errors at once.
  */
 import type { z } from 'zod';
-import { PatchError, applyPatches, isLegalTiers, resolveLoadout } from './patch';
+import {
+  PatchError,
+  applyPatches,
+  hasStatPath,
+  isLegalTiers,
+  resolveLoadoutRaw,
+  type PatchTrace,
+} from './patch';
 import { RbeError, computeRbe } from './rbe';
 import {
-  AbilityDefSchema,
-  BehaviorDefSchema,
   GameContentSchema,
   MAX_TIER,
+  TowerLoadoutSchema,
   type AbilityDef,
   type Effect,
   type GameContent,
-  type TowerDef,
   type TowerLoadout,
+  type TowerDef,
+  type UpgradePatch,
 } from './schemas';
 
 export type ValidationResult =
@@ -51,18 +64,27 @@ function checkUniqueIds(errors: string[], label: string, items: readonly { id: s
   }
 }
 
-function checkLoadoutShape(errors: string[], where: string, l: TowerLoadout): void {
-  checkUniqueIds(errors, `${where}.behaviors`, l.behaviors);
-  checkUniqueIds(errors, `${where}.abilities`, l.abilities);
-  for (const b of l.behaviors) {
-    const r = BehaviorDefSchema.safeParse(b);
-    if (!r.success) for (const e of fmtZod(r.error)) errors.push(`${where}.behaviors.${b.id}.${e}`);
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Fields present in `raw` that the schema stripped from `parsed` (typos created by `set`). */
+function unknownFields(raw: unknown, parsed: unknown, path: string, out: string[]): void {
+  if (Array.isArray(raw) && Array.isArray(parsed)) {
+    raw.forEach((v, i) => unknownFields(v, parsed[i], `${path}.${i}`, out));
+  } else if (isObj(raw) && isObj(parsed)) {
+    for (const k of Object.keys(raw)) {
+      if (!(k in parsed)) out.push(`${path}.${k}: unknown field`);
+      else unknownFields(raw[k], parsed[k], `${path}.${k}`, out);
+    }
   }
-  for (const a of l.abilities) {
-    const r = AbilityDefSchema.safeParse(a);
-    if (!r.success) for (const e of fmtZod(r.error)) errors.push(`${where}.abilities.${a.id}.${e}`);
-    checkAbilityTargeting(errors, `${where}.abilities.${a.id}`, a);
-  }
+}
+
+/** Replace `behaviors.<n>` / `abilities.<n>` indices with ids for readable messages. */
+function namePath(l: TowerLoadout, msg: string): string {
+  return msg.replace(/^(behaviors|abilities)\.(\d+)/, (m, list: string, n: string) => {
+    const e = (l[list as 'behaviors' | 'abilities'] as { id?: string }[])[Number(n)];
+    return e?.id ? `${list}.${e.id}` : m;
+  });
 }
 
 const needsPoint = (e: Effect): boolean =>
@@ -80,55 +102,110 @@ function checkAbilityTargeting(
   }
 }
 
+/** Effect checks that need the owning tower's (resolved) loadout. */
+function checkOwnedEffects(errors: string[], where: string, l: TowerLoadout, a: AbilityDef): void {
+  const ids = new Set(l.behaviors.map((b) => b.id));
+  a.effects.forEach((e, i) => {
+    const w = `${where}.abilities.${a.id}.effects.${i}`;
+    if (e.effect === 'addBehavior' && ids.has(e.behavior.id)) {
+      errors.push(`${w}: addBehavior id "${e.behavior.id}" collides with an existing behavior`);
+    }
+    if (e.effect === 'signalBehavior' && !ids.has(e.behaviorId)) {
+      errors.push(`${w}: signalBehavior targets unknown behavior "${e.behaviorId}"`);
+    }
+    if (e.effect === 'buffTowers' && e.buff.pathMods) {
+      for (const p of [...Object.keys(e.buff.pathMods.add), ...Object.keys(e.buff.pathMods.mul)]) {
+        if (!hasStatPath(l, p, true)) errors.push(`${w}: buff path "${p}" is not a numeric stat`);
+      }
+    }
+  });
+}
+
+/** Whole-loadout checks for one resolved loadout (base, tier combination or hero level). */
+function checkLoadout(errors: string[], where: string, l: TowerLoadout): void {
+  const r = TowerLoadoutSchema.safeParse(l);
+  if (!r.success) {
+    for (const e of fmtZod(r.error)) errors.push(`${where}.${namePath(l, e)}`);
+    return;
+  }
+  const unknown: string[] = [];
+  unknownFields(l, r.data, '', unknown);
+  for (const u of unknown) errors.push(`${where}${namePath(l, u.slice(1)).replace(/^/, '.')}`);
+  checkUniqueIds(errors, `${where}.behaviors`, l.behaviors);
+  checkUniqueIds(errors, `${where}.abilities`, l.abilities);
+  for (const a of r.data.abilities) {
+    checkAbilityTargeting(errors, `${where}.abilities.${a.id}`, a);
+    checkOwnedEffects(errors, where, r.data, a);
+  }
+}
+
+/** Each `optional` entry must be used by its own patch. */
+function checkOptionalDeclared(errors: string[], where: string, p: UpgradePatch): void {
+  for (const k of p.optional) {
+    if (!(k in p.set || k in p.add || k in p.mul || k in p.append)) {
+      errors.push(`${where}: optional "${k}" is not used by this patch`);
+    }
+  }
+}
+
+/** After resolving every combination: each `optional` entry applied at least once. */
+function checkOptionalApplied(
+  errors: string[],
+  where: string,
+  p: UpgradePatch,
+  trace: PatchTrace,
+): void {
+  for (const k of p.optional) {
+    if (!trace.get(p)?.has(k)) errors.push(`${where}: optional "${k}" never applies`);
+  }
+}
+
+/** Push each distinct message once (combinations repeat the same error). */
+function pushDistinct(errors: string[], seen: Set<string>, key: string, msg: string): void {
+  if (seen.has(key)) return;
+  seen.add(key);
+  errors.push(msg);
+}
+
 function checkTower(errors: string[], t: TowerDef): void {
   const where = `towers.${t.id}`;
   if (t.paths.length !== 2) errors.push(`${where}: must have exactly 2 upgrade paths`);
   t.paths.forEach((p, i) => {
     if (p.tiers.length !== MAX_TIER) errors.push(`${where}.paths.${i}: must have exactly 4 tiers`);
+    p.tiers.forEach((u, ti) =>
+      checkOptionalDeclared(errors, `${where}.paths.${i}.tiers.${ti}`, u.patch),
+    );
   });
   if (t.targetingModes.length > 0 && !t.targetingModes.includes(t.defaultTargeting)) {
     errors.push(`${where}: defaultTargeting "${t.defaultTargeting}" not in targetingModes`);
   }
-  checkLoadoutShape(errors, `${where}.base`, t.base);
-
-  // Numeric stat paths must use exactly one op family (set XOR add/mul) across the whole tree.
-  const numericSet = new Set<string>();
-  const arith = new Set<string>();
-  for (const p of t.paths) {
-    for (const u of p.tiers) {
-      for (const [k, v] of Object.entries(u.patch.set))
-        if (typeof v === 'number') numericSet.add(k);
-      for (const k of Object.keys(u.patch.add)) arith.add(k);
-      for (const k of Object.keys(u.patch.mul)) arith.add(k);
-    }
-  }
-  for (const k of numericSet) {
-    if (arith.has(k)) errors.push(`${where}: "${k}" is both set and add/mul'd; pick one op`);
-  }
 
   // Resolve every legal combination; report each distinct error once.
   const seen = new Set<string>();
+  const trace: PatchTrace = new Map();
+  let resolvedAll = true;
   for (let a = 0; a <= MAX_TIER; a++) {
     for (let b = 0; b <= MAX_TIER; b++) {
       if (!isLegalTiers([a, b])) continue;
+      const at = a === 0 && b === 0 ? `${where}.base` : `${where}[${a},${b}]`;
       try {
-        const l = resolveLoadout(t, [a, b]);
+        const l = resolveLoadoutRaw(t, [a, b], trace);
         const sub: string[] = [];
-        checkLoadoutShape(sub, `${where}[${a},${b}]`, l);
-        for (const e of sub) {
-          if (seen.has(e)) continue;
-          seen.add(e);
-          errors.push(e);
-        }
+        checkLoadout(sub, at, l);
+        for (const e of sub) pushDistinct(errors, seen, e.slice(at.length), e);
       } catch (e) {
         if (!(e instanceof PatchError)) throw e;
-        const msg = `${where}[${a},${b}]: ${e.message}`;
-        if (!seen.has(e.message)) {
-          seen.add(e.message);
-          errors.push(msg);
-        }
+        resolvedAll = false;
+        pushDistinct(errors, seen, e.message, `${at}: ${e.message}`);
       }
     }
+  }
+  if (resolvedAll) {
+    t.paths.forEach((p, i) =>
+      p.tiers.forEach((u, ti) =>
+        checkOptionalApplied(errors, `${where}.paths.${i}.tiers.${ti}`, u.patch, trace),
+      ),
+    );
   }
 }
 
@@ -168,21 +245,37 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
   // Towers
   for (const t of c.towers) checkTower(errors, t);
   const towerIds = new Set(c.towers.map((t) => t.id));
+  const heroIds = new Set(c.heroes.map((h) => h.id));
 
-  // Heroes: cumulative level patches must resolve.
+  // Heroes: cumulative level patches follow the upgrade rules as one path.
   for (const h of c.heroes) {
-    checkLoadoutShape(errors, `heroes.${h.id}.base`, h.base);
-    for (let lvl = 1; lvl <= h.levels.length; lvl++) {
+    const trace: PatchTrace = new Map();
+    let resolvedAll = true;
+    for (let lvl = 0; lvl <= h.levels.length; lvl++) {
+      const at = lvl === 0 ? `heroes.${h.id}.base` : `heroes.${h.id}[lvl ${lvl + 1}]`;
+      const patches = h.levels.slice(0, lvl).map((x) => x.patch);
+      if (lvl > 0) checkOptionalDeclared(errors, at, patches[lvl - 1] as UpgradePatch);
       try {
-        const l = applyPatches(
-          h.base,
-          h.levels.slice(0, lvl).map((x) => x.patch),
+        checkLoadout(
+          errors,
+          at,
+          applyPatches(
+            h.base,
+            patches,
+            patches.map(() => 0),
+            trace,
+          ),
         );
-        checkLoadoutShape(errors, `heroes.${h.id}[lvl ${lvl + 1}]`, l);
       } catch (e) {
         if (!(e instanceof PatchError)) throw e;
-        errors.push(`heroes.${h.id}[lvl ${lvl + 1}]: ${e.message}`);
+        resolvedAll = false;
+        errors.push(`${at}: ${e.message}`);
       }
+    }
+    if (resolvedAll) {
+      h.levels.forEach((x, i) =>
+        checkOptionalApplied(errors, `heroes.${h.id}[lvl ${i + 2}]`, x.patch, trace),
+      );
     }
   }
 
@@ -261,12 +354,28 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
     }
     for (const e of r.effects) {
       if (e.effect !== 'towerBuff') continue;
+      if (e.selector.scope !== 'global')
+        errors.push(`research.${r.id}: towerBuff selector scope must be "global"`);
+      if (e.buff.pathMods) errors.push(`research.${r.id}: towerBuff cannot use pathMods`);
       for (const t of e.selector.towerIds ?? []) {
-        if (!towerIds.has(t)) errors.push(`research.${r.id}: unknown tower "${t}"`);
+        if (!towerIds.has(t) && !heroIds.has(t))
+          errors.push(`research.${r.id}: unknown tower "${t}"`);
       }
     }
   }
-  for (const s of c.supportDrops) checkAbilityTargeting(errors, `supportDrops.${s.id}`, s);
+  for (const s of c.supportDrops) {
+    checkAbilityTargeting(errors, `supportDrops.${s.id}`, s);
+    s.effects.forEach((e, i) => {
+      const sourceBound =
+        e.effect === 'signalBehavior' ||
+        e.effect === 'addBehavior' ||
+        (e.effect === 'buffTowers' &&
+          (e.selector.scope === 'self' || e.selector.scope === 'range'));
+      if (sourceBound) {
+        errors.push(`supportDrops.${s.id}.effects.${i}: "${e.effect}" needs a source tower`);
+      }
+    });
+  }
 
   return errors;
 }

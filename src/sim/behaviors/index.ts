@@ -10,4 +10,4 @@ export function createDefaultRegistry(): BehaviorRegistry {
 
 export { BehaviorRegistry } from './registry';
 export type * from './types';
-export { NO_UNIT } from './types';
+export { NO_UNIT, SIGNAL_COLLECT } from './types';

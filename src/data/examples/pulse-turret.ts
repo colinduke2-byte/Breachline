@@ -6,8 +6,12 @@
  * Patterns shown:
  * - `mul` on interval (rate up), `add` on range/pierce, `set` on ints and string arrays
  * - `set` of a string array (`bypassImmunity`) to let kinetic hit Plated
- * - an ability gained at T4 (`addAbility`) that buffs only its own tower (`scope: 'self'`)
+ * - `set` at T4 overriding the same path's earlier `add`s (Hyperrail: pierce is exactly 100 on
+ *   path B, whatever B2/B3 add; path A's ops would still stack on top)
+ * - an ability gained at T4 (`addAbility`) that buffs only its own tower (`scope: 'self'`) with
+ *   a GENERIC buff stat (`mul: { rate: 3 }`), not a stat path
  * - `xpRequired` gating on T3/T4
+ * More patch patterns (append, optional, set creating a field/object): `./patch-patterns.ts`.
  */
 import { defineTower } from '../schemas';
 
@@ -81,10 +85,7 @@ export const examplePulseTurret = defineTower({
                     effect: 'buffTowers',
                     selector: { scope: 'self' },
                     duration: 10,
-                    buff: {
-                      stackKey: 'storm-gatling',
-                      mods: { mul: { 'behaviors.main.interval': 1 / 3 } },
-                    },
+                    buff: { stackKey: 'storm-gatling', mul: { rate: 3 } },
                   },
                 ],
               },
@@ -132,8 +133,10 @@ export const examplePulseTurret = defineTower({
           xpRequired: 900,
           visualKey: 'tower-pulse-b4',
           patch: {
-            add: { 'behaviors.main.projectile.pierce': 94 },
-            set: { 'behaviors.main.projectile.damage.amount': 4 },
+            set: {
+              'behaviors.main.projectile.pierce': 100,
+              'behaviors.main.projectile.damage.amount': 4,
+            },
           },
         },
       ],

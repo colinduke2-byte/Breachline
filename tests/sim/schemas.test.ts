@@ -177,13 +177,14 @@ describe('validateAll catches bad data', () => {
     );
   });
 
-  it('a numeric stat both set and add/mul-ed in one tree', () => {
+  it('one patch both setting and adding the same stat', () => {
     const errs = errorsOf((c) => {
-      pulse(c).paths[0].tiers[0].patch = { add: { 'behaviors.main.projectile.damage.amount': 1 } };
+      pulse(c).paths[0].tiers[0].patch = {
+        set: { range: 100 },
+        add: { range: 1 },
+      };
     });
-    expect(errs).toContainEqual(
-      expect.stringMatching(/"behaviors\.main\.projectile\.damage\.amount" is both set and add/),
-    );
+    expect(errs).toContainEqual(expect.stringMatching(/one patch both sets and adds.*"range"/));
   });
 
   it('duplicate behavior ids from addBehavior', () => {

@@ -11,9 +11,15 @@
  * - Ids: `unitId` and `towerId` are integers, never reused within a match. `-1` means "none"
  *   (e.g. `towerId` of a pop caused by a support drop, `parentId` of a unit spawned by a round).
  * - Unit identity across pops: when a layer pops, its FIRST child keeps the parent's `unitId`
- *   (so lock-on beams and projectile hit-lists keep tracking it); each additional child is a new
- *   unit with `unitSpawned.parentId` = the parent's id. A unit with no children emits
- *   `unitRemoved { reason: 'destroyed' }`.
+ *   (and its store index), so lock-on beams keep tracking it and a hit-list entry for the parent
+ *   covers it. Each additional child is a new unit with `unitSpawned.parentId` = the parent's id;
+ *   extra children INHERIT the hit-list of the projectile (and of the AoE/chain pass) that popped
+ *   the parent, so a piercing projectile never hits a sibling it just spawned (PLAN §2.4).
+ *   `layerPopped.childType` says what the surviving id became ('' if nothing: the unit is gone
+ *   and `unitRemoved { reason: 'destroyed' }` follows). Regen growth emits `unitRegrew`.
+ * - Cash from pops is AGGREGATED: one `cashChanged { reason: 'pop', towerId: -1 }` per tick at
+ *   most, emitted at the end of the tick, carrying the tick's total. Per-pop amounts are on
+ *   `layerPopped.cash`. Every other cash change emits its own `cashChanged`.
  * - `modifiers` fields are bitmasks (see `masks.ts`).
  */
 import type { CommandType, RejectReason } from './commands';
@@ -56,7 +62,13 @@ export interface SimEventMap {
     y: number;
     /** Cash paid for this pop (after freeplay scaling). */
     cash: number;
+    /** Type the unit id now has (its first child), or '' if the unit was destroyed. */
+    childType: string;
   };
+  /** A regen unit grew back one layer; `unitType` is its new type. */
+  unitRegrew: { unitId: number; unitType: string };
+  /** A boss took damage (screen shake, boss HP bar). Bosses only. */
+  bossDamaged: { unitId: number; hp: number; maxHp: number };
   unitRemoved: { unitId: number; reason: 'destroyed' | 'leaked' };
   unitLeaked: { unitId: number; unitType: string; livesLost: number };
   towerPlaced: { towerId: number; towerType: string; x: number; y: number; cost: number };
@@ -75,15 +87,27 @@ export interface SimEventMap {
   /** `hasPoint` false → x/y are the tower position. */
   abilityUsed: { towerId: number; abilityId: string; hasPoint: boolean; x: number; y: number };
   supportDropUsed: { dropId: string; hasPoint: boolean; x: number; y: number };
-  cashChanged: { cash: number; delta: number; reason: CashReason };
+  /** `towerId` = the tower that generated the cash (economy, sale, ability), -1 if none/many. */
+  cashChanged: { cash: number; delta: number; reason: CashReason; towerId: number };
   livesChanged: { lives: number; delta: number; reason: LivesReason };
   roundStarted: { round: number };
   roundEnded: { round: number; bonus: number };
   gameWon: { round: number };
   gameLost: { round: number };
   speedChanged: { speed: number };
-  /** One per applied command, in application order. */
-  commandResult: { seq: number; command: CommandType; ok: boolean; reason: RejectReason | null };
+  /** The player continued past the final round (`continueFreeplay`). */
+  freeplayStarted: { round: number };
+  /**
+   * One per applied command, in application order. `entityId` = the id the command created
+   * (tower id for `placeTower`, hero id for `placeHero`), -1 otherwise or when rejected.
+   */
+  commandResult: {
+    seq: number;
+    command: CommandType;
+    ok: boolean;
+    reason: RejectReason | null;
+    entityId: number;
+  };
 }
 
 export type SimEventType = keyof SimEventMap;
@@ -110,7 +134,10 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     x: 0,
     y: 0,
     cash: 0,
+    childType: '',
   }),
+  unitRegrew: () => ({ type: 'unitRegrew', unitId: -1, unitType: '' }),
+  bossDamaged: () => ({ type: 'bossDamaged', unitId: -1, hp: 0, maxHp: 0 }),
   unitRemoved: () => ({ type: 'unitRemoved', unitId: -1, reason: 'destroyed' }),
   unitLeaked: () => ({ type: 'unitLeaked', unitId: -1, unitType: '', livesLost: 0 }),
   towerPlaced: () => ({ type: 'towerPlaced', towerId: -1, towerType: '', x: 0, y: 0, cost: 0 }),
@@ -143,19 +170,21 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     y: 0,
   }),
   supportDropUsed: () => ({ type: 'supportDropUsed', dropId: '', hasPoint: false, x: 0, y: 0 }),
-  cashChanged: () => ({ type: 'cashChanged', cash: 0, delta: 0, reason: 'pop' }),
+  cashChanged: () => ({ type: 'cashChanged', cash: 0, delta: 0, reason: 'pop', towerId: -1 }),
   livesChanged: () => ({ type: 'livesChanged', lives: 0, delta: 0, reason: 'leak' }),
   roundStarted: () => ({ type: 'roundStarted', round: 0 }),
   roundEnded: () => ({ type: 'roundEnded', round: 0, bonus: 0 }),
   gameWon: () => ({ type: 'gameWon', round: 0 }),
   gameLost: () => ({ type: 'gameLost', round: 0 }),
   speedChanged: () => ({ type: 'speedChanged', speed: 1 }),
+  freeplayStarted: () => ({ type: 'freeplayStarted', round: 0 }),
   commandResult: () => ({
     type: 'commandResult',
     seq: -1,
     command: 'startRound',
     ok: true,
     reason: null,
+    entityId: -1,
   }),
 };
 

@@ -14,23 +14,38 @@
  *                       new id              → init(...)
  *                       removed id          → state dropped
  *   round start/end → onRoundStart / onRoundEnd (economy payouts, interest, per-round resets)
+ *   signal          → onSignal?(def, state, self, ctx, signal, value): a `signalBehavior` ability
+ *                     effect (Solar Lance 'fill-ramp', Central Reserve 'withdraw') or the
+ *                     `collectTower` command (signal `SIGNAL_COLLECT`). Runs during command
+ *                     application (tick step 1). Each module documents the signals it handles
+ *                     and ignores the rest.
  *
  * ── Rules for implementers (Fable checks these at G2a) ───────────────────────────────────────
  *  1. `update` and the round hooks MUST NOT ALLOCATE: no object/array literals, closures,
  *     spread, `map/filter`, string building. Use `ctx` scratch buffers and mutate `state`.
- *  2. Read every number from `def` (the EFFECTIVE def, upgrades and buffs already applied) or
- *     from `self.loadout`. No tuning constants in module code.
+ *  2. Read every number from `def` (the EFFECTIVE def for the tower's tiers; frozen, never
+ *     mutate it) or from `self.loadout`, and pass the generic stats through the buff helpers in
+ *     `../buffs.ts` with `self.buffs` (range, rate, damage, pierce; camo is applied by ctx
+ *     queries). No tuning constants in module code.
  *  3. `state` must be plain JSON data (numbers, booleans, strings, nested plain objects/arrays).
  *     Refer to units by `unitId` (stable), never by `UnitRef` (an index valid for one tick).
  *  4. Randomness only via `ctx.rng`. Time only via `ctx.tick` / `ctx.dt` (fixed 1/60 s).
- *  5. Affect the world only through `ctx` methods. Never touch `ctx.units` arrays for writing.
+ *  5. Affect the world only through `ctx` methods (`ctx.units` is a read-only view). Every ctx
+ *     call that fires, damages, applies a status or pays cash marks the tower USED, which ends
+ *     its full-refund undo window (G0 F4).
  *  6. Timers: count down in seconds with `state.cooldown -= ctx.dt` and fire while
  *     `state.cooldown <= 0` (`+= interval`), so fire rate is exact at any interval.
  *
  * ── Damage pipeline (owned by the world, Phase 1) ───────────────────────────────────────────
  *  `ctx.damageUnit` / projectile hits apply, in order: immunity check (minus `bypassImmunity`,
- *  minus `vulnerable.removeImmunity`), + vulnerable bonusDamage, × vsBoss / vsFlying, fortified
- *  handling, then layer popping with overkill carried into children, cash and events.
+ *  minus `vulnerable.removeImmunity`), × scale, + vulnerable bonusDamage, × vsBoss / vsFlying,
+ *  fortified handling, then layer popping with overkill carried into children, cash and events.
+ *  Pops transform the unit IN PLACE (first child keeps id and index); extra children are
+ *  appended; a destroyed unit is only marked dead. So every `UnitRef` obtained this tick stays
+ *  valid (points at the same unit id or at a dead slot) until the world compacts at the end of
+ *  the tick, and query-then-damage loops are safe:
+ *      const n = ctx.queryRadius(self, x, y, r, dmg, scratch);
+ *      for (let i = 0; i < n; i++) ctx.damageUnit(self, scratch[i]!, dmg, 1);
  */
 import type {
   BehaviorDefOf,
@@ -41,10 +56,19 @@ import type {
   TargetingMode,
   TowerLoadout,
 } from '@data/schemas';
+import type { TowerBuffs } from '../buffs';
 import type { Rng } from '../rng';
-import type { UnitStore } from '../units';
+import type { UnitView } from '../units';
 
-/** Index of a unit in the unit store, valid ONLY during the current tick. -1 = none. */
+/** Signal delivered by the `collectTower` command (manual collection on economy towers). */
+export const SIGNAL_COLLECT = 'collect';
+
+/**
+ * Index of a unit in the unit store. Valid for the WHOLE current tick, even across kills
+ * (removal is deferred to the end of the tick; see src/sim/units.ts). It may point at a slot
+ * killed this tick: check `ctx.isAlive(ref)`. Never store it across ticks; store `unitId`.
+ * -1 = none.
+ */
 export type UnitRef = number;
 export const NO_UNIT: UnitRef = -1;
 
@@ -62,14 +86,17 @@ export interface TowerSelf {
   readonly y: number;
   readonly targeting: TargetingMode;
   readonly tiers: readonly [number, number];
-  /** Effective loadout: upgrades + active buffs applied. `range`, `camoDetection`, `targets`. */
+  /** Effective loadout for the tower's tiers (frozen). `range`, `camoDetection`, `targets`. */
   readonly loadout: TowerLoadout;
+  /** Combined generic buffs currently applying (src/sim/buffs.ts). Neutral when unbuffed. */
+  readonly buffs: Readonly<TowerBuffs>;
 }
 
 /**
  * The world API a behavior may use. One instance is reused for every call (no allocation).
- * Query methods honour the owner's `targets`, `camoDetection` and, when `damage` is given, unit
- * immunities, so a behavior never "wastes" a shot on a unit it cannot hurt.
+ * Query methods skip dead units and honour the owner's `targets`, `camoDetection` (or a
+ * `grantCamo` buff) and, when `damage` is given, unit immunities, so a behavior never "wastes" a
+ * shot on a unit it cannot hurt.
  */
 export interface BehaviorContext {
   /** Current tick number (0-based). */
@@ -80,9 +107,9 @@ export interface BehaviorContext {
   readonly rng: Rng;
   /**
    * Read-only unit data (struct-of-arrays). Use `units.count`, `units.x[ref]`, `units.id[ref]`…
-   * Never write to it.
+   * Skip slots where `units.alive[ref] === 0`.
    */
-  readonly units: Readonly<UnitStore>;
+  readonly units: UnitView;
 
   /**
    * Best target within `range` of (x, y) by `mode`, or NO_UNIT.
@@ -100,8 +127,10 @@ export interface BehaviorContext {
   ): UnitRef;
 
   /**
-   * All targetable units within `radius` of (x, y), written into `out` in ascending unitId order.
-   * Returns how many were written (at most `out.length`).
+   * All targetable live units within `radius` of (x, y), written into `out` in STORE ORDER
+   * (deterministic: survivors in spawn/append order, preserved by snapshot/restore). Returns how
+   * many were written; when more units match than `out.length`, the first `out.length` in store
+   * order are kept. Use `findTarget` when you need "best by mode".
    */
   queryRadius(
     self: TowerSelf,
@@ -112,8 +141,11 @@ export interface BehaviorContext {
     out: Int32Array,
   ): number;
 
-  /** Current-tick index of a unit by its stable id, or NO_UNIT if it's gone. */
+  /** Current-tick index of a LIVE unit by its stable id, or NO_UNIT if it's gone/destroyed. */
   resolveUnit(unitId: number): UnitRef;
+
+  /** False once the unit at `ref` was destroyed this tick (or for NO_UNIT). */
+  isAlive(ref: UnitRef): boolean;
 
   /** Remaining RBE (layers incl. children) of a unit; what it would cost in lives if it leaked. */
   rbeOf(ref: UnitRef): number;
@@ -133,13 +165,19 @@ export interface BehaviorContext {
     homingUnitId: number,
   ): void;
 
-  /** Instant hit (hitscan, chain, beam, aoe) through the full damage pipeline. */
-  damageUnit(self: TowerSelf, ref: UnitRef, damage: DamageSpec): void;
+  /**
+   * Instant hit (hitscan, chain, beam, aoe) through the full damage pipeline. `scale` multiplies
+   * `damage.amount` for this hit only (Laser Lance ramp, Prism boost) so the shared def is never
+   * mutated; pass 1 otherwise. Returns the number of layers popped (0 if none or immune).
+   * The unit was destroyed by this hit iff `!ctx.isAlive(ref)` afterwards (equivalently
+   * `ctx.resolveUnit(id) === NO_UNIT`): Refractor's "on kill" check.
+   */
+  damageUnit(self: TowerSelf, ref: UnitRef, damage: DamageSpec, scale: number): number;
 
   /** Apply a status (freeze, slow, stun, burn, vulnerable) with the stacking rule. */
   applyStatus(self: TowerSelf, ref: UnitRef, status: StatusApplication): void;
 
-  /** Economy towers: pay cash now (`cashChanged` reason `economy`). */
+  /** Economy towers: pay cash now (`cashChanged` reason `economy`, `towerId` = self.id). */
   grantCash(self: TowerSelf, amount: number): void;
 }
 
@@ -160,6 +198,18 @@ export interface BehaviorModule<
   onDefChanged?(prev: BehaviorDefOf<K>, next: BehaviorDefOf<K>, state: S, self: TowerSelf): S;
   onRoundStart?(def: BehaviorDefOf<K>, state: S, self: TowerSelf, ctx: BehaviorContext): void;
   onRoundEnd?(def: BehaviorDefOf<K>, state: S, self: TowerSelf, ctx: BehaviorContext): void;
+  /**
+   * A signal for this behavior (see Lifecycle). Unknown signals must be ignored. Should not
+   * allocate. `value` defaults to 0.
+   */
+  onSignal?(
+    def: BehaviorDefOf<K>,
+    state: S,
+    self: TowerSelf,
+    ctx: BehaviorContext,
+    signal: string,
+    value: number,
+  ): void;
 }
 
 /** Type-erased module as stored in the registry. */

@@ -3,18 +3,31 @@
  * Pure TypeScript: no Phaser, no DOM, no Math.random, no Date (enforced by lint + tsconfig.sim).
  *
  * Tick order (frozen at G1; documented so behaviors can rely on it):
- *   1. apply queued commands (FIFO) → `commandResult` events
+ *   1. apply queued commands (FIFO) → `commandResult` events; ability effects and
+ *      `onSignal` hooks run here
  *   2. auto-start the next round if due
- *   3. round phase only: spawn units due this tick, tick ability cooldowns
- *   4. tower behaviors `update` (ascending tower id)
- *   5. projectiles (Phase 1)
- *   6. units move; leaks cost lives; lives ≤ 0 → `gameLost`
- *   7. round end check → bonus cash, `roundEnded`, maybe `gameWon`
- *   8. `tick++`, flush events
+ *   3. round phase only:
+ *      a. spawn units due this tick
+ *      b. match timers: ability cooldowns, timed-effect and buff durations (Phase 2); expired
+ *         timed effects end here
+ *   4. recompute buffs / auras into each tower's `buffs` (Phase 2 slot; runs in every phase)
+ *   5. tower behaviors `update` (ascending tower id)
+ *   6. projectiles (Phase 1)
+ *   7. round phase only: status ticks (burn damage, freeze/stun expiry) and regen (Phase 2), then
+ *      units move; leaks cost lives; lives ≤ 0 → `gameLost`
+ *   8. compact the unit store (dead units removed; survivors keep their order)
+ *   9. round phase only: round end check → bonus cash, `roundEnded`, maybe `gameWon`
+ *  10. aggregated pop `cashChanged`, `tick++`, flush events
+ *
+ * Build phase rule (frozen): ALL match timers pause in the build phase (ability cooldowns, buff
+ * and timed-effect durations, status durations, regen). Behavior `update` still runs every tick
+ * (its own internal timers keep counting; there is nothing to shoot).
  *
  * Determinism: same content + config + seed + command stream (by tick) ⇒ identical snapshots.
- * Only basic arithmetic and Math.sqrt/floor/round/ceil are used in the sim so results are also
- * identical across JS engines (avoid Math.sin/cos/atan2/pow in sim hot paths; use lookup tables).
+ * The sim uses only + - * / and Math.sqrt/floor/round/ceil/abs/min/max/imul, which are exact
+ * across JS engines. No Math.sin/cos/tan/atan2/pow/exp/log: a lookup table built with them at
+ * runtime has the same cross-engine variance, so tables must be literal constants or use an
+ * arithmetic-only approximation (`sim/trig.ts`, Phase 1).
  */
 import { tierIndex, type Tiers } from '@data/patch';
 import {
@@ -28,12 +41,16 @@ import {
   type ModifierKey,
   type RuleModifiers,
   type RuleModifiersInput,
+  RoundDefSchema,
+  type RoundDef,
   type TargetingMode,
   type TowerLoadout,
 } from '@data/schemas';
-import { BehaviorRegistry } from './behaviors/registry';
+import { createDefaultRegistry } from './behaviors';
+import type { BehaviorRegistry } from './behaviors/registry';
 import {
   NO_UNIT,
+  SIGNAL_COLLECT,
   type AnyBehaviorModule,
   type BehaviorContext,
   type BehaviorState,
@@ -41,17 +58,28 @@ import {
   type UnitRef,
 } from './behaviors/types';
 import { OK, reject, type Command, type CommandResult } from './commands';
-import { compileContent, spawnTick, type CompiledContent, type CompiledTower } from './content';
+import { neutralBuffs, type TowerBuffs } from './buffs';
+import {
+  compileContent,
+  spawnTick,
+  type CompiledContent,
+  type CompiledTower,
+  type RoundGenerator,
+} from './content';
 import { DT, SNAPSHOT_VERSION, secondsToTicks } from './constants';
-import { priceOf, roundBonus, sellValue } from './economy';
+import { isUndoSale, priceOf, roundBonus, sellValue } from './economy';
 import { EventQueue, type CashReason, type LivesReason } from './events';
 import { DAMAGE_BIT, MOD_CAMO, MOD_FLYING, MOD_FORTIFIED, damageMask, modifierMask } from './masks';
 import { checkPlacement } from './placement';
 import { Rng, type RngState } from './rng';
-import { UnitStore, type UnitStoreSnapshot } from './units';
+import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade } from './upgrades';
 
-export type GameMode = 'standard' | 'freeplay' | 'sandbox' | 'challenge';
+/**
+ * Match mode, fixed at creation. Freeplay is not a mode: it is `WorldState.freeplay`, entered
+ * from a standard-mode win with `continueFreeplay` (G0 F6).
+ */
+export type GameMode = 'standard' | 'sandbox' | 'challenge';
 export type GamePhase = 'build' | 'round' | 'won' | 'lost';
 
 export interface Unlocks {
@@ -73,9 +101,26 @@ export interface WorldConfig {
   unlocks?: Partial<Unlocks>;
   /** Support drops the player owns (bought with Shards). Omitted = none. */
   supportDropInventory?: Readonly<Record<string, number>>;
-  /** Behavior modules. Omitted = `createDefaultRegistry()`. Kinds without a module are inert. */
+  /** Behavior modules. Omitted = `createDefaultRegistry()`. */
   behaviors?: BehaviorRegistry;
+  /**
+   * By default `createWorld` throws if any behavior kind used by the content (any tower tier,
+   * `addBehavior` effect or hero) has no module. Tests that don't exercise behaviors may set this
+   * to let such kinds be inert.
+   */
+  allowMissingBehaviors?: boolean;
+  /** Freeplay rounds past the authored round set (Phase 3). Omitted = no rounds past the set. */
+  roundGenerator?: RoundGenerator;
 }
+
+/** Recursive readonly, for the views the outside world gets of sim state. */
+export type DeepReadonly<T> = T extends BehaviorState
+  ? Readonly<T>
+  : T extends (infer E)[]
+    ? readonly DeepReadonly<E>[]
+    : T extends object
+      ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+      : T;
 
 /** Serialized behavior slot (parallel to the tower's effective `loadout.behaviors`). */
 export interface BehaviorSlot {
@@ -94,8 +139,10 @@ export interface TowerState {
   targeting: TargetingMode;
   /** Total cash paid (base + upgrades), for refunds. */
   spent: number;
-  /** `epoch` when placed; equal to the current epoch → full-refund undo. */
+  /** `epoch` when placed. Undo refund needs this epoch, the build phase and `!used`. */
   placedEpoch: number;
+  /** Set on first shot, damage, status, cash generated or ability use; ends the undo window. */
+  used: boolean;
   pops: number;
   /** Seconds left, parallel to `loadout.abilities`. */
   abilityCooldowns: number[];
@@ -108,8 +155,10 @@ export interface WorldState {
   phase: GamePhase;
   /** Last started round (0 before the first). */
   round: number;
-  /** Increments on every round start and end; drives the same-phase sell undo. */
+  /** Increments on every round start and end (and on `continueFreeplay`); drives the sell undo. */
   epoch: number;
+  /** Past the final round after `continueFreeplay`: no win, rounds may be generated. */
+  freeplay: boolean;
   cash: number;
   lives: number;
   speed: number;
@@ -142,6 +191,8 @@ export interface QueuedCommand {
 /** JSON-safe. `JSON.parse(JSON.stringify(s))` restores to an identical world. */
 export interface WorldSnapshot {
   v: number;
+  /** `CompiledContent.contentHash`: restore refuses a snapshot taken against other content. */
+  contentHash: string;
   seed: number;
   mapId: string;
   difficultyId: string;
@@ -153,7 +204,25 @@ export interface WorldSnapshot {
 }
 
 /** Effect kinds the world can execute today. Others make the command reject `notImplemented`. */
-const SUPPORTED_EFFECTS: ReadonlySet<EffectKind> = new Set<EffectKind>(['grantCash', 'grantLives']);
+const SUPPORTED_EFFECTS: ReadonlySet<EffectKind> = new Set<EffectKind>([
+  'grantCash',
+  'grantLives',
+  'signalBehavior',
+]);
+
+/** Key for `internals(world)` in src/sim/testing.ts. */
+export const WORLD_INTERNALS: unique symbol = Symbol('breachline.world.internals');
+
+/**
+ * Mutable access for tests, the sandbox tooling and the Phase 1 damage pipeline's tests. The
+ * render layer must never use it (CLAUDE.md golden rule 3).
+ */
+export interface WorldInternals {
+  readonly state: WorldState;
+  readonly units: UnitStore;
+  /** Pay pop cash (aggregated into one `cashChanged` per tick). Used by the damage pipeline. */
+  creditPop(amount: number): void;
+}
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -163,6 +232,8 @@ const notYet = (what: string): never => {
 
 /** Live tower = serializable state + compiled def + effective loadout. Implements `TowerSelf`. */
 class TowerRuntime implements TowerSelf {
+  /** Recomputed by the buff step (Phase 2); not serialized (derived from active buffs). */
+  readonly buffs: TowerBuffs = neutralBuffs();
   constructor(
     public state: TowerState,
     public compiled: CompiledTower,
@@ -198,11 +269,18 @@ export class World {
   readonly unlocks: Unlocks;
   readonly seed: number;
   readonly events = new EventQueue();
-  readonly units = new UnitStore();
   readonly rng: Rng;
-  state: WorldState;
 
+  private s: WorldState;
+  private readonly store = new UnitStore();
   private readonly registry: BehaviorRegistry;
+  private readonly roundGenerator: RoundGenerator | null;
+  /** RoundDef of the current/last started round (authored or generated). */
+  private roundDef: RoundDef | null = null;
+  /** Pop cash paid this tick, emitted as one `cashChanged` at the end of the tick. */
+  private popCash = 0;
+  /** Id created by the command being executed (for `commandResult.entityId`). */
+  private createdId = -1;
   private readonly inventory: Readonly<Record<string, number>>;
   private towers: TowerRuntime[] = [];
   private pending: QueuedCommand[] = [];
@@ -219,16 +297,19 @@ export class World {
       towerXp: config.unlocks?.towerXp ?? {},
     };
     this.inventory = config.supportDropInventory ?? {};
-    this.registry = config.behaviors ?? new BehaviorRegistry();
+    this.registry = config.behaviors ?? createDefaultRegistry();
+    this.roundGenerator = config.roundGenerator ?? null;
+    if (!config.allowMissingBehaviors) this.checkModules();
     this.rng = new Rng(this.seed);
     this.ctx = this.makeContext();
 
     const d = this.content.difficulty;
-    this.state = {
+    this.s = {
       tick: 0,
       phase: 'build',
       round: 0,
       epoch: 0,
+      freeplay: false,
       cash: d.startCash,
       lives: this.ruleMods.livesOverride ?? d.lives,
       speed: this.content.rules.speeds[0] ?? 1,
@@ -250,17 +331,32 @@ export class World {
 
   // ── public API ───────────────────────────────────────────────────────────────────────────
 
+  /** Read-only view of the match state. Mutate only through commands. */
+  get state(): DeepReadonly<WorldState> {
+    return this.s;
+  }
+
+  /** Read-only view of the units (render layer interpolates from it). */
+  get units(): UnitView {
+    return this.store;
+  }
+
+  /** See `internals()` in src/sim/testing.ts. */
+  [WORLD_INTERNALS](): WorldInternals {
+    return { state: this.s, units: this.store, creditPop: (n) => this.creditPop(n) };
+  }
+
   get time(): number {
-    return this.state.tick * DT;
+    return this.s.tick * DT;
   }
 
   get isOver(): boolean {
-    return this.state.phase === 'won' || this.state.phase === 'lost';
+    return this.s.phase === 'won' || this.s.phase === 'lost';
   }
 
   /** Queue a command for the start of the next tick. Returns its sequence number. */
   enqueue(cmd: Command): number {
-    const seq = this.state.nextCommandSeq++;
+    const seq = this.s.nextCommandSeq++;
     this.pending.push({ seq, cmd: clone(cmd) });
     return seq;
   }
@@ -270,48 +366,55 @@ export class World {
     return this.validate(cmd);
   }
 
-  /** Advance one fixed step (1/60 s). */
+  /** Advance one fixed step (1/60 s). See the tick order in the header. */
   tick(): void {
-    this.applyPending();
+    const s = this.s;
+    this.applyPending(); // 1
     if (!this.isOver) {
-      const s = this.state;
       if (s.phase === 'build' && s.autoStart && s.autoStartTick >= 0 && s.tick >= s.autoStartTick) {
-        if (this.validate({ type: 'startRound' }).ok) this.startRound();
+        if (this.validate({ type: 'startRound' }).ok)
+          this.startRound(); // 2
         else s.autoStartTick = -1;
       }
       if (s.phase === 'round') {
-        this.stepSpawns();
-        this.stepCooldowns();
+        this.stepSpawns(); // 3a
+        this.stepTimers(); // 3b
       }
-      this.stepBehaviors();
+      // 4. buff / aura recompute (Phase 2)
+      this.stepBehaviors(); // 5
+      // 6. projectiles (Phase 1)
       if (s.phase === 'round') {
+        // 7. status ticks + regen (Phase 2), then movement
         this.stepUnits();
-        if (!this.isOver) this.checkRoundEnd();
       }
     }
-    this.state.tick++;
+    this.store.compact(); // 8
+    if (s.phase === 'round') this.checkRoundEnd(); // 9
+    this.flushPopCash(); // 10
+    s.tick++;
     this.events.flush();
   }
 
   /** Read-only tower view by id (UI selection panel). */
-  getTower(id: number): (TowerSelf & { readonly state: Readonly<TowerState> }) | undefined {
+  getTower(id: number): (TowerSelf & { readonly state: DeepReadonly<TowerState> }) | undefined {
     return this.towers.find((t) => t.state.id === id);
   }
 
-  towerList(): readonly (TowerSelf & { readonly state: Readonly<TowerState> })[] {
+  towerList(): readonly (TowerSelf & { readonly state: DeepReadonly<TowerState> })[] {
     return this.towers;
   }
 
   snapshot(): WorldSnapshot {
     return {
       v: SNAPSHOT_VERSION,
+      contentHash: this.content.contentHash,
       seed: this.seed,
       mapId: this.content.map.id,
       difficultyId: this.content.difficulty.id,
       mode: this.mode,
-      state: clone(this.state),
+      state: clone(this.s),
       rng: this.rng.getState(),
-      units: this.units.snapshot(),
+      units: this.store.snapshot(),
       pending: clone(this.pending),
     };
   }
@@ -324,16 +427,21 @@ export class World {
       throw new Error('snapshot is for a different map/difficulty');
     }
     if (snap.mode !== this.mode) throw new Error('snapshot is for a different mode');
-    this.state = clone(snap.state);
+    if (snap.contentHash !== this.content.contentHash) {
+      throw new Error('snapshot was taken with different game content');
+    }
+    this.s = clone(snap.state);
     this.rng.setState(snap.rng);
-    this.units.restore(snap.units);
+    this.store.restore(snap.units);
     this.pending = clone(snap.pending);
     this.events.clear();
-    this.towers = this.state.towers.map((ts) => {
+    this.popCash = 0;
+    this.towers = this.s.towers.map((ts) => {
       const compiled = this.towerDef(ts.type);
       if (!compiled) throw new Error(`snapshot references unknown tower "${ts.type}"`);
       return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers));
     });
+    this.roundDef = this.s.round > 0 ? this.roundFor(this.s.round) : null;
   }
 
   // ── commands ─────────────────────────────────────────────────────────────────────────────
@@ -344,12 +452,14 @@ export class World {
     this.pending = [];
     for (const { seq, cmd } of batch) {
       const r = this.validate(cmd);
+      this.createdId = -1;
       if (r.ok) this.execute(cmd);
       const e = this.events.push('commandResult');
       e.seq = seq;
       e.command = cmd.type;
       e.ok = r.ok;
       e.reason = r.ok ? null : r.reason;
+      e.entityId = this.createdId;
     }
   }
 
@@ -372,7 +482,7 @@ export class World {
   }
 
   private canAfford(price: number): boolean {
-    return this.ruleMods.infiniteCash || this.state.cash >= price;
+    return this.ruleMods.infiniteCash || this.s.cash >= price;
   }
 
   private effectsSupported(effects: readonly Effect[]): boolean {
@@ -380,6 +490,11 @@ export class World {
   }
 
   private validate(cmd: Command): CommandResult {
+    if (cmd.type === 'continueFreeplay') {
+      return this.s.phase === 'won' && this.mode === 'standard' && !this.s.freeplay
+        ? OK
+        : reject('freeplayUnavailable');
+    }
     if (this.isOver) return reject('gameOver');
     switch (cmd.type) {
       case 'placeTower': {
@@ -388,7 +503,7 @@ export class World {
         const def = t.def;
         if (!this.unlocks.unlockAll && def.unlockLevel > this.unlocks.playerLevel)
           return reject('towerLocked');
-        if (this.state.allowedTowers && !this.state.allowedTowers.includes(def.id))
+        if (this.s.allowedTowers && !this.s.allowedTowers.includes(def.id))
           return reject('towerLocked');
         if (this.ruleMods.bannedCategories.includes(def.category)) return reject('towerLocked');
         const issue = checkPlacement(
@@ -443,11 +558,11 @@ export class World {
         return OK;
       }
       case 'startRound': {
-        if (this.state.phase === 'round') return reject('roundInProgress');
-        const next = this.state.round + 1;
-        if (next > this.content.rounds.length) return reject('noMoreRounds');
-        const capped = this.mode === 'standard' || this.mode === 'challenge';
-        if (capped && next > this.content.difficulty.finalRound) return reject('noMoreRounds');
+        if (this.s.phase === 'round') return reject('roundInProgress');
+        const next = this.s.round + 1;
+        if (next > this.content.rounds.length && !this.roundGenerator)
+          return reject('noMoreRounds');
+        if (this.capped && next > this.content.difficulty.finalRound) return reject('noMoreRounds');
         return OK;
       }
       case 'setSpeed':
@@ -460,7 +575,7 @@ export class World {
         if (!d || this.ruleMods.supportDropsDisabled) return reject('supportDropUnavailable');
         if (this.mode === 'challenge' && !d.allowedInChallenges)
           return reject('supportDropUnavailable');
-        const used = this.state.supportDropsUsed[d.id] ?? 0;
+        const used = this.s.supportDropsUsed[d.id] ?? 0;
         if (used >= Math.min(d.maxPerMatch, this.inventory[d.id] ?? 0))
           return reject('supportDropUnavailable');
         if (d.targeting === 'point' && !(Number.isFinite(cmd.x) && Number.isFinite(cmd.y))) {
@@ -470,7 +585,13 @@ export class World {
         return OK;
       }
       case 'placeHero':
-        return this.state.heroPlaced ? reject('heroAlreadyPlaced') : reject('notImplemented');
+        return this.s.heroPlaced ? reject('heroAlreadyPlaced') : reject('notImplemented');
+      case 'collectTower': {
+        const t = this.findTower(cmd.towerId);
+        if (!t) return reject('towerNotFound');
+        const any = t.loadout.behaviors.some((b) => this.module(b.kind)?.onSignal !== undefined);
+        return any ? OK : reject('notInteractive');
+      }
       default:
         return reject('invalidCommand');
     }
@@ -478,7 +599,7 @@ export class World {
 
   /** Apply an already-validated command. */
   private execute(cmd: Command): void {
-    const s = this.state;
+    const s = this.s;
     switch (cmd.type) {
       case 'placeTower': {
         const compiled = this.towerDef(cmd.towerType) as CompiledTower;
@@ -493,6 +614,7 @@ export class World {
           targeting: compiled.def.defaultTargeting,
           spent: price,
           placedEpoch: s.epoch,
+          used: false,
           pops: 0,
           abilityCooldowns: loadout.abilities.map((a) => a.initialCooldown),
           behaviors: [],
@@ -505,7 +627,8 @@ export class World {
         }));
         s.towers.push(ts);
         this.towers.push(rt);
-        this.spendCash(price, 'towerBought');
+        this.createdId = ts.id;
+        this.spendCash(price, 'towerBought', ts.id);
         const e = this.events.push('towerPlaced');
         e.towerId = ts.id;
         e.towerType = ts.type;
@@ -525,7 +648,7 @@ export class World {
         this.swapLoadout(t, next);
         t.state.tiers = tiers;
         t.state.spent += price;
-        this.spendCash(price, 'upgradeBought');
+        this.spendCash(price, 'upgradeBought', t.state.id);
         const e = this.events.push('towerUpgraded');
         e.towerId = t.state.id;
         e.towerType = t.state.type;
@@ -537,14 +660,11 @@ export class World {
       case 'sellTower': {
         const i = this.towers.findIndex((x) => x.state.id === cmd.towerId);
         const t = this.towers[i] as TowerRuntime;
-        const refund = sellValue(
-          t.state.spent,
-          t.state.placedEpoch === s.epoch,
-          this.content.rules,
-        );
+        const undo = isUndoSale(t.state.used, t.state.placedEpoch, s.epoch, s.phase === 'build');
+        const refund = sellValue(t.state.spent, undo, this.content.rules);
         this.towers.splice(i, 1);
         s.towers.splice(i, 1);
-        this.changeCash(refund, 'towerSold');
+        this.changeCash(refund, 'towerSold', t.state.id);
         const e = this.events.push('towerSold');
         e.towerId = t.state.id;
         e.towerType = t.state.type;
@@ -559,7 +679,8 @@ export class World {
         const i = t.loadout.abilities.findIndex((a) => a.id === cmd.abilityId);
         const ability = t.loadout.abilities[i] as AbilityDef;
         t.state.abilityCooldowns[i] = ability.cooldown;
-        this.runEffects(ability.effects, 'ability');
+        t.state.used = true;
+        this.runEffects(ability.effects, 'ability', t);
         const hasPoint = ability.targeting === 'point';
         const e = this.events.push('abilityUsed');
         e.towerId = t.state.id;
@@ -586,7 +707,7 @@ export class World {
         const d = this.content.supportDrops.get(cmd.dropId);
         if (!d) return;
         s.supportDropsUsed[d.id] = (s.supportDropsUsed[d.id] ?? 0) + 1;
-        this.runEffects(d.effects, 'supportDrop');
+        this.runEffects(d.effects, 'supportDrop', null);
         const hasPoint = d.targeting === 'point';
         const e = this.events.push('supportDropUsed');
         e.dropId = d.id;
@@ -597,7 +718,30 @@ export class World {
       }
       case 'placeHero':
         return;
+      case 'collectTower': {
+        const t = this.findTower(cmd.towerId) as TowerRuntime;
+        for (let b = 0; b < t.loadout.behaviors.length; b++) this.signal(t, b, SIGNAL_COLLECT, 0);
+        return;
+      }
+      case 'continueFreeplay': {
+        s.freeplay = true;
+        s.phase = 'build';
+        s.epoch++;
+        if (s.autoStart)
+          s.autoStartTick = s.tick + secondsToTicks(this.content.rules.autoStartDelay);
+        const e = this.events.push('freeplayStarted');
+        e.round = s.round;
+        return;
+      }
     }
+  }
+
+  /** Deliver a signal to behavior slot `b` of tower `t` (no-op if its module has no hook). */
+  private signal(t: TowerRuntime, b: number, signal: string, value: number): void {
+    const def = t.loadout.behaviors[b];
+    const slot = t.state.behaviors[b];
+    if (!def || !slot) return;
+    this.module(def.kind)?.onSignal?.(def, slot.state, t, this.ctx, signal, value);
   }
 
   /** Swap a tower's loadout, carrying behavior states and ability cooldowns over by id. */
@@ -628,12 +772,23 @@ export class World {
     return this.registry.get(kind);
   }
 
-  private runEffects(effects: readonly Effect[], source: 'ability' | 'supportDrop'): void {
+  private runEffects(
+    effects: readonly Effect[],
+    source: 'ability' | 'supportDrop',
+    tower: TowerRuntime | null,
+  ): void {
     for (const fx of effects) {
       switch (fx.effect) {
         case 'grantCash':
-          this.changeCash(fx.amount, source);
+          this.changeCash(fx.amount, source, tower ? tower.state.id : -1);
           break;
+        case 'signalBehavior': {
+          // validateAll guarantees the id exists on the owning tower's loadout
+          if (!tower) break;
+          const b = tower.loadout.behaviors.findIndex((x) => x.id === fx.behaviorId);
+          if (b >= 0) this.signal(tower, b, fx.signal, fx.value);
+          break;
+        }
         case 'grantLives':
           this.changeLives(fx.amount, source);
           break;
@@ -658,52 +813,93 @@ export class World {
 
   // ── economy helpers ──────────────────────────────────────────────────────────────────────
 
-  private spendCash(amount: number, reason: CashReason): void {
+  private spendCash(amount: number, reason: CashReason, towerId: number): void {
     if (this.ruleMods.infiniteCash) return;
-    this.changeCash(-amount, reason);
+    this.changeCash(-amount, reason, towerId);
   }
 
-  private changeCash(delta: number, reason: CashReason): void {
+  private changeCash(delta: number, reason: CashReason, towerId = -1): void {
     if (delta === 0) return;
-    this.state.cash += delta;
+    this.s.cash += delta;
     const e = this.events.push('cashChanged');
-    e.cash = this.state.cash;
+    e.cash = this.s.cash;
     e.delta = delta;
     e.reason = reason;
+    e.towerId = towerId;
+  }
+
+  /** Pop income: paid now, announced once per tick by `flushPopCash`. */
+  private creditPop(amount: number): void {
+    this.s.cash += amount;
+    this.popCash += amount;
+  }
+
+  private flushPopCash(): void {
+    if (this.popCash === 0) return;
+    const e = this.events.push('cashChanged');
+    e.cash = this.s.cash;
+    e.delta = this.popCash;
+    e.reason = 'pop';
+    e.towerId = -1;
+    this.popCash = 0;
+  }
+
+  /** End the tower's undo window (see `TowerState.used`). */
+  private markUsed(self: TowerSelf): void {
+    (self as TowerRuntime).state.used = true;
   }
 
   private changeLives(delta: number, reason: LivesReason): void {
     if (delta === 0) return;
     if (delta < 0 && this.ruleMods.infiniteLives) return;
-    const before = this.state.lives;
-    this.state.lives = Math.max(0, before + delta);
+    const before = this.s.lives;
+    this.s.lives = Math.max(0, before + delta);
     const e = this.events.push('livesChanged');
-    e.lives = this.state.lives;
-    e.delta = this.state.lives - before;
+    e.lives = this.s.lives;
+    e.delta = this.s.lives - before;
     e.reason = reason;
-    if (this.state.lives <= 0) this.lose();
+    if (this.s.lives <= 0) this.lose();
   }
 
   // ── rounds ───────────────────────────────────────────────────────────────────────────────
 
+  /** Standard/challenge matches end at `finalRound` unless the player continued into freeplay. */
+  private get capped(): boolean {
+    return (this.mode === 'standard' || this.mode === 'challenge') && !this.s.freeplay;
+  }
+
+  /** Round source seam (G0 F6): the authored round if any, else the freeplay generator. */
+  private roundFor(n: number): RoundDef | null {
+    const authored = this.content.rounds[n - 1];
+    if (authored) return authored;
+    if (!this.roundGenerator) return null;
+    const r = RoundDefSchema.parse(this.roundGenerator(n, this.content.rules, this.seed));
+    for (const g of r.groups) {
+      if (!this.content.unitIndex.has(g.unit)) {
+        throw new Error(`round generator: round ${n} uses unknown unit "${g.unit}"`);
+      }
+    }
+    return r;
+  }
+
   private startRound(): void {
-    const s = this.state;
+    const s = this.s;
     s.round++;
     s.epoch++;
     s.phase = 'round';
     s.roundTick = 0;
     s.autoStartTick = -1;
-    const r = this.content.rounds[s.round - 1];
-    s.groupSpawned = r ? r.groups.map(() => 0) : [];
+    this.roundDef = this.roundFor(s.round);
+    s.groupSpawned = this.roundDef ? this.roundDef.groups.map(() => 0) : [];
     const e = this.events.push('roundStarted');
     e.round = s.round;
     this.forEachBehavior('onRoundStart');
   }
 
   private checkRoundEnd(): void {
-    const s = this.state;
-    const r = this.content.rounds[s.round - 1];
-    if (this.units.count > 0 || !r) return;
+    const s = this.s;
+    const r = this.roundDef;
+    if (this.store.count > 0 || !r) return;
     for (let g = 0; g < r.groups.length; g++) {
       if ((s.groupSpawned[g] ?? 0) < (r.groups[g] as { count: number }).count) return;
     }
@@ -715,8 +911,7 @@ export class World {
     e.round = s.round;
     e.bonus = bonus;
     this.forEachBehavior('onRoundEnd');
-    const capped = this.mode === 'standard' || this.mode === 'challenge';
-    if (capped && s.round >= this.content.difficulty.finalRound) {
+    if (this.capped && s.round >= this.content.difficulty.finalRound) {
       s.phase = 'won';
       const w = this.events.push('gameWon');
       w.round = s.round;
@@ -727,16 +922,37 @@ export class World {
 
   private lose(): void {
     if (this.isOver) return;
-    this.state.phase = 'lost';
+    this.s.phase = 'lost';
     const e = this.events.push('gameLost');
-    e.round = this.state.round;
+    e.round = this.s.round;
+  }
+
+  /** Throw if a behavior kind the content can produce has no registered module (G0 F12). */
+  private checkModules(): void {
+    const missing = new Set<string>();
+    const need = (kind: BehaviorKind, where: string): void => {
+      if (!this.registry.has(kind)) missing.add(`"${kind}" (${where})`);
+    };
+    const scan = (l: TowerLoadout, where: string): void => {
+      for (const b of l.behaviors) need(b.kind, where);
+      for (const a of l.abilities)
+        for (const fx of a.effects) if (fx.effect === 'addBehavior') need(fx.behavior.kind, where);
+    };
+    for (const [id, t] of this.content.towers) for (const l of t.loadouts) if (l) scan(l, id);
+    for (const [id, h] of this.content.heroes) {
+      scan(h.base, id);
+      for (const lvl of h.levels) for (const b of lvl.patch.addBehavior) need(b.kind, id);
+    }
+    if (missing.size > 0) {
+      throw new Error(`no behavior module registered for ${[...missing].join(', ')}`);
+    }
   }
 
   // ── per-tick steps (allocation-free) ─────────────────────────────────────────────────────
 
   private stepSpawns(): void {
-    const s = this.state;
-    const r = this.content.rounds[s.round - 1];
+    const s = this.s;
+    const r = this.roundDef;
     if (r) {
       for (let g = 0; g < r.groups.length; g++) {
         const grp = r.groups[g] as (typeof r.groups)[number];
@@ -762,39 +978,43 @@ export class World {
     else if (lane === 'ground-0' || lane === 'ground-1') {
       laneIdx = c.groundLanes[Number(lane.charAt(7)) % c.groundLanes.length] as number;
     } else {
-      laneIdx = c.groundLanes[this.state.laneCursor++ % c.groundLanes.length] as number;
+      laneIdx = c.groundLanes[this.s.laneCursor++ % c.groundLanes.length] as number;
     }
     const hp = Math.ceil(cu.def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul);
-    this.spawnUnit(type, laneIdx, 0, hp, mods, -1);
+    this.spawnUnit(type, type, laneIdx, 0, hp, mods, -1);
   }
 
+  /** Append a unit at full HP (`hp` includes every multiplier; it is also the layer's maxHp). */
   private spawnUnit(
     type: number,
+    origin: number,
     laneIdx: number,
     distance: number,
     hp: number,
     mods: number,
     parentId: number,
   ): number {
-    const id = this.state.nextUnitId++;
-    const i = this.units.add(id, type, laneIdx, distance, hp, mods);
+    const id = this.s.nextUnitId++;
+    const u = this.store;
+    const i = u.add(id, type, origin, laneIdx, distance, hp, hp, mods);
     const lane = this.content.lanes[laneIdx] as (typeof this.content.lanes)[number];
     const seg = lane.locate(distance, 0);
-    this.units.seg[i] = seg;
-    this.units.x[i] = lane.xAt(distance, seg);
-    this.units.y[i] = lane.yAt(distance, seg);
+    u.seg[i] = seg;
+    u.x[i] = lane.xAt(distance, seg);
+    u.y[i] = lane.yAt(distance, seg);
     const e = this.events.push('unitSpawned');
     e.unitId = id;
     e.unitType = (this.content.units[type] as (typeof this.content.units)[number]).def.id;
     e.lane = lane.id;
     e.modifiers = mods;
     e.parentId = parentId;
-    e.x = this.units.x[i] as number;
-    e.y = this.units.y[i] as number;
+    e.x = u.x[i] as number;
+    e.y = u.y[i] as number;
     return i;
   }
 
-  private stepCooldowns(): void {
+  /** Match timers (round phase only). Phase 2 adds timed-effect / buff durations here. */
+  private stepTimers(): void {
     for (let t = 0; t < this.towers.length; t++) {
       const cds = (this.towers[t] as TowerRuntime).state.abilityCooldowns;
       for (let i = 0; i < cds.length; i++) {
@@ -830,9 +1050,10 @@ export class World {
   }
 
   private stepUnits(): void {
-    const u = this.units;
+    const u = this.store;
     const c = this.content;
-    for (let i = u.count - 1; i >= 0; i--) {
+    for (let i = 0; i < u.count; i++) {
+      if (u.alive[i] !== 1) continue;
       const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
       const lane = c.lanes[u.lane[i] as number] as (typeof c.lanes)[number];
       const d = (u.distance[i] as number) + cu.speedPx * DT;
@@ -849,15 +1070,23 @@ export class World {
     }
   }
 
+  /**
+   * Remaining RBE = layers left (G0 F8). HP multipliers (rules `unitHpMul`, freeplay scaling)
+   * make layers tougher but never add layers, so the current layer counts as its authored RBE
+   * (hp × 2 if fortified) scaled by its remaining HP fraction, rounded up; children count their
+   * authored RBE. Used for leak cost and `strong` targeting.
+   */
   private rbeAt(i: number): number {
-    const cu = this.content.units[
-      this.units.type[i] as number
-    ] as (typeof this.content.units)[number];
-    return Math.ceil(this.units.hp[i] as number) + cu.childRbe;
+    const u = this.store;
+    const cu = this.content.units[u.type[i] as number] as (typeof this.content.units)[number];
+    const layer = cu.def.hp * ((u.mods[i] as number) & MOD_FORTIFIED ? 2 : 1);
+    const max = u.maxHp[i] as number;
+    const own = max > 0 ? Math.ceil((layer * (u.hp[i] as number)) / max) : 0;
+    return own + cu.childRbe;
   }
 
   private leak(i: number): void {
-    const u = this.units;
+    const u = this.store;
     const id = u.id[i] as number;
     const lost = this.rbeAt(i);
     const e = this.events.push('unitLeaked');
@@ -869,19 +1098,20 @@ export class World {
     const r = this.events.push('unitRemoved');
     r.unitId = id;
     r.reason = 'leaked';
-    u.removeAt(i);
+    u.kill(i);
     this.changeLives(-lost, 'leak');
   }
 
   // ── behavior context ─────────────────────────────────────────────────────────────────────
 
   private targetable(i: number, self: TowerSelf, dmgBit: number, bypass: number): boolean {
-    const u = this.units;
+    const u = this.store;
+    if (u.alive[i] !== 1) return false;
     const mods = u.mods[i] as number;
     const flying = (mods & MOD_FLYING) !== 0;
     const targets = self.loadout.targets;
     if (flying ? targets === 'ground' : targets === 'air') return false;
-    if (mods & MOD_CAMO && !self.loadout.camoDetection) return false;
+    if (mods & MOD_CAMO && !(self.loadout.camoDetection || self.buffs.grantCamo)) return false;
     if (dmgBit !== 0) {
       const immune = (
         this.content.units[u.type[i] as number] as (typeof this.content.units)[number]
@@ -898,13 +1128,13 @@ export class World {
     const bypassOf = (d: DamageSpec | null): number => (d ? damageMask(d.bypassImmunity) : 0);
     return {
       get tick() {
-        return world.state.tick;
+        return world.s.tick;
       },
       dt: DT,
       rng: world.rng,
-      units: world.units,
+      units: world.store,
       findTarget(self, x, y, range, mode, damage): UnitRef {
-        const u = world.units;
+        const u = world.store;
         const dmgBit = dmgBitOf(damage);
         const bypass = bypassOf(damage);
         let best = NO_UNIT;
@@ -947,10 +1177,11 @@ export class World {
         return best;
       },
       queryRadius(self, x, y, radius, damage, out): number {
-        const u = world.units;
+        const u = world.store;
         const dmgBit = dmgBitOf(damage);
         const bypass = bypassOf(damage);
         let n = 0;
+        // store order; truncation keeps the first `out.length` matches
         for (let i = 0; i < u.count && n < out.length; i++) {
           if (!world.targetable(i, self, dmgBit, bypass)) continue;
           const cu = world.content.units[
@@ -960,24 +1191,28 @@ export class World {
           const dy = (u.y[i] as number) - y;
           const reach = radius + cu.def.size;
           if (dx * dx + dy * dy > reach * reach) continue;
-          // insertion by unit id keeps output order independent of store order
-          let j = n++;
-          const id = u.id[i] as number;
-          while (j > 0 && (u.id[out[j - 1] as number] as number) > id) {
-            out[j] = out[j - 1] as number;
-            j--;
-          }
-          out[j] = i;
+          out[n++] = i;
         }
         return n;
       },
-      resolveUnit: (unitId) => world.units.indexOf(unitId),
+      resolveUnit: (unitId) => world.store.indexOf(unitId),
+      isAlive: (ref) => world.store.isAlive(ref),
       rbeOf: (ref) => world.rbeAt(ref),
-      fireProjectile: () => notYet('fireProjectile'),
-      damageUnit: () => notYet('damageUnit'),
-      applyStatus: () => notYet('applyStatus'),
-      grantCash(_self, amount) {
-        world.changeCash(amount, 'economy');
+      fireProjectile(self) {
+        world.markUsed(self);
+        notYet('fireProjectile');
+      },
+      damageUnit(self): number {
+        world.markUsed(self);
+        return notYet('damageUnit');
+      },
+      applyStatus(self) {
+        world.markUsed(self);
+        notYet('applyStatus');
+      },
+      grantCash(self, amount) {
+        world.markUsed(self);
+        world.changeCash(amount, 'economy', self.id);
       },
     };
   }

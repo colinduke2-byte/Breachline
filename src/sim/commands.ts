@@ -21,7 +21,11 @@ export type Command =
   | { type: 'setSpeed'; speed: number }
   | { type: 'setAutoStart'; enabled: boolean }
   | { type: 'useSupportDrop'; dropId: string; x?: number; y?: number }
-  | { type: 'placeHero'; heroType: string; x: number; y: number };
+  | { type: 'placeHero'; heroType: string; x: number; y: number }
+  /** Manual collection on an economy tower: delivers `SIGNAL_COLLECT` to its behaviors. */
+  | { type: 'collectTower'; towerId: number }
+  /** After a standard-mode win: keep playing past the final round (phase won → build). */
+  | { type: 'continueFreeplay' };
 
 export type CommandType = Command['type'];
 export type CommandOf<T extends CommandType> = Extract<Command, { type: T }>;
@@ -48,6 +52,10 @@ export type RejectReason =
   | 'forcedByRules'
   | 'supportDropUnavailable'
   | 'heroAlreadyPlaced'
+  /** `collectTower` on a tower with no behavior that handles signals. */
+  | 'notInteractive'
+  /** `continueFreeplay` outside a standard-mode win. */
+  | 'freeplayUnavailable'
   | 'notImplemented'
   | 'invalidCommand';
 

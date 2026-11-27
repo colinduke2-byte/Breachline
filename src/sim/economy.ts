@@ -7,9 +7,21 @@ export function priceOf(baseCost: number, priceMultiplier: number, rules: GameRu
   return Math.round((baseCost * priceMultiplier) / step) * step;
 }
 
-/** Sell refund: 100% (undo) if sold in the same round phase it was placed, else `sellRefund`. */
-export function sellValue(spent: number, samePhase: boolean, rules: GameRules): number {
-  return Math.floor(spent * (samePhase ? rules.sameRoundRefund : rules.sellRefund));
+/**
+ * Is a sale an undo (G0 F4)? Only while the tower is unused (never fired, damaged, applied a
+ * status, generated cash or used an ability) AND it is still the build phase it was placed in.
+ * Placing during a round and selling before it ends is a normal sale (no free rental).
+ */
+export const isUndoSale = (
+  used: boolean,
+  placedEpoch: number,
+  epoch: number,
+  inBuildPhase: boolean,
+): boolean => !used && inBuildPhase && placedEpoch === epoch;
+
+/** Sell refund: `sameRoundRefund` for an undo (`isUndoSale`), else `sellRefund`. */
+export function sellValue(spent: number, undo: boolean, rules: GameRules): number {
+  return Math.floor(spent * (undo ? rules.sameRoundRefund : rules.sellRefund));
 }
 
 /** End-of-round bonus: base + per-round × round (PLAN §1.2), unless the round overrides it. */
