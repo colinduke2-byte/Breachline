@@ -18,6 +18,7 @@ import {
   formatDelta,
   formatRound,
   lockReasonText,
+  nextTargetingMode,
   pipStates,
   speedGlyph,
 } from './format';
@@ -45,7 +46,6 @@ export interface HudOptions {
   onSettings?: () => void;
 }
 
-const TARGET_ORDER: TargetingModeVM[] = ['first', 'last', 'strong', 'close'];
 const TARGET_LABEL: Record<TargetingModeVM, string> = {
   first: 'First',
   last: 'Last',
@@ -370,8 +370,8 @@ export class Hud {
     );
 
     let uy = by + 74;
-    if (sel.hasTargeting) {
-      const next = TARGET_ORDER[(TARGET_ORDER.indexOf(sel.targeting) + 1) % TARGET_ORDER.length]!;
+    if (sel.hasTargeting && sel.targetingModes.length > 0) {
+      const next = nextTargetingMode(sel.targetingModes, sel.targeting);
       c.add(
         makeButton(s, {
           x: PAD,

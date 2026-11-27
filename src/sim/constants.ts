@@ -20,7 +20,13 @@ export const MAX_RATE_FACTOR = 16;
 export const GRID_CELL = 64;
 
 /**
- * Unit ids a projectile remembers (src/sim/projectiles.ts). A ring buffer: past this many hits
- * the OLDEST entry is forgotten. Units hit that long ago are far behind a fast projectile.
+ * Bounds of a projectile's hit-list ring (src/sim/projectiles.ts), in unit ids. The world sizes
+ * the ring once per match from the content (`CompiledContent.hitListCap`, G1 F4): the largest
+ * interned pierce × the most ids one hit can record (the unit plus every extra child of its
+ * deepest overkill), clamped to [HIT_LIST_MIN, HIT_LIST_MAX]. Past the cap the OLDEST id is
+ * forgotten (the bounded fallback; only pierce buffs or huge fan-outs can get there). Memory and
+ * perf tuning, not balance: `hasHit` scans only the used entries, so low-pierce shots cost the
+ * same whatever the cap.
  */
-export const HIT_LIST_CAP = 32;
+export const HIT_LIST_MIN = 32;
+export const HIT_LIST_MAX = 256;

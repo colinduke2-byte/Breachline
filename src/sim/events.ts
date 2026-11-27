@@ -70,7 +70,18 @@ export interface SimEventMap {
   /** A boss took damage (screen shake, boss HP bar). Bosses only. */
   bossDamaged: { unitId: number; hp: number; maxHp: number };
   unitRemoved: { unitId: number; reason: 'destroyed' | 'leaked' };
-  unitLeaked: { unitId: number; unitType: string; livesLost: number };
+  /**
+   * A unit reached the Core. `x`/`y` is the exit point of its lane (the lane's last waypoint)
+   * and `lane` that lane's id (e.g. `ground-0`, `air`), so the renderer can flash that exit.
+   */
+  unitLeaked: {
+    unitId: number;
+    unitType: string;
+    livesLost: number;
+    x: number;
+    y: number;
+    lane: string;
+  };
   towerPlaced: { towerId: number; towerType: string; x: number; y: number; cost: number };
   towerUpgraded: { towerId: number; towerType: string; path: 0 | 1; tier: number; cost: number };
   towerSold: { towerId: number; towerType: string; refund: number };
@@ -139,7 +150,15 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
   unitRegrew: () => ({ type: 'unitRegrew', unitId: -1, unitType: '' }),
   bossDamaged: () => ({ type: 'bossDamaged', unitId: -1, hp: 0, maxHp: 0 }),
   unitRemoved: () => ({ type: 'unitRemoved', unitId: -1, reason: 'destroyed' }),
-  unitLeaked: () => ({ type: 'unitLeaked', unitId: -1, unitType: '', livesLost: 0 }),
+  unitLeaked: () => ({
+    type: 'unitLeaked',
+    unitId: -1,
+    unitType: '',
+    livesLost: 0,
+    x: 0,
+    y: 0,
+    lane: '',
+  }),
   towerPlaced: () => ({ type: 'towerPlaced', towerId: -1, towerType: '', x: 0, y: 0, cost: 0 }),
   towerUpgraded: () => ({
     type: 'towerUpgraded',

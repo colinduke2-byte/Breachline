@@ -19,7 +19,7 @@ import type {
 } from '@data/schemas';
 import { LanePath } from './lanes';
 import { damageMask } from './masks';
-import { TICK_RATE } from './constants';
+import { HIT_LIST_MAX, HIT_LIST_MIN, TICK_RATE } from './constants';
 
 export interface CompiledUnit {
   readonly index: number;
@@ -87,6 +87,44 @@ export interface CompiledContent {
   readonly projectileVisualKeys: readonly string[];
   /** Largest unit hitbox radius (spatial query slack). */
   readonly maxUnitSize: number;
+  /**
+   * Projectile hit-list ring size in unit ids (G1 F4): `hitListCapFor(projectileSpecs, units)`,
+   * the largest interned pierce × the most ids one hit can record, clamped to
+   * [HIT_LIST_MIN, HIT_LIST_MAX].
+   */
+  readonly hitListCap: number;
+}
+
+/**
+ * Hit-list ring size for a match (G1 F4). One direct hit records the unit plus every extra
+ * child its overkill spawns; the most it can record is the unit type's leaf count
+ * (`ids(u) = 1` for a unit without children, else the sum of count × ids(child)). A projectile
+ * with pierce P therefore records at most P × max(ids) ids, so a ring that size never forgets
+ * a unit while the shot still has pierce. Clamped to [HIT_LIST_MIN, HIT_LIST_MAX]; pierce buffs
+ * (sampled at fire time) can exceed it and then fall back to the ring's oldest-forgotten rule.
+ */
+export function hitListCapFor(
+  specs: readonly ProjectileSpec[],
+  units: readonly CompiledUnit[],
+): number {
+  let pierce = 1;
+  for (const s of specs) if (s.pierce > pierce) pierce = s.pierce;
+  // memoized recursion (the unit graph is a DAG; schemas reject cycles)
+  const ids = new Array<number>(units.length).fill(-1);
+  const leafIds = (i: number): number => {
+    const known = ids[i] as number;
+    if (known >= 0) return known;
+    const u = units[i] as CompiledUnit;
+    let n = 0;
+    for (const c of u.children) n += c.count * leafIds(c.type);
+    const v = n < 1 ? 1 : n > HIT_LIST_MAX ? HIT_LIST_MAX : n; // capped: only the bound matters
+    ids[i] = v;
+    return v;
+  };
+  let fan = 1;
+  for (let i = 0; i < units.length; i++) fan = Math.max(fan, leafIds(i));
+  const need = pierce * fan;
+  return need < HIT_LIST_MIN ? HIT_LIST_MIN : need > HIT_LIST_MAX ? HIT_LIST_MAX : need;
 }
 
 /** Intern every projectile spec reachable from towers and heroes (see `projectileSpecs`). */
@@ -177,6 +215,7 @@ export function compileContent(
     specVisual: interned.specVisual,
     projectileVisualKeys: interned.keys,
     maxUnitSize: content.units.reduce((m, u) => Math.max(m, u.size), 0),
+    hitListCap: hitListCapFor(interned.specs, units),
   };
 }
 
