@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '@game/layout';
 import { BootScene } from '@game/scenes/Boot';
 import { GameScene } from '@game/scenes/Game';
+import './pwa';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
