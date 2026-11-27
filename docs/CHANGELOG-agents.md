@@ -37,3 +37,39 @@
 - F15: pulse-turret.ts descriptions are now qualitative and the header says numbers live only in patches. tests/sim/world.test.ts: state-carry test now asserts identity and exact pre-upgrade state via an onDefChanged spy (prev/next checked); added targetRequired tests (point ability: missing, partial, NaN, Infinity rejected; valid accepted; untargeted needs none).
 - F16: .github/workflows/ci.yml e2e job now also runs on pushes to wave/** branches.
 - TODO/not done: `heroAlreadyPlaced` is still untestable (placeHero is unconditionally notImplemented until Phase 3). Also the pre-existing numbers in src/data/examples/patch-patterns.ts descriptions were already qualitative; no change.
+
+## P1-01: Combat sim core + G0 carry-over (opus-engineer)
+- The sim fights. It has a spatial grid, targeting, the pooled projectile pool and `projectile` behavior, and the full damage pipeline (immunity/bypass, vsBoss/vsFlying, fortified, overkill into every child). It also has the golden replay, a perf bench and the render read API. `npm run check` is green with 283 tests (was 213); `npm run build` is green. SNAPSHOT_VERSION is now 3.
+- D#/deliverable → change → test (tests/sim/…):
+  - **D1**: the world applies damage/pierce buffs at the ctx boundary. `fireProjectile` samples them at fire time and stores amount/pierce/splash on the projectile; `damageUnit` applies buffs × `scale`. Rule 2 is rewritten. → g0-delta `D1 …` (4 cases).
+  - **D2**: prefix discard in `effectiveOps` (patch.ts); add/remove of behavior/ability X is a barrier for `behaviors.X.`. Schema rule 2 is rewritten. → g0-delta `D2 …` (both review cases + stacking).
+  - **D3**: the timer idiom is `cooldown -= dt*rateFactor`; `rateFactor` is clamped to [0, 16]; the schema requires `mul.rate` > 0 and `add.rate` > −1; `beats` breaks the final tie by list position; `buffedInterval` is display-only. → g0-delta `D3 …` (5 cases, incl. no `"cooldown":null`).
+  - **D4**: `ctx.inRound` + rule 7; idle cooldown clamps to 0; `BehaviorModule.signals`; `collectTower` and signal delivery use it; `createWorld` rejects undeclared `signalBehavior` targets. → g0-delta `D4 …` (4); world-g0 F5/F12 updated.
+  - **D6**: `World.rng` is now an ES `#rng`. → g0-delta `D6 …`.
+  - Grid (`sim/spatial.ts`) → spatial.test.ts. Targeting + aim → targeting.test.ts. Projectiles, hit list and F7 inheritance → projectiles.test.ts. Damage → damage.test.ts. Golden → golden.test.ts (hash `0edb730b`, cash 468, lives 136, 153 pops + 14 leaked = 167 RBE). Perf → perf.test.ts.
+- **Perf** (Node 22, 2 vCPU container), 1,500 units + 40 towers + ~402 projectiles (max 416) for 600 ticks: **0.71–0.74 ms/tick**. A churn scenario (a stream of 4-child splitters popped under load) runs at about 0.05 ms/tick. Pool sizes (units, projectiles, grid, scratch, event payloads) don't grow after warm-up; this is asserted. The CI budget is 10 ms.
+- **Read API for P1-03.** Read between ticks; it's zero-copy and has no dead slots; full doc in the src/sim/world.ts header.
+  - `world.units`: `id`, `x/y`, `prevX/prevY` (lerp with alpha), `type` → `content.units[t].def` (changes in place on pop), `lane`, `mods` (masks.ts), `hp/maxHp`.
+  - `world.projectiles`: `id`, `x/y`, `prevX/prevY`, `dirX/dirY`, `visual` → `world.projectileVisualKeys`, `tower`.
+  - `towerList()[i].state.aimX/aimY`: facing; the renderer does `Math.atan2`. (0, −1) means it hasn't aimed yet.
+  - Events for fx: `projectileFired`, `layerPopped`, `unitRemoved`, `bossDamaged`, `unitLeaked`.
+- **Contracts touched**: listed in docs/tasks/P1-01.md, "Contracts touched". The headline items are rules 2/6/7, `ctx.inRound`/`ctx.aim`/`module.signals`, buff rate schema + tie-break, prefix patch discard, `TowerState.aimX/aimY`, `WorldSnapshot.projectiles`, `world.projectiles`, `world.rng` removed, and `UnitView.prevX/prevY`.
+- Decisions to confirm at G1:
+  1. Overkill carries into every child, converted to raw damage per layer multiplier.
+  2. Projectiles ignore camo for collision and pass through units they can't damage.
+  3. Splash excludes the directly hit unit, picks in store order, and doesn't add its children to the projectile hit list.
+  4. The hit list is a 32-entry ring.
+  5. Extra children are spread deterministically (no RNG).
+  6. Pop cash is `cashPerLayer` per layer. Freeplay pop-income scaling is still Phase 3.
+- Deferred / not done:
+  - The status engine: `applyStatus`/`onHit` are a no-op hook `applyStatusTo` (Phase 2).
+  - The buff runtime (tick step 4).
+  - Projectile specs created at runtime: hero levels that `set` projectile fields, or pathMods buffs, need interning (Phase 2/3). `fireProjectile` throws on an un-interned spec.
+  - Freeplay HP/pop scaling (the hook is `layerHp`).
+  - Zero allocation is verified by inspection plus the pool-size assertions, not by heap profiling.
+- Suggested Sonnet tasks:
+  - Projectile-only towers: Rail Sniper data (high speed + pierce), Drone Bay guns (homing). Copy `examples/projectile-patterns.ts`.
+  - Missile Battery data on `splash` (ground-only, blast).
+  - A Scatter Node ring (`spreadDeg: 360`).
+  - Unit roster Void → Bulwark + bosses (the pipeline handles immunities/fortified/boss multipliers).
+  - Tests per tower: rounds 1–14 beatable by each tower type on Dustfall, using the golden-test harness pattern.

@@ -35,6 +35,7 @@ function scripted(
     update,
   };
   if (withSignal) {
+    (m as { signals: readonly string[] }).signals = ['collect', 'fill-ramp'];
     m.onSignal = (_def, state, _self, _ctx, signal, value) => {
       state.signals = [...(state.signals as string[]), `${signal}:${value}`];
     };
@@ -258,8 +259,11 @@ describe('F11 queryRadius returns store order', () => {
 describe('F12 world surface', () => {
   it('the default registry is used and missing modules are an error at createWorld', () => {
     const base = { content: content(), mapId: 'example-outpost', difficultyId: 'medium' };
-    expect(() => createWorld(base, 1)).toThrow(/no behavior module registered for "projectile"/);
-    expect(() => createWorld({ ...base, allowMissingBehaviors: true }, 1)).not.toThrow();
+    // Phase 1: the default registry has `projectile`, so the example content needs nothing else
+    expect(() => createWorld(base, 1)).not.toThrow();
+    const empty = { ...base, behaviors: new BehaviorRegistry() };
+    expect(() => createWorld(empty, 1)).toThrow(/no behavior module registered for "projectile"/);
+    expect(() => createWorld({ ...empty, allowMissingBehaviors: true }, 1)).not.toThrow();
   });
 
   it('compiled loadouts are deep-frozen; a module mutating its def throws', () => {

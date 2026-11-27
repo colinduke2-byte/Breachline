@@ -11,7 +11,14 @@
  *    src/sim/world.ts). Compaction is STABLE (survivors keep their relative order), and that order
  *    is part of determinism: "store order" = spawn/append order of the survivors.
  * Persistent references (lock-on, homing, hit-lists) use `id`, which is never reused in a match.
+ * ID ORDER INVARIANT: ids are issued in increasing order and only ever appended, and neither pops
+ * (in place) nor compaction (stable) reorder slots, so the store is always sorted by ascending
+ * id. `indexOf` relies on it (binary search).
  * Grows by doubling (the only allocation); preallocate with a generous initial capacity.
+ *
+ * `prevX` / `prevY` are RENDER-ONLY (interpolation): the position at the end of the previous
+ * tick (= the spawn position for a unit spawned this tick). They are not part of the snapshot;
+ * restore sets them to the current position.
  */
 export interface UnitStoreSnapshot {
   count: number;
@@ -43,6 +50,9 @@ export interface UnitView {
   readonly distance: ArrayLike<number>;
   readonly x: ArrayLike<number>;
   readonly y: ArrayLike<number>;
+  /** Position at the end of the previous tick (render interpolation only). */
+  readonly prevX: ArrayLike<number>;
+  readonly prevY: ArrayLike<number>;
   readonly hp: ArrayLike<number>;
   readonly maxHp: ArrayLike<number>;
   readonly mods: ArrayLike<number>;
@@ -65,7 +75,11 @@ const FIELDS = [
   'maxHp',
   'mods',
 ] as const;
-type Field = (typeof FIELDS)[number];
+
+/** Columns moved by compaction and growth but not snapshotted. */
+const RENDER_FIELDS = ['prevX', 'prevY'] as const;
+const MOVED = [...FIELDS, ...RENDER_FIELDS] as const;
+type Moved = (typeof MOVED)[number];
 type Column = Int32Array | Float64Array | Uint8Array;
 
 export class UnitStore implements UnitView {
@@ -86,6 +100,8 @@ export class UnitStore implements UnitView {
   distance: Float64Array;
   x: Float64Array;
   y: Float64Array;
+  prevX: Float64Array;
+  prevY: Float64Array;
   /** Remaining HP of the current layer (may be fractional). */
   hp: Float64Array;
   /** Full HP of the current layer including every multiplier (fortified, rules, freeplay). */
@@ -103,6 +119,8 @@ export class UnitStore implements UnitView {
     this.distance = new Float64Array(capacity);
     this.x = new Float64Array(capacity);
     this.y = new Float64Array(capacity);
+    this.prevX = new Float64Array(capacity);
+    this.prevY = new Float64Array(capacity);
     this.hp = new Float64Array(capacity);
     this.maxHp = new Float64Array(capacity);
     this.mods = new Int32Array(capacity);
@@ -115,8 +133,8 @@ export class UnitStore implements UnitView {
 
   private grow(): void {
     const cap = this.capacity * 2;
-    const cols = this as unknown as Record<Field | 'alive', Column>;
-    for (const f of [...FIELDS, 'alive'] as const) {
+    const cols = this as unknown as Record<Moved | 'alive', Column>;
+    for (const f of [...MOVED, 'alive'] as const) {
       const old = cols[f];
       const next =
         old instanceof Float64Array
@@ -150,6 +168,8 @@ export class UnitStore implements UnitView {
     this.distance[i] = distance;
     this.x[i] = 0;
     this.y[i] = 0;
+    this.prevX[i] = 0;
+    this.prevY[i] = 0;
     this.hp[i] = hp;
     this.maxHp[i] = maxHp;
     this.mods[i] = mods;
@@ -175,8 +195,8 @@ export class UnitStore implements UnitView {
     for (let r = 0; r < this.count; r++) {
       if (this.alive[r] !== 1) continue;
       if (w !== r) {
-        for (let f = 0; f < FIELDS.length; f++) {
-          const col = this[FIELDS[f] as Field];
+        for (let f = 0; f < MOVED.length; f++) {
+          const col = this[MOVED[f] as Moved];
           col[w] = col[r] as number;
         }
         this.alive[w] = 1;
@@ -187,10 +207,26 @@ export class UnitStore implements UnitView {
     this.deadCount = 0;
   }
 
-  /** Index of a LIVE unit by id, or -1. Linear scan; fine for occasional lookups. */
+  /** Index of a LIVE unit by id, or -1. Binary search (the store is sorted by id). */
   indexOf(id: number): number {
-    for (let i = 0; i < this.count; i++) if (this.id[i] === id && this.alive[i] === 1) return i;
+    let lo = 0;
+    let hi = this.count - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const v = this.id[mid] as number;
+      if (v < id) lo = mid + 1;
+      else if (v > id) hi = mid - 1;
+      else return this.alive[mid] === 1 ? mid : -1;
+    }
     return -1;
+  }
+
+  /** Copy every position into prevX/prevY (start of a tick). No allocation. */
+  savePrev(): void {
+    for (let i = 0; i < this.count; i++) {
+      this.prevX[i] = this.x[i] as number;
+      this.prevY[i] = this.y[i] as number;
+    }
   }
 
   /** Only legal between ticks (after compaction). */
@@ -208,5 +244,6 @@ export class UnitStore implements UnitView {
     this.deadCount = 0;
     for (const f of FIELDS) this[f].set(s[f]);
     this.alive.fill(1, 0, s.count);
+    this.savePrev();
   }
 }

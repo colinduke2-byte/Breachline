@@ -7,17 +7,25 @@ import { rules } from '../rules';
 import type { GameContentInput } from '../schemas';
 import { exampleMap } from './map-example';
 import { examplePatchPatterns } from './patch-patterns';
+import { exampleProjectilePatterns } from './projectile-patterns';
 import { examplePulseTurret } from './pulse-turret';
 import { exampleRoundSet } from './rounds-example';
 import { exampleUnits } from './units-basic';
 
-export { exampleMap, examplePatchPatterns, examplePulseTurret, exampleRoundSet, exampleUnits };
+export {
+  exampleMap,
+  examplePatchPatterns,
+  exampleProjectilePatterns,
+  examplePulseTurret,
+  exampleRoundSet,
+  exampleUnits,
+};
 
 export const exampleContent: GameContentInput = {
   rules,
   difficulties,
   units: exampleUnits,
-  towers: [examplePulseTurret, examplePatchPatterns],
+  towers: [examplePulseTurret, examplePatchPatterns, exampleProjectilePatterns],
   roundSets: [exampleRoundSet],
   maps: [exampleMap],
 };
