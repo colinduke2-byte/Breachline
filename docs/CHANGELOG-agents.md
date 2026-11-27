@@ -99,3 +99,22 @@
   - A Scatter Node ring (`spreadDeg: 360`).
   - Unit roster Void → Bulwark + bosses (the pipeline handles immunities/fortified/boss multipliers).
   - Tests per tower: rounds 1–14 beatable by each tower type on Dustfall, using the golden-test harness pattern.
+
+## P1-08: headless beatability tests (sonnet-builder)
+- Added `tests/sim/beatability.test.ts` and `tests/sim/standard-harness.ts`; replaced the `it.todo` in `content-standard.test.ts` with a real sim test. No tuning changes: every round passed first try. Sim looked correct.
+- Spots (valid per `world.check`): (1000,265), (300,495), (1000,705). Medium, seed 2026.
+- Per-round leaks / cash after (lives stayed 150 in every scenario):
+
+| Round | 3 unupgraded: leaks / cash | 1 tower + greedy upgrades: leaks / cash | Spam bot: leaks / cash |
+|---|---|---|---|
+| 1 | 0 / 171 | 0 / 571 | 0 / 171 |
+| 2 | 0 / 298 | 0 / 548 | 0 / 298 |
+| 3 | 0 / 433 | 0 / 383 | 0 / 233 |
+| 4 | 0 / 577 | 0 / 427 | 0 / 177 |
+| 5 | 0 / 734 | 0 / 334 | 0 / 334 |
+| 6 | 0 / 894 | - | 0 / 294 |
+| 7 | 0 / 1075 | - | 0 / 275 |
+| 8 | 0 / 1263 | - | 0 / 263 |
+| 9 | 0 / 1456 | - | 0 / 256 |
+| 10 | 0 / 1676 | - | 0 / 276 |
+- TODO: none. Note the margin is large (zero leaks even with one turret in r1-5), so rounds 1-10 may be too easy; Phase 4 balance runner should judge.
