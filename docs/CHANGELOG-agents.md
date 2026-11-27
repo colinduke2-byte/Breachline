@@ -59,3 +59,8 @@
 - `tools/gen-dustfall-bg.ts` generates the background from `dustfall-mine.json` (run `node tools/gen-dustfall-bg.ts`; `npx tsx` is not installed). Path surface is 2*halfWidth+4, border 2*halfWidth+16.
 - `src/game/assets/manifest.ts` (`manifest`, `preloadAll(scene)`, 2x raster, bundler URLs via import.meta.glob) + `tests/assets/`. `docs/art/preview.{html,png}` is the contact sheet.
 - TODO: `tower-pulse` key = static base, `tower-pulse-head` = base head; renderer must draw the head per tier key. Remaining roster art and `ability-*` icons beyond storm are Phase 2.
+## P1-04 (side panel HUD against the UI port)
+- `src/game/ui/hud/` (Hud, format, diff, theme, widgets) renders `UiViewModel` and calls `UiActions` only; sections rebuild on signature change, once per frame in `Hud.update()`. Icons are placeholders keyed by `iconKey` (an atlas texture with the same key is used automatically).
+- `src/game/ui/mockPort.ts` (`createMockUiPort`, fake state machine + debug hooks), `src/game/scenes/HudPreview.ts` reachable via `?scene=hud-preview` (`&touch=1`, `&state=tower|upgraded|placing|boss|toast|won|lost`); `src/main.ts` only got the query switch.
+- Tests: `tests/ui/` (format, diff/versioning, mock port; no Phaser). Screenshots: `docs/screens/p1-04-{desktop,pixel7}-*.png`.
+- Notes: single global `version` in the port, so per-section diffing uses derived signatures. Support Drops row not built (not in the port). Upgrade cards are tight at 22px in the 2-column layout; long deltas wrap. Settings button is a stub (`onSettings` option).

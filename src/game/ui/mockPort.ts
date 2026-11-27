@@ -1,0 +1,497 @@
+/**
+ * Fake `UiPort` for building the HUD without the sim. A small believable state machine:
+ * shop built from `src/data/standard.ts` (plus fake locked towers), placing/selecting/upgrading
+ * (2x4 cap approximated), sell, targeting cycle, start/FF cycling, auto-start, a fake boss, toasts.
+ *
+ * Everything here is FAKE gameplay for previews and tests; real rules live in the sim.
+ * Tower names, costs and upgrade text come from the data bundle; fake towers are placeholders.
+ */
+import { difficulties } from '@data/difficulties';
+import { rules } from '@data/rules';
+import { pulseTurret } from '@data/standard';
+import type {
+  AbilityVM,
+  PhaseVM,
+  SelectedTowerVM,
+  ShopItemVM,
+  StatDeltaVM,
+  TargetingModeVM,
+  ToastVM,
+  UiPort,
+  UiViewModel,
+  UpgradeSlotVM,
+} from './port';
+
+export interface MockTowerMarker {
+  id: number;
+  defId: string;
+  x: number;
+  y: number;
+}
+
+export interface MockUiPort extends UiPort {
+  /** Advance the fake clock (ms). Call once per frame from the preview scene. */
+  update(dtMs: number): void;
+  /** Position of the pending placement ghost (the preview scene feeds pointer coordinates). */
+  setGhost(x: number, y: number): void;
+  ghost(): { x: number; y: number } | null;
+  towers(): readonly MockTowerMarker[];
+  // Debug hooks for screenshots and manual poking.
+  debugPlace(defId: string, x: number, y: number): number;
+  debugBuy(towerId: number, path: 0 | 1): void;
+  debugBoss(on: boolean): void;
+  debugResult(won: boolean): void;
+  debugToast(text: string, kind?: ToastVM['kind']): void;
+  debugGrantCash(n: number): void;
+  debugPops(towerId: number, pops: number): void;
+}
+
+interface MockTower {
+  id: number;
+  defId: string;
+  x: number;
+  y: number;
+  tiers: [number, number];
+  pops: number;
+  spent: number;
+  targeting: TargetingModeVM;
+}
+
+interface FakeTowerDef {
+  defId: string;
+  name: string;
+  iconKey: string;
+  cost: number;
+  unlockLevel: number;
+}
+
+const TARGET_ORDER: TargetingModeVM[] = ['first', 'last', 'strong', 'close'];
+const TOAST_MS = 2600;
+const ROUND_MS = 9000;
+const MIN_PLACE_DIST = 44;
+const PLAY_W = 1280;
+
+const medium = difficulties.find((d) => d.id === 'medium') ?? difficulties[0]!;
+const pulse = pulseTurret;
+
+const FAKES: FakeTowerDef[] = [
+  { defId: 'fake-mine', name: 'Dustfall Mine', iconKey: 'tower-mine', cost: 120, unlockLevel: 1 },
+  { defId: 'fake-cryo', name: 'Frost Pylon', iconKey: 'tower-cryo', cost: 350, unlockLevel: 4 },
+  { defId: 'fake-arc', name: 'Arc Coil', iconKey: 'tower-arc', cost: 500, unlockLevel: 6 },
+  { defId: 'fake-mortar', name: 'Mortar', iconKey: 'tower-mortar', cost: 650, unlockLevel: 8 },
+  { defId: 'fake-hub', name: 'Cash Hub', iconKey: 'tower-hub', cost: 800, unlockLevel: 10 },
+  { defId: 'fake-sky', name: 'Skyhook', iconKey: 'tower-sky', cost: 900, unlockLevel: 12 },
+];
+
+/** Fake stat model so upgrade deltas look real. Not the sim. */
+function stats(t: [number, number]): {
+  interval: number;
+  shots: number;
+  range: number;
+  pierce: number;
+} {
+  const [a, b] = t;
+  let interval = 0.95;
+  if (a >= 1) interval *= 0.8;
+  if (a >= 3) interval *= 0.55;
+  if (a >= 4) interval *= 0.8;
+  let pierce = 2;
+  if (b >= 2) pierce += 1;
+  if (b >= 3) pierce += 4;
+  if (b >= 4) pierce = 100;
+  return { interval, shots: a >= 2 ? 2 : 1, range: 160 + (b >= 1 ? 40 : 0), pierce };
+}
+
+function deltasFor(t: [number, number], path: 0 | 1): StatDeltaVM[] {
+  const after: [number, number] = path === 0 ? [t[0] + 1, t[1]] : [t[0], t[1] + 1];
+  const s0 = stats(t);
+  const s1 = stats(after);
+  const out: StatDeltaVM[] = [];
+  if (s0.interval !== s1.interval)
+    out.push({
+      label: 'Fire interval',
+      from: s0.interval,
+      to: s1.interval,
+      unit: 's',
+      higherIsBetter: false,
+    });
+  if (s0.shots !== s1.shots)
+    out.push({ label: 'Shots', from: s0.shots, to: s1.shots, unit: '', higherIsBetter: true });
+  if (s0.range !== s1.range)
+    out.push({ label: 'Range', from: s0.range, to: s1.range, unit: 'px', higherIsBetter: true });
+  if (s0.pierce !== s1.pierce)
+    out.push({ label: 'Pierce', from: s0.pierce, to: s1.pierce, unit: '', higherIsBetter: true });
+  return out;
+}
+
+export function createMockUiPort(): MockUiPort {
+  let version = 1;
+  let cash = medium.startCash;
+  let lives = medium.lives;
+  let round = 1;
+  let phase: PhaseVM = 'build';
+  let speed: 1 | 2 | 3 = 1;
+  let autoStart = false;
+  let placing: string | null = null;
+  let selectedId: number | null = null;
+  let nextTowerId = 1;
+  let nextToastId = 1;
+  let roundClock = 0;
+  let boss: UiViewModel['boss'] = null;
+  let ghostPos: { x: number; y: number } | null = null;
+  let toasts: (ToastVM & { ttl: number })[] = [];
+  let towers: MockTower[] = [];
+  let abilityCd = 0; // seconds remaining for the fake "storm" ability
+  let result: UiViewModel['result'] = null;
+  let totalPops = 0;
+  const listeners = new Set<(vm: Readonly<UiViewModel>) => void>();
+  let cached: UiViewModel | null = null;
+
+  const costOf = (defId: string): number =>
+    defId === pulse.id ? pulse.cost : (FAKES.find((f) => f.defId === defId)?.cost ?? 0);
+
+  function bump(): void {
+    version++;
+    cached = null;
+    const vm = build();
+    for (const l of listeners) l(vm);
+  }
+
+  function toast(text: string, kind: ToastVM['kind'] = 'info'): void {
+    toasts.push({ id: nextToastId++, text, kind, ttl: TOAST_MS });
+    if (toasts.length > 3) toasts.shift();
+  }
+
+  function shop(): ShopItemVM[] {
+    const items: ShopItemVM[] = [
+      {
+        defId: pulse.id,
+        name: pulse.name,
+        iconKey: pulse.visualKey,
+        cost: pulse.cost,
+        affordable: cash >= pulse.cost,
+        locked: false,
+        hotkey: '1',
+      },
+    ];
+    FAKES.forEach((f, i) => {
+      const locked = f.unlockLevel > 3;
+      items.push({
+        defId: f.defId,
+        name: f.name,
+        iconKey: f.iconKey,
+        cost: f.cost,
+        affordable: !locked && cash >= f.cost,
+        locked,
+        lockLabel: locked ? `Lvl ${f.unlockLevel}` : undefined,
+        hotkey: String(i + 2),
+      });
+    });
+    return items;
+  }
+
+  function slot(t: MockTower, path: 0 | 1): UpgradeSlotVM {
+    const owned = t.tiers[path];
+    const other = t.tiers[path === 0 ? 1 : 0];
+    const def = pulse.paths[path];
+    if (owned >= 4) return { path, nextTier: 4, owned, next: null };
+    const tier = def.tiers[owned]!;
+    // Approximate 2x4 rule: once the other path passes T2, this one is capped at T2.
+    const capped = other > 2 && owned >= 2;
+    const xpNeed = tier.xpRequired ?? 0;
+    let lockReason: NonNullable<UpgradeSlotVM['next']>['lockReason'] = null;
+    let lockDetail: string | undefined;
+    if (capped) lockReason = 'pathCapped';
+    else if (xpNeed > t.pops) {
+      lockReason = 'needsXp';
+      lockDetail = `Needs ${xpNeed} tower XP`;
+    }
+    const cost = Math.round(tier.cost * medium.priceMultiplier);
+    return {
+      path,
+      nextTier: owned,
+      owned,
+      next: {
+        name: tier.name,
+        description: tier.description,
+        cost,
+        affordable: cash >= cost,
+        lockReason,
+        lockDetail,
+        deltas: deltasFor(t.tiers, path),
+      },
+    };
+  }
+
+  function selectedVM(): SelectedTowerVM | null {
+    const t = towers.find((x) => x.id === selectedId);
+    if (!t) return null;
+    return {
+      towerId: t.id,
+      defId: t.defId,
+      name: pulse.name,
+      flavor: pulse.flavor,
+      iconKey: pulse.visualKey,
+      damageType: 'kinetic',
+      canHitCamo: t.tiers[1] >= 1,
+      canHitAir: true,
+      canHitGround: true,
+      pops: t.pops,
+      sellValue: Math.floor(t.spent * rules.sellRefund),
+      targeting: t.targeting,
+      hasTargeting: true,
+      paths: [slot(t, 0), slot(t, 1)],
+    };
+  }
+
+  function abilities(): AbilityVM[] {
+    const out: AbilityVM[] = [];
+    for (const t of towers) {
+      if (t.tiers[0] >= 4) {
+        out.push({
+          towerId: t.id,
+          abilityId: 'storm',
+          name: 'Storm Gatling',
+          iconKey: 'ability-storm',
+          readiness: abilityCd <= 0 ? 1 : 1 - abilityCd / 45,
+          ready: abilityCd <= 0,
+          needsPoint: false,
+        });
+      }
+    }
+    return out;
+  }
+
+  function build(): UiViewModel {
+    if (cached) return cached;
+    cached = {
+      version,
+      cash,
+      lives,
+      round,
+      finalRound: medium.finalRound,
+      phase,
+      speed,
+      autoStart,
+      placing,
+      shop: shop(),
+      selected: selectedVM(),
+      abilities: abilities(),
+      boss,
+      toasts: toasts.map(({ id, text, kind }) => ({ id, text, kind })),
+      result,
+    };
+    return cached;
+  }
+
+  function valid(): boolean {
+    if (!ghostPos || ghostPos.x < 0 || ghostPos.x > PLAY_W) return false;
+    return !towers.some((t) => Math.hypot(t.x - ghostPos!.x, t.y - ghostPos!.y) < MIN_PLACE_DIST);
+  }
+
+  function place(defId: string, x: number, y: number): number {
+    const id = nextTowerId++;
+    towers.push({
+      id,
+      defId,
+      x,
+      y,
+      tiers: [0, 0],
+      pops: 0,
+      spent: costOf(defId),
+      targeting: 'first',
+    });
+    return id;
+  }
+
+  function buy(towerId: number, path: 0 | 1): void {
+    const t = towers.find((x) => x.id === towerId);
+    if (!t) return;
+    const s = slot(t, path);
+    if (!s.next) return toast('Already maxed', 'error');
+    if (s.next.lockReason === 'pathCapped') return toast('Path capped', 'error');
+    if (s.next.lockReason) return toast(s.next.lockDetail ?? 'Locked', 'error');
+    if (cash < s.next.cost) return toast('Not enough cash', 'error');
+    cash -= s.next.cost;
+    t.spent += s.next.cost;
+    t.tiers[path]++;
+  }
+
+  function endRound(): void {
+    phase = 'build';
+    roundClock = 0;
+    boss = null;
+    cash += 100 + round * 10;
+    round++;
+    toast(`Round ${round - 1} cleared`);
+    if (round > medium.finalRound) {
+      result = { won: true, roundReached: medium.finalRound, pops: totalPops };
+      phase = 'won';
+    } else if (autoStart) startRound();
+  }
+
+  function startRound(): void {
+    phase = 'round';
+    roundClock = 0;
+    if (round % 5 === 0) boss = { name: 'Hive Warden', hp: 1000, maxHp: 1000 };
+  }
+
+  return {
+    getViewModel: build,
+    subscribe(l) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    pendingPlacementValid: valid,
+    beginPlacement(defId) {
+      const item = shop().find((s) => s.defId === defId);
+      if (!item || item.locked) {
+        toast(item?.lockLabel ? `Unlocks at ${item.lockLabel}` : 'Unavailable', 'error');
+      } else if (!item.affordable) {
+        toast('Not enough cash', 'error');
+      } else {
+        placing = defId;
+        selectedId = null;
+      }
+      bump();
+    },
+    cancelPlacement() {
+      placing = null;
+      bump();
+    },
+    confirmPlacement() {
+      if (!placing || !ghostPos) return;
+      if (!valid()) {
+        toast("Can't build here", 'error');
+      } else {
+        cash -= costOf(placing);
+        selectedId = place(placing, ghostPos.x, ghostPos.y);
+        placing = null;
+      }
+      bump();
+    },
+    selectTower(id) {
+      selectedId = id;
+      if (id !== null) placing = null;
+      bump();
+    },
+    upgrade(id, path) {
+      buy(id, path);
+      bump();
+    },
+    sell(id) {
+      const t = towers.find((x) => x.id === id);
+      if (t) {
+        cash += Math.floor(t.spent * rules.sellRefund);
+        towers = towers.filter((x) => x !== t);
+        if (selectedId === id) selectedId = null;
+      }
+      bump();
+    },
+    setTargeting(id, mode) {
+      const t = towers.find((x) => x.id === id);
+      if (t) t.targeting = mode;
+      bump();
+    },
+    startOrFastForward() {
+      if (phase === 'build') startRound();
+      else if (phase === 'round') speed = speed === 3 ? 1 : ((speed + 1) as 2 | 3);
+      bump();
+    },
+    setAutoStart(on) {
+      autoStart = on;
+      if (on && phase === 'build') startRound();
+      bump();
+    },
+    useAbility(id, abilityId) {
+      if (abilityId === 'storm' && abilityCd <= 0 && towers.some((t) => t.id === id)) {
+        abilityCd = 45;
+        toast('Storm Gatling online');
+      }
+      bump();
+    },
+    restart() {
+      cash = medium.startCash;
+      lives = medium.lives;
+      round = 1;
+      phase = 'build';
+      speed = 1;
+      placing = null;
+      selectedId = null;
+      boss = null;
+      towers = [];
+      result = null;
+      totalPops = 0;
+      toasts = [];
+      bump();
+    },
+    dismissToast(id) {
+      toasts = toasts.filter((t) => t.id !== id);
+      bump();
+    },
+
+    update(dtMs) {
+      let dirty = false;
+      for (const t of toasts) t.ttl -= dtMs;
+      if (toasts.some((t) => t.ttl <= 0)) {
+        toasts = toasts.filter((t) => t.ttl > 0);
+        dirty = true;
+      }
+      if (abilityCd > 0) {
+        abilityCd = Math.max(0, abilityCd - (dtMs / 1000) * speed * 4);
+        dirty = true;
+      }
+      if (phase === 'round') {
+        roundClock += dtMs * speed;
+        const gained = Math.floor((dtMs * speed) / 120);
+        if (gained > 0 && towers.length) {
+          for (const t of towers) t.pops += gained;
+          totalPops += gained * towers.length;
+          cash += gained;
+        }
+        if (boss) boss = { ...boss, hp: Math.max(1, boss.maxHp * (1 - roundClock / ROUND_MS)) };
+        dirty = true;
+        if (roundClock >= ROUND_MS) endRound();
+      }
+      if (dirty) bump();
+    },
+    setGhost(x, y) {
+      ghostPos = { x, y };
+    },
+    ghost: () => (placing ? ghostPos : null),
+    towers: () => towers.map(({ id, defId, x, y }) => ({ id, defId, x, y })),
+    debugPlace(defId, x, y) {
+      const id = place(defId, x, y);
+      bump();
+      return id;
+    },
+    debugBuy(id, path) {
+      buy(id, path);
+      bump();
+    },
+    debugBoss(on) {
+      boss = on ? { name: 'Hive Warden', hp: 640, maxHp: 1000 } : null;
+      bump();
+    },
+    debugResult(won) {
+      result = { won, roundReached: won ? medium.finalRound : round, pops: totalPops + 4821 };
+      phase = won ? 'won' : 'lost';
+      bump();
+    },
+    debugToast(text, kind = 'info') {
+      toast(text, kind);
+      bump();
+    },
+    debugPops(id, pops) {
+      const t = towers.find((x) => x.id === id);
+      if (t) t.pops = pops;
+      bump();
+    },
+    debugGrantCash(n) {
+      cash += n;
+      bump();
+    },
+  };
+}
+
+export { TARGET_ORDER };

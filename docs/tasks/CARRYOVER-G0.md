@@ -12,3 +12,4 @@ Source: docs/reviews/G0-delta-1.md
   - D6: no-restricted-imports of @sim/testing from game/meta/audio, plus a fixture test
 - **User:** confirm the F4 refund rule (docs/requests.md)
 - **G1** re-checks D1–D6 before freezing contracts.
+- HUD polish (Phase 2 UI): upgrade cards cramped at 22px two-column; damage-type icon placeholder; Support Drops row needs a port field (Phase 3).
