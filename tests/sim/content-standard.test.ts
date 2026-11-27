@@ -4,6 +4,8 @@ import { MapDefSchema, TowerDefSchema, UnitDefSchema } from '@data/schemas';
 import { resolveLoadout } from '@data/patch';
 import { dustfallMine, pulseTurret, standardContent, standardRounds, units } from '@data/standard';
 import { validateAll } from '@data/validate';
+import { exec } from './helpers';
+import { playRounds, printTable, SPOTS, standardWorld } from './standard-harness';
 
 type Pt = readonly [number, number];
 
@@ -266,7 +268,17 @@ describe('standard rounds 1-10', () => {
     }
   });
 
-  // TODO(P1-01): once the `projectile` behavior module lands, replace the fluid model with a real
-  // headless sim: place 3 pulse turrets near the Dustfall Mine bends and assert no leaks in r1-10.
-  it.todo('r1-10 produce zero leaks against 3 unupgraded Pulse Turrets in the real sim');
+  it('r1-10 produce zero leaks against 3 unupgraded Pulse Turrets in the real sim', () => {
+    const w = standardWorld();
+    for (const p of SPOTS) {
+      const r = exec(w, { type: 'placeTower', towerType: 'pulse-turret', x: p.x, y: p.y });
+      expect(r).toEqual({ ok: true, reason: null });
+    }
+    expect(w.towerList()).toHaveLength(3);
+    const res = playRounds(w, 10, () => []);
+    printTable('3 unupgraded Pulse Turrets, Dustfall Mine (Medium)', res.rows);
+    expect(res.rows).toHaveLength(10);
+    expect(res.rows.map((r) => r.leaks)).toEqual(new Array(10).fill(0));
+    expect(res.lives).toBe(150);
+  });
 });
