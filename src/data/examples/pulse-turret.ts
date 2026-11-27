@@ -4,6 +4,8 @@
  * `src/data/towers/pulse.ts` (Phase 1) and is set by the balance runner.
  *
  * Patterns shown:
+ * - Descriptions are QUALITATIVE ("Increases fire rate"): never put balance numbers in
+ *   name/description text. The UI computes stat deltas from the patch, so numbers live only there.
  * - `mul` on interval (rate up), `add` on range/pierce, `set` on ints and string arrays
  * - `set` of a string array (`bypassImmunity`) to let kinetic hit Plated
  * - `set` at T4 overriding the same path's earlier `add`s (Hyperrail: pierce is exactly 100 on
@@ -47,7 +49,7 @@ export const examplePulseTurret = defineTower({
       tiers: [
         {
           name: 'Overclock',
-          description: 'Fires 25% faster.',
+          description: 'Increases fire rate.',
           cost: 150,
           patch: { mul: { 'behaviors.main.interval': 0.8 } },
         },
@@ -59,7 +61,7 @@ export const examplePulseTurret = defineTower({
         },
         {
           name: 'Rotary Cannon',
-          description: 'Doubles fire rate.',
+          description: 'Greatly increases fire rate.',
           cost: 900,
           xpRequired: 300,
           visualKey: 'tower-pulse-a3',
@@ -67,7 +69,7 @@ export const examplePulseTurret = defineTower({
         },
         {
           name: 'Storm Gatling',
-          description: 'Ability: triple fire rate for 10 seconds.',
+          description: 'Increases fire rate. Gains a temporary fire-rate boost ability.',
           cost: 3200,
           xpRequired: 900,
           visualKey: 'tower-pulse-a4',
@@ -77,7 +79,7 @@ export const examplePulseTurret = defineTower({
               {
                 id: 'storm',
                 name: 'Storm Gatling',
-                description: 'Triple fire rate for 10 seconds.',
+                description: "Temporarily boosts this tower's fire rate.",
                 cooldown: 45,
                 iconKey: 'ability-storm',
                 effects: [
@@ -99,13 +101,13 @@ export const examplePulseTurret = defineTower({
       tiers: [
         {
           name: 'Long Barrel',
-          description: '+40 range.',
+          description: 'Increases range.',
           cost: 100,
           patch: { add: { range: 40 } },
         },
         {
           name: 'AP Rounds',
-          description: '+1 pierce; shots can hit Plated units.',
+          description: 'Shots pierce more units and can hit Plated units.',
           cost: 250,
           patch: {
             add: { 'behaviors.main.projectile.pierce': 1 },
@@ -128,7 +130,7 @@ export const examplePulseTurret = defineTower({
         },
         {
           name: 'Hyperrail',
-          description: 'Pierce 100, 4 damage.',
+          description: 'Shots pierce nearly everything.',
           cost: 4000,
           xpRequired: 900,
           visualKey: 'tower-pulse-b4',

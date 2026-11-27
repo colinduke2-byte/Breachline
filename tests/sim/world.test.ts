@@ -214,16 +214,107 @@ describe('commands: economy and upgrades', () => {
   });
 
   it('upgrades swap the loadout and keep behavior state by id', () => {
-    const w = world({ behaviors: fakeRegistry() });
+    interface Call {
+      prevInterval: number;
+      nextInterval: number;
+      stateRef: FakeState;
+      stateJson: string;
+    }
+    const calls: Call[] = [];
+    const spied: BehaviorModule<'projectile', FakeState> = {
+      ...fakeProjectile,
+      onDefChanged(prev, next, state) {
+        calls.push({
+          prevInterval: prev.interval,
+          nextInterval: next.interval,
+          stateRef: state,
+          stateJson: JSON.stringify(state),
+        });
+        return state;
+      },
+    };
+    const w = world({ behaviors: new BehaviorRegistry().register(spied) });
     exec(w, { type: 'placeTower', towerType: 'pulse-turret', x: SPOT.x, y: SPOT.y });
     run(w, 100);
-    const before = (w.getTower(1)!.state.behaviors[0]!.state as FakeState).rolls;
+    const slotBefore = w.getTower(1)!.state.behaviors[0]!;
+    const stateBefore = slotBefore.state as FakeState;
+    const jsonBefore = JSON.stringify(stateBefore);
+    expect(stateBefore.rolls).toBeGreaterThan(0); // not a trivially-equal fresh state
     internals(w).state.cash = 10_000;
+    // Upgrade commands apply at tick step 1, before any behavior update, so `onDefChanged`
+    // sees exactly the pre-upgrade state.
     exec(w, { type: 'upgradeTower', towerId: 1, path: 1 });
     const t = w.getTower(1)!;
     expect(t.state.tiers).toEqual([0, 1]);
     expect(t.loadout.range).toBe(200);
-    expect((t.state.behaviors[0]!.state as FakeState).rolls).toBeGreaterThanOrEqual(before);
+    expect(calls).toHaveLength(1);
+    const call = calls[0]!;
+    expect(call.stateRef).toBe(stateBefore); // identity: kept, not re-initialised
+    expect(call.stateJson).toBe(jsonBefore); // exact values at the moment of the swap
+    expect(call.prevInterval).toBeGreaterThan(0);
+    expect(call.nextInterval).toBe(call.prevInterval); // path B T1 does not touch the interval
+    expect(t.state.behaviors[0]!.state).toBe(stateBefore);
+  });
+
+  it('a fresh init (not carried) would differ: guards the test above', () => {
+    const w = world({ behaviors: fakeRegistry() });
+    exec(w, { type: 'placeTower', towerType: 'pulse-turret', x: SPOT.x, y: SPOT.y });
+    run(w, 100);
+    expect(JSON.stringify(w.getTower(1)!.state.behaviors[0]!.state)).not.toBe(
+      JSON.stringify(fakeProjectile.init({} as never, {} as never)),
+    );
+  });
+});
+
+describe('targetRequired', () => {
+  const pointAbilityWorld = (): World => {
+    const t = abilityTower();
+    t.id = 'point-turret';
+    t.base.abilities![0]!.targeting = 'point';
+    return createWorld(
+      {
+        content: content((raw) => raw.towers!.push(t)),
+        mapId: 'example-outpost',
+        difficultyId: 'medium',
+        allowMissingBehaviors: true,
+      },
+      1,
+    );
+  };
+
+  it('a point-targeted ability needs finite x and y', () => {
+    const w = pointAbilityWorld();
+    expect(
+      exec(w, { type: 'placeTower', towerType: 'point-turret', x: SPOT.x, y: SPOT.y }).ok,
+    ).toBe(true);
+    const use = (x?: number, y?: number): Command => ({
+      type: 'useAbility',
+      towerId: 1,
+      abilityId: 'payday',
+      x,
+      y,
+    });
+    expect(w.check(use())).toMatchObject({ ok: false, reason: 'targetRequired' });
+    expect(w.check(use(100))).toMatchObject({ ok: false, reason: 'targetRequired' });
+    expect(w.check(use(100, Number.NaN))).toMatchObject({ ok: false, reason: 'targetRequired' });
+    expect(w.check(use(Infinity, 5))).toMatchObject({ ok: false, reason: 'targetRequired' });
+    expect(w.check(use(100, 200))).toMatchObject({ ok: true });
+  });
+
+  it('an untargeted ability needs no x/y', () => {
+    const w = createWorld(
+      {
+        content: content((raw) => raw.towers!.push(abilityTower())),
+        mapId: 'example-outpost',
+        difficultyId: 'medium',
+        allowMissingBehaviors: true,
+      },
+      1,
+    );
+    exec(w, { type: 'placeTower', towerType: 'cash-turret', x: SPOT.x, y: SPOT.y });
+    expect(w.check({ type: 'useAbility', towerId: 1, abilityId: 'payday' })).toMatchObject({
+      ok: true,
+    });
   });
 });
 

@@ -31,3 +31,9 @@
   - **F13** `cashChanged.towerId`, `bossDamaged`, `commandResult.entityId`, pop cash aggregated to one `cashChanged` per tick (`creditPop`). → world-g0.test.ts `F13 event payloads` (3 cases).
 - Also fixed the wrong lookup-table advice in the src/sim/world.ts header (part of F14's comment item; the lint bans are still Sonnet's).
 - Suggested Sonnet tasks: none new; G0-fix-sonnet (F14–F16) can proceed. Phase 1 Pulse data should copy the B4 `set` pattern and `patch-patterns.ts`.
+
+## G0-fix-sonnet (F14-F16)
+- F14: eslint.config.js bans Math.sin/cos/tan/atan2/asin/acos/exp/log/pow/hypot in src/sim/** (message names the deterministic alternative); new DATA_GUARD_RULES extend the Math.random/Date/performance bans to src/data/**. Tests in tests/lint/sim-guard.test.ts prove each ban fires (plus data and exact-Math controls). The wrong lookup-table advice in the src/sim/world.ts header was already fixed by Opus (F1-F13); no other copy found (src/sim/lanes.ts "lookup table" is about arc length, not trig, and is untouched).
+- F15: pulse-turret.ts descriptions are now qualitative and the header says numbers live only in patches. tests/sim/world.test.ts: state-carry test now asserts identity and exact pre-upgrade state via an onDefChanged spy (prev/next checked); added targetRequired tests (point ability: missing, partial, NaN, Infinity rejected; valid accepted; untargeted needs none).
+- F16: .github/workflows/ci.yml e2e job now also runs on pushes to wave/** branches.
+- TODO/not done: `heroAlreadyPlaced` is still untestable (placeHero is unconditionally notImplemented until Phase 3). Also the pre-existing numbers in src/data/examples/patch-patterns.ts descriptions were already qualitative; no change.

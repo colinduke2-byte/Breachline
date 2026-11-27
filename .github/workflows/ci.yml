@@ -18,7 +18,8 @@ jobs:
       - run: npm run build
 
   e2e:
-    if: github.event_name == 'pull_request'
+    # PRs, plus pushes to wave branches so e2e (WebKit, Firefox, iPhone profile) runs without a PR.
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/wave/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
