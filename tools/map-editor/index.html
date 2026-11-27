@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Breachline map editor (dev only)</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          14px system-ui,
+          sans-serif;
+        background: #1b2233;
+        color: #eef;
+        display: flex;
+      }
+      #side {
+        width: 320px;
+        padding: 12px;
+        box-sizing: border-box;
+      }
+      canvas {
+        background: #000;
+        cursor: crosshair;
+        max-height: 100vh;
+      }
+      select,
+      button,
+      input {
+        margin: 2px 0;
+        font: inherit;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+      kbd {
+        background: #334;
+        padding: 0 4px;
+        border-radius: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="side">
+      <h3>Map editor</h3>
+      <div>
+        Map:
+        <select id="mapSel"></select>
+        <button id="load">Load</button>
+      </div>
+      <div>
+        Tool:
+        <select id="tool">
+          <option value="lane">Lane points</option>
+          <option value="poly">Blocked polygon</option>
+        </select>
+      </div>
+      <div>
+        Lane:
+        <select id="laneSel"></select>
+      </div>
+      <div>
+        <button id="newPoly">Finish / new polygon</button> <button id="undo">Undo last</button>
+      </div>
+      <p>
+        Lane tool: click adds a point, drag moves one, <kbd>shift</kbd>+click deletes. Polygon tool:
+        click adds a vertex to the current polygon, drag moves, <kbd>shift</kbd>+click deletes.
+      </p>
+      <div id="info"></div>
+      <button id="export">Export JSON</button>
+      <pre id="out"></pre>
+    </div>
+    <canvas id="cv" width="1280" height="900"></canvas>
+    <script type="module" src="./editor.ts"></script>
+  </body>
+</html>
