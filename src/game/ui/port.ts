@@ -1,0 +1,146 @@
+/**
+ * UI PORT: the contract between the game layer (P1-03, Opus) and the side-panel HUD (P1-04, Sonnet).
+ *
+ * The HUD never imports from `@sim`. It only sees this plain view model and calls these actions.
+ * P1-03 implements `UiPort` with an adapter over the sim world.
+ * P1-04 builds against `createMockUiPort()` in `mockPort.ts` (Sonnet writes it) and must work with
+ * the real adapter unchanged.
+ *
+ * Rules:
+ * - The view model is rebuilt (or patched) by the adapter at most once per rendered frame. The HUD
+ *   subscribes and re-renders only the parts that changed (compare `version` numbers per section).
+ * - All money/number formatting happens in the HUD. The view model carries raw numbers.
+ * - Text such as names, descriptions and lock reasons comes from data via the adapter. The HUD
+ *   never hardcodes tower names or numbers.
+ * - Actions are fire-and-forget. Results come back through `toasts` and the next view model.
+ *   `preview*` functions are pure and synchronous (backed by `world.check()`), for greying out buttons.
+ */
+
+export type TargetingModeVM = 'first' | 'last' | 'strong' | 'close';
+export type DamageTypeVM = 'kinetic' | 'blast' | 'cryo' | 'energy' | 'none';
+export type SpeedVM = 1 | 2 | 3;
+export type PhaseVM = 'build' | 'round' | 'won' | 'lost';
+
+export interface StatDeltaVM {
+  /** e.g. "Fire interval", "Range", "Pierce", "Damage" (from data/adapter, not hardcoded in HUD). */
+  label: string;
+  from: number;
+  to: number;
+  /** Display unit hint: 's' for seconds, '' for plain counts, 'px' for range. */
+  unit: 's' | 'px' | '';
+  /** True if a bigger value is better (range, pierce); false for intervals. Used for green/red color. */
+  higherIsBetter: boolean;
+}
+
+export interface UpgradeSlotVM {
+  path: 0 | 1;
+  /** 0-based tier index of the NEXT upgrade (0..3), or 4 when the path is maxed. */
+  nextTier: number;
+  /** Number of filled pips (0..4). */
+  owned: number;
+  next: null | {
+    name: string;
+    description: string;
+    cost: number;
+    affordable: boolean;
+    /** null if purchasable; otherwise a short reason shown on the card. */
+    lockReason: null | 'pathCapped' | 'needsXp' | 'locked' | 'maxed';
+    lockDetail?: string;
+    deltas: StatDeltaVM[];
+  };
+}
+
+export interface SelectedTowerVM {
+  towerId: number;
+  defId: string;
+  name: string;
+  flavor: string;
+  iconKey: string;
+  damageType: DamageTypeVM;
+  canHitCamo: boolean;
+  canHitAir: boolean;
+  canHitGround: boolean;
+  pops: number;
+  sellValue: number;
+  targeting: TargetingModeVM;
+  /** False for towers with no targeting (e.g. economy). */
+  hasTargeting: boolean;
+  paths: [UpgradeSlotVM, UpgradeSlotVM];
+}
+
+export interface ShopItemVM {
+  defId: string;
+  name: string;
+  iconKey: string;
+  cost: number;
+  affordable: boolean;
+  locked: boolean;
+  /** e.g. "Lvl 4" when locked. */
+  lockLabel?: string;
+  /** Hotkey label for PC, e.g. "1". */
+  hotkey?: string;
+}
+
+export interface AbilityVM {
+  towerId: number;
+  abilityId: string;
+  name: string;
+  iconKey: string;
+  /** 0..1, where 1 means ready. */
+  readiness: number;
+  ready: boolean;
+  needsPoint: boolean;
+}
+
+export interface ToastVM {
+  id: number;
+  text: string;
+  kind: 'info' | 'error';
+}
+
+export interface UiViewModel {
+  version: number;
+  cash: number;
+  lives: number;
+  round: number;
+  finalRound: number;
+  phase: PhaseVM;
+  speed: SpeedVM;
+  autoStart: boolean;
+  /** Placement mode is active for this defId (ghost following the pointer), or null. */
+  placing: string | null;
+  shop: ShopItemVM[];
+  selected: SelectedTowerVM | null;
+  abilities: AbilityVM[];
+  /** Boss bar (top of play area); null when no boss is alive. */
+  boss: null | { name: string; hp: number; maxHp: number };
+  toasts: ToastVM[];
+  /** Present when phase is 'won' or 'lost'. */
+  result: null | { won: boolean; roundReached: number; pops: number };
+}
+
+export interface UiActions {
+  /** Enter placement mode for a shop item (the HUD calls this on tap/click or hotkey). */
+  beginPlacement(defId: string): void;
+  cancelPlacement(): void;
+  /** Touch flow: confirm/cancel the pending ghost (the ✓ / ✕ buttons). */
+  confirmPlacement(): void;
+  selectTower(towerId: number | null): void;
+  upgrade(towerId: number, path: 0 | 1): void;
+  sell(towerId: number): void;
+  setTargeting(towerId: number, mode: TargetingModeVM): void;
+  /** Start the next round when in build; otherwise cycle speed 1→2→3→1. */
+  startOrFastForward(): void;
+  setAutoStart(on: boolean): void;
+  useAbility(towerId: number, abilityId: string): void;
+  restart(): void;
+  dismissToast(id: number): void;
+}
+
+export interface UiPort extends UiActions {
+  getViewModel(): Readonly<UiViewModel>;
+  /** Called after each view-model change. Returns an unsubscribe function. */
+  subscribe(listener: (vm: Readonly<UiViewModel>) => void): () => void;
+  /** True if the pending touch placement ghost is valid (drives the ✓ button state). */
+  pendingPlacementValid(): boolean;
+}
