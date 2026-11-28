@@ -13,6 +13,7 @@ import { rules } from './rules';
 import { MapDefSchema, type GameContentInput } from './schemas';
 import { pulseTurret } from './towers/pulse';
 // towers (Wave 2.1) imports: one line per tower, keep sorted
+import { cryoEmitter } from './towers/cryo';
 import { droneBay } from './towers/drone';
 import { missileBattery } from './towers/missile';
 import { oreExtractor } from './towers/ore';
@@ -39,6 +40,7 @@ export const standardContent: GameContentInput = {
     scatterNode,
     railSniper,
     missileBattery,
+    cryoEmitter,
     droneBay,
     oreExtractor,
     // end towers (Wave 2.1)
