@@ -120,6 +120,7 @@ describe('unlocks (PLAN §1.7)', () => {
       ['missile-battery', 2],
       ['cryo-emitter', 3],
       ['arc-coil', 4],
+      ['vega', 4], // hero (P3-30)
       ['drone-bay', 5],
       ['ore-extractor', 6],
       ['laser-lance', 7],
