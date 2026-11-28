@@ -155,6 +155,7 @@ export class GameScene extends Phaser.Scene {
     let progress: MatchProgress | undefined;
     let matchId: string | undefined; // G3 F4: kept across a resume, new on Restart
     let discardText: string | null = null;
+    let resumedMidRound = false;
     const makeWorld = (inp: MetaWorldInputs, s: number): World =>
       createWorld(worldConfigFor(content, config, inp), s);
     const nextWorld = (): World => {
@@ -169,6 +170,7 @@ export class GameScene extends Phaser.Scene {
           inputs = saved;
           progress = sv.progress;
           matchId = sv.matchId;
+          resumedMidRound = r.world.state.phase === 'round'; // P4-11 N1
           return r.world;
         }
         meta.clearMatch();
@@ -295,6 +297,8 @@ export class GameScene extends Phaser.Scene {
     this.overlay = new FrameOverlay(this, params.get('debug') === '1');
     this.installInput();
     this.installPauses();
+    // P4-11 N1: a Nonstop Continue restores mid-round; open it paused so it doesn't tick at once.
+    if (resumedMidRound) this.openSettings();
 
     const port = this.port;
     const hook: GameTestHook = {

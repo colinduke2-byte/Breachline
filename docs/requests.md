@@ -80,7 +80,7 @@ Template:
 - **Challenges in the menus**: `MatchMode` / `MatchConfig` (src/game/matchContent.ts) have no `'challenge'` / `challengeId` yet. When P3-02's `ChallengeDef` lands, thread `challengeId` into `MatchSession`'s config in Game.ts; meta already pays challenge XP (×1.5), the challenge first-win bonus and the `challenge` medal (`medalKey` = `map/challenge/<id>`).
 - **`src/game/config.ts` `MATCH.unlockAll`** is now unused (Game.ts takes unlocks from the profile and the "Unlock all" setting). Remove it and its stale "Phase 1 has no meta layer" comment.
 - **"Unlock all" mid-match**: the world's unlocks are fixed at creation, so toggling it in the pause panel applies from the next match or Restart. The settings UI card should say so.
-- Status: partly done (G3 fix): `MATCH.unlockAll` removed, challenge mode and the match-end port field landed; the schema move to src/data/schemas.ts is still open (Opus).
+- Status: done (G3 fix): `MATCH.unlockAll` removed, challenge mode and the match-end port field landed; the schema move to src/data/schemas.ts landed in 79a97e5.
 
 ## 2026-11-27 · P3-22 (profile UI) · follow-ups outside the owned paths
 - **Register `ProfileScene` in `src/main.ts`** (scene array: `[BootScene, MenuScene, MapSelectScene, ProfileScene, GameScene, SandboxScene]`). Until then `MenuScene.openProfile()` adds it on first use (marked `TODO(P3-22)`); remove that line once registered.
@@ -93,4 +93,4 @@ Template:
 - **Typed hero pick in the match save** (src/meta, Opus): the Loadout's hero pick rides in the saved `inputs` as an extra `hero` key (`LoadoutInputs` in src/game/matchContent.ts). It survives because `checkMatchSave` returns the raw JSON, but `MatchSaveShape` would strip it. Add `hero?: string | null` to `MetaWorldInputs` and the `inputs` zod shape, then drop `LoadoutInputs`. TODO(P3-34) in matchContent.ts.
 - **Challenge banner pixels**: the e2e asserts `port.getViewModel().challenge` (name present); the HUD banner render belongs to the HUD card (screenshot `docs/screens/p3-34-game-challenge-desktop.png` shows no banner on this branch).
 - **Content**: `standardContent.heroes / supportDrops / challenges` are still empty on this branch; the screens cope and the e2e skips until P3-30/31/32 merge.
-- Status: partly done (G3 fix): challenge mode and content wiring landed; the typed hero pick in the match save is still open (Opus, src/meta).
+- Status: done (G3 fix): challenge mode and content wiring landed; the typed hero pick in the match save landed in 79a97e5.
