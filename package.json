@@ -19,7 +19,7 @@
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
     "atlas": "node -e \"console.log('atlas: not implemented (Phase 2)')\"",
-    "balance": "node -e \"console.log('balance: not implemented (Phase 4)')\""
+    "balance": "node --disable-warning=ExperimentalWarning tools/balance/launch.ts"
   },
   "dependencies": {
     "lz-string": "^1.5.0",
