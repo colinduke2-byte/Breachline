@@ -162,7 +162,7 @@ describe('regen', () => {
     expect(typeOf(w, id)).toBe('drone');
   });
 
-  it('children of a regen unit inherit regen and the origin', () => {
+  it('children of a regen unit inherit regen; a split resets their ceiling (P4-03)', () => {
     const w = world();
     inRound(w);
     const id = spawn(w, 'top', 400, ['regen']);
@@ -171,10 +171,14 @@ describe('regen', () => {
     w.tick(); // events flush at the end of a tick
     const extra = spawned.find((e) => e.parentId === id)!.unitId as number;
     expect(typeOf(w, extra)).toBe('right');
-    expect(w.units.origin[slot(w, extra)]).toBe(w.content.unitIndex.get('top'));
-    run(w, w.content.rules.regenInterval * 60);
-    expect(typeOf(w, id)).toBe('top');
-    expect(typeOf(w, extra)).toBe('top'); // the sibling regrows into its own copy of the origin
+    expect(w.units.mods[slot(w, extra)]! & MOD_REGEN).toBe(MOD_REGEN);
+    // P4-03: before, both regrew into their own copy of 'top' (the runaway); now each half's
+    // ceiling is its own type, so neither grows back past the split
+    expect(w.units.origin[slot(w, extra)]).toBe(w.content.unitIndex.get('right'));
+    expect(w.units.origin[slot(w, id)]).toBe(w.content.unitIndex.get(typeOf(w, id)));
+    run(w, w.content.rules.regenInterval * 60 * 3);
+    expect(typeOf(w, extra)).toBe('right');
+    expect(typeOf(w, id)).not.toBe('top');
   });
 });
 
