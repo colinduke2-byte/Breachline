@@ -94,6 +94,7 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   private start(): void {
+    // TODO(G3-F6): ask "Replace your saved match?" here once `meta.hasSavedMatch()` exists (Opus card).
     remembered = { ...this.cfg };
     // Sandbox has no loadout (infinite everything, no meta inputs).
     if (this.cfg.mode === 'sandbox') this.scene.start('Game', { config: { ...this.cfg } });
@@ -327,10 +328,7 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   /** P3-34: the Challenge list over the screen. */
-  private challengeList(
-    profile: Pick<Profile, 'medals'>,
-    map: MapDef | undefined,
-  ): void {
+  private challengeList(profile: Pick<Profile, 'medals'>, map: MapDef | undefined): void {
     const mapId = map?.id ?? '';
     const diffName = (id: string): string => difficulties.find((d) => d.id === id)?.name ?? id;
     drawChallengeList(this, this.ui, {

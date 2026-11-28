@@ -462,3 +462,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Numbers: `supportFxConfig.ts`; pure math `supportFxMath.ts`; tests `tests/game/p3-32-views.test.ts`. Preview: `?scene=view-preview&p3=1&hero=rook|vega&level=N&select=1` + `window.__p3Preview.drop/cast`. Screenshots `docs/screens/p3-32-*.png`.
 - TODO: Core FX are shifted 90 px left of the lane end (it sits under the side panel; `coreOffsetX`). Heroes/drops are not in `standardContent` yet, so the preview injects the examples.
 - **P3-34 hero default:** `hero: null` ("No hero") and the picked id always reach `WorldConfig.hero`. A direct start (`?scene=game`, no Loadout) and pre-Loadout saves also get `hero: null` (omitting it would show every hero card); `?hero=<id>` picks one for dev; Sandbox still omits it (any hero). Merged wave/3; menu.spec now taps through the Loadout.
+
+## G3-fix-sonnet (sonnet-builder): F5 + F6 Sonnet parts
+- F5: hero card is now a full-width row above the 3-column grid (`shopCardRects` in hud/format.ts, tested); grid rows shrink to fit above Start, so all 10 cards show; hero name wraps in the wide card. `pickTower` footprint falls back to `content.heroes` (Game.ts, one-line edit).
+- F6: `GameTestHook.musicMode()` (Game.ts) + boss-music assertion in the Rimeholm e2e; Menu `openProfile` workaround removed; five requests marked done / partly done.
+- Game.ts edits: GameTestHook `musicMode`, hero footprint fallback in the tap pick. Screenshots: docs/screens/p3-33-shop-pill-{desktop,pixel7}.png (regenerated p3-33 set).
+- TODO(G3-F6) in MapSelect.start: "Replace your saved match?" confirm, needs `meta.hasSavedMatch()` (not present yet). Firefox/WebKit/iphone projects not run (not installed).

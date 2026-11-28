@@ -166,3 +166,52 @@ export function dropCountLabel(left: number): string {
 export function bannerExpanded(now: number, shownAt: number, ms: number): boolean {
   return now >= shownAt && now < shownAt + ms;
 }
+
+export interface ShopRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ShopGeometry {
+  x: number;
+  y: number;
+  innerW: number;
+  midBottom: number;
+  cardW: number;
+  cardH: number;
+  gap: number;
+  heroH: number;
+}
+
+/**
+ * G3 F5: card rectangles for `order` (hero first). The hero card is a full-width row; the rest
+ * sit in a 3-column grid below it. Rows shrink so the grid never passes `midBottom`.
+ */
+export function shopCardRects(order: readonly ShopItemVM[], g: ShopGeometry): ShopRect[] {
+  const out: ShopRect[] = [];
+  const heroes = order.filter((s) => s.isHero).length;
+  const top = g.y + heroes * (g.heroH + g.gap);
+  const rest = order.length - heroes;
+  const rows = Math.max(1, Math.ceil(rest / 3));
+  const fit = Math.floor((g.midBottom - top - (rows - 1) * g.gap) / rows);
+  const h = Math.min(g.cardH, fit);
+  let hi = 0;
+  let ri = 0;
+  for (const item of order) {
+    if (item.isHero) {
+      out.push({ x: g.x, y: g.y + hi * (g.heroH + g.gap), w: g.innerW, h: g.heroH });
+      hi++;
+    } else {
+      out.push({
+        x: g.x + (ri % 3) * (g.cardW + g.gap),
+        y: top + Math.floor(ri / 3) * (h + g.gap),
+        w: g.cardW,
+        h,
+      });
+      ri++;
+    }
+  }
+  return out;
+}

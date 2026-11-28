@@ -11,6 +11,7 @@ import {
   bannerExpanded,
   dropCountLabel,
   heroXpText,
+  shopCardRects,
   shopDisplayOrder,
 } from '../../src/game/ui/hud/format';
 import { BANNER_MS, DROP_SIZE } from '../../src/game/ui/hud/theme';
@@ -174,5 +175,41 @@ describe('against the real SimUiPort', () => {
     const vm = portWith({}).getViewModel();
     expect(vm.supportDrops ?? []).toEqual([]);
     expect(vm.challenge ?? null).toBeNull();
+  });
+});
+
+describe('G3 F5: shop geometry with a hero', () => {
+  const geo = {
+    x: 12,
+    y: 108,
+    innerW: 296,
+    midBottom: 762,
+    cardW: 93,
+    cardH: 180,
+    gap: 8,
+    heroH: 96,
+  };
+  const mk = (n: number, hero: boolean) =>
+    Array.from({ length: n }, (_, i) => ({
+      defId: `t${i}`,
+      name: `T${i}`,
+      iconKey: 'x',
+      cost: 1,
+      affordable: true,
+      locked: false,
+      ...(hero && i === 0 ? { isHero: true } : {}),
+    }));
+
+  it('ten cards (hero + nine) all end above the panel bottom, hero row is full width', () => {
+    const rects = shopCardRects(mk(10, true), geo);
+    expect(rects[0]).toMatchObject({ x: 12, w: 296, h: 96 });
+    for (const r of rects) expect(r.y + r.h).toBeLessThanOrEqual(geo.midBottom);
+    expect(rects[9]!.y).toBeGreaterThan(rects[0]!.y + rects[0]!.h);
+  });
+
+  it('nine cards without a hero keep the full card height', () => {
+    const rects = shopCardRects(mk(9, false), geo);
+    expect(rects.every((r) => r.h === 180)).toBe(true);
+    expect(rects[8]!.y + rects[8]!.h).toBeLessThanOrEqual(geo.midBottom);
   });
 });

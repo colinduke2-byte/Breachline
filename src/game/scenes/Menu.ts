@@ -8,7 +8,6 @@ import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
-import { ProfileScene } from './Profile';
 
 /** Menu music (G2b-F2): the shared audio plays the menu loop at the saved volume. */
 function startMenuMusic(): void {
@@ -148,13 +147,8 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * P3-22: open the Profile scene. TODO(P3-22): `src/main.ts` should list `ProfileScene` in the
-   * scene array (docs/requests.md); until then the scene is registered here on first use.
-   */
   private openProfile(): void {
     if (this.settingsPanel?.isOpen || this.credits) return;
-    if (!this.scene.get('Profile')) this.scene.add('Profile', ProfileScene);
     this.scene.start('Profile');
   }
 
