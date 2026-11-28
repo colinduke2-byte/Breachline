@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
 
 /**
  * P2-23 menu flow: Menu -> Map select -> Medium Dustfall -> game loads, back navigation, Quit to
@@ -14,7 +15,7 @@ const START = { x: 1355, y: 834 };
 const DUSTFALL = { x: 280, y: 316 };
 const MEDIUM = { x: 800, y: 614 };
 const SANDBOX_MODE = { x: 505, y: 734 };
-const QUIT = { x: 783, y: 675 };
+const QUIT = rectCentre(settingsButtonRects('pause').quit); // P4-30: derived, not hard-coded
 
 async function toPage(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = await page.locator('#game canvas').boundingBox();
