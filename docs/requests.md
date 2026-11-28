@@ -33,3 +33,10 @@ Template:
 - **Request:** PLAN §1.4 says selling gives 100% in the same round it was placed. That is an infinite-cash exploit with economy abilities, and it lets you rent towers for free.
 - **Default applied:** full refund only if the tower has **not fired, used an ability or generated cash** since placement, and it's still the same build phase; otherwise 70%.
 - **Status:** ✅ Confirmed by the user 2026-11-27.
+
+### Orbital Strike runtime (Drone Bay B4)
+- Date: 2026-11-27
+- Requester: P2-20
+- Request: the `strike` ability effect with point-targeted `useAbility` (P2-01 ability runtime). `src/data/towers/drone.ts` already carries the Orbital Strike ability data; `useAbility` returns `notImplemented` until then. Also: no `drone-gunship` / `drone-scout` visual keys exist in the manifest; the drone craft uses `tower-drone-craft` for all tiers.
+- Why: B4 ability is inert until the runtime lands.
+- Status: open
