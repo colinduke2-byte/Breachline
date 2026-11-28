@@ -9,7 +9,8 @@
  *   by a decaying wobble; the HUD roots use scroll factor 0 so the side panel never moves.
  * - floating "+$N" (P2-14): from `cashChanged` of economy-type reasons at the earning tower, and
  *   from a boss dying (its summed pop cash). Lazily created pool of Text objects.
- * - muzzle flash (P2-14): on `projectileFired`, a short pooled flash drawn with one Graphics.
+ * - muzzle flash (P2-14): on `projectileFired`, a short pooled flash (P4-02: two pooled, tinted
+ *   dot Images per slot instead of Graphics circles).
  *
  * `reducedEffects` (Graphics: Low) quarters the debris pool and disables shake
  * (`setReducedEffects` switches it live).
@@ -18,6 +19,7 @@
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
+import { ensureDotTexture } from './fxTextures';
 import { PLAY_AREA } from '../layout';
 import { JUICE } from './effectsConfig';
 import {
@@ -66,8 +68,9 @@ export class Effects {
   private readonly floatX = new Float64Array(JUICE.floatPool);
   private readonly floatY = new Float64Array(JUICE.floatPool);
   private floatNext = 0;
-  // muzzle flash ring (lazy graphics)
-  private muzzleGfx: Phaser.GameObjects.Graphics | null = null;
+  // muzzle flash ring (lazy pools: outer glow + core per slot, P4-02)
+  private muzzleOuter: Phaser.GameObjects.Image[] | null = null;
+  private muzzleCore: Phaser.GameObjects.Image[] | null = null;
   private readonly muzzleStart = new Float64Array(JUICE.muzzlePool).fill(-Infinity);
   private readonly muzzleX = new Float64Array(JUICE.muzzlePool);
   private readonly muzzleY = new Float64Array(JUICE.muzzlePool);
@@ -241,22 +244,37 @@ export class Effects {
   }
 
   private updateMuzzle(nowMs: number): void {
-    const g = this.muzzleGfx;
-    if (!g) return;
+    const outer = this.muzzleOuter;
+    const core = this.muzzleCore;
+    if (!outer || !core) return;
     let active = false;
     for (let i = 0; i < JUICE.muzzlePool; i++) {
+      const o = outer[i] as Phaser.GameObjects.Image;
+      const c = core[i] as Phaser.GameObjects.Image;
       const t = (nowMs - (this.muzzleStart[i] as number)) / JUICE.muzzleMs;
-      if (!(t >= 0 && t < 1)) continue;
-      if (!active) g.clear();
+      if (!(t >= 0 && t < 1)) {
+        if (o.visible) {
+          o.setVisible(false);
+          c.setVisible(false);
+        }
+        continue;
+      }
       active = true;
       const x = this.muzzleX[i] as number;
       const y = this.muzzleY[i] as number;
-      g.fillStyle(JUICE.muzzleColor, 0.85 * (1 - t));
-      g.fillCircle(x, y, JUICE.muzzleRadius * (1 - 0.5 * t));
-      g.fillStyle(JUICE.muzzleCoreColor, 1 - t);
-      g.fillCircle(x, y, JUICE.muzzleRadius * 0.5 * (1 - t));
+      const ro = JUICE.muzzleRadius * (1 - 0.5 * t);
+      const rc = JUICE.muzzleRadius * 0.5 * (1 - t);
+      o.setPosition(x, y)
+        .setDisplaySize(ro * 2, ro * 2)
+        .setAlpha(0.85 * (1 - t));
+      c.setPosition(x, y)
+        .setDisplaySize(rc * 2, rc * 2)
+        .setAlpha(1 - t);
+      if (!o.visible) {
+        o.setVisible(true);
+        c.setVisible(true);
+      }
     }
-    if (!active && this.muzzleDrawn) g.clear();
     this.muzzleDrawn = active;
   }
 
@@ -305,7 +323,8 @@ export class Effects {
     for (const off of this.offs) off();
     for (const s of this.pops) s.destroy();
     this.leakGfx.destroy();
-    this.muzzleGfx?.destroy();
+    for (const im of this.muzzleOuter ?? []) im.destroy();
+    for (const im of this.muzzleCore ?? []) im.destroy();
     for (const t of this.floats ?? []) t.destroy();
     this.stopShake();
   }
@@ -373,8 +392,19 @@ export class Effects {
   }
 
   private spawnMuzzle(x: number, y: number, dirX: number, dirY: number): void {
-    if (!this.muzzleGfx) {
-      this.muzzleGfx = this.scene.add.graphics().setDepth(DEPTHS.effects + 1);
+    if (!this.muzzleOuter || !this.muzzleCore) {
+      const key = ensureDotTexture(this.scene);
+      const mk = (tint: number): Phaser.GameObjects.Image =>
+        this.scene.add
+          .image(-100, -100, key)
+          .setDepth(DEPTHS.effects + 1)
+          .setTint(tint)
+          .setVisible(false);
+      this.muzzleOuter = [];
+      this.muzzleCore = [];
+      // Outer before core so the core draws on top (same depth, insertion order).
+      for (let k = 0; k < JUICE.muzzlePool; k++) this.muzzleOuter.push(mk(JUICE.muzzleColor));
+      for (let k = 0; k < JUICE.muzzlePool; k++) this.muzzleCore.push(mk(JUICE.muzzleCoreColor));
     }
     const i = this.muzzleNext;
     this.muzzleNext = (i + 1) % JUICE.muzzlePool;

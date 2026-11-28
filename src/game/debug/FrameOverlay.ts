@@ -6,6 +6,8 @@
  * - cpu: time from Phaser's PRE_STEP to POST_RENDER (our update + Phaser's render submission;
  *   excludes GPU time and browser compositing)
  * - sim: time spent in `world.tick()` calls this frame (reported by the Game scene)
+ * - update (P4-02): the Game scene's whole `update()` (sim + views + HUD), pure JS. In headless
+ *   Chrome with software GL, `cpu` also absorbs GPU back-pressure; `update` does not.
  * Values are averaged over a rolling window; `stats()` is also exposed to e2e via the test hook.
  */
 import Phaser from 'phaser';
@@ -19,6 +21,9 @@ export interface FrameStats {
   cpuMs: number;
   simMs: number;
   maxCpuMs: number;
+  /** P4-02: Game scene update() time (JS only), average and max over the window. */
+  updateMs: number;
+  maxUpdateMs: number;
   samples: number;
 }
 
@@ -27,6 +32,9 @@ export class FrameOverlay {
   private readonly frame = new Float64Array(WINDOW);
   private readonly cpu = new Float64Array(WINDOW);
   private readonly sim = new Float64Array(WINDOW);
+  private readonly upd = new Float64Array(WINDOW);
+  private updateStart = 0;
+  private updateThisFrame = 0;
   private n = 0;
   private i = 0;
   private stepStart = 0;
@@ -43,6 +51,8 @@ export class FrameOverlay {
     this.cpu[this.i] = performance.now() - this.stepStart;
     this.sim[this.i] = this.simThisFrame;
     this.simThisFrame = 0;
+    this.upd[this.i] = this.updateThisFrame;
+    this.updateThisFrame = 0;
     this.i = (this.i + 1) % WINDOW;
     if (this.n < WINDOW) this.n++;
   };
@@ -66,12 +76,26 @@ export class FrameOverlay {
     scene.game.events.on(Phaser.Core.Events.POST_RENDER, this.onPost);
   }
 
+  /** P4-02: callers skip building the extra line while hidden (a string per frame). */
+  get visible(): boolean {
+    return this.text.visible;
+  }
+
   toggle(): void {
     this.text.setVisible(!this.text.visible);
   }
 
   addSimTime(ms: number): void {
     this.simThisFrame += ms;
+  }
+
+  /** P4-02: bracket the scene's update() with these. */
+  beginUpdate(): void {
+    this.updateStart = performance.now();
+  }
+
+  endUpdate(): void {
+    this.updateThisFrame += performance.now() - this.updateStart;
   }
 
   /** Extra line (unit/projectile counts), set by the scene. */
@@ -84,7 +108,11 @@ export class FrameOverlay {
     let c = 0;
     let s = 0;
     let maxC = 0;
+    let u = 0;
+    let maxU = 0;
     for (let k = 0; k < this.n; k++) {
+      u += this.upd[k] as number;
+      maxU = Math.max(maxU, this.upd[k] as number);
       f += this.frame[k] as number;
       c += this.cpu[k] as number;
       s += this.sim[k] as number;
@@ -98,6 +126,8 @@ export class FrameOverlay {
       cpuMs: c / n,
       simMs: s / n,
       maxCpuMs: maxC,
+      updateMs: u / n,
+      maxUpdateMs: maxU,
       samples: this.n,
     };
   }
@@ -109,6 +139,7 @@ export class FrameOverlay {
     this.text.setText(
       `${s.fps.toFixed(0)} fps  frame ${s.frameMs.toFixed(1)} ms\n` +
         `cpu ${s.cpuMs.toFixed(2)} ms (max ${s.maxCpuMs.toFixed(1)})  sim ${s.simMs.toFixed(2)} ms\n` +
+        `update ${s.updateMs.toFixed(2)} ms (max ${s.maxUpdateMs.toFixed(1)})\n` +
         this.extra,
     );
   }

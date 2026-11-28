@@ -10,10 +10,11 @@ import type { MatchEndSummary } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
 import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
-import { DEPTHS, FEEL, MATCH } from '../config';
+import { DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
+import { LowTierDetector } from '../loop/lowTier';
 import { FixedStepper } from '../loop/stepper';
 import {
   buildMatchContent,
@@ -40,6 +41,9 @@ import { UnitViews } from '../views/UnitViews';
 
 /** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
 const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
+
+/** P4-02: the Graphics: Low suggestion is shown at most once per page load. */
+let lowTierSuggested = false;
 
 /** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
 export interface GameSceneData {
@@ -105,6 +109,8 @@ export class GameScene extends Phaser.Scene {
   private hiddenPaused = false;
   private portraitPaused = false;
   private cleanup: (() => void)[] = [];
+  /** P4-02: suggests Graphics: Low after a slow first few seconds (PLAN §2.5). */
+  private lowTier: LowTierDetector | null = null;
 
   /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
   private matchConfig: MatchConfig | null = null;
@@ -225,6 +231,12 @@ export class GameScene extends Phaser.Scene {
     this.effects = new Effects(this, this.settings.get().graphics === 'low');
     this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
+    this.units.setReducedEffects(this.settings.get().graphics === 'low'); // P4-02
+    // P4-02: no suggestion under automation (e2e runs on software GL) or when already Low.
+    this.lowTier =
+      lowTierSuggested || navigator.webdriver || this.settings.get().graphics === 'low'
+        ? null
+        : new LowTierDetector(LOW_TIER);
 
     let offAudio: (() => void) | null = null;
     let offTowers: (() => void)[] = [];
@@ -375,7 +387,19 @@ export class GameScene extends Phaser.Scene {
 
   override update(time: number, delta: number): void {
     if (!this.port) return; // P3-01: waiting for the profile (see create)
+    this.overlay.beginUpdate(); // P4-02: update-time metric
+    this.frame(time, delta);
+    this.overlay.endUpdate();
+    this.overlay.update(time);
+  }
+
+  private frame(time: number, delta: number): void {
     const world = this.port.world;
+    if (this.lowTier?.feed(delta)) {
+      lowTierSuggested = true;
+      if (this.settings.get().graphics !== 'low') this.port.toast(LOW_TIER.toast);
+    }
+    if (this.lowTier?.finished) this.lowTier = null;
     this.effects.update(time);
     this.towerFx.update(time);
 
@@ -405,10 +429,10 @@ export class GameScene extends Phaser.Scene {
     if (aim) this.ghost.drawAim(g, aim.radius);
     else this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
 
-    this.overlay.setExtra(
-      `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
-    );
-    this.overlay.update(time);
+    if (this.overlay.visible)
+      this.overlay.setExtra(
+        `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
+      );
   }
 
   /** P4-10: the towers the tutorial teaches with (heroes have no paths or targeting). */
@@ -547,6 +571,7 @@ export class GameScene extends Phaser.Scene {
     if (changed.includes('graphics')) {
       this.effects.setReducedEffects(st.graphics === 'low');
       this.towerFx.setReducedEffects(st.graphics === 'low');
+      this.units.setReducedEffects(st.graphics === 'low'); // P4-02
     }
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }

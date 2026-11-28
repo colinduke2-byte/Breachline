@@ -16,7 +16,9 @@
  * Storage safety (G3 F1):
  * - A key whose READ failed is never written until a later read succeeds (retried before every
  *   write). A failed profile read never becomes a first run: the session runs on a placeholder
- *   (or the mirror copy), says so, and merges into the stored profile once it can be read.
+ *   (or the mirror copy), says so, and once the stored profile can be read the session's gains
+ *   (XP, shards, tower XP... earned or spent since boot) are ADDED to it (`addSessionGains`,
+ *   G3-delta N2), so nothing of either side is lost and nothing spent is refunded.
  * - The profile is mirrored to localStorage (`openMirrorStore`) on every write. On load the valid
  *   copy with the newer `updatedAt` wins, which also reconciles a boot that ran on the
  *   localStorage fallback. A match saved on that fallback is moved to the primary store.
@@ -48,7 +50,7 @@ import {
   type ImportMode,
 } from './exportCode';
 import { MATCH_DISCARD_TEXT, checkMatchSave, type MatchSave } from './matchSave';
-import { defaultProfile, mergeProfiles, migrateProfile } from './profile';
+import { addSessionGains, defaultProfile, migrateProfile } from './profile';
 import { consumeSupportDrops } from './progression';
 import type { Profile } from './schema';
 import type { MetaHost } from './session';
@@ -128,6 +130,12 @@ export class MetaService implements MetaHost {
   /** 'placeholder' = a default built because nothing could be read (never written over a store
    *  whose read failed, and never mirrored while the primary is unread). */
   private profileBase: 'stored' | 'placeholder' = 'stored';
+  /**
+   * N2: while the primary profile is unread, the profile this session started from (placeholder
+   * or mirror copy); the session's gains are measured against it on recovery. null = the
+   * session runs on the primary's own data.
+   */
+  private sessionBase: Profile | null = null;
   private match: MatchSave | null = null;
   private notices: string[] = [];
   private chain: Promise<unknown> = Promise.resolve();
@@ -235,7 +243,10 @@ export class MetaService implements MetaHost {
         if (bad) this.notices.push(PROFILE_NOTICE[bad.error]);
       }
     }
-    if (prim.kind === 'error') this.notices.push(STORAGE_NOTICE.readFailed);
+    if (prim.kind === 'error') {
+      this.notices.push(STORAGE_NOTICE.readFailed);
+      this.sessionBase = this.p;
+    }
 
     // ── match: the primary's, or a newer one left on the localStorage fallback ──
     const pm = await this.readMatch('primary');
@@ -388,11 +399,23 @@ export class MetaService implements MetaHost {
       const r = await this.readProfile(slot);
       if (r.kind === 'error') continue;
       this.unread.delete(slotKey(slot, PROFILE_KEY));
-      if (r.kind === 'valid') {
-        // Nothing of this session or of the store is lost: best of both (as a merge import).
-        this.p = mergeProfiles(r.profile, this.p, this.now());
+      const base = this.sessionBase;
+      if (r.kind === 'valid' && base) {
+        // N2: add what this session earned / spent since boot to the profile just read. A
+        // placeholder base anchors on the read; a mirror base on whichever copy is newer.
+        const anchor =
+          this.profileBase === 'placeholder' || r.profile.updatedAt >= base.updatedAt
+            ? r.profile
+            : base;
+        this.p = addSessionGains(anchor, base, this.p, this.now());
+        this.sessionBase = anchor; // later gains (another slot recovering) count from here
+        this.profileBase = 'stored';
       }
-      if (slot === 'primary') this.profileBase = 'stored';
+      // A recovered mirror is only a copy of a primary the session already read: kept as is.
+      if (slot === 'primary') {
+        this.profileBase = 'stored';
+        this.sessionBase = null;
+      }
       this.profileDirty = true;
     }
     if (this.unread.has(slotKey('primary', MATCH_KEY))) {

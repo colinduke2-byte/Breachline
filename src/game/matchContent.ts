@@ -183,7 +183,10 @@ export function worldConfigFor(
 
 export interface MatchContentOptions {
   finalRound?: 'authored' | 'data' | number;
-  /** Dev only: round 1 becomes `stressUnits` units of the last (strongest) unit type. */
+  /**
+   * Dev only: round 1 becomes `stressUnits` units of the last non-boss unit type (P4-02: the
+   * roster now ends with the bosses, and 1,500 Titans is not a swarm).
+   */
   stressUnits?: number;
 }
 
@@ -198,7 +201,7 @@ export function buildMatchContent(
     const stress = opts.stressUnits ?? 0;
     if (stress <= 0) return set;
     const units = base.units ?? [];
-    const unit = units[units.length - 1]?.id;
+    const unit = [...units].reverse().find((u) => !u.boss)?.id;
     if (!unit) return set;
     const r1: RoundDef = {
       round: 1,

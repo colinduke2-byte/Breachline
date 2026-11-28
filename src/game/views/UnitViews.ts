@@ -60,6 +60,11 @@ export class UnitViews {
     this.explosions.setWorld(world);
   }
 
+  /** P4-02 Graphics Low: forwarded to the overlays (no drop shadows, no regen pulse). */
+  setReducedEffects(on: boolean): void {
+    this.overlays.setReducedEffects(on);
+  }
+
   /** Number of unit sprites drawn last frame (debug overlay). */
   get drawn(): number {
     return this.visible;

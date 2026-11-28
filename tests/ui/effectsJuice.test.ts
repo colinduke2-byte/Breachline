@@ -6,6 +6,7 @@ import { buildMatchContent } from '@game/matchContent';
 import { FEEL } from '@game/config';
 import { Effects } from '@game/views/Effects';
 import { JUICE } from '@game/views/effectsConfig';
+import { DOT_KEY } from '@game/views/fxTextures';
 
 const content = buildMatchContent(standardContent, { finalRound: 'authored' });
 const newWorld = (): World =>
@@ -19,24 +20,37 @@ interface FakeText {
   alpha: number;
 }
 
-/** Phaser stand-in: records muzzle circles, floating texts and camera scroll. */
+interface FakeImage {
+  key: string;
+  x: number;
+  y: number;
+  visible: boolean;
+  tint: number;
+}
+
+/** Phaser stand-in: records muzzle circles / dot images, floating texts and camera scroll. */
 function fakeScene() {
   const circles: [number, number][] = [];
+  const images: FakeImage[] = [];
   const texts: FakeText[] = [];
   const cam = { scrollX: 0, scrollY: 0 };
-  const chain = (): Record<string, (...a: unknown[]) => unknown> => {
-    const o: Record<string, (...a: unknown[]) => unknown> = {};
+  const chain = (_x?: unknown, _y?: unknown, key?: unknown): unknown => {
+    const im: FakeImage = { key: String(key), x: 0, y: 0, visible: true, tint: 0xffffff };
+    images.push(im);
+    const o: Record<string, unknown> = {};
     for (const k of [
       'setDepth',
-      'setVisible',
       'setTexture',
-      'setPosition',
       'setRotation',
       'setDisplaySize',
       'setAlpha',
       'destroy',
     ])
       o[k] = () => o;
+    o.setVisible = (v: boolean) => ((im.visible = v), o);
+    o.setPosition = (x: number, y: number) => ((im.x = x), (im.y = y), o);
+    o.setTint = (t: number) => ((im.tint = t), o);
+    Object.defineProperty(o, 'visible', { get: () => im.visible });
     return o;
   };
   const makeGfx = (): Record<string, (...a: unknown[]) => unknown> => {
@@ -90,11 +104,17 @@ function fakeScene() {
     return api;
   };
   const scene = {
-    add: { image: () => chain(), graphics: makeGfx, text: makeText },
-    textures: { exists: () => false },
+    add: { image: chain, graphics: makeGfx, text: makeText },
+    textures: {
+      exists: () => false,
+      createCanvas: () => ({
+        getContext: () => ({ beginPath() {}, arc() {}, fill() {}, fillStyle: '' }),
+        refresh() {},
+      }),
+    },
     cameras: { main: cam },
   };
-  return { scene: scene as unknown as Phaser.Scene, circles, texts, cam };
+  return { scene: scene as unknown as Phaser.Scene, circles, images, texts, cam };
 }
 
 function place(w: World): number {
@@ -106,7 +126,9 @@ function place(w: World): number {
 describe('muzzle flash', () => {
   it('draws a flash in front of the muzzle on projectileFired, then clears it', () => {
     const w = newWorld();
-    const { scene, circles } = fakeScene();
+    const { scene, images } = fakeScene();
+    // P4-02: pooled dot images (glow + core) instead of Graphics circles.
+    const dots = (): FakeImage[] => images.filter((im) => im.key === DOT_KEY && im.visible);
     const fx = new Effects(scene, false);
     fx.setWorld(w);
     fx.update(1000);
@@ -118,10 +140,10 @@ describe('muzzle flash', () => {
     e.dirY = 0;
     w.events.flush();
     fx.update(1000 + JUICE.muzzleMs / 2);
-    expect(circles.length).toBe(2); // glow + core
-    expect(circles[0]).toEqual([100 + JUICE.muzzleForwardPx, 200]);
+    expect(dots().map((d) => d.tint)).toEqual([JUICE.muzzleColor, JUICE.muzzleCoreColor]);
+    expect([dots()[0]!.x, dots()[0]!.y]).toEqual([100 + JUICE.muzzleForwardPx, 200]);
     fx.update(1000 + JUICE.muzzleMs * 3);
-    expect(circles).toEqual([]);
+    expect(dots()).toEqual([]);
     fx.destroy();
   });
 });
