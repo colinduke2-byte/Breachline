@@ -7,7 +7,9 @@
  * are picked up automatically when art lands.
  */
 import type Phaser from 'phaser';
+import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
+import { MatchEndPanel } from '../matchEnd';
 import type { SelectedTowerVM, TargetingModeVM, UiPort, UiViewModel, UpgradeSlotVM } from '../port';
 import { SectionTracker, type SectionKey } from './diff';
 import {
@@ -27,7 +29,6 @@ import {
 import {
   C,
   DEPTH,
-  FONT,
   FS_BIG,
   FS_BODY,
   FS_TITLE,
@@ -57,6 +58,8 @@ export interface HudOptions {
   isBlocked?: () => boolean;
   /** P2-23: "Menu" button on the result overlay (the scene quits to the main menu). */
   onMenu?: () => void;
+  /** P3-20: the latest match-end summary (null until the session paid out). */
+  matchSummary?: () => MatchEndSummary | null;
 }
 
 const TARGET_LABEL: Record<TargetingModeVM, string> = {
@@ -96,6 +99,8 @@ export class Hud {
   private readonly bg: Phaser.GameObjects.Graphics;
 
   private confirmOk: Container | null = null;
+  private matchEnd: MatchEndPanel | null = null;
+  private shownSummary: MatchEndSummary | null = null;
   private readonly keyHandler = (ev: KeyboardEvent): void => this.onKey(ev);
 
   constructor(
@@ -143,10 +148,14 @@ export class Hud {
       this.vm = this.port.getViewModel();
       this.apply(this.tracker.update(this.vm));
     }
+    // P3-20: the session pays out right after the result appears; redraw once with the summary.
+    if (this.vm.result && (this.opts.matchSummary?.() ?? null) !== this.shownSummary)
+      this.renderResult(this.vm);
     this.positionConfirm();
   }
 
   destroy(): void {
+    this.matchEnd?.destroy();
     this.unsubscribe();
     this.scene.input.keyboard?.off('keydown', this.keyHandler);
     for (const c of [
@@ -799,106 +808,25 @@ export class Hud {
   }
 
   private renderResult(vm: Readonly<UiViewModel>): void {
-    const c = this.resultC;
-    c.removeAll(true);
+    this.matchEnd?.destroy();
+    this.matchEnd = null;
+    this.resultC.removeAll(true);
     const r = vm.result;
+    this.shownSummary = null;
     if (!r) return;
-    const s = this.scene;
-    const dim = s.add.rectangle(
-      PLAY_AREA.w / 2,
-      GAME_HEIGHT / 2,
-      PLAY_AREA.w,
-      GAME_HEIGHT,
-      0x05070d,
-      0.7,
-    );
-    dim.setInteractive(); // swallows clicks on the play area
-    c.add(dim);
-    const cont = r.won && r.canContinueFreeplay === true;
-    const w = 520;
-    const h = cont ? 460 : 380;
-    const x = PLAY_AREA.w / 2 - w / 2;
-    const y = GAME_HEIGHT / 2 - h / 2;
-    const g = s.add.graphics();
-    roundedBox(g, x, y, w, h, C.panelFill, 24, r.won ? C.green : C.red);
-    g.lineStyle(OUTLINE_W + 2, r.won ? C.green : C.red, 1);
-    g.strokeRoundedRect(x + 6, y + 6, w - 12, h - 12, 20);
-    c.add(g);
-    c.add(
-      s.add
-        .text(PLAY_AREA.w / 2, y + 70, r.won ? 'VICTORY!' : 'DEFEAT', {
-          fontFamily: FONT,
-          fontSize: '72px',
-          fontStyle: 'bold',
-          color: r.won ? T.green : T.red,
-          stroke: T.ink,
-          strokeThickness: 8,
-        })
-        .setOrigin(0.5),
-    );
-    c.add(
-      s.add
-        .text(
-          PLAY_AREA.w / 2,
-          y + 160,
-          `Reached round ${r.roundReached}`,
-          textStyle(FS_TITLE, T.white),
-        )
-        .setOrigin(0.5),
-    );
-    c.add(
-      s.add
-        .text(
-          PLAY_AREA.w / 2,
-          y + 205,
-          `Pops: ${formatCount(r.pops)}`,
-          textStyle(FS_TITLE, T.white),
-        )
-        .setOrigin(0.5),
-    );
-    const by = y + h - 92;
-    const half = 238;
-    c.add(
-      makeButton(s, {
-        x: PLAY_AREA.w / 2 - half - 6,
-        y: by,
-        w: half,
-        h: 68,
-        label: 'Restart',
-        fontSize: FS_BIG,
-        fill: C.orange,
-        shade: C.orangeDark,
-        onClick: () => this.port.restart(),
-      }),
-    );
-    c.add(
-      makeButton(s, {
-        x: PLAY_AREA.w / 2 + 6,
-        y: by,
-        w: half,
-        h: 68,
-        label: 'Menu',
-        fontSize: FS_BIG,
-        fill: C.grey,
-        shade: 0x5b6577,
-        onClick: () => this.opts.onMenu?.(),
-      }),
-    );
-    if (cont) {
-      c.add(
-        makeButton(s, {
-          x: PLAY_AREA.w / 2 - half - 6,
-          y: by - 84,
-          w: half * 2 + 12,
-          h: 68,
-          label: 'Continue (Freeplay)',
-          fontSize: FS_BIG,
-          fill: C.green,
-          shade: C.greenDark,
-          onClick: () => this.port.continueFreeplay(),
-        }),
-      );
-    }
+    // P3-20: the panel body lives in ui/matchEnd; the summary may arrive a frame after the result.
+    this.shownSummary = this.opts.matchSummary?.() ?? null;
+    this.matchEnd = new MatchEndPanel(this.scene, this.resultC, {
+      won: r.won,
+      roundReached: r.roundReached,
+      pops: r.pops,
+      summary: this.shownSummary,
+      canContinueFreeplay: r.canContinueFreeplay === true,
+      onRestart: () => this.port.restart(),
+      onMenu: () => this.opts.onMenu?.(),
+      onContinue: () => this.port.continueFreeplay(),
+      towerIconKey: (id) => this.vm.shop.find((it) => it.defId === id)?.iconKey ?? id,
+    });
   }
 }
 

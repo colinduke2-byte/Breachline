@@ -1,7 +1,19 @@
 import Phaser from 'phaser';
+import type { MatchEndSummary } from '../../meta/progression';
 import { COLORS, PLAY_AREA } from '../layout';
 import { Hud } from '../ui/hud/Hud';
+import {
+  SAMPLE_SUMMARY_LOSS,
+  SAMPLE_SUMMARY_SANDBOX,
+  SAMPLE_SUMMARY_WIN,
+} from '../../meta/fixtures';
 import { createMockUiPort, type MockUiPort } from '../ui/mockPort';
+
+const MATCH_SUMMARIES: Record<string, MatchEndSummary> = {
+  win: SAMPLE_SUMMARY_WIN,
+  loss: SAMPLE_SUMMARY_LOSS,
+  sandbox: SAMPLE_SUMMARY_SANDBOX,
+};
 
 /**
  * Dev-only scene (`?scene=hud-preview`): the HUD over an empty play area, driven by the mock port.
@@ -38,6 +50,8 @@ export class HudPreviewScene extends Phaser.Scene {
       touch,
       ghostAnchor: () => this.port.ghost(),
       onSettings: () => this.port.debugToast('Settings (stub)'),
+      // P3-20: `summary=win|loss|sandbox` renders the match-end rewards from the fixtures.
+      matchSummary: () => MATCH_SUMMARIES[params.get('summary') ?? ''] ?? null,
     });
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
