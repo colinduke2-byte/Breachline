@@ -14,8 +14,10 @@ import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
+import { DroneViews } from '../views/DroneView';
 import { Effects } from '../views/Effects';
 import { GhostView } from '../views/GhostView';
+import { PickupViews } from '../views/PickupViews';
 import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
@@ -47,6 +49,8 @@ export class GameScene extends Phaser.Scene {
   private hud!: Hud;
   private units!: UnitViews;
   private projectiles!: ProjectileViews;
+  private drones!: DroneViews;
+  private pickups!: PickupViews;
   private towers!: TowerViews;
   private ghost!: GhostView;
   private effects!: Effects;
@@ -127,6 +131,8 @@ export class GameScene extends Phaser.Scene {
     this.towers = new TowerViews(this);
     this.units = new UnitViews(this);
     this.projectiles = new ProjectileViews(this);
+    this.drones = new DroneViews(this);
+    this.pickups = new PickupViews(this, (id) => this.port.collect(id));
     this.effects = new Effects(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
 
@@ -146,6 +152,8 @@ export class GameScene extends Phaser.Scene {
         this.towers.reset();
         this.units.setWorld(w);
         this.projectiles.setWorld(w);
+        this.drones.setWorld(w);
+        this.pickups.setWorld();
         this.effects.setWorld(w);
         this.stepper.reset();
         // The auto-start default applies to every new match (also after Restart).
@@ -230,6 +238,8 @@ export class GameScene extends Phaser.Scene {
     this.towers.draw(world, delta, this.port.selectedTowerId);
     this.units.draw(world, alpha);
     this.projectiles.draw(world, alpha);
+    this.drones.draw(world, alpha);
+    this.pickups.draw(world, time);
     const g = this.port.ghost();
     this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
 
@@ -382,6 +392,8 @@ export class GameScene extends Phaser.Scene {
     this.settingsPanel.destroy();
     this.units.destroy();
     this.projectiles.destroy();
+    this.drones.destroy();
+    this.pickups.destroy();
     this.towers.destroy();
     this.ghost.destroy();
     this.effects.destroy();

@@ -123,6 +123,7 @@ export class Effects {
     const tex = this.scene.textures;
     this.keys = new Map();
     for (const u of world.content.units) {
+      if (u.def.boss) continue; // P2-22: bosses get the 4-frame BossExplosions instead of debris
       const k = u.def.visualKey;
       const f0 = tex.exists(`${k}-pop-0`) ? `${k}-pop-0` : k;
       const f1 = tex.exists(`${k}-pop-1`) ? `${k}-pop-1` : f0;
@@ -176,6 +177,10 @@ export class Effects {
         if (!(JUICE.floatReasons as readonly string[]).includes(e.reason)) return;
         const t = this.world?.getTower(e.towerId);
         if (t) this.spawnFloat(t.state.x, t.state.y - FEEL.towerDisplay / 2, e.delta);
+      }),
+      // P2-22: economy payouts / collects / withdrawals (positioned by the sim)
+      ev.on('towerCash', (e) => {
+        if (e.amount > 0) this.spawnFloat(e.x, e.y - FEEL.towerDisplay / 2, e.amount);
       }),
       ev.on('projectileFired', (e) => this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY)),
     ];

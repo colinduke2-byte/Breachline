@@ -18,6 +18,7 @@
  * The render layer reads the world through `port.world`; it never mutates it (golden rule 3).
  */
 import { tierIndex } from '@data/patch';
+import { bossBelowTable, bossSegments } from '../views/bossBar';
 import type { DamageType, TargetingMode, TowerDef, TowerLoadout } from '@data/schemas';
 import { economyCollectable, hasCollectable } from '@sim/behaviors/economy'; // P2-02
 import type { CommandResult } from '@sim/commands';
@@ -102,6 +103,11 @@ export class SimUiPort implements UiPort {
   private seenSpeed = -1;
   private seenAuto = false;
   private bossTypes: Uint8Array = new Uint8Array(0);
+  /** P2-22 boss bar: unscaled boss HP inside each type, the fixed bar maximum, root type, dividers. */
+  private bossBelow: Float64Array = new Float64Array(0);
+  private bossMax = 0;
+  private bossRoot = -1;
+  private bossSegs: number[] = [];
 
   constructor(private readonly opts: SimUiPortOptions) {
     this.w = opts.createWorld();
@@ -399,6 +405,9 @@ export class SimUiPort implements UiPort {
     const ev = w.events;
     this.bossTypes = new Uint8Array(w.content.units.length);
     w.content.units.forEach((u, i) => (this.bossTypes[i] = u.def.boss ? 1 : 0));
+    this.bossBelow = bossBelowTable(w.content.units);
+    this.bossMax = 0;
+    this.bossRoot = -1;
     const markHard = (): void => {
       this.hard = true;
       this.ghostResult = null;
@@ -655,16 +664,37 @@ export class SimUiPort implements UiPort {
     return out;
   }
 
+  /**
+   * P2-22: total HP left over every live boss unit and every boss layer inside it (scaled by the
+   * unit's own maxHp / def.hp, so fortified and freeplay scaling are included), against a fixed
+   * maximum (the largest total seen since the boss appeared). `segments` = one divider per boss
+   * generation (bossBar.ts).
+   */
   private boss(): UiViewModel['boss'] {
-    const u = this.w.units;
+    const w = this.w;
+    const u = w.units;
+    const units = w.content.units;
+    let total = 0;
+    let first = -1;
     for (let i = 0; i < u.count; i++) {
       const type = u.type[i] as number;
-      if (this.bossTypes[type] === 1) {
-        const def = this.w.content.units[type]?.def;
-        return { name: def?.name ?? 'Boss', hp: u.hp[i] as number, maxHp: u.maxHp[i] as number };
-      }
+      if (this.bossTypes[type] !== 1) continue;
+      if (first < 0) first = type;
+      const scale = (u.maxHp[i] as number) / Math.max(1, units[type]?.def.hp ?? 1);
+      total += (u.hp[i] as number) + (this.bossBelow[type] as number) * scale;
     }
-    return null;
+    if (first < 0) {
+      this.bossMax = 0;
+      this.bossRoot = -1;
+      return null;
+    }
+    if (this.bossRoot < 0) {
+      this.bossRoot = first;
+      this.bossSegs = bossSegments(units, first);
+    }
+    this.bossMax = Math.max(this.bossMax, total);
+    const name = units[this.bossRoot]?.def.name ?? 'Boss';
+    return { name, hp: total, maxHp: this.bossMax, segments: this.bossSegs };
   }
 }
 

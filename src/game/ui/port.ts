@@ -130,7 +130,17 @@ export interface UiViewModel {
   selected: SelectedTowerVM | null;
   abilities: AbilityVM[];
   /** Boss bar (top of play area); null when no boss is alive. */
-  boss: null | { name: string; hp: number; maxHp: number };
+  boss: null | {
+    name: string;
+    hp: number;
+    maxHp: number;
+    /**
+     * P2-22. Divider positions as fractions (0..1, descending) of `maxHp` where a boss
+     * generation is gone (Titan: after the Titan layer, after its Dreadnoughts). Omitted/empty =
+     * no dividers. `hp` / `maxHp` are then the boss's TOTAL HP left over all its boss layers.
+     */
+    segments?: readonly number[];
+  };
   toasts: ToastVM[];
   /** Present when phase is 'won' or 'lost'. */
   result: null | { won: boolean; roundReached: number; pops: number };
