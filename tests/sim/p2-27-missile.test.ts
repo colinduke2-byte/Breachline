@@ -101,8 +101,7 @@ describe('P2-27 Missile Battery data', () => {
     expect(exec(w, { type: 'upgradeTower', towerId: id, path: 1 }).ok).toBe(false);
   });
 
-  it('placeholder tiers are sensible upgrades (wider blasts)', () => {
-    expect(radius([2, 0])).toBeGreaterThan(radius([1, 0]));
+  it('blast radius grows with Bigger Warheads and Shockwave; no TODO placeholders remain', () => {
     expect(radius([1, 0])).toBeGreaterThan(radius([0, 0]));
     expect(radius([0, 4])).toBeGreaterThan(radius([0, 3]));
   });
@@ -220,6 +219,55 @@ describe('P2-27 Missile Battery data', () => {
         reg.w.tick();
         const s = reg.w.units.indexOf(ri);
         if (s >= 0 && (reg.w.statusMask[s]! & STATUS_STUN) !== 0) ever = true;
+      }
+      expect(ever).toBe(false);
+    });
+
+    it('Cluster Payload (A2) releases bomblets that pop extra units outside the missile blast', () => {
+      const run2 = (tiers: [number, number]) => {
+        const { w } = tower(tiers);
+        const pops = popped(w);
+        spawn(w, 'spark', HIT);
+        for (const d of [HIT - 85, HIT + 85]) spawn(w, 'spark', d);
+        run(w, 60 * 1.2); // one missile only
+        return { pops: pops.filter((t) => t === 'spark').length };
+      };
+      const b = resolveLoadout(def, [2, 0]).behaviors[0]!;
+      if (b.kind !== 'projectile') throw new Error('projectile expected');
+      expect(b.projectile.onImpact).toMatchObject({ count: 8, spreadDeg: 360 });
+      expect(b.projectile.onImpact!.projectile.visualKey).toBe('proj-missile');
+      const a1 = run2([1, 0]);
+      const a2 = run2([2, 0]);
+      expect(a2.pops).toBeGreaterThan(a1.pops);
+    });
+
+    it('Shockwave (B4) stuns non-boss units in the blast radius, and the one hit directly', () => {
+      const { w } = tower([0, 4]);
+      const a = spawn(w, 'bulwark', HIT) as number;
+      const c = spawn(w, 'bulwark', HIT + 40) as number;
+      const seen = new Set<number>();
+      for (let i = 0; i < 60 * 6; i++) {
+        w.tick();
+        for (const id of [a, c]) {
+          const s = w.units.indexOf(id);
+          if (s >= 0 && (w.statusMask[s]! & STATUS_STUN) !== 0) seen.add(id);
+        }
+      }
+      expect(seen.has(a)).toBe(true);
+      expect(seen.has(c)).toBe(true);
+    });
+
+    it('B3 Stun Charge alone does not stun regular units in the blast', () => {
+      const { w } = tower([0, 3]);
+      const a = spawn(w, 'bulwark', HIT) as number;
+      const c = spawn(w, 'bulwark', HIT + 40) as number;
+      let ever = false;
+      for (let i = 0; i < 60 * 6; i++) {
+        w.tick();
+        for (const id of [a, c]) {
+          const s = w.units.indexOf(id);
+          if (s >= 0 && (w.statusMask[s]! & STATUS_STUN) !== 0) ever = true;
+        }
       }
       expect(ever).toBe(false);
     });

@@ -11,10 +11,10 @@
  * - Path B (Reach): range, Fragmentation, Stun Charge (direct hit stuns bosses), Shockwave.
  * - Splash damage is declared explicitly in the base so tiers can patch it.
  * - Unlocks at player level 2 (PLAN §1.7) via `unlockLevel`.
- * - TODO(G2a-F4 sub-munition): A2 Cluster Payload needs a sub-munition primitive (secondary
- *   blasts at the impact). Placeholder: a bigger, wider blast.
- * - TODO(G2a-F4 splash onHit): B4 Shockwave needs `splash.onHit` (stun every unit in the impact
- *   radius). Placeholder: a much larger blast radius; the B3 boss stun stays direct-hit only.
+ * - A2 Cluster Payload: `projectile.onImpact` releases a ring of bomblets at each direct hit.
+ *   Bomblets reuse `proj-missile` (no smaller key in the manifest yet).
+ * - B4 Shockwave: stun appended to `splash.onHit` AND `projectile.onHit` (the directly hit unit
+ *   gets `onHit`, not `splash.onHit`). Own `stackKey` so it coexists with Stun Charge's boss stun.
  * - Bunker Buster only reaches bosses inside the tower's own range (G2a notes).
  */
 import { defineTower } from '../schemas';
@@ -63,14 +63,24 @@ export const missileBattery = defineTower({
           patch: { add: { 'behaviors.main.projectile.splash.radius': 15 } },
         },
         {
-          // TODO(G2a-F4 sub-munition): replace with a real cluster sub-munition.
           name: 'Cluster Payload',
-          description: 'Missiles scatter their payload over a wider area, catching more units.',
+          description: 'Each missile scatters a ring of bomblets where it lands.',
           cost: 450,
           patch: {
-            add: {
-              'behaviors.main.projectile.splash.radius': 10,
-              'behaviors.main.projectile.splash.pierce': 4,
+            set: {
+              'behaviors.main.projectile.onImpact': {
+                count: 8,
+                spreadDeg: 360,
+                projectile: {
+                  speed: 260,
+                  damage: { amount: 1, type: 'blast' },
+                  pierce: 1,
+                  lifetime: 0.35,
+                  radius: 5,
+                  splash: { radius: 22, pierce: 4 },
+                  visualKey: 'proj-missile',
+                },
+              },
             },
           },
         },
@@ -148,9 +158,8 @@ export const missileBattery = defineTower({
           },
         },
         {
-          // TODO(G2a-F4 splash onHit): add splash.onHit stun for everything in the radius.
           name: 'Shockwave',
-          description: 'Massive blasts that engulf a huge area.',
+          description: 'Massive blasts that engulf a huge area and stun everything they catch.',
           cost: 4800,
           xpRequired: 900,
           visualKey: 'tower-missile-b4',
@@ -158,6 +167,14 @@ export const missileBattery = defineTower({
             add: {
               'behaviors.main.projectile.splash.radius': 30,
               'behaviors.main.projectile.splash.pierce': 6,
+            },
+            append: {
+              'behaviors.main.projectile.splash.onHit': [
+                { status: 'stun', duration: 0.6, stackKey: 'shockwave' },
+              ],
+              'behaviors.main.projectile.onHit': [
+                { status: 'stun', duration: 0.6, stackKey: 'shockwave' },
+              ],
             },
           },
         },

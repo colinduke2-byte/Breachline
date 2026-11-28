@@ -335,3 +335,9 @@
   4. F9 test gaps: tighten the Refractor ramp assertion, and add the two-beams-one-unit case.
   5. Render: sub-munitions (`proj-bomblet`, `proj-flak-fragment`) and a hitscan tracer from `towerFx` 'chain'.
   6. matchContent: pass a round generator to sandbox matches (requests.md).
+
+## P2-40: Missile + Sniper placeholder tiers filled (sonnet-builder)
+- **Missile** (src/data/towers/missile.ts): A2 Cluster Payload is now `projectile.onImpact` (8 bomblets, 360 deg ring, `proj-missile`; a 6-ring never reached units on the lane, so 8 puts bomblets at 90 deg). B4 Shockwave appends a 0.6 s stun (`stackKey: shockwave`) to `splash.onHit` and `projectile.onHit`. B3 stays boss-only on the direct hit.
+- **Sniper** (src/data/towers/sniper.ts): B2 Burst Fire is a real `volley` (3 shots, 0.12 s apart) on the hitscan `chain` (jumps 0, confirmed). The interval multiplier is gone, so Burst Fire is a damage upgrade, not a rate one.
+- Removed the TODO(G2a-F4) comments. Tests: p2-26 (volley: 3 shots in one interval vs 1 at base) and p2-27 (Cluster pops units outside the blast; Shockwave stuns non-boss units in radius; Stun Charge alone does not).
+- TODO left: no smaller bomblet art key in the manifest; bomblets use `proj-missile` (ask Art for `proj-bomblet`).
