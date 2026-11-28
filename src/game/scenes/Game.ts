@@ -9,7 +9,12 @@ import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
 import { FixedStepper } from '../loop/stepper';
-import { buildMatchContent } from '../matchContent';
+import {
+  buildMatchContent,
+  matchConfigFromParams,
+  worldConfigFor,
+  type MatchConfig,
+} from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { SettingsPanel } from '../ui/settings';
@@ -67,8 +72,15 @@ export class GameScene extends Phaser.Scene {
   private portraitPaused = false;
   private cleanup: (() => void)[] = [];
 
+  /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
+  private matchConfig: MatchConfig | null = null;
+
   constructor() {
     super('Game');
+  }
+
+  init(data?: { config?: MatchConfig }): void {
+    this.matchConfig = data?.config ?? null;
   }
 
   create(): void {
@@ -81,6 +93,7 @@ export class GameScene extends Phaser.Scene {
     let seed = Number(params.get('seed') ?? NaN);
     if (!Number.isFinite(seed)) seed = Math.floor(Math.random() * 0x7fffffff);
 
+    const config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
     const content = buildMatchContent(standardContent, {
       finalRound: MATCH.finalRound,
       stressUnits: stress,
@@ -95,12 +108,7 @@ export class GameScene extends Phaser.Scene {
     this.port = new SimUiPort({
       createWorld: () =>
         createWorld(
-          {
-            content,
-            mapId: MATCH.mapId,
-            difficultyId: MATCH.difficultyId,
-            ...(MATCH.unlockAll ? {} : { unlocks: { unlockAll: false } }),
-          },
+          worldConfigFor(content, config, MATCH.unlockAll ? {} : { unlocks: { unlockAll: false } }),
           seed++ >>> 0,
         ),
       toastMs: FEEL.toastMs,
@@ -164,15 +172,16 @@ export class GameScene extends Phaser.Scene {
         this.port.restart();
         this.closeSettings();
       },
-      // TODO(menu): no menu scene exists yet (Phase 3); the panel shows a "later update" note.
-      onQuit: () => {},
+      onQuit: () => this.scene.start('Menu'),
     });
     this.hud = new Hud(this, this.port, {
       touch: this.touch,
       ghostAnchor: () => this.confirmAnchorPoint(),
       onSettings: () => this.toggleSettings(),
       isBlocked: () => this.settingsPanel.isOpen,
+      onMenu: () => this.scene.start('Menu'),
     });
+    if (config.mode === 'sandbox') this.scene.launch('Sandbox', { port: this.port });
     this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
 
     this.overlay = new FrameOverlay(this, params.get('debug') === '1');
@@ -378,6 +387,7 @@ export class GameScene extends Phaser.Scene {
   private shutdown(): void {
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
+    this.scene.stop('Sandbox');
     this.hud.destroy();
     this.settingsPanel.destroy();
     this.units.destroy();

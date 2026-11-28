@@ -328,7 +328,12 @@ export function createMockUiPort(): MockUiPort {
     round++;
     toast(`Round ${round - 1} cleared`);
     if (round > medium.finalRound) {
-      result = { won: true, roundReached: medium.finalRound, pops: totalPops };
+      result = {
+        won: true,
+        roundReached: medium.finalRound,
+        pops: totalPops,
+        canContinueFreeplay: true,
+      };
       phase = 'won';
     } else if (autoStart) startRound();
   }
@@ -417,6 +422,12 @@ export function createMockUiPort(): MockUiPort {
       }
       bump();
     },
+    continueFreeplay() {
+      // P2-23: the mock only clears the overlay
+      result = null;
+      phase = 'build';
+      bump();
+    },
     restart() {
       cash = medium.startCash;
       lives = medium.lives;
@@ -481,7 +492,12 @@ export function createMockUiPort(): MockUiPort {
       bump();
     },
     debugResult(won) {
-      result = { won, roundReached: won ? medium.finalRound : round, pops: totalPops + 4821 };
+      result = {
+        won,
+        roundReached: won ? medium.finalRound : round,
+        pops: totalPops + 4821,
+        canContinueFreeplay: won,
+      };
       phase = won ? 'won' : 'lost';
       bump();
     },

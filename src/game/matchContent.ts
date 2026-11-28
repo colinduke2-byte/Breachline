@@ -3,13 +3,80 @@
  * Pure (no Phaser, no DOM): unit-tested in tests/game/matchContent.test.ts.
  *
  * Overrides are applied to a COPY of the input; the data files are never edited:
- * - `finalRound`: Phase 1 ships 10 authored rounds while Medium's `finalRound` is 60, so the
- *   match would never be winnable. `'authored'` caps every difficulty at the authored count.
+ * - `finalRound`: a dev override. `'authored'` caps every difficulty at the authored round count;
+ *   the default `'data'` keeps each difficulty's own `finalRound` (40/60/80, P2-23): rounds past
+ *   the authored set come from the freeplay generator (`worldConfigFor`).
  * - `stressUnits` (dev, `?stress=N`): replaces round 1 with N tightly spaced units, for the
  *   frame-time check (PLAN §2.5 perf sanity).
  */
+import { createRoundGenerator } from '@data/roundgen';
 import type { GameContent, GameContentInput, RoundDef } from '@data/schemas';
 import { loadContent } from '@data/validate';
+import type { GameMode, WorldConfig } from '@sim/world';
+
+/** What the menus hand to the Game scene (P2-23). Challenges arrive in Phase 3. */
+export type MatchMode = Extract<GameMode, 'standard' | 'sandbox'>;
+
+export interface MatchConfig {
+  mapId: string;
+  difficultyId: string;
+  mode: MatchMode;
+}
+
+export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
+  mapId: 'dustfall-mine',
+  difficultyId: 'medium',
+  mode: 'standard',
+};
+
+/**
+ * Query flags that skip the menus and start a match directly (dev tools, e2e, deep links):
+ * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`.
+ */
+const DIRECT_FLAGS = ['seed', 'stress', 'debug', 'touch', 'map', 'difficulty', 'mode'];
+
+export function startsDirectly(params: URLSearchParams): boolean {
+  return params.get('scene') === 'game' || DIRECT_FLAGS.some((k) => params.has(k));
+}
+
+/** `?map=&difficulty=&mode=` (dev switches / deep links). Unknown values fall back to `base`. */
+export function matchConfigFromParams(
+  params: URLSearchParams,
+  content: Pick<GameContentInput, 'maps' | 'difficulties'>,
+  base: Readonly<MatchConfig> = DEFAULT_MATCH_CONFIG,
+): MatchConfig {
+  const map = params.get('map');
+  const diff = params.get('difficulty');
+  const mode = params.get('mode');
+  return {
+    mapId: map && (content.maps ?? []).some((m) => m.id === map) ? map : base.mapId,
+    difficultyId:
+      diff && (content.difficulties ?? []).some((d) => d.id === diff) ? diff : base.difficultyId,
+    mode: mode === 'sandbox' || mode === 'standard' ? mode : base.mode,
+  };
+}
+
+/**
+ * The `createWorld` config for a match: the mode, the freeplay round generator (the world asks
+ * it only for rounds past the authored set, so Standard reaches its real final round and
+ * Freeplay continues past it) and, in Sandbox, infinite cash and lives via the world's rule
+ * modifiers (no sim change needed).
+ */
+export function worldConfigFor(
+  content: GameContent,
+  cfg: Readonly<MatchConfig>,
+  extra: Partial<WorldConfig> = {},
+): WorldConfig {
+  return {
+    content,
+    mapId: cfg.mapId,
+    difficultyId: cfg.difficultyId,
+    mode: cfg.mode,
+    roundGenerator: createRoundGenerator(content.units),
+    ...(cfg.mode === 'sandbox' ? { rules: { infiniteCash: true, infiniteLives: true } } : {}),
+    ...extra,
+  };
+}
 
 export interface MatchContentOptions {
   finalRound?: 'authored' | 'data' | number;

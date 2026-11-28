@@ -55,6 +55,8 @@ export interface HudOptions {
   onSettings?: () => void;
   /** True while a modal (the settings panel) owns input: the HUD hotkeys are ignored. */
   isBlocked?: () => boolean;
+  /** P2-23: "Menu" button on the result overlay (the scene quits to the main menu). */
+  onMenu?: () => void;
 }
 
 const TARGET_LABEL: Record<TargetingModeVM, string> = {
@@ -802,8 +804,9 @@ export class Hud {
     );
     dim.setInteractive(); // swallows clicks on the play area
     c.add(dim);
+    const cont = r.won && r.canContinueFreeplay === true;
     const w = 520;
-    const h = 360;
+    const h = cont ? 460 : 380;
     const x = PLAY_AREA.w / 2 - w / 2;
     const y = GAME_HEIGHT / 2 - h / 2;
     const g = s.add.graphics();
@@ -843,11 +846,13 @@ export class Hud {
         )
         .setOrigin(0.5),
     );
+    const by = y + h - 92;
+    const half = 238;
     c.add(
       makeButton(s, {
-        x: PLAY_AREA.w / 2 - 140,
-        y: y + h - 104,
-        w: 280,
+        x: PLAY_AREA.w / 2 - half - 6,
+        y: by,
+        w: half,
         h: 68,
         label: 'Restart',
         fontSize: FS_BIG,
@@ -856,6 +861,34 @@ export class Hud {
         onClick: () => this.port.restart(),
       }),
     );
+    c.add(
+      makeButton(s, {
+        x: PLAY_AREA.w / 2 + 6,
+        y: by,
+        w: half,
+        h: 68,
+        label: 'Menu',
+        fontSize: FS_BIG,
+        fill: C.grey,
+        shade: 0x5b6577,
+        onClick: () => this.opts.onMenu?.(),
+      }),
+    );
+    if (cont) {
+      c.add(
+        makeButton(s, {
+          x: PLAY_AREA.w / 2 - half - 6,
+          y: by - 84,
+          w: half * 2 + 12,
+          h: 68,
+          label: 'Continue (Freeplay)',
+          fontSize: FS_BIG,
+          fill: C.green,
+          shade: C.greenDark,
+          onClick: () => this.port.continueFreeplay(),
+        }),
+      );
+    }
   }
 }
 

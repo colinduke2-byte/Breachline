@@ -16,8 +16,13 @@ export interface SettingsPanelOptions {
   store: SettingsStore;
   onResume: () => void;
   onRestart: () => void;
-  /** Quit to menu. There is no menu scene yet, so the scene may leave this a no-op. */
+  /** Quit to the main menu (P2-23). Unused in the `menu` context. */
   onQuit: () => void;
+  /**
+   * `pause` (default): in a match, Resume / Restart / Quit to menu. `menu` (P2-23): opened from
+   * the main menu, titled SETTINGS with a single Close button (calls `onResume`).
+   */
+  context?: 'pause' | 'menu';
 }
 
 type Container = Phaser.GameObjects.Container;
@@ -26,8 +31,6 @@ export class SettingsPanel {
   private root: Container | null = null;
   private dragging: { move: (x: number) => void } | null = null;
   private readonly redraws: (() => void)[] = [];
-  private note: Phaser.GameObjects.Text | null = null;
-  private noteTimer: Phaser.Time.TimerEvent | null = null;
   private readonly offStore: () => void;
 
   constructor(
@@ -42,6 +45,11 @@ export class SettingsPanel {
     scene.input.on('pointerupoutside', this.endDrag, this);
   }
 
+  /** Horizontal centre: the play area in a match, the whole screen from the main menu. */
+  private get cx(): number {
+    return this.opts.context === 'menu' ? 800 : U.centerX;
+  }
+
   get isOpen(): boolean {
     return this.root !== null;
   }
@@ -52,9 +60,6 @@ export class SettingsPanel {
   }
 
   close(): void {
-    this.noteTimer?.remove();
-    this.noteTimer = null;
-    this.note = null;
     this.dragging = null;
     this.redraws.length = 0;
     this.root?.destroy();
@@ -84,7 +89,7 @@ export class SettingsPanel {
   private build(): void {
     const s = this.scene;
     const { w, h } = U.panel;
-    const x0 = U.centerX - w / 2;
+    const x0 = this.cx - w / 2;
     const y0 = U.centerY - h / 2;
     const root = s.add.container(0, 0).setDepth(U.depth).setScrollFactor(0);
     this.root = root;
@@ -105,7 +110,7 @@ export class SettingsPanel {
 
     root.add(
       s.add
-        .text(U.centerX, y0 + 44, 'PAUSED', {
+        .text(this.cx, y0 + 44, this.opts.context === 'menu' ? 'SETTINGS' : 'PAUSED', {
           fontFamily: FONT,
           fontSize: '48px',
           fontStyle: 'bold',
@@ -146,13 +151,14 @@ export class SettingsPanel {
         y: by,
         w: bw,
         h: U.buttonH,
-        label: 'Resume',
+        label: this.opts.context === 'menu' ? 'Close' : 'Resume',
         fontSize: FS_BIG,
         fill: C.green,
         shade: C.greenDark,
         onClick: () => this.opts.onResume(),
       }),
     );
+    if (this.opts.context === 'menu') return;
     const half = (bw - 12) / 2;
     root.add(
       makeButton(s, {
@@ -175,24 +181,9 @@ export class SettingsPanel {
         label: 'Quit to menu',
         fill: C.grey,
         shade: 0x5b6577,
-        onClick: () => {
-          // TODO(menu): there is no menu scene yet (Phase 3). The scene decides what Quit does.
-          this.opts.onQuit();
-          this.showNote('Main menu arrives in a later update');
-        },
+        onClick: () => this.opts.onQuit(),
       }),
     );
-    this.note = s.add
-      .text(U.centerX, y0 + h - 22, '', textStyle(FS_BODY, T.orange, false))
-      .setOrigin(0.5);
-    root.add(this.note);
-  }
-
-  private showNote(text: string): void {
-    if (!this.note) return;
-    this.note.setText(text);
-    this.noteTimer?.remove();
-    this.noteTimer = this.scene.time.delayedCall(U.noteMs, () => this.note?.setText(''));
   }
 
   private label(root: Container, x: number, y: number, text: string): void {

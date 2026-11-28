@@ -16,7 +16,6 @@ export const SETTINGS_UI = {
   /** Every control is at least this tall (PLAN §1.12: >= 44 px). */
   minTouch: 56,
   buttonH: 64,
-  noteMs: 2200,
   dimColor: 0x05070d,
   dimAlpha: 0.75,
 } as const;
