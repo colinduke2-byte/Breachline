@@ -15,6 +15,7 @@ import { pulseTurret } from './towers/pulse';
 // towers (Wave 2.1) imports: one line per tower, keep sorted
 import { droneBay } from './towers/drone';
 import { oreExtractor } from './towers/ore';
+import { scatterNode } from './towers/scatter';
 // end towers (Wave 2.1) imports
 import { units } from './units';
 
@@ -33,6 +34,7 @@ export const standardContent: GameContentInput = {
   towers: [
     pulseTurret,
     // towers (Wave 2.1): one line per tower, in PLAN §1.4 order
+    scatterNode,
     droneBay,
     oreExtractor,
     // end towers (Wave 2.1)
