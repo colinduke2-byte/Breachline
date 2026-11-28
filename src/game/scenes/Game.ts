@@ -9,7 +9,7 @@ import { MATCH_DISCARD_TEXT, restoreMatch, type MatchProgress } from '@meta/matc
 import type { MatchEndSummary } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
-import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
+import { worldInputsFor } from '@meta/worldInputs';
 import { DEPTHS, FEEL, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
@@ -18,9 +18,11 @@ import { FixedStepper } from '../loop/stepper';
 import {
   buildMatchContent,
   matchConfigFromParams,
+  matchConfigFromSave,
+  withLoadoutInputs,
   worldConfigFor,
+  type LoadoutInputs,
   type MatchConfig,
-  type MatchMode,
 } from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
@@ -132,13 +134,7 @@ export class GameScene extends Phaser.Scene {
     // P3-01 resume: the saved config wins over menu/query picks.
     const save = this.resume ? meta.matchSave : null;
     let config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
-    if (save && (save.config.mode === 'standard' || save.config.mode === 'sandbox')) {
-      config = {
-        mapId: save.config.mapId,
-        difficultyId: save.config.difficultyId,
-        mode: save.config.mode as MatchMode,
-      };
-    }
+    if (save) config = matchConfigFromSave(save.config); // P3-34: includes the challenge
     const content = buildMatchContent(standardContent, {
       finalRound: MATCH.finalRound,
       stressUnits: stress,
@@ -152,19 +148,20 @@ export class GameScene extends Phaser.Scene {
     // P3-01: each world is either the resumed save (first world only) or a new match whose
     // inputs come from the profile (unlocks, tower XP, research, Support Drops).
     let pendingResume = save && save.config.mode === config.mode ? save : null;
-    let inputs: MetaWorldInputs = {};
+    let inputs: LoadoutInputs = {};
     let progress: MatchProgress | undefined;
     let discardText: string | null = null;
-    const makeWorld = (inp: MetaWorldInputs, s: number): World =>
+    const makeWorld = (inp: LoadoutInputs, s: number): World =>
       createWorld(worldConfigFor(content, config, inp), s);
     const nextWorld = (): World => {
       progress = undefined;
       if (pendingResume) {
         const sv = pendingResume;
         pendingResume = null;
-        const r = restoreMatch(sv, (s) => makeWorld(sv.inputs, s));
+        const saved: LoadoutInputs = { hero: null, ...sv.inputs }; // pre-Loadout saves: no hero
+        const r = restoreMatch(sv, (s) => makeWorld(saved, s));
         if (r.ok) {
-          inputs = sv.inputs;
+          inputs = saved;
           progress = sv.progress;
           return r.world;
         }
@@ -173,7 +170,11 @@ export class GameScene extends Phaser.Scene {
       }
       this.session?.abandon(); // Restart: the running match is given up (nothing paid)
       meta.beginNewMatch(); // a stale save this match replaces
-      inputs = worldInputsFor(meta.profile, content, config.mode, this.settings.get());
+      // P3-34: the Loadout's hero and Support Drops on top of the profile's inputs.
+      inputs = withLoadoutInputs(
+        worldInputsFor(meta.profile, content, config.mode, this.settings.get()),
+        config,
+      );
       return makeWorld(inputs, seed++ >>> 0);
     };
 
@@ -243,7 +244,12 @@ export class GameScene extends Phaser.Scene {
         this.session?.detach();
         this.matchSummary = null;
         this.session = new MatchSession(meta, {
-          config: { mapId: config.mapId, difficultyId: config.difficultyId, mode: config.mode },
+          config: {
+            mapId: config.mapId,
+            difficultyId: config.difficultyId,
+            mode: config.mode,
+            ...(config.challengeId !== undefined ? { challengeId: config.challengeId } : {}),
+          },
           inputs,
           autosave: config.mode !== 'sandbox' && stress === 0,
           ...(progress ? { progress } : {}),

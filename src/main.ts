@@ -4,6 +4,7 @@ import { BootScene } from '@game/scenes/Boot';
 import { GameScene } from '@game/scenes/Game';
 import { HudPreviewScene } from '@game/scenes/HudPreview';
 import { ViewPreviewScene } from './dev/ViewPreview';
+import { LoadoutScene } from '@game/scenes/Loadout';
 import { MapSelectScene } from '@game/scenes/MapSelect';
 import { MenuScene } from '@game/scenes/Menu';
 import { ResearchScene } from '@game/scenes/Research';
@@ -35,6 +36,7 @@ const game = new Phaser.Game({
           BootScene,
           MenuScene,
           MapSelectScene,
+          LoadoutScene,
           GameScene,
           SandboxScene,
           ResearchScene,

@@ -12,15 +12,64 @@
 import { createRoundGenerator } from '@data/roundgen';
 import type { GameContent, GameContentInput, RoundDef } from '@data/schemas';
 import { loadContent } from '@data/validate';
+import type { MetaWorldInputs } from '@meta/worldInputs';
 import type { GameMode, WorldConfig } from '@sim/world';
 
-/** What the menus hand to the Game scene (P2-23). Challenges arrive in Phase 3. */
-export type MatchMode = Extract<GameMode, 'standard' | 'sandbox'>;
+/** What the menus hand to the Game scene (P2-23); P3-34 adds Challenges. */
+export type MatchMode = GameMode;
 
 export interface MatchConfig {
   mapId: string;
   difficultyId: string;
   mode: MatchMode;
+  /** P3-34: the Challenge being played (mode 'challenge'; `difficultyId` is its difficulty). */
+  challengeId?: string;
+  /** P3-34 Loadout pick: a hero id, null = No hero, absent = any hero (dev / direct start). */
+  heroId?: string | null;
+  /** P3-34 Loadout pick: Support Drops brought, id -> count. Absent = everything owned. */
+  drops?: Record<string, number>;
+}
+
+/** Meta inputs plus the Loadout's hero pick; `hero` is a `WorldConfig` field, so it flows through `extra`. */
+export type LoadoutInputs = MetaWorldInputs & { hero?: string | null };
+
+/**
+ * Applies the Loadout to the profile's world inputs: the Support Drops brought (never more than
+ * owned) and the hero pick (old saves have none: the restore path adds `hero: null`). Sandbox inputs stay `{}`. TODO(P3-34): the hero rides in the saved
+ * `inputs` (the save keeps raw JSON); see docs/requests.md for a typed field.
+ */
+export function withLoadoutInputs(
+  inputs: Readonly<MetaWorldInputs>,
+  cfg: Readonly<MatchConfig>,
+): LoadoutInputs {
+  if (cfg.mode === 'sandbox') return { ...inputs };
+  const out: LoadoutInputs = { ...inputs };
+  if (cfg.drops && inputs.supportDropInventory) {
+    const inv: Record<string, number> = {};
+    for (const [id, owned] of Object.entries(inputs.supportDropInventory)) {
+      const n = Math.min(owned, Math.floor(cfg.drops[id] ?? 0));
+      if (n > 0) inv[id] = n;
+    }
+    out.supportDropInventory = inv;
+  }
+  // No pick (direct start, `?scene=game`) = no hero: omitting `hero` would offer every hero card.
+  out.hero = cfg.heroId ?? null;
+  return out;
+}
+
+/** A saved match's config back into a `MatchConfig` (the hero comes from the saved inputs). */
+export function matchConfigFromSave(c: {
+  mapId: string;
+  difficultyId: string;
+  mode: MatchMode;
+  challengeId?: string;
+}): MatchConfig {
+  return {
+    mapId: c.mapId,
+    difficultyId: c.difficultyId,
+    mode: c.mode,
+    ...(c.challengeId !== undefined ? { challengeId: c.challengeId } : {}),
+  };
 }
 
 export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
@@ -31,28 +80,59 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
 
 /**
  * Query flags that skip the menus and start a match directly (dev tools, e2e, deep links):
- * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`.
+ * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`, `challenge`, `hero` (dev: a hero id).
  */
-const DIRECT_FLAGS = ['seed', 'stress', 'debug', 'touch', 'map', 'difficulty', 'mode'];
+const DIRECT_FLAGS = [
+  'seed',
+  'stress',
+  'debug',
+  'touch',
+  'map',
+  'difficulty',
+  'mode',
+  'challenge',
+  'hero',
+];
 
 export function startsDirectly(params: URLSearchParams): boolean {
   return params.get('scene') === 'game' || DIRECT_FLAGS.some((k) => params.has(k));
 }
 
-/** `?map=&difficulty=&mode=` (dev switches / deep links). Unknown values fall back to `base`. */
+/**
+ * `?map=&difficulty=&mode=&challenge=` (dev switches / deep links). Unknown values fall back to
+ * `base`. A known `challenge` id wins: mode 'challenge' on that challenge's difficulty.
+ */
 export function matchConfigFromParams(
   params: URLSearchParams,
-  content: Pick<GameContentInput, 'maps' | 'difficulties'>,
+  content: Pick<GameContentInput, 'maps' | 'difficulties' | 'challenges' | 'heroes'>,
   base: Readonly<MatchConfig> = DEFAULT_MATCH_CONFIG,
 ): MatchConfig {
   const map = params.get('map');
   const diff = params.get('difficulty');
   const mode = params.get('mode');
+  const challenge = (content.challenges ?? []).find((c) => c.id === params.get('challenge'));
+  const heroParam = params.get('hero');
+  const heroId = (content.heroes ?? []).find((h) => h.id === heroParam)?.id;
+  const mapId = map && (content.maps ?? []).some((m) => m.id === map) ? map : base.mapId;
+  if (challenge)
+    return {
+      mapId,
+      difficultyId: challenge.difficulty,
+      mode: 'challenge',
+      challengeId: challenge.id,
+      ...(heroId ? { heroId } : {}),
+    };
   return {
-    mapId: map && (content.maps ?? []).some((m) => m.id === map) ? map : base.mapId,
+    mapId,
+    ...(heroId ? { heroId } : {}),
     difficultyId:
       diff && (content.difficulties ?? []).some((d) => d.id === diff) ? diff : base.difficultyId,
-    mode: mode === 'sandbox' || mode === 'standard' ? mode : base.mode,
+    mode:
+      mode === 'sandbox' || mode === 'standard'
+        ? mode
+        : base.mode === 'challenge'
+          ? 'standard'
+          : base.mode,
   };
 }
 
@@ -76,6 +156,7 @@ export function worldConfigFor(
     mapId: cfg.mapId,
     difficultyId: cfg.difficultyId,
     mode: cfg.mode,
+    ...(cfg.challengeId !== undefined ? { challenge: cfg.challengeId } : {}),
     roundGenerator: createRoundGenerator(content.units),
     ...(cfg.mode === 'sandbox' ? { rules: { infiniteCash: true, infiniteLives: true } } : {}),
     ...extra,

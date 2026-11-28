@@ -1,19 +1,27 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { difficulties } from '@data/difficulties';
-import { dustfallMine, rimeholmColony, standardContent, verdantHollow } from '@data/standard';
-import { PROGRESSION } from '@meta/progression';
+import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
+import { PROGRESSION, medalEarned } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import type { MapDef } from '@data/schemas';
+import type { Profile } from '@meta/schema';
 import { GAME_WIDTH } from '../layout';
 import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { drawChallengeList } from '../ui/loadout/ChallengeList';
+import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
 import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { defaultLoadoutContent } from './Loadout';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 
-/** Map cards, difficulty and mode picks, then Start (P2-23). Everything is unlocked until Phase 3. */
+/**
+ * Map cards, difficulty and mode picks, then Start (P2-23). Start opens the Loadout (P3-34), Sandbox
+ * goes straight to the match. The Challenges button opens the challenge list once the map's
+ * Challenges are unlocked; picking one goes to the Loadout with that challenge applied.
+ */
 const MAPS: readonly MapDef[] = [dustfallMine, verdantHollow, rimeholmColony];
 
 const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
@@ -45,6 +53,9 @@ export class MapSelectScene extends Phaser.Scene {
   /** P3-22: the Challenges line shown after pressing the Challenges button. */
   private challengeNote: string | null = null;
   private token = 0;
+  /** P3-34: the Challenge list is open. */
+  private challengesOpen = false;
+  private content: LoadoutContent = defaultLoadoutContent();
 
   constructor() {
     super('MapSelect');
@@ -52,6 +63,7 @@ export class MapSelectScene extends Phaser.Scene {
 
   create(): void {
     this.cfg = { ...remembered };
+    this.challengesOpen = false;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
@@ -83,7 +95,9 @@ export class MapSelectScene extends Phaser.Scene {
 
   private start(): void {
     remembered = { ...this.cfg };
-    this.scene.start('Game', { config: { ...this.cfg } });
+    // Sandbox has no loadout (infinite everything, no meta inputs).
+    if (this.cfg.mode === 'sandbox') this.scene.start('Game', { config: { ...this.cfg } });
+    else this.scene.start('Loadout', { config: { ...this.cfg }, content: this.content });
   }
 
   private set(patch: Partial<MatchConfig>): void {
@@ -236,8 +250,7 @@ export class MapSelectScene extends Phaser.Scene {
     // P3-22: Challenges entry. Locked until a Medium win on the map; the list itself is P3-23.
     const map = MAPS.find((m) => m.id === this.cfg.mapId) ?? MAPS[0];
     const diffName = difficulties.find((d) => d.id === PROGRESSION.challengeUnlockDifficulty)?.name;
-    const available =
-      (standardContent as { challenges?: readonly unknown[] }).challenges?.length ?? 0;
+    const available = this.content.challenges.length;
     const entry = profile
       ? challengeEntry(profile, map?.id ?? '', map?.name ?? '', diffName ?? 'Medium', available)
       : null;
@@ -255,7 +268,11 @@ export class MapSelectScene extends Phaser.Scene {
         shade: challengeOn ? C.orangeDark : C.ink,
         dim: locked,
         onClick: () => {
-          this.challengeNote = entry?.text ?? 'Loading your profile...';
+          if (profile && entry?.unlocked && available > 0) {
+            this.challengesOpen = true;
+          } else {
+            this.challengeNote = entry?.text ?? 'Loading your profile...';
+          }
           this.render();
         },
       }),
@@ -306,5 +323,38 @@ export class MapSelectScene extends Phaser.Scene {
         onClick: () => this.start(),
       }),
     );
+    if (this.challengesOpen && profile) this.challengeList(profile, map);
+  }
+
+  /** P3-34: the Challenge list over the screen. */
+  private challengeList(
+    profile: Pick<Profile, 'medals'>,
+    map: MapDef | undefined,
+  ): void {
+    const mapId = map?.id ?? '';
+    const diffName = (id: string): string => difficulties.find((d) => d.id === id)?.name ?? id;
+    drawChallengeList(this, this.ui, {
+      mapName: map?.name ?? '',
+      rows: challengeRows(this.content.challenges, diffName),
+      won: (challengeId) =>
+        medalEarned(profile, {
+          mapId,
+          difficultyId: '',
+          mode: 'challenge',
+          challengeId,
+        }) !== null,
+      onPick: (row) => {
+        remembered = { ...this.cfg };
+        this.challengesOpen = false;
+        this.scene.start('Loadout', {
+          config: challengeConfig(mapId, row.challenge),
+          content: this.content,
+        });
+      },
+      onClose: () => {
+        this.challengesOpen = false;
+        this.render();
+      },
+    });
   }
 }
