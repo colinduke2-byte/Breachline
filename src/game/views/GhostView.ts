@@ -48,7 +48,7 @@ export class GhostView {
   }
 
   draw(
-    def: TowerDef | null,
+    def: Pick<TowerDef, 'id' | 'base' | 'footprint' | 'visualKey'> | null, // P3-02: towers and heroes
     pos: { x: number; y: number } | null,
     check: CommandResult | null,
   ): void {

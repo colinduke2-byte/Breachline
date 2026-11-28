@@ -38,6 +38,7 @@ export const PLACEMENT_TEXT: Readonly<Record<PlacementIssue, string>> = {
   blocked: 'Something is in the way',
   padOnly: 'Build pads only',
   overlapsTower: 'Too close to another tower',
+  offTrack: 'Drop it on the track', // P3-02
 };
 
 /** Toast text for a rejection (placement issues get the more specific line). */

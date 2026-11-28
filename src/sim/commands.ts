@@ -21,7 +21,19 @@ export type Command =
   | { type: 'setSpeed'; speed: number }
   | { type: 'setAutoStart'; enabled: boolean }
   | { type: 'useSupportDrop'; dropId: string; x?: number; y?: number }
+  /**
+   * P3-02: place the match's hero like a tower (`commandResult.entityId` = its id, a tower id).
+   * Rejected `heroAlreadyPlaced` after the first hero of the match (even if it was sold),
+   * `unknownTower`, `towerLocked` (not the `WorldConfig.hero` pick, player level, or rule
+   * `heroesDisabled`), `invalidPlacement`, `insufficientCash`.
+   */
   | { type: 'placeHero'; heroType: string; x: number; y: number }
+  /**
+   * P3-02: buy exactly the XP the hero `towerId` needs for its next level (price: src/sim/heroes.ts
+   * `heroXpPrice`). `towerNotFound` (or not a hero), `maxTier` at max level, `invalidCommand`
+   * without `rules.hero`, `insufficientCash`.
+   */
+  | { type: 'buyHeroXp'; towerId: number }
   /** Manual collection on an economy tower: delivers `SIGNAL_COLLECT` to its behaviors. */
   | { type: 'collectTower'; towerId: number }
   /** After a standard-mode win: keep playing past the final round (phase won → build). */
@@ -77,7 +89,14 @@ export type RejectReason =
   | 'invalidCommand';
 
 /** Detail for `invalidPlacement` so the ghost can explain itself. */
-export type PlacementIssue = 'outOfBounds' | 'onPath' | 'blocked' | 'padOnly' | 'overlapsTower';
+export type PlacementIssue =
+  | 'outOfBounds'
+  | 'onPath'
+  | 'blocked'
+  | 'padOnly'
+  | 'overlapsTower'
+  /** P3-02: a track hazard's point is not on a ground lane. */
+  | 'offTrack';
 
 export type CommandResult =
   { ok: true } | { ok: false; reason: RejectReason; detail?: PlacementIssue };

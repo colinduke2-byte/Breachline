@@ -18,7 +18,8 @@
  *      pipeline, expiry
  *   7. round phase only: status ticks (burn damage, expiry; P2-01 src/sim/status.ts) and regen
  *      growth (P2-02 `stepRegen`), then units move (× the status speed factor × the freeplay
- *      speed scale); leaks cost lives; lives ≤ 0 → `gameLost`
+ *      speed scale); leaks cost lives; lives ≤ 0 → `gameLost`. P3-02: a unit crossing a track
+ *      hazard takes its hit as it moves; then spent / expired hazards are removed
  *   8. compact the unit store and the projectile pool (dead removed; survivors keep their order)
  *   9. round phase only: round end check → bonus cash, `roundEnded`, maybe `gameWon`
  *  10. aggregated pop `cashChanged`, `tick++`, flush events
@@ -67,6 +68,34 @@
  *     unitLeaked, projectileFired (muzzle flash), bossDamaged, towerPlaced/Upgraded/Sold,
  *     towerFx (P2-01: chain segments, beams, ramp beams each tick, pulse rings), ...
  * A unit or projectile that disappears between two ticks was removed: the events say why.
+ *
+ *   P3-02 additions:
+ *   world.state.hazards                live track hazards (Spike Strips): x, y, dirX/dirY (lane
+ *     direction: rotate the sprite to it), popsLeft, left; draw with
+ *     `world.content.variants.hazards[h.spec].visualKey`. Events hazardPlaced / hazardRemoved.
+ *   heroes                             entries of `towerList()` with `state.hero` set ({ level,
+ *     xp }); `state.type` is the hero id (`world.content.heroes.get(type)` → visualKey,
+ *     portraitKey). `towerPlaced` / `towerSold` fire for them too; `heroLeveled` on level ups.
+ *   world.challenge                    the ChallengeDef being played, or null (banner text).
+ *   events statusApplied / projectileImpact   audio and FX triggers (see src/sim/events.ts).
+ *
+ * ── Match config from the meta layer (P3-02; `WorldConfig`, for P3-01) ──────────────────────
+ *   unlocks               { unlockAll, playerLevel, towerXp }: player level gates towers
+ *                         (`unlockLevel`) and heroes; `towerXp[towerType]` gates upgrade tiers
+ *                         (`xpRequired`); `unlockAll` skips both. Omitted = everything unlocked.
+ *   research              owned research node ids (`content.research`), any order. Effects:
+ *                         towerBuff, startCash, startLives, livesPerRound, roundBonus (see
+ *                         `ResearchEffectSchema`). The world does NOT check `requires` or
+ *                         points: the meta layer passes a legal set. Unknown id → throws.
+ *   supportDropInventory  dropId → how many the player owns. Uses this match = min(owned,
+ *                         `maxPerMatch`). `world.state.supportDropsUsed[dropId]` (and the
+ *                         `supportDropUsed` events) say how many to take off the profile.
+ *   hero                  the hero picked on the loadout screen: an id, null = "No hero",
+ *                         omitted = any hero in the content (dev, tests, sandbox).
+ *   challenge             a ChallengeDef id: mode becomes 'challenge' (passing another mode
+ *                         throws), `difficultyId` must equal the challenge's difficulty (throws
+ *                         otherwise), and its rules apply under `rules` (fields in `rules` win).
+ *   Per-tower pops for tower XP: `towerList()[i].state.pops` (and `layerPopped.towerId`).
  */
 import { tierIndex, type Tiers } from '@data/patch';
 import {
@@ -89,6 +118,18 @@ import {
   type TowerLoadout,
 } from '@data/schemas';
 import { createDefaultRegistry } from './behaviors';
+// P3-02
+import type { ChallengeDef, HeroDef } from '@data/schemas';
+import { snapToTrack, type HazardState } from './hazards';
+import {
+  heroLevelFor,
+  heroXpForCash,
+  heroXpForRound,
+  heroXpPrice,
+  heroXpToNext,
+  type HeroInstanceState,
+} from './heroes';
+// end P3-02
 import { writeDrones, type DroneState } from './behaviors/drone'; // P2-02
 import type { BehaviorRegistry } from './behaviors/registry';
 import {
@@ -200,9 +241,19 @@ export interface WorldConfig {
   /**
    * P2-01: research node ids owned by the player (`content.research`). Their `towerBuff` effects
    * become permanent buffs (source -1) and `startCash` adds to the starting cash. A node with
-   * `livesPerRound` throws for now (Phase 3).
+   * P3-02: every effect kind runs (see the "Match config" section of the header).
    */
   research?: readonly string[];
+  /**
+   * P3-02: the hero picked for this match (loadout screen). An id = only that hero may be placed;
+   * null = no hero; omitted = any hero in the content.
+   */
+  hero?: string | null;
+  /**
+   * P3-02: a `content.challenges` id. Sets mode 'challenge' and layers the challenge's rules
+   * under `rules`. `difficultyId` must be the challenge's difficulty.
+   */
+  challenge?: string;
 }
 
 /**
@@ -261,6 +312,11 @@ export interface TowerState {
    * `variants.towers[type].table[tierIndex][variant]`. Absent (old snapshots) = 0.
    */
   variant?: number;
+  /**
+   * P3-02: set only on a hero (`type` = the hero id; its loadout is
+   * `variants.heroes[type].table[level - 1][variant]`, `tiers` stay [0, 0]). src/sim/heroes.ts.
+   */
+  hero?: HeroInstanceState;
 }
 
 /** All serializable match state except units and RNG (stored alongside in the snapshot). */
@@ -303,6 +359,10 @@ export interface WorldState {
    * Always in [0, 1).
    */
   popCarry: number;
+  /** P3-02: live track hazards in laying order (src/sim/hazards.ts). Absent in old snapshots. */
+  hazards: HazardState[];
+  /** P3-02: next hazard id (never reused in a match). */
+  nextHazardId: number;
 }
 
 export interface QueuedCommand {
@@ -386,8 +446,11 @@ class TowerRuntime implements TowerSelf {
   // end P2-01
   constructor(
     public state: TowerState,
-    public compiled: CompiledTower,
+    /** The tower type; null for a hero (P3-02: see `hero`). */
+    public compiled: CompiledTower | null,
     public loadout: TowerLoadout,
+    /** P3-02: the hero def when this instance is a hero, else null. */
+    public readonly hero: HeroDef | null = null,
   ) {}
   get id(): number {
     return this.state.id;
@@ -408,10 +471,16 @@ class TowerRuntime implements TowerSelf {
     return this.state.tiers;
   }
   get footprint(): number {
-    return this.compiled.def.footprint;
+    return this.hero ? this.hero.footprint : (this.compiled as CompiledTower).def.footprint;
   }
-  get category(): TowerCategory {
-    return this.compiled.def.category; // P2-01 (selectors)
+  get category(): TowerCategory | null {
+    return this.hero ? null : (this.compiled as CompiledTower).def.category; // P3-02 heroes: none
+  }
+  /** P3-02: allowed targeting modes (tower or hero def). */
+  get targetingModes(): readonly TargetingMode[] {
+    return this.hero
+      ? this.hero.targetingModes
+      : (this.compiled as CompiledTower).def.targetingModes;
   }
 }
 
@@ -420,6 +489,8 @@ export class World {
   readonly mode: GameMode;
   readonly ruleMods: RuleModifiers;
   readonly unlocks: Unlocks;
+  /** P3-02: the challenge being played (`WorldConfig.challenge`), or null. */
+  readonly challenge: ChallengeDef | null;
   readonly seed: number;
   readonly events = new EventQueue();
 
@@ -457,6 +528,12 @@ export class World {
   private readonly statusHost: StatusHost;
   /** Permanent research buffs (source -1), in node order. */
   private readonly research: { selector: TowerSelector; buff: Buff }[] = [];
+  // P3-02: summed research effects
+  private researchLivesPerRound = 0;
+  private researchRoundBonus = 0;
+  /** Hero ids `placeHero` accepts this match (before `heroPlaced`, unlocks and rules). */
+  private readonly heroPick: readonly string[];
+  // end P3-02
   /** Units picked by an ability area (command time). */
   private areaBuf = new Int32Array(256);
   // end P2-01
@@ -487,8 +564,32 @@ export class World {
   constructor(config: WorldConfig, seed: number) {
     this.seed = seed >>> 0;
     this.content = compileContent(config.content, config.mapId, config.difficultyId);
-    this.mode = config.mode ?? 'standard';
-    this.ruleMods = RuleModifiersSchema.parse(config.rules ?? {});
+    // P3-02: challenge = mode 'challenge' + its rules under config.rules
+    this.challenge = null;
+    if (config.challenge !== undefined) {
+      const ch = config.content.challenges.find((c) => c.id === config.challenge);
+      if (!ch) throw new Error(`unknown challenge "${config.challenge}"`);
+      if (ch.difficulty !== config.difficultyId) {
+        throw new Error(
+          `challenge "${ch.id}" is played on "${ch.difficulty}", not "${config.difficultyId}"`,
+        );
+      }
+      if (config.mode !== undefined && config.mode !== 'challenge') {
+        throw new Error(`challenge "${ch.id}" needs mode 'challenge', got '${config.mode}'`);
+      }
+      this.challenge = ch;
+    }
+    this.mode = config.mode ?? (this.challenge ? 'challenge' : 'standard');
+    this.ruleMods = RuleModifiersSchema.parse({ ...this.challenge?.rules, ...config.rules });
+    this.heroPick =
+      config.hero === undefined
+        ? [...this.content.heroes.keys()]
+        : config.hero === null
+          ? []
+          : [config.hero];
+    if (typeof config.hero === 'string' && !this.content.heroes.has(config.hero)) {
+      throw new Error(`unknown hero "${config.hero}"`);
+    }
     this.unlocks = {
       unlockAll: config.unlocks?.unlockAll ?? config.unlocks === undefined,
       playerLevel: config.unlocks?.playerLevel ?? 1,
@@ -512,14 +613,34 @@ export class World {
       },
     };
     let researchCash = 0;
+    let researchLives = 0;
     for (const id of config.research ?? []) {
       const node = config.content.research.find((r) => r.id === id);
       if (!node) throw new Error(`unknown research node "${id}"`);
       for (const e of node.effects) {
-        if (e.effect === 'towerBuff') this.research.push({ selector: e.selector, buff: e.buff });
-        else if (e.effect === 'startCash') researchCash += e.add;
-        else throw new Error(`research "${id}": effect "${e.effect}" is Phase 3`);
+        switch (e.effect) {
+          case 'towerBuff':
+            this.research.push({ selector: e.selector, buff: e.buff });
+            break;
+          case 'startCash':
+            researchCash += e.add;
+            break;
+          // P3-02
+          case 'startLives':
+            researchLives += e.add;
+            break;
+          case 'livesPerRound':
+            this.researchLivesPerRound += e.add;
+            break;
+          case 'roundBonus':
+            this.researchRoundBonus += e.add;
+            break;
+        }
       }
+    }
+    if (this.ruleMods.noLifeGain) {
+      researchLives = 0;
+      this.researchLivesPerRound = 0;
     }
     // end P2-01
     // P2-02
@@ -536,7 +657,7 @@ export class World {
       epoch: 0,
       freeplay: false,
       cash: d.startCash + researchCash,
-      lives: this.ruleMods.livesOverride ?? d.lives,
+      lives: this.ruleMods.livesOverride ?? d.lives + researchLives, // P3-02 startLives
       speed: this.content.rules.speeds[0] ?? 1,
       autoStart: this.ruleMods.forceAutoStart,
       autoStartTick: -1,
@@ -553,6 +674,8 @@ export class World {
       heroPlaced: false,
       timed: [],
       popCarry: 0, // G2a F3
+      hazards: [], // P3-02
+      nextHazardId: 1,
     };
   }
 
@@ -591,6 +714,30 @@ export class World {
   /** `ProjectileView.visual` → visual key (atlas frame). */
   get projectileVisualKeys(): readonly string[] {
     return this.content.projectileVisualKeys;
+  }
+
+  /** P3-02: the Support Drops the player brought (`WorldConfig.supportDropInventory`). */
+  get supportDropInventory(): Readonly<Record<string, number>> {
+    return this.inventory;
+  }
+
+  /**
+   * P3-02: hero ids this match may place (the `WorldConfig.hero` pick; empty with rule
+   * `heroesDisabled`). Player-level locks and `state.heroPlaced` still apply (`check` it).
+   */
+  get heroChoices(): readonly string[] {
+    return this.ruleMods.heroesDisabled ? [] : this.heroPick;
+  }
+
+  /**
+   * P3-02: price of `buyHeroXp` for hero `towerId` now (the XP to its next level), or null (not
+   * a hero, max level, no `rules.hero`). UI preview; the command re-checks it.
+   */
+  heroXpPrice(towerId: number): number | null {
+    const t = this.findTower(towerId);
+    if (!t?.hero || !t.state.hero) return null;
+    const c = this.content;
+    return heroXpPrice(t.hero, t.state.hero, c.rules, c.difficulty.priceMultiplier);
   }
 
   /** See `internals()` in src/sim/testing.ts. */
@@ -673,6 +820,7 @@ export class World {
         this.status.tick(DT, this.store.count, this.statusHost); // P2-01
         this.stepRegen(); // P2-02
         this.stepUnits();
+        if (s.hazards.length > 0 && !this.isOver) this.sweepHazards(DT); // P3-02
         this.grid.invalidate();
       }
     }
@@ -737,11 +885,9 @@ export class World {
     this.pending = clone(snap.pending);
     this.events.clear();
     this.popCash = 0;
-    this.towers = this.s.towers.map((ts) => {
-      const compiled = this.towerDef(ts.type);
-      if (!compiled) throw new Error(`snapshot references unknown tower "${ts.type}"`);
-      return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers, ts.variant ?? 0));
-    });
+    this.s.hazards ??= []; // P3-02: older snapshots
+    this.s.nextHazardId ??= 1;
+    this.towers = this.s.towers.map((ts) => this.runtimeFor(ts)); // P3-02: heroes too
     this.roundDef = this.s.round > 0 ? this.roundFor(this.s.round) : null;
     this.updateScaling(); // P2-02
     // G2a F1: `TowerRuntime.buffs` is derived state (tick step 4), but the snapshot's pending
@@ -779,6 +925,34 @@ export class World {
     return this.towers.find((t) => t.state.id === id);
   }
 
+  /**
+   * P3-02: the loadout of a placed instance (tower: its tiers; hero: its level) with variant
+   * `mask` active.
+   */
+  private instanceLoadout(ts: TowerState, mask: number): TowerLoadout {
+    if (ts.hero) {
+      const l = this.content.variants.heroes.get(ts.type)?.table[ts.hero.level - 1]?.[mask];
+      if (!l) throw new Error(`illegal level ${ts.hero.level}/${mask} for hero ${ts.type}`);
+      return l;
+    }
+    const compiled = this.towerDef(ts.type);
+    if (!compiled) throw new Error(`unknown tower "${ts.type}"`);
+    return this.loadoutFor(compiled, ts.tiers, mask);
+  }
+
+  /** P3-02: a runtime for a tower or hero state (restore, placement). */
+  private runtimeFor(ts: TowerState): TowerRuntime {
+    const mask = ts.variant ?? 0;
+    if (ts.hero) {
+      const hero = this.content.heroes.get(ts.type);
+      if (!hero) throw new Error(`snapshot references unknown hero "${ts.type}"`);
+      return new TowerRuntime(ts, null, this.instanceLoadout(ts, mask), hero);
+    }
+    const compiled = this.towerDef(ts.type);
+    if (!compiled) throw new Error(`snapshot references unknown tower "${ts.type}"`);
+    return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers, mask));
+  }
+
   /** Loadout for `tiers` with loadout-variant `mask` active (P2-01; 0 = plain tier loadout). */
   private loadoutFor(compiled: CompiledTower, tiers: Tiers, mask = 0): TowerLoadout {
     const l =
@@ -799,6 +973,16 @@ export class World {
 
   private effectsSupported(effects: readonly Effect[]): boolean {
     return effects.every((e) => SUPPORTED_EFFECTS.has(e.effect));
+  }
+
+  /** P3-02: a `trackHazard` effect needs its point on a ground lane (`offTrack`). */
+  private hazardPointCheck(effects: readonly Effect[], x?: number, y?: number): CommandResult {
+    if (!effects.some((e) => e.effect === 'trackHazard')) return OK;
+    const c = this.content;
+    if (!(Number.isFinite(x) && Number.isFinite(y))) return reject('targetRequired');
+    return snapToTrack(c.lanes, c.groundLanes, x as number, y as number)
+      ? OK
+      : reject('invalidPlacement', 'offTrack');
   }
 
   private validate(cmd: Command): CommandResult {
@@ -835,6 +1019,7 @@ export class World {
         const t = this.findTower(cmd.towerId);
         if (!t) return reject('towerNotFound');
         if (cmd.path !== 0 && cmd.path !== 1) return reject('invalidCommand');
+        if (!t.compiled) return reject('invalidCommand'); // P3-02: heroes level up instead
         const c = canUpgrade(t.state.tiers, cmd.path);
         if (!c.ok) return reject(c.reason);
         const up = t.compiled.def.paths[cmd.path].tiers[t.state.tiers[cmd.path]];
@@ -845,14 +1030,17 @@ export class World {
         return OK;
       }
       case 'sellTower': {
-        if (!this.findTower(cmd.towerId)) return reject('towerNotFound');
+        const t = this.findTower(cmd.towerId);
+        if (!t) return reject('towerNotFound');
         if (this.ruleMods.sellingDisabled) return reject('sellingDisabled');
+        if (t.hero && !t.hero.sellable) return reject('sellingDisabled'); // P3-02
         return OK;
       }
       case 'setTargeting': {
         const t = this.findTower(cmd.towerId);
         if (!t) return reject('towerNotFound');
-        if (!t.compiled.def.targetingModes.includes(cmd.mode))
+        if (!t.targetingModes.includes(cmd.mode))
+          // P3-02: tower or hero
           return reject('invalidTargetingMode');
         return OK;
       }
@@ -867,7 +1055,7 @@ export class World {
           return reject('targetRequired');
         }
         if (!this.effectsSupported(ability.effects)) return reject('notImplemented');
-        return OK;
+        return this.hazardPointCheck(ability.effects, cmd.x, cmd.y); // P3-02
       }
       case 'startRound': {
         if (this.s.phase === 'round') return reject('roundInProgress');
@@ -894,10 +1082,42 @@ export class World {
           return reject('targetRequired');
         }
         if (!this.effectsSupported(d.effects)) return reject('notImplemented');
+        // P3-02: Zero Tolerance (noLifeGain) makes life drops useless, so they are unavailable
+        if (this.ruleMods.noLifeGain && d.effects.some((e) => e.effect === 'grantLives'))
+          return reject('supportDropUnavailable');
+        return this.hazardPointCheck(d.effects, cmd.x, cmd.y);
+      }
+      // P3-02
+      case 'placeHero': {
+        if (this.s.heroPlaced) return reject('heroAlreadyPlaced');
+        const h = this.content.heroes.get(cmd.heroType);
+        if (!h) return reject('unknownTower');
+        if (!this.heroChoices.includes(h.id)) return reject('towerLocked');
+        if (!this.unlocks.unlockAll && h.unlockLevel > this.unlocks.playerLevel)
+          return reject('towerLocked');
+        const issue = checkPlacement(
+          this.content.map,
+          this.content.lanes,
+          this.towers,
+          cmd.x,
+          cmd.y,
+          h.footprint,
+          false,
+        );
+        if (issue) return reject('invalidPlacement', issue);
+        if (!this.canAfford(this.price(h.cost))) return reject('insufficientCash');
         return OK;
       }
-      case 'placeHero':
-        return this.s.heroPlaced ? reject('heroAlreadyPlaced') : reject('notImplemented');
+      case 'buyHeroXp': {
+        const t = this.findTower(cmd.towerId);
+        if (!t?.hero || !t.state.hero) return reject('towerNotFound');
+        if (!this.content.rules.hero) return reject('invalidCommand');
+        const price = this.heroXpPrice(t.state.id);
+        if (price === null) return reject('maxTier');
+        if (!this.canAfford(price)) return reject('insufficientCash');
+        return OK;
+      }
+      // end P3-02
       case 'collectTower': {
         const t = this.findTower(cmd.towerId);
         if (!t) return reject('towerNotFound');
@@ -967,12 +1187,13 @@ export class World {
       }
       case 'upgradeTower': {
         const t = this.findTower(cmd.towerId) as TowerRuntime;
-        const up = t.compiled.def.paths[cmd.path].tiers[t.state.tiers[cmd.path]];
+        const compiled = t.compiled as CompiledTower; // validate() rejects heroes
+        const up = compiled.def.paths[cmd.path].tiers[t.state.tiers[cmd.path]];
         if (!up) return;
         const price = this.price(up.cost);
         const tiers: [number, number] = [...t.state.tiers];
         tiers[cmd.path]++;
-        const next = this.loadoutFor(t.compiled, tiers, t.state.variant ?? 0);
+        const next = this.loadoutFor(compiled, tiers, t.state.variant ?? 0);
         this.swapLoadout(t, next);
         t.state.tiers = tiers;
         t.state.spent += price;
@@ -1047,8 +1268,56 @@ export class World {
         e.y = hasPoint ? (cmd.y as number) : 0;
         return;
       }
-      case 'placeHero':
+      // P3-02
+      case 'placeHero': {
+        const h = this.content.heroes.get(cmd.heroType) as HeroDef;
+        const price = this.price(h.cost);
+        const ts: TowerState = {
+          id: s.nextTowerId++,
+          type: h.id,
+          x: cmd.x,
+          y: cmd.y,
+          tiers: [0, 0],
+          targeting: h.defaultTargeting,
+          spent: price,
+          placedEpoch: s.epoch,
+          used: false,
+          pops: 0,
+          aimX: 0,
+          aimY: -1,
+          abilityCooldowns: [],
+          behaviors: [],
+          hero: { level: 1, xp: 0 },
+        };
+        const rt = this.runtimeFor(ts);
+        ts.abilityCooldowns = rt.loadout.abilities.map((a) => a.initialCooldown);
+        ts.behaviors = rt.loadout.behaviors.map((b) => ({
+          id: b.id,
+          kind: b.kind,
+          state: this.module(b.kind)?.init(b, rt) ?? {},
+        }));
+        s.towers.push(ts);
+        this.towers.push(rt);
+        s.heroPlaced = true;
+        this.createdId = ts.id;
+        if (!this.ruleMods.infiniteCash) this.changeCash(-price, 'heroBought', ts.id);
+        const e = this.events.push('towerPlaced');
+        e.towerId = ts.id;
+        e.towerType = ts.type;
+        e.x = ts.x;
+        e.y = ts.y;
+        e.cost = price;
         return;
+      }
+      case 'buyHeroXp': {
+        const t = this.findTower(cmd.towerId) as TowerRuntime;
+        const price = this.heroXpPrice(t.state.id) as number;
+        const xp = heroXpToNext(t.hero as HeroDef, t.state.hero as HeroInstanceState);
+        if (!this.ruleMods.infiniteCash) this.changeCash(-price, 'heroXpBought', t.state.id);
+        this.grantHeroXp(t, xp);
+        return;
+      }
+      // end P3-02
       case 'collectTower': {
         const t = this.findTower(cmd.towerId) as TowerRuntime;
         for (let b = 0; b < t.loadout.behaviors.length; b++) this.signal(t, b, SIGNAL_COLLECT, 0);
@@ -1198,6 +1467,9 @@ export class World {
           break;
         }
         // end P2-01
+        case 'trackHazard': // P3-02 (validate() checked the point is on the track)
+          this.layHazard(fx, tower, px, py);
+          break;
         default:
           // Unreachable: validate() rejects unsupported effects with `notImplemented`.
           break;
@@ -1205,6 +1477,13 @@ export class World {
     }
   }
 
+  /**
+   * Restricted Arsenal (`randomTowerCount`): a seeded shuffle of the pool (`allowedTowers`, else
+   * every tower), keeping only towers the player could place (P3-02: unlocked by level, category
+   * not banned), then the first n. P3-02: if none of the n is an `attack` tower and the pool has
+   * one, the last pick is swapped for the first attack tower in shuffle order (a match is always
+   * winnable on damage).
+   */
   private pickAllowedTowers(): string[] | null {
     const base = this.ruleMods.allowedTowers ?? null;
     const n = this.ruleMods.randomTowerCount;
@@ -1214,7 +1493,19 @@ export class World {
       const j = this.#rng.int(0, i + 1);
       [pool[i], pool[j]] = [pool[j] as string, pool[i] as string];
     }
-    return pool.slice(0, n);
+    const def = (id: string) => this.content.towers.get(id)?.def;
+    const usable = pool.filter((id) => {
+      const d = def(id);
+      if (!d || this.ruleMods.bannedCategories.includes(d.category)) return false;
+      return this.unlocks.unlockAll || d.unlockLevel <= this.unlocks.playerLevel;
+    });
+    const picks = usable.slice(0, n);
+    const isAttack = (id: string): boolean => def(id)?.category === 'attack';
+    if (picks.length > 0 && !picks.some(isAttack)) {
+      const attack = usable.find(isAttack);
+      if (attack) picks[picks.length - 1] = attack;
+    }
+    return picks;
   }
 
   // ── economy helpers ──────────────────────────────────────────────────────────────────────
@@ -1222,7 +1513,131 @@ export class World {
   private spendCash(amount: number, reason: CashReason, towerId: number): void {
     if (this.ruleMods.infiniteCash) return;
     this.changeCash(-amount, reason, towerId);
+    // P3-02: cash spent on towers / upgrades trains the hero
+    if (reason === 'towerBought' || reason === 'upgradeBought') {
+      const hero = this.heroRuntime();
+      if (hero) this.grantHeroXp(hero, heroXpForCash(this.content.rules, amount));
+    }
   }
+
+  // ── P3-02: heroes and hazards ────────────────────────────────────────────────────────────
+
+  /** The hero on the map, or null. */
+  private heroRuntime(): TowerRuntime | null {
+    const ts = this.towers;
+    for (let t = 0; t < ts.length; t++)
+      if ((ts[t] as TowerRuntime).hero) return ts[t] as TowerRuntime;
+    return null;
+  }
+
+  /**
+   * Add XP to a hero and apply every level it reaches (src/sim/heroes.ts): loadout swap (states
+   * carry over by id, new abilities start at `initialCooldown`) and one `heroLeveled` per level.
+   */
+  private grantHeroXp(t: TowerRuntime, xp: number): void {
+    const h = t.state.hero;
+    const def = t.hero;
+    if (!h || !def || !(xp > 0)) return;
+    h.xp += xp;
+    const level = heroLevelFor(def, h.xp);
+    while (h.level < level) {
+      h.level++;
+      this.swapLoadout(t, this.instanceLoadout(t.state, t.state.variant ?? 0));
+      const e = this.events.push('heroLeveled');
+      e.towerId = t.state.id;
+      e.heroType = def.id;
+      e.level = h.level;
+      e.xp = h.xp;
+    }
+  }
+
+  /** Lay a `trackHazard` at (px, py) snapped to the track (src/sim/hazards.ts). */
+  private layHazard(
+    fx: Extract<Effect, { effect: 'trackHazard' }>,
+    tower: TowerRuntime | null,
+    px: number,
+    py: number,
+  ): void {
+    const c = this.content;
+    const snap = snapToTrack(c.lanes, c.groundLanes, px, py);
+    const spec = c.variants.hazardIndex.get(fx);
+    if (!snap || spec === undefined) return;
+    const h: HazardState = {
+      id: this.s.nextHazardId++,
+      spec,
+      towerId: tower ? tower.state.id : -1,
+      lane: snap.lane,
+      distance: snap.distance,
+      x: snap.x,
+      y: snap.y,
+      dirX: snap.dirX,
+      dirY: snap.dirY,
+      popsLeft: fx.pops,
+      left: fx.duration ?? -1,
+    };
+    this.s.hazards.push(h);
+    const e = this.events.push('hazardPlaced');
+    e.hazardId = h.id;
+    e.towerId = h.towerId;
+    e.x = h.x;
+    e.y = h.y;
+    e.dirX = h.dirX;
+    e.dirY = h.dirY;
+    e.lane = (c.lanes[h.lane] as LanePath).id;
+    e.visualKey = fx.visualKey;
+    e.pops = h.popsLeft;
+  }
+
+  /**
+   * Unit slot i moved from `d0` to `d1` on its lane this tick: every hazard on that lane it
+   * crossed (d0 < distance <= d1) hits it once. Returns false if the unit died. No allocation.
+   */
+  private crossHazards(i: number, lane: number, d0: number, d1: number): boolean {
+    const hz = this.s.hazards;
+    const specs = this.content.variants.hazards;
+    for (let k = 0; k < hz.length; k++) {
+      const h = hz[k] as HazardState;
+      if (h.lane !== lane || h.popsLeft <= 0 || !(d0 < h.distance && h.distance <= d1)) continue;
+      const fx = specs[h.spec] as (typeof specs)[number];
+      const credit = this.towerById(h.towerId);
+      h.popsLeft -= this.hitUnit(
+        i,
+        fx.damage.amount,
+        fx.damage,
+        credit ? h.towerId : -1,
+        credit,
+        -1,
+      );
+      if (this.store.alive[i] !== 1) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Remove spent hazards and (round phase, `dt` > 0) count down timed ones, in place, keeping
+   * the laying order. `hazardRemoved` for each.
+   */
+  private sweepHazards(dt: number): void {
+    const hz = this.s.hazards;
+    let w = 0;
+    for (let r = 0; r < hz.length; r++) {
+      const h = hz[r] as HazardState;
+      if (h.left > 0 && dt > 0) {
+        h.left -= dt;
+        if (h.left <= 1e-9) h.left = 0;
+      }
+      const spent = h.popsLeft <= 0;
+      if (spent || h.left === 0) {
+        const e = this.events.push('hazardRemoved');
+        e.hazardId = h.id;
+        e.reason = spent ? 'spent' : 'expired';
+        continue;
+      }
+      hz[w++] = h;
+    }
+    hz.length = w;
+  }
+  // ── end P3-02 ──
 
   private changeCash(delta: number, reason: CashReason, towerId = -1): void {
     if (delta === 0) return;
@@ -1276,6 +1691,7 @@ export class World {
   private changeLives(delta: number, reason: LivesReason): void {
     if (delta === 0) return;
     if (delta < 0 && this.ruleMods.infiniteLives) return;
+    if (delta > 0 && this.ruleMods.noLifeGain) return; // P3-02 Zero Tolerance
     const before = this.s.lives;
     this.s.lives = Math.max(0, before + delta);
     const e = this.events.push('livesChanged');
@@ -1321,14 +1737,26 @@ export class World {
     this.forEachBehavior('onRoundStart');
   }
 
+  /**
+   * Tick step 9. A round ends when every group has spawned and no unit is left. P3-02 Nonstop
+   * (`rules.nonstop`): it ends as soon as every group has SPAWNED, and the next round starts in
+   * the same tick (phase stays 'round'), except the final round of a capped match, which must be
+   * cleared to win. At each end: bonus (+ research `roundBonus`), `roundEnded`, economy
+   * `onRoundEnd`, research `livesPerRound`, hero XP.
+   */
   private checkRoundEnd(): void {
     const s = this.s;
     const r = this.roundDef;
-    if (this.store.count > 0 || !r) return;
+    const nonstop = this.ruleMods.nonstop;
+    if ((this.store.count > 0 && !nonstop) || !r) return;
     for (let g = 0; g < r.groups.length; g++) {
       if ((s.groupSpawned[g] ?? 0) < (r.groups[g] as { count: number }).count) return;
     }
-    const bonus = roundBonus(s.round, this.content.rules, r.bonusOverride);
+    const last = this.capped && s.round >= this.content.difficulty.finalRound;
+    const chain = nonstop && !last && this.hasRoundAfter(s.round);
+    if (!chain && this.store.count > 0) return;
+    const bonus =
+      roundBonus(s.round, this.content.rules, r.bonusOverride) + this.researchRoundBonus;
     s.epoch++;
     s.phase = 'build';
     this.changeCash(bonus, 'roundBonus');
@@ -1336,6 +1764,15 @@ export class World {
     e.round = s.round;
     e.bonus = bonus;
     this.forEachBehavior('onRoundEnd');
+    // P3-02: research Core regen and hero XP for the round survived
+    this.changeLives(this.researchLivesPerRound, 'research');
+    if (this.isOver) return;
+    const hero = this.heroRuntime();
+    if (hero) this.grantHeroXp(hero, heroXpForRound(this.content.rules, s.round));
+    if (chain) {
+      this.startRound(); // Nonstop: straight into the next round
+      return;
+    }
     if (this.capped && s.round >= this.content.difficulty.finalRound) {
       s.phase = 'won';
       const w = this.events.push('gameWon');
@@ -1343,6 +1780,12 @@ export class World {
       return;
     }
     if (s.autoStart) s.autoStartTick = s.tick + secondsToTicks(this.content.rules.autoStartDelay);
+  }
+
+  /** P3-02: is there a round `n + 1` to start (authored, generated, and within the cap)? */
+  private hasRoundAfter(n: number): boolean {
+    if (n + 1 > this.content.rounds.length && !this.roundGenerator) return false;
+    return !(this.capped && n + 1 > this.content.difficulty.finalRound);
   }
 
   private lose(): void {
@@ -1378,10 +1821,9 @@ export class World {
         }
     };
     for (const [id, t] of this.content.towers) for (const l of t.loadouts) if (l) scan(l, id);
-    for (const [id, h] of this.content.heroes) {
-      scan(h.base, id);
-      for (const lvl of h.levels) for (const b of lvl.patch.addBehavior) need(b.kind, id);
-    }
+    // P3-02: every hero level and variant (level `addBehavior`s, ability effects)
+    for (const [id, v] of this.content.variants.heroes)
+      for (const row of v.table) if (row) for (const l of row) scan(l, id);
     if (missing.size > 0) {
       throw new Error(`no behavior module registered for ${[...missing].join(', ')}`);
     }
@@ -1582,7 +2024,7 @@ export class World {
       }
       if (mask !== (tgt.state.variant ?? 0)) {
         tgt.state.variant = mask;
-        this.swapLoadout(tgt, this.loadoutFor(tgt.compiled, tgt.state.tiers, mask));
+        this.swapLoadout(tgt, this.instanceLoadout(tgt.state, mask)); // P3-02: heroes too
       }
     }
   }
@@ -1835,20 +2277,22 @@ export class World {
   private stepUnits(): void {
     const u = this.store;
     const c = this.content;
+    const hazards = this.s.hazards.length > 0; // P3-02
     for (let i = 0; i < u.count; i++) {
       if (u.alive[i] !== 1) continue;
       const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
       const lane = c.lanes[u.lane[i] as number] as (typeof c.lanes)[number];
       // P2-01 status speed factor × P2-02 freeplay speed scale
-      const d =
-        (u.distance[i] as number) +
-        cu.speedPx * this.scaling.speedMul * DT * this.speedOf(i, cu.def.boss);
+      const d0 = u.distance[i] as number;
+      const d = d0 + cu.speedPx * this.scaling.speedMul * DT * this.speedOf(i, cu.def.boss);
       u.distance[i] = d;
       if (d >= lane.length) {
         this.leak(i);
         if (this.isOver) return;
         continue;
       }
+      // P3-02: track hazards the unit crossed this step (it may pop or die here)
+      if (hazards && d > d0 && !this.crossHazards(i, u.lane[i] as number, d0, d)) continue;
       const seg = lane.locate(d, u.seg[i] as number);
       u.seg[i] = seg;
       u.x[i] = lane.xAt(d, seg);
@@ -2125,7 +2569,26 @@ export class World {
     if (status.status === 'burn') {
       amount = credit ? buffedDamage(status.damage.amount, credit.buffs) : status.damage.amount;
     }
-    this.status.apply(ref, si, credit ? credit.state.id : -1, amount);
+    if (!this.status.apply(ref, si, credit ? credit.state.id : -1, amount)) return;
+    // P3-02: new or stronger only (a refresh returns false above)
+    const u = this.store;
+    const e = this.events.push('statusApplied');
+    e.unitId = u.id[ref] as number;
+    e.status = status.status;
+    e.x = u.x[ref] as number;
+    e.y = u.y[ref] as number;
+    e.towerId = credit ? credit.state.id : -1;
+  }
+
+  /** P3-02: `projectileImpact` for projectile i's spec when it detonates (splash/sub-munitions). */
+  private impact(i: number, spec: ProjectileSpec, x: number, y: number, expired: boolean): void {
+    if (!spec.splash && !spec.onImpact && !spec.onExpire) return;
+    const e = this.events.push('projectileImpact');
+    e.towerId = this.proj.tower[i] as number;
+    e.x = x;
+    e.y = y;
+    e.visual = spec.visualKey;
+    e.expired = expired;
   }
 
   /**
@@ -2216,6 +2679,7 @@ export class World {
       const out = x1 < -m || y1 < -m || x1 > w + m || y1 > h + m;
       if (life <= 1e-9 || out) {
         p.kill(i);
+        if (!out) this.impact(i, spec, x1, y1, true); // P3-02
         // G2a F4.2: airburst where the lifetime ran out (not off the map)
         if (!out && life <= 1e-9 && spec.onExpire) this.spawnSubmunitions(i, spec.onExpire, x1, y1);
       }
@@ -2324,6 +2788,7 @@ export class World {
         }
         this.statusesToSpawned(credit, from, spec.onHit);
       }
+      this.impact(i, spec, hx, hy, false); // P3-02 (before splash, so audio leads the pops)
       if (spec.splash) this.splash(i, spec, hx, hy, hitId, firstNewId, towerId, credit);
       // G2a F4.2: cluster sub-munitions at the impact point, after damage/statuses/splash
       if (spec.onImpact) this.spawnSubmunitions(i, spec.onImpact, hx, hy);
@@ -2519,10 +2984,9 @@ export class World {
         for (const fx of a.effects) if (fx.effect === 'addBehavior') add(fx.behavior);
     };
     for (const t of this.content.towers.values()) for (const l of t.loadouts) if (l) scan(l);
-    for (const h of this.content.heroes.values()) {
-      scan(h.base);
-      for (const lvl of h.levels) for (const b of lvl.patch.addBehavior) add(b);
-    }
+    for (const v of this.content.variants.heroes.values())
+      // P3-02: every level and variant
+      for (const row of v.table) if (row) for (const l of row) scan(l);
   }
 
   /** Rebuild `world.drones` from the drone behaviors' states (after tick step 5, and restore). */

@@ -22,7 +22,8 @@
  *                on bosses too.
  * - `supply`     grantCash (Supply Drop).
  * - `solar`-style `signalBehavior` is in ./laser-lance.ts (A4).
- * Not yet implemented (rejected `notImplemented`): `trackHazard`.
+ * - `trackHazard` (P3-02): a point-targeted track hazard; see ./support-drops.ts (Spike Strip)
+ *   and src/sim/hazards.ts. A tower ability can lay one too (pops credited to the tower).
  */
 import { defineTower } from '../schemas';
 

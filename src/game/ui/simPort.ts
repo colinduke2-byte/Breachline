@@ -22,11 +22,14 @@ import { bossBelowTable, bossSegments } from '../views/bossBar';
 import type {
   AbilityDef,
   DamageType,
+  Effect,
+  HeroDef,
   ModifierKey,
   TargetingMode,
   TowerDef,
   TowerLoadout,
 } from '@data/schemas';
+import { heroLevelXp, heroMaxLevel, heroNextLevelXp } from '@sim/heroes'; // P3-02
 import { economyCollectable, hasCollectable } from '@sim/behaviors/economy'; // P2-02
 import type { Command, CommandResult } from '@sim/commands';
 import { isUndoSale, priceOf, sellValue } from '@sim/economy';
@@ -35,6 +38,9 @@ import type { World } from '@sim/world';
 import type {
   AbilityVM,
   AimingVM,
+  ChallengeVM,
+  HeroPanelVM,
+  SupportDropVM,
   DamageTypeVM,
   PhaseVM,
   SelectedTowerVM,
@@ -64,6 +70,11 @@ export interface SimUiPortOptions {
 }
 
 type WorldListener = (world: World) => void;
+
+/**
+ * P3-02: what the placement ghost needs (a tower or a hero def). `GhostView.draw` takes it.
+ */
+export type GhostDef = Pick<TowerDef, 'id' | 'base' | 'footprint' | 'visualKey'>;
 type ReadinessTower = ReturnType<World['towerList']>[number];
 
 const DAMAGE_VM: Readonly<Record<DamageType, DamageTypeVM>> = {
@@ -90,8 +101,8 @@ export class SimUiPort implements UiPort {
   private lastPopsRefresh = -Infinity;
 
   private placing: string | null = null;
-  /** P2-01: point-targeted ability waiting for its point. */
-  private aim: { towerId: number; abilityId: string } | null = null;
+  /** P2-01: point-targeted ability (or P3-02: Support Drop, `dropId`) waiting for its point. */
+  private aim: { towerId: number; abilityId: string; dropId?: string } | null = null;
   private selectedId: number | null = null;
   private ghostPos: { x: number; y: number } | null = null;
   private ghostResult: CommandResult | null = null;
@@ -197,18 +208,27 @@ export class SimUiPort implements UiPort {
     return this.placing || this.aim ? this.ghostPos : null;
   }
 
-  /** P2-01: the ability being aimed (reticle radius for the scene), or null. */
-  get aiming(): { towerId: number; abilityId: string; radius: number } | null {
+  /** P2-01: the ability (P3-02: or Support Drop) being aimed (reticle radius), or null. */
+  get aiming(): { towerId: number; abilityId: string; dropId?: string; radius: number } | null {
     if (!this.aim) return null;
+    if (this.aim.dropId !== undefined) {
+      const d = this.w.content.supportDrops.get(this.aim.dropId);
+      return d ? { ...this.aim, radius: aimRadius(d, this.trackRadius()) } : null;
+    }
     const a = this.w
       .getTower(this.aim.towerId)
       ?.loadout.abilities.find((x) => x.id === this.aim?.abilityId);
-    return a ? { ...this.aim, radius: aimRadius(a) } : null;
+    return a ? { ...this.aim, radius: aimRadius(a, this.trackRadius()) } : null;
   }
 
-  /** The tower being placed, or null. */
-  get placingDef(): TowerDef | null {
-    return this.placing ? (this.w.content.towers.get(this.placing)?.def ?? null) : null;
+  /** The tower (P3-02: or hero) being placed, or null. */
+  get placingDef(): GhostDef | null {
+    if (!this.placing) return null;
+    return (
+      this.w.content.towers.get(this.placing)?.def ??
+      this.w.content.heroes.get(this.placing) ??
+      null
+    );
   }
 
   get selectedTowerId(): number | null {
@@ -218,14 +238,7 @@ export class SimUiPort implements UiPort {
   /** `world.check` for the current ghost (cached per ghost position / tick). */
   placementResult(): CommandResult | null {
     if (!this.placing || !this.ghostPos) return null;
-    if (!this.ghostResult) {
-      this.ghostResult = this.w.check({
-        type: 'placeTower',
-        towerType: this.placing,
-        x: this.ghostPos.x,
-        y: this.ghostPos.y,
-      });
-    }
+    if (!this.ghostResult) this.ghostResult = this.w.check(this.placeCommand(this.placing));
     return this.ghostResult;
   }
 
@@ -260,6 +273,12 @@ export class SimUiPort implements UiPort {
   }
 
   pendingPlacementValid(): boolean {
+    if (this.aim?.dropId !== undefined) {
+      // P3-02: a point drop is valid where the sim accepts it (Spike Strip: on the track)
+      if (!this.ghostPos) return false;
+      const { x, y } = this.ghostPos;
+      return this.w.check({ type: 'useSupportDrop', dropId: this.aim.dropId, x, y }).ok;
+    }
     if (this.aim) return this.ghostPos !== null; // P2-01
     return this.placementResult()?.ok === true;
   }
@@ -300,23 +319,24 @@ export class SimUiPort implements UiPort {
     if (this.aim) {
       // P2-01: fire the aimed ability at the ghost
       if (!this.ghostPos) return this.toast('Tap the map to aim', 'info');
-      const { towerId, abilityId } = this.aim;
+      const { towerId, abilityId, dropId } = this.aim;
       const { x, y } = this.ghostPos;
+      if (dropId !== undefined) {
+        // P3-02: keep aiming on an invalid spot (off the track) so the player can retry
+        const r = this.w.check({ type: 'useSupportDrop', dropId, x, y });
+        if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+      }
       this.aim = null;
       this.clearGhost();
       this.hard = true;
+      if (dropId !== undefined) return this.useSupportDrop(dropId, x, y);
       return this.useAbility(towerId, abilityId, x, y);
     }
     if (!this.placing) return;
     if (!this.ghostPos) return this.toast('Tap the map to place', 'info');
     const r = this.placementResult();
     if (r && !r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
-    this.w.enqueue({
-      type: 'placeTower',
-      towerType: this.placing,
-      x: this.ghostPos.x,
-      y: this.ghostPos.y,
-    });
+    this.w.enqueue(this.placeCommand(this.placing)); // P3-02: placeTower or placeHero
     this.placing = null;
     this.clearGhost();
     this.hard = true;
@@ -422,6 +442,41 @@ export class SimUiPort implements UiPort {
     this.w.enqueue({ type: 'collectTower', towerId });
   }
 
+  /**
+   * P3-02: use a Support Drop. A point drop without a point enters pick-a-point mode (rejected
+   * early, with a toast, when it can't be used at all).
+   */
+  useSupportDrop(dropId: string, x?: number, y?: number): void {
+    const d = this.w.content.supportDrops.get(dropId);
+    if (d?.targeting === 'point' && (x === undefined || y === undefined)) {
+      // probe with a point the check only uses for the track test; ignore that verdict here
+      const r = this.w.check({ type: 'useSupportDrop', dropId, x: NaN, y: NaN });
+      if (!r.ok && r.reason !== 'targetRequired')
+        return this.toast(rejectText(r.reason, r.detail), 'error');
+      this.tap();
+      this.placing = null;
+      this.clearGhost();
+      this.aim = { towerId: -1, abilityId: '', dropId };
+      this.hard = true;
+      return;
+    }
+    const pt = x !== undefined && y !== undefined ? { x, y } : {};
+    const r = this.w.check({ type: 'useSupportDrop', dropId, ...pt });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.w.enqueue({ type: 'useSupportDrop', dropId, ...pt });
+    this.hard = true;
+  }
+
+  /** P3-02: buy the XP the hero needs for its next level. */
+  buyHeroXp(towerId: number): void {
+    const r = this.w.check({ type: 'buyHeroXp', towerId });
+    if (!r.ok)
+      return this.toast(r.reason === 'maxTier' ? 'Max level' : rejectText(r.reason), 'error');
+    this.tap();
+    this.w.enqueue({ type: 'buyHeroXp', towerId });
+  }
+
   /** P2-23: keep playing past the final round after a standard-mode win. */
   continueFreeplay(): void {
     const r = this.w.check({ type: 'continueFreeplay' });
@@ -519,6 +574,13 @@ export class SimUiPort implements UiPort {
       }),
       ev.on('gameWon', markHard),
       ev.on('gameLost', markHard),
+      // P3-02
+      ev.on('heroLeveled', (e) => {
+        const name = w.content.heroes.get(e.heroType)?.name ?? 'Hero';
+        this.toast(`${name} reached level ${e.level}`);
+        markHard();
+      }),
+      ev.on('supportDropUsed', markHard),
     ];
   }
 
@@ -592,6 +654,8 @@ export class SimUiPort implements UiPort {
       autoStart: s.autoStart,
       placing: this.placing,
       aiming: this.aimingVM(), // P2-01
+      supportDrops: this.supportDrops(), // P3-02
+      challenge: this.challengeVM(),
       shop: this.shop(),
       selected: this.selected(),
       abilities: this.abilities(),
@@ -636,7 +700,138 @@ export class SimUiPort implements UiPort {
         ...(i <= 9 ? { hotkey: String(i) } : {}),
       });
     }
+    // P3-02: the match's hero card (until it is placed)
+    if (!w.state.heroPlaced) {
+      for (const id of w.heroChoices) {
+        const h = w.content.heroes.get(id);
+        if (!h) continue;
+        const cost = this.price(h.cost);
+        const locked = !w.unlocks.unlockAll && h.unlockLevel > w.unlocks.playerLevel;
+        i++;
+        items.push({
+          defId: h.id,
+          name: h.name,
+          iconKey: h.portraitKey ?? h.visualKey,
+          cost,
+          affordable: !locked && this.canAfford(cost),
+          locked,
+          ...(locked ? { lockLabel: `Lvl ${h.unlockLevel}` } : {}),
+          ...(i <= 9 ? { hotkey: String(i) } : {}),
+          isHero: true,
+        });
+      }
+    }
     return items;
+  }
+
+  /** P3-02: placeTower or placeHero for the def being placed, at the ghost. */
+  private placeCommand(defId: string): Command {
+    const { x, y } = this.ghostPos ?? { x: NaN, y: NaN };
+    return this.w.content.heroes.has(defId)
+      ? { type: 'placeHero', heroType: defId, x, y }
+      : { type: 'placeTower', towerType: defId, x, y };
+  }
+
+  /** P3-02: half the width of the first ground lane (Spike Strip reticle). */
+  private trackRadius(): number {
+    const c = this.w.content;
+    return c.lanes[c.groundLanes[0] ?? 0]?.halfWidth ?? 24;
+  }
+
+  /** P3-02: Support Drops the player brought. */
+  private supportDrops(): SupportDropVM[] {
+    const w = this.w;
+    const out: SupportDropVM[] = [];
+    for (const d of w.content.supportDrops.values()) {
+      const owned = w.supportDropInventory[d.id] ?? 0;
+      if (owned <= 0) continue;
+      const left = Math.max(
+        0,
+        Math.min(owned, d.maxPerMatch) - (w.state.supportDropsUsed[d.id] ?? 0),
+      );
+      const r = w.check({ type: 'useSupportDrop', dropId: d.id, x: NaN, y: NaN });
+      const usable = r.ok || (!r.ok && r.reason === 'targetRequired');
+      const blocked =
+        left > 0 && !usable
+          ? w.mode === 'challenge' && !d.allowedInChallenges
+            ? 'Not in Challenges'
+            : 'Unavailable'
+          : undefined;
+      out.push({
+        dropId: d.id,
+        name: d.name,
+        description: d.description,
+        iconKey: d.iconKey,
+        left,
+        needsPoint: d.targeting === 'point',
+        usable,
+        ...(blocked ? { lockLabel: blocked } : {}),
+      });
+    }
+    return out;
+  }
+
+  /** P3-02 */
+  private challengeVM(): ChallengeVM | null {
+    const ch = this.w.challenge;
+    if (!ch) return null;
+    return {
+      id: ch.id,
+      name: ch.name,
+      description: ch.description,
+      ...(ch.iconKey ? { iconKey: ch.iconKey } : {}),
+    };
+  }
+
+  /** P3-02: the selection panel for a hero. */
+  private selectedHero(t: ReadinessTower, h: HeroDef): SelectedTowerVM {
+    const s = this.w.state;
+    const st = t.state;
+    const hs = st.hero ?? { level: 1, xp: 0 };
+    const loadout = t.loadout;
+    const undo = isUndoSale(st.used, st.placedEpoch, s.epoch, s.phase === 'build');
+    this.shownPops = st.pops;
+    this.lastPopsRefresh = this.clock;
+    this.shownCollectable = 0;
+    const levelXp = heroLevelXp(h, hs.level);
+    const nextLevelXp = heroNextLevelXp(h, hs.level);
+    const buyXpCost = this.w.heroXpPrice(st.id);
+    const hero: HeroPanelVM = {
+      level: hs.level,
+      maxLevel: heroMaxLevel(h),
+      xp: Math.floor(hs.xp),
+      levelXp,
+      nextLevelXp,
+      progress:
+        nextLevelXp === null
+          ? 1
+          : Math.max(0, Math.min(1, (hs.xp - levelXp) / Math.max(1, nextLevelXp - levelXp))),
+      nextLevelDescription: h.levels[hs.level - 1]?.description ?? null,
+      buyXpCost,
+      buyXpAffordable: buyXpCost !== null && this.canAfford(buyXpCost),
+      canSell: this.w.check({ type: 'sellTower', towerId: st.id }).ok,
+    };
+    const none = (path: 0 | 1): UpgradeSlotVM => ({ path, nextTier: 0, owned: 0, next: null });
+    return {
+      towerId: st.id,
+      defId: h.id,
+      name: h.name,
+      flavor: h.flavor,
+      iconKey: h.portraitKey ?? h.visualKey,
+      damageType: primaryDamage(loadout),
+      canHitCamo: loadout.camoDetection || t.buffs.grantCamo,
+      canHitAir: loadout.targets !== 'ground',
+      canHitGround: loadout.targets !== 'air',
+      pops: st.pops,
+      sellValue: sellValue(st.spent, undo, this.w.content.rules),
+      targeting: st.targeting as TargetingModeVM,
+      targetingModes: [...h.targetingModes] as TargetingModeVM[],
+      hasTargeting: h.targetingModes.length > 0,
+      canCollect: false,
+      collectable: 0,
+      paths: [none(0), none(1)],
+      hero,
+    };
   }
 
   private selected(): SelectedTowerVM | null {
@@ -646,6 +841,8 @@ export class SimUiPort implements UiPort {
       this.selectedId = null;
       return null;
     }
+    const heroDef = this.w.content.heroes.get(t.state.type); // P3-02
+    if (heroDef && t.state.hero) return this.selectedHero(t, heroDef);
     const compiled = this.w.content.towers.get(t.state.type);
     if (!compiled) return null;
     const def = compiled.def;
@@ -739,6 +936,16 @@ export class SimUiPort implements UiPort {
   private aimingVM(): AimingVM | null {
     const a = this.aiming;
     if (!a) return null;
+    if (a.dropId !== undefined) {
+      const d = this.w.content.supportDrops.get(a.dropId);
+      return {
+        towerId: -1,
+        abilityId: '',
+        dropId: a.dropId,
+        name: d?.name ?? '',
+        radius: a.radius,
+      };
+    }
     const def = this.w.getTower(a.towerId)?.loadout.abilities.find((x) => x.id === a.abilityId);
     return { towerId: a.towerId, abilityId: a.abilityId, name: def?.name ?? '', radius: a.radius };
   }
@@ -796,12 +1003,16 @@ export class SimUiPort implements UiPort {
   }
 }
 
-/** P2-01: reticle radius of a point ability: its first point area, else a line's half width. */
-function aimRadius(a: AbilityDef): number {
-  for (const fx of a.effects) {
+/**
+ * P2-01: reticle radius of a point ability (P3-02: or Support Drop): its first point area, else
+ * a line's half width, else (track hazard) `track` = the lane half width.
+ */
+function aimRadius(a: Pick<AbilityDef, 'effects'>, track: number): number {
+  for (const fx of a.effects as readonly Effect[]) {
     if ((fx.effect === 'strike' || fx.effect === 'applyStatus') && fx.area.area === 'point')
       return fx.area.radius;
     if (fx.effect === 'strike' && fx.area.area === 'line') return fx.area.width / 2;
+    if (fx.effect === 'trackHazard') return track;
   }
   return 24;
 }
