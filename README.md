@@ -7,7 +7,7 @@ A sci-fi tower defense game for the browser, on PC and phone. Place towers besid
 - Playtest link: https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA
 - GitHub Pages (once Pages is enabled for the repo): https://colinduke2-byte.github.io/Breachline/
 
-The first Easy Dustfall game has a short skippable tutorial. You can replay it from Menu -> Credits -> Replay tutorial.
+The first Easy Dustfall game has a short skippable tutorial. You can replay it from Menu -> Settings -> Replay tutorial (also in Credits).
 
 ## Controls
 

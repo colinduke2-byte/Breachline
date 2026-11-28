@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CREDITS, TUTORIAL_STEPS, TUTORIAL_UI, creditsLines } from '@data/tutorial';
+import { CREDITS, GAME_VERSION, TUTORIAL_STEPS, TUTORIAL_UI, creditsLines } from '@data/tutorial';
 import {
   type FlowState,
   currentHint,
@@ -169,6 +169,6 @@ describe('credits', () => {
     expect(text).toContain('Made with Claude');
     for (const t of ['Phaser', 'Vite', 'TypeScript']) expect(text).toContain(t);
     expect(text).toContain('Original art, sound and music generated for this project');
-    expect(text).toContain(CREDITS.version);
+    expect(text).toContain(GAME_VERSION);
   });
 });

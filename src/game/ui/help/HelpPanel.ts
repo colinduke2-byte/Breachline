@@ -42,6 +42,8 @@ class HelpPanel implements HelpPanelHandle {
   private root: Container | null;
   private body: Container | null = null;
   page = 0;
+  /** Current layout scale (1 = default sizes; shrinks until the page fits with slack). */
+  scale = 1;
   /** Height of the current page's content (must be <= contentHeight). */
   usedHeight = 0;
   private readonly keyHandler = (ev: KeyboardEvent): void => {
@@ -81,6 +83,10 @@ class HelpPanel implements HelpPanelHandle {
     );
     scene.input.keyboard?.on('keydown', this.keyHandler);
     this.render();
+  }
+
+  private k(n: number): number {
+    return Math.round(n * this.scale);
   }
 
   get isOpen(): boolean {
@@ -138,7 +144,16 @@ class HelpPanel implements HelpPanelHandle {
     const areaW = w - U.padX * 2;
     const body = tag(s.add.container(x + U.padX, y + U.contentTop));
     this.body = body;
-    this.usedHeight = this.layout(body, page.blocks, areaW) - U.blockGap;
+    // Font-independent fit: lay the page out, and while it uses more than (1 - slack) of the room
+    // step the scale down (font sizes and spacing) and redo it. `system-ui` metrics differ per device.
+    const limit = this.contentHeight * (1 - U.fitSlack);
+    this.scale = 1;
+    for (;;) {
+      body.removeAll(true);
+      this.usedHeight = this.layout(body, page.blocks, areaW) - this.k(U.blockGap);
+      if (this.usedHeight <= limit || this.scale <= U.minScale + 1e-6) break;
+      this.scale = Math.max(U.minScale, this.scale - U.scaleStep);
+    }
     root.add(body);
 
     // footer: Back | Close | Next
@@ -200,7 +215,7 @@ class HelpPanel implements HelpPanelHandle {
   private layout(c: Container, blocks: readonly HelpBlock[], width: number): number {
     let y = 0;
     for (const b of blocks) {
-      y += this.block(c, b, y, width) + U.blockGap;
+      y += this.block(c, b, y, width) + this.k(U.blockGap);
     }
     return y;
   }
@@ -215,6 +230,7 @@ class HelpPanel implements HelpPanelHandle {
     size: number = U.fontBody,
     bold = false,
   ): number {
+    size = this.k(size);
     const t = this.scene.add.text(x, y, str, {
       ...textStyle(size, color, bold),
       wordWrap: { width },
@@ -224,16 +240,21 @@ class HelpPanel implements HelpPanelHandle {
     return t.height;
   }
 
-  private bullets(c: Container, x: number, y: number, items: readonly string[], width: number): number {
+  private bullets(
+    c: Container,
+    x: number,
+    y: number,
+    items: readonly string[],
+    width: number,
+  ): number {
     let used = 0;
     for (const item of items) {
-      c.add(
-        this.scene.add.text(x, y + used, '•', textStyle(U.fontBody, T.cyan)),
-      );
+      c.add(this.scene.add.text(x, y + used, '•', textStyle(this.k(U.fontBody), T.cyan)));
       used +=
-        this.text(c, x + U.bulletIndent, y + used, item, width - U.bulletIndent) + U.itemGap;
+        this.text(c, x + this.k(U.bulletIndent), y + used, item, width - this.k(U.bulletIndent)) +
+        this.k(U.itemGap);
     }
-    return Math.max(0, used - U.itemGap);
+    return Math.max(0, used - this.k(U.itemGap));
   }
 
   private block(c: Container, b: HelpBlock, y: number, width: number): number {
@@ -252,24 +273,39 @@ class HelpPanel implements HelpPanelHandle {
           const probe = this.scene.add.container(0, 0);
           const hh =
             this.text(probe, 0, 0, col.title, colW, T.yellow, U.fontHeading, true) +
-            U.itemGap +
-            this.bullets(probe, 0, 0, col.items.length ? col.items : ['None'], colW - U.card.pad * 2);
+            this.k(U.itemGap) +
+            this.bullets(
+              probe,
+              0,
+              0,
+              col.items.length ? col.items : ['None'],
+              colW - this.k(U.card.pad) * 2,
+            );
           probe.destroy();
           return hh;
         });
-        const cardH = Math.max(...heights) + U.card.pad * 2;
+        const cardH = Math.max(...heights) + this.k(U.card.pad) * 2;
         b.cols.forEach((col, i) => {
           const cx = i * (colW + U.card.gap);
           const g = this.scene.add.graphics();
           roundedBox(g, cx, y, colW, cardH, C.panelDeep, 16, C.cyanDark);
           c.add(g);
-          const th = this.text(c, cx + U.card.pad, y + U.card.pad, col.title, colW, T.yellow, U.fontHeading, true);
+          const th = this.text(
+            c,
+            cx + this.k(U.card.pad),
+            y + this.k(U.card.pad),
+            col.title,
+            colW,
+            T.yellow,
+            U.fontHeading,
+            true,
+          );
           this.bullets(
             c,
-            cx + U.card.pad,
-            y + U.card.pad + th + U.itemGap,
+            cx + this.k(U.card.pad),
+            y + this.k(U.card.pad) + th + this.k(U.itemGap),
             col.items.length ? col.items : ['None'],
-            colW - U.card.pad * 2,
+            colW - this.k(U.card.pad) * 2,
           );
         });
         return cardH;
@@ -286,17 +322,21 @@ class HelpPanel implements HelpPanelHandle {
     width: number,
   ): number {
     const s = this.scene;
-    const { nameW, rowH, iconSize, headH } = U.table;
+    const nameW = this.k(U.table.nameW);
+    const rowH = this.k(U.table.rowH);
+    const iconSize = this.k(U.table.iconSize);
+    const headH = this.k(U.table.headH);
+    const fb = this.k(U.fontBody);
     const colW = (width - nameW) / b.types.length;
     const cx = (i: number): number => nameW + colW * i + colW / 2;
     // header: icon + type name
     b.types.forEach((t: DamageType, i) => {
       const icon = makeDamageTypeIcon(s, t, iconSize);
-      icon.setPosition(cx(i) - 64, y + headH / 2);
+      icon.setPosition(cx(i) - this.k(64), y + headH / 2);
       c.add(icon);
       c.add(
         s.add
-          .text(cx(i) - 34, y + headH / 2, typeName(t), textStyle(U.fontBody, T.white))
+          .text(cx(i) - this.k(34), y + headH / 2, typeName(t), textStyle(fb, T.white))
           .setOrigin(0, 0.5),
       );
     });
@@ -306,7 +346,9 @@ class HelpPanel implements HelpPanelHandle {
       g.fillStyle(C.panelDeep, 1);
       g.fillRoundedRect(0, ry, width, rowH - 6, 10);
       c.add(g);
-      c.add(s.add.text(16, ry + (rowH - 6) / 2, row.name, textStyle(U.fontBody, T.white)).setOrigin(0, 0.5));
+      c.add(
+        s.add.text(16, ry + (rowH - 6) / 2, row.name, textStyle(fb, T.white)).setOrigin(0, 0.5),
+      );
       b.types.forEach((t, i) => {
         const immune = row.immune.includes(t);
         const cell = s.add.graphics();
@@ -315,7 +357,12 @@ class HelpPanel implements HelpPanelHandle {
         c.add(cell);
         c.add(
           s.add
-            .text(cx(i), ry + (rowH - 6) / 2, immune ? b.immuneLabel : b.hitsLabel, textStyle(U.fontBody - 2, T.white))
+            .text(
+              cx(i),
+              ry + (rowH - 6) / 2,
+              immune ? b.immuneLabel : b.hitsLabel,
+              textStyle(fb - 2, T.white),
+            )
             .setOrigin(0.5),
         );
       });

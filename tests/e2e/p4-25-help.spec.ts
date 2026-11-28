@@ -81,9 +81,10 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
     const fit = await page.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const h = (window as any).__breachline.scene.getScene('Menu').help;
-      return { used: h.usedHeight as number, room: h.contentHeight as number };
+      return { used: h.usedHeight as number, room: h.contentHeight as number, scale: h.scale as number };
     });
-    expect(fit.used, name).toBeLessThanOrEqual(fit.room);
+    // >= 10% slack whatever font the engine resolves for system-ui (G4 F2)
+    expect(fit.used, `${name} scale ${fit.scale}`).toBeLessThanOrEqual(fit.room * 0.9);
     await shot(name);
     await press(page, touch, NEXT);
     await page.waitForTimeout(250);

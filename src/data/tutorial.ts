@@ -1,3 +1,4 @@
+import { version as pkgVersion } from '../../package.json';
 /**
  * P4-10: tutorial and credits data. All text and geometry live here (golden rule 2); the logic in
  * `src/game/ui/tutorial/` only reads it. Wording has a touch and a mouse variant.
@@ -128,6 +129,9 @@ export const TUTORIAL_UI = {
   },
 } as const;
 
+/** The one version string (package.json), shown in the Menu and Credits. */
+export const GAME_VERSION = `v${pkgVersion}`;
+
 export const CREDITS = {
   title: 'CREDITS',
   game: 'Breachline',
@@ -135,7 +139,6 @@ export const CREDITS = {
   tech: ['Phaser', 'Vite', 'TypeScript'],
   generated: 'Original art, sound and music generated for this project',
   thanks: 'Thanks for playing!',
-  version: 'v0.1 dev build',
   replayLabel: 'Replay tutorial',
   replayDone: 'The tutorial will show in your next Easy Dustfall game.',
 } as const;
@@ -150,6 +153,6 @@ export function creditsLines(): string[] {
     CREDITS.generated,
     '',
     CREDITS.thanks,
-    CREDITS.version,
+    GAME_VERSION,
   ];
 }

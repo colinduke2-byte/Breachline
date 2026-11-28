@@ -7,6 +7,8 @@
  * Adding a lazy scene: add a loader below and start it with `startScene`, never `scene.start`.
  */
 import type Phaser from 'phaser';
+import { T } from '../ui/hud/theme';
+import { textStyle } from '../ui/hud/widgets';
 
 type SceneClass = new () => Phaser.Scene;
 
@@ -26,9 +28,16 @@ export function ensureScene(game: Phaser.Game, key: string): Promise<void> {
   if (!load) return Promise.reject(new Error(`unknown lazy scene ${key}`));
   let p = pending.get(key);
   if (!p) {
-    p = load().then((cls) => {
-      if (!game.scene.getScene(key)) game.scene.add(key, cls, false);
-    });
+    p = load().then(
+      (cls) => {
+        if (!game.scene.getScene(key)) game.scene.add(key, cls, false);
+      },
+      (err: unknown) => {
+        // a failed import must not stay cached: drop it so the next tap retries
+        pending.delete(key);
+        throw err;
+      },
+    );
     pending.set(key, p);
   }
   return p;
@@ -49,7 +58,23 @@ export function startScene(from: Phaser.Scene, key: string, data?: object): void
     from.scene.start(key, data);
     return;
   }
-  void ensureScene(game, key).then(() => {
-    if (from.sys.isActive()) from.scene.start(key, data);
-  });
+  void ensureScene(game, key).then(
+    () => {
+      if (from.sys.isActive()) from.scene.start(key, data);
+    },
+    () => {
+      if (from.sys.isActive()) showLoadFailedToast(from);
+    },
+  );
+}
+
+export const LOAD_FAILED_TEXT = "Couldn't load — check your connection";
+
+function showLoadFailedToast(scene: Phaser.Scene): void {
+  const t = scene.add
+    .text(800, 840, LOAD_FAILED_TEXT, textStyle(30, T.yellow))
+    .setOrigin(0.5)
+    .setDepth(2000)
+    .setScrollFactor(0);
+  scene.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 500, onComplete: () => t.destroy() });
 }

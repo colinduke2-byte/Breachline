@@ -31,6 +31,11 @@ const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
   advanced: { label: 'ADVANCED', fill: C.red },
 };
 
+/** Shown on a map card's thumbnail (G4 decision 1: the advanced map assumes a hero and research). */
+const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
+  advanced: 'Advanced: a hero and research recommended',
+};
+
 const MODES: readonly { id: MatchMode; label: string; blurb: string }[] = [
   { id: 'standard', label: 'Standard', blurb: 'Survive every round to win.' },
   { id: 'sandbox', label: 'Sandbox', blurb: 'Infinite cash and lives. Spawn anything.' },
@@ -177,6 +182,18 @@ export class MapSelectScene extends Phaser.Scene {
           })
           .setOrigin(0.5),
       );
+      const hint = TIER_HINT[m.tier];
+      if (hint) {
+        const hy = ty + card.thumbH - 46;
+        const pill = this.add.graphics();
+        roundedBox(pill, tx + 10, hy, card.thumbW - 20, 36, C.ink, 10);
+        c.add(pill);
+        c.add(
+          this.add
+            .text(tx + card.thumbW / 2, hy + 18, hint, textStyle(FS_BODY - 4, T.yellow, false))
+            .setOrigin(0.5),
+        );
+      }
       c.add(
         this.add
           .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))
