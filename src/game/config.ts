@@ -3,16 +3,17 @@
  * NOT balance data (that lives in src/data/). These numbers only shape rendering and input feel.
  */
 
-/** Which match the Game scene builds (Phase 1: a single map and difficulty). */
+/**
+ * Match defaults. The map, difficulty and mode come from the menus (`MatchConfig`, see
+ * matchContent.ts); `?map=&difficulty=&mode=` override them for dev.
+ */
 export const MATCH = {
-  mapId: 'dustfall-mine',
-  difficultyId: 'medium',
   /**
-   * Final round override. `'authored'` = the number of authored rounds when the round set is
-   * shorter than the difficulty's `finalRound` (Phase 1: 10 rounds, Medium says 60). `'data'` =
-   * use the difficulty's value. A number caps it. Applied by `buildMatchContent`, never in data.
+   * Final round override. `'data'` (P2-23) = each difficulty's own `finalRound` (40/60/80):
+   * rounds past the authored set come from the freeplay generator. `'authored'` caps at the
+   * authored round count, a number caps at N (dev only). Applied by `buildMatchContent`.
    */
-  finalRound: 'authored' as 'authored' | 'data' | number,
+  finalRound: 'data' as 'authored' | 'data' | number,
   /** Phase 1 has no meta layer yet: everything is unlocked (the sim's default when omitted). */
   unlockAll: true,
 } as const;

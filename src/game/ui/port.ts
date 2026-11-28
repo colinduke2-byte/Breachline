@@ -152,7 +152,13 @@ export interface UiViewModel {
   };
   toasts: ToastVM[];
   /** Present when phase is 'won' or 'lost'. */
-  result: null | { won: boolean; roundReached: number; pops: number };
+  result: null | {
+    won: boolean;
+    roundReached: number;
+    pops: number;
+    /** P2-23. True on a standard-mode win that can `continueFreeplay` (shows the Continue button). */
+    canContinueFreeplay?: boolean;
+  };
   /**
    * P2-01: a point-targeted ability waiting for its point (null otherwise). While set, the
    * placement flow is reused: the pointer moves the ghost (drawn as a reticle), click (PC) or ✓
@@ -183,6 +189,8 @@ export interface UiActions {
   beginAbilityTarget(towerId: number, abilityId: string): void;
   /** P2-02 (G1 F6). Collect pickups / the vault of an economy tower (`canCollect`). */
   collect(towerId: number): void;
+  /** P2-23. After a standard-mode win: keep playing past the final round (Freeplay). */
+  continueFreeplay(): void;
   restart(): void;
   dismissToast(id: number): void;
 }

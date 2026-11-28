@@ -44,3 +44,9 @@ Template:
 - **Request:** `tests/game/simPort.test.ts` ("starts from content", line ~54) does `expect(vm.shop).toEqual([pulse-turret])` against `standardContent`. Registering any Wave 2.1 tower in `standard.ts` breaks it (Ore Extractor added a second shop entry, hotkey 2). Change it to `toMatchObject`/`vm.shop[0]` or filter to `pulse-turret` (Orchestrator, at merge, since every tower builder hits it).
 - **Why:** outside P2-21's owned paths, so left unedited; `npm run check` is red on this one test until then.
 - **Status:** open
+### Sandbox sim commands (spawn unit, skip to round)
+- Date: 2026-11-27
+- Requester: P2-23
+- Request: two commands, valid only when `world.mode === 'sandbox'` (reject `invalidCommand` otherwise): `{ type: 'sandboxSpawn'; unitType: string; modifiers: ModifierKey[]; lane: number /* index into map lanes */ }` (spawn at the lane start, as a round would; `unitSpawned` event; same modifier validity as spawn groups) and `{ type: 'sandboxSkipToRound'; round: number }` (build phase only; sets the next round to start to `round`, recomputes freeplay scaling). Also an additive port action pair on `UiActions` or a `SandboxBackend` implementation in src/game/ui/sandbox/sandboxBackend.ts.
+- Why: the Sandbox panel (spawn any unit with camo/regen/flying/fortified on a lane, skip to round N) is built and tested but runs against a stub backend (`createStubSandboxBackend`, shows "Needs a sim command"), because `world.testing` is blocked from src/game by the D6 lint guard. Infinite cash/lives already work via `rules: {infiniteCash, infiniteLives}`.
+- Status: open

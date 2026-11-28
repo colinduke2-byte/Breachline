@@ -4,6 +4,9 @@ import { BootScene } from '@game/scenes/Boot';
 import { GameScene } from '@game/scenes/Game';
 import { HudPreviewScene } from '@game/scenes/HudPreview';
 import { ViewPreviewScene } from './dev/ViewPreview';
+import { MapSelectScene } from '@game/scenes/MapSelect';
+import { MenuScene } from '@game/scenes/Menu';
+import { SandboxScene } from '@game/scenes/Sandbox';
 import './pwa';
 
 // `?scene=hud-preview` boots the HUD against the mock port (dev tool).
@@ -22,7 +25,11 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: hudPreview ? [HudPreviewScene] : viewPreview ? [ViewPreviewScene] : [BootScene, GameScene],
+  scene: hudPreview
+    ? [HudPreviewScene]
+    : viewPreview
+      ? [ViewPreviewScene]
+      : [BootScene, MenuScene, MapSelectScene, GameScene, SandboxScene],
 });
 
 // Exposed for e2e smoke tests and debugging.

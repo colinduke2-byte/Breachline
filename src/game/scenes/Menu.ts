@@ -1,0 +1,131 @@
+import Phaser from 'phaser';
+import { SettingsStore } from '@meta/settings';
+import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
+import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
+import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { SettingsPanel } from '../ui/settings';
+import { installRotateOverlay } from '../ui/rotateOverlay';
+import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+
+/** Main menu (P2-23): Play → map select, Settings (the shared panel), Credits (stub). */
+export class MenuScene extends Phaser.Scene {
+  private settingsPanel: SettingsPanel | null = null;
+  private credits: Phaser.GameObjects.Container | null = null;
+
+  constructor() {
+    super('Menu');
+  }
+
+  create(): void {
+    drawMenuBackdrop(this);
+    const removeRotate = installRotateOverlay();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeRotate);
+    this.add
+      .text(GAME_WIDTH / 2, 190, 'BREACHLINE', {
+        ...titleStyle(150),
+        color: T.yellow,
+      })
+      .setOrigin(0.5)
+      .setDepth(5);
+    this.add
+      .text(GAME_WIDTH / 2, 300, 'Hold the line. Pop the swarm.', textStyle(FS_BIG, T.cyan))
+      .setOrigin(0.5)
+      .setDepth(5);
+
+    const w = 440;
+    const x = GAME_WIDTH / 2 - w / 2;
+    const btn = (
+      y: number,
+      h: number,
+      label: string,
+      fill: number,
+      shade: number,
+      fn: () => void,
+    ) =>
+      makeButton(this, {
+        x,
+        y,
+        w,
+        h,
+        label,
+        fontSize: h > 90 ? 44 : FS_BIG,
+        fill,
+        shade,
+        onClick: fn,
+      }).setDepth(5);
+    btn(380, 110, 'Play', C.green, C.greenDark, () => this.scene.start('MapSelect'));
+    btn(512, 76, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
+    btn(608, 76, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
+
+    this.add
+      .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, 'v0.1 dev build', textStyle(18, T.grey, false))
+      .setOrigin(1, 1)
+      .setDepth(5);
+    this.input.keyboard?.on('keydown-ESC', () => {
+      this.settingsPanel?.close();
+      this.closeCredits();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.settingsPanel?.destroy();
+      this.settingsPanel = null;
+      this.credits = null;
+    });
+  }
+
+  private openSettings(): void {
+    if (this.settingsPanel?.isOpen || this.credits) return;
+    this.settingsPanel ??= new SettingsPanel(this, {
+      store: new SettingsStore(),
+      context: 'menu',
+      onResume: () => this.settingsPanel?.close(),
+      onRestart: () => {},
+      onQuit: () => {},
+    });
+    this.settingsPanel.open();
+  }
+
+  private openCredits(): void {
+    if (this.credits || this.settingsPanel?.isOpen) return;
+    const c = this.add.container(0, 0).setDepth(1400);
+    const dim = this.add.rectangle(800, 450, 1600, 900, 0x05070d, 0.75).setInteractive();
+    const g = this.add.graphics();
+    roundedBox(g, 460, 190, 680, 520, C.panelFill, 24, C.cyan);
+    c.add([dim, g]);
+    c.add(this.add.text(800, 250, 'CREDITS', titleStyle(48)).setOrigin(0.5));
+    c.add(
+      this.add
+        .text(
+          800,
+          440,
+          'Breachline\nDesign, code and art: the Breachline team\nBuilt with Phaser and TypeScript\n\nThanks for playing!',
+          {
+            fontFamily: FONT,
+            fontSize: `${FS_BODY + 2}px`,
+            color: T.white,
+            align: 'center',
+            lineSpacing: 10,
+          },
+        )
+        .setOrigin(0.5),
+    );
+    c.add(
+      makeButton(this, {
+        x: 800 - 140,
+        y: 600,
+        w: 280,
+        h: 72,
+        label: 'Close',
+        fontSize: FS_BIG,
+        fill: C.green,
+        shade: C.greenDark,
+        onClick: () => this.closeCredits(),
+      }),
+    );
+    this.credits = c;
+  }
+
+  private closeCredits(): void {
+    this.credits?.destroy();
+    this.credits = null;
+  }
+}

@@ -415,6 +415,15 @@ export class SimUiPort implements UiPort {
     this.w.enqueue({ type: 'collectTower', towerId });
   }
 
+  /** P2-23: keep playing past the final round after a standard-mode win. */
+  continueFreeplay(): void {
+    const r = this.w.check({ type: 'continueFreeplay' });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.w.enqueue({ type: 'continueFreeplay' });
+    this.hard = true;
+  }
+
   restart(): void {
     for (const off of this.offWorld) off();
     this.offWorld = [];
@@ -559,7 +568,12 @@ export class SimUiPort implements UiPort {
       toasts: this.toasts.map(({ id, text, kind }) => ({ id, text, kind })),
       result:
         phase === 'won' || phase === 'lost'
-          ? { won: phase === 'won', roundReached: s.round, pops: this.totalPops }
+          ? {
+              won: phase === 'won',
+              roundReached: s.round,
+              pops: this.totalPops,
+              canContinueFreeplay: phase === 'won' && this.w.check({ type: 'continueFreeplay' }).ok,
+            }
           : null,
     };
   }
