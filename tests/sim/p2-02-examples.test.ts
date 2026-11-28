@@ -49,7 +49,7 @@ describe('P2-02 examples', () => {
     exec(w, { type: 'upgradeTower', towerId: bay, path: 1 });
     expect(
       exec(w, { type: 'useAbility', towerId: bay, abilityId: 'orbital', x: 600, y: 450 }),
-    ).toEqual({ ok: false, reason: 'notImplemented' });
+    ).toEqual({ ok: true, reason: null }); // P2-01: the point `strike` effect now runs
     for (let i = 0; i < 4; i++) exec(w, { type: 'upgradeTower', towerId: ore, path: 1 });
     expect(exec(w, { type: 'useAbility', towerId: ore, abilityId: 'withdraw' }).ok).toBe(true);
     expect(w.drones.count).toBe(1);

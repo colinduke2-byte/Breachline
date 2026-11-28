@@ -11,6 +11,7 @@ import { rejectText } from '../ui/rejectText';
 
 const OK = 0x3ddc84;
 const BAD = 0xff5d5d;
+const AIM = 0xffd166;
 
 export class GhostView {
   private readonly gfx: Phaser.GameObjects.Graphics;
@@ -91,6 +92,27 @@ export class GhostView {
         .setPosition(pos.x, pos.y - FEEL.towerDisplay / 2 - 6)
         .setVisible(true);
     }
+  }
+
+  /** P2-01: reticle for a point-targeted ability (pick-a-point mode). */
+  drawAim(pos: { x: number; y: number } | null, radius: number): void {
+    const key = pos ? `aim:${pos.x}:${pos.y}:${radius}` : 'aim:';
+    if (key === this.key) return;
+    this.key = key;
+    const g = this.gfx;
+    g.clear();
+    this.base.setVisible(false);
+    this.head.setVisible(false);
+    this.label.setVisible(false);
+    if (!pos) return;
+    g.fillStyle(AIM, 0.15);
+    g.fillCircle(pos.x, pos.y, radius);
+    g.lineStyle(3, AIM, 0.95);
+    g.strokeCircle(pos.x, pos.y, radius);
+    g.lineBetween(pos.x - radius - 8, pos.y, pos.x - 6, pos.y);
+    g.lineBetween(pos.x + 6, pos.y, pos.x + radius + 8, pos.y);
+    g.lineBetween(pos.x, pos.y - radius - 8, pos.x, pos.y - 6);
+    g.lineBetween(pos.x, pos.y + 6, pos.x, pos.y + radius + 8);
   }
 
   destroy(): void {

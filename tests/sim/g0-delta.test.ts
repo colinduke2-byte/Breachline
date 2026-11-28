@@ -102,17 +102,17 @@ describe('D2: prefix-based same-path discard', () => {
 
   it('re-adding behavior X discards the same path`s earlier ops under behaviors.X (no x0.8 x0.5 on the restated interval)', () => {
     const def = pulseWith((t) => {
-      const main = copy(t.base.behaviors![0]!);
+      const main = copy(P(t.base.behaviors![0]!));
       main.interval = 0.1;
       t.paths[0].tiers[3].patch = { removeBehavior: ['main'], addBehavior: [main] };
     });
-    expect(resolveLoadout(def, [4, 0]).behaviors[0]!.interval).toBe(0.1);
+    expect(P(resolveLoadout(def, [4, 0]).behaviors[0]!).interval).toBe(0.1);
     // the other path still stacks on top of the restated behavior
     const b2 = resolveLoadout(def, [4, 2]).behaviors.map(P)[0]!.projectile;
     expect(b2.pierce).toBe(2);
     expect(b2.damage.bypassImmunity).toEqual(['kinetic']);
     // and tiers below the swap are untouched
-    expect(resolveLoadout(def, [3, 0]).behaviors[0]!.interval).toBeCloseTo(0.8 * 0.8 * 0.5, 12);
+    expect(P(resolveLoadout(def, [3, 0]).behaviors[0]!).interval).toBeCloseTo(0.8 * 0.8 * 0.5, 12);
   });
 
   it('a set of an ancestor object discards the same path`s earlier ops beneath it', () => {

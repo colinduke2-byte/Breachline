@@ -207,3 +207,45 @@
 - `standard` rounds only use `auto` / `air`, so they work on all 3 maps; test added across all 3 (no pinned lane a map lacks, round 1 runs).
 - Tests: `tests/sim/p2-24-lanes.test.ts`. `npm run check` green (968 tests).
 - TODO: the pad placement test uses `checkPlacement` directly because no standard tower sets `allowPadZones` yet (Drone Bay data pending).
+## P2-01: Opus primitives I: statuses, burst/chain/beam/ramp, auras, abilities (opus-engineer)
+- **Done.**
+  - The status engine runtime (src/sim/status.ts `StatusStore`: freeze, slow, stun, burn DoT credited to its source with buffs sampled at application, and vulnerable bonus damage + `removeImmunity` for hits AND targeting; stacking via `isStrongerStatus`; owned by the unit id through pops; paused in build).
+  - Five behaviors: `burst` (AoE pulse with a main `status` + `statuses`), `chain` (closest-unhit jumps, falloff, never its own children), `beam` (instant line pierce), `rampBeam` (Laser Lance: multi-beam locks, ramp, Refractor retain, Prism cross-boost, `fill-ramp` overdrive) and `aura`.
+  - The buff runtime (tick step 4: research → auras → timed buffs; `grantCamo`).
+  - The ability runtime: `buffTowers`, `addBehavior`, `strike`, `applyStatus`, `signalBehavior` and cash; areas screen/point/self/strongest/line.
+  - Point-targeted abilities through the port with a HUD pick-a-point mode.
+  - Compile-time loadout variants for `pathMods` / `addBehavior` and hero level loadouts (src/sim/variants.ts), so every runtime spec and status is interned.
+  - Homing D1, and the hit ring sized for buffed pierce. **Storm Gatling works end to end** ("Coming soon" is gone).
+- **Contracts added (all additive, flag for G2a):** listed in docs/tasks/P2-01.md "Contracts touched", together with the 7 decisions to confirm. In short: 5 behavior kinds, area `line`, ctx `nextUnitId` / `isTargetable` / `queryLine` / `buffedPierce` / `fx`, findTarget exclusions, event `towerFx`, `WorldState.timed`, `TowerState.variant`, `WorldSnapshot.statuses`, `world.statusMask`, `WorldConfig.research`, and port `useAbility(x?, y?)` / `beginAbilityTarget` / `vm.aiming`. SNAPSHOT_VERSION stays 4.
+- **Merged with wave/2 (P2-02).** The golden hash is re-pinned to `95e17799`: with the new empty `timed` / `statuses` fields stripped it equals P2-02's `e92568a4`, and every number is unchanged. P2-02's Orbital Carrier test now expects `ok` (the point `strike` runs). Tests: 1013 (P2-01 added tests/sim/p2-01-{status,behaviors,buffs,carryover,perf}.test.ts and tests/game/p2-01-port.test.ts). `npm run check`, `npm run build` and e2e (desktop-chromium + pixel-7: 7 passed, 1 skipped) are green.
+- **Perf:** 1,500 units + 20 auras + 10 chain + 10 two-beam ramp towers + 10 freeze fields (~330 live statuses): **0.11–0.16 ms/tick**, zero pool growth. The P1 benchmark is unchanged (0.53–0.58 ms/tick).
+- **Examples added** (src/data/examples/, bundle `exampleContentP2` / `exampleTowersP2`):
+  - `cryo-emitter.ts`: burst freeze field, Deep Freeze, Permafrost, Shatter, Glacier bypass, Absolute Zero screen freeze.
+  - `arc-coil.ts`: chain jumps/falloff, Ionize, an Overcharge Grid aura via `addBehavior`, Command Relay `grantCamo`, Tempest screen strike with `requiresCamoDetection`.
+  - `laser-lance.ts`: rampBeam, every Lance upgrade, and Solar Lance `fill-ramp`.
+  - `rail-beam.ts`: beam, a projectile→beam kind swap, and `optional` paths.
+  - `ability-patterns.ts`: every effect: self/range buffs, a pathMods variant, Maelstrom `addBehavior`, point/strongest/line strikes, a stun area, and cash.
+  - `aura-patterns.ts`: range/radius/global+towerIds selectors, priority stacking, and research shape.
+  - `status-patterns.ts`: burn, stacking burns, slow, boss-only stun, and vulnerable on hit.
+- **Edits outside the owned paths (minimal):**
+  - src/sim/content.ts: variants, interning and pierce bound.
+  - src/sim/events.ts: `towerFx`.
+  - src/sim/behaviors/index.ts: registry lines.
+  - src/game/ui/{port,simPort,mockPort}.ts: the port additions.
+  - src/game/ui/hud/Hud.ts (3 lines) and hud/diff.ts (1 line): the HUD side of pick-a-point.
+  - src/game/scenes/Game.ts (4 lines) and src/game/views/GhostView.ts (`drawAim`).
+  - Tests: `proj` helper, narrowing fixes, the world.test Storm case, and the golden re-pin.
+- **Deferred:**
+  - `trackHazard` (Spike Strip) is still `notImplemented`.
+  - The renderer does not draw `towerFx` or `world.statusMask` yet.
+  - A per-spec `ProjectileSpec.targets` override is still open (CARRYOVER-G1).
+  - Research `livesPerRound` throws (Phase 3).
+- **Suggested Sonnet task cards:**
+  1. Cryo Emitter data from `cryo-emitter.ts`.
+  2. Arc Coil data from `arc-coil.ts`.
+  3. Laser Lance data from `laser-lance.ts`.
+  4. Pulse B3 Rail Conversion as a `beam` kind swap (optional) from `rail-beam.ts`.
+  5. Scatter Node (Incendiary burn, Maelstrom `addBehavior`) from `status-patterns.ts` + `ability-patterns.ts`.
+  6. Missile Battery (Stun Charge boss stun, Bunker Buster `strongest` strike, Shockwave burst stun).
+  7. Rail Sniper Overwatch aura (global + `towerIds`) and Supply Drop cash.
+  8. Render `towerFx` (lightning segments, beams with ramp intensity, pulse rings) and status tints from `world.statusMask` in src/game/views.

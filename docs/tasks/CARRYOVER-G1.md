@@ -16,3 +16,10 @@ Also from G1, not port changes:
 
 ## From G1 delta 1
 - **D1 [minor, opus]:** a homing shot keeps re-aiming at a target it can no longer damage (the target popped into an immune layer). Clear homing when the shot is in reach but can't hit it, add a test, and amend the schema `homing` comment.
+
+## Status after P2-01 (Wave 2.0)
+- **Point-targeted abilities: done (P2-01).** `UiActions.useAbility(towerId, abilityId, x?, y?)` (optional point) and `beginAbilityTarget(towerId, abilityId)`; `UiViewModel.aiming?: AimingVM | null`. The HUD's ability button calls `beginAbilityTarget` when `needsPoint`; pick-a-point mode reuses the placement flow (ghost follows the pointer as a reticle, PC click / touch ✓ fires, ✕ / Esc / right click cancels). The sim command already carried x/y; the `strike` / `applyStatus` effects now use it.
+- **Collect action and `$`/`%` delta units: done by P2-02.**
+- **Per-spec `ProjectileSpec.targets` (F5): still open**, no tower needs a mixed loadout yet.
+- **Hit-list ring with buffed pierce (F4): done (P2-01).** `VariantTables.pierceBound` = (largest spec pierce + Σ per stackKey of the largest pierce add) × Π per stackKey of the largest pierce mul, over every aura, `buffTowers` and research buff; `hitListCapFor(specs, units, pierceBound)`.
+- **D1 homing: done (P2-01).** The re-aim step clears `homing` as soon as `projectileCanHit` is false for its unit (immune layer, out of domain, already hit); the schema `homing` comment says so. Test: tests/sim/p2-01-carryover.test.ts.

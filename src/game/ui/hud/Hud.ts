@@ -182,7 +182,7 @@ export class Hud {
     const vm = this.port.getViewModel();
     if (vm.result) return;
     if (ev.key === 'Escape') {
-      if (vm.placing) this.port.cancelPlacement();
+      if (vm.placing || vm.aiming) this.port.cancelPlacement();
       else if (vm.selected) this.port.selectTower(null);
     } else if (ev.key === ' ') {
       this.port.startOrFastForward();
@@ -668,7 +668,11 @@ export class Hud {
       }
       const hit = s.add.circle(cx, cy, size / 2, 0xffffff, 0.001);
       hit.setInteractive({ useHandCursor: true });
-      hit.on('pointerup', () => this.port.useAbility(a.towerId, a.abilityId));
+      hit.on('pointerup', () =>
+        a.needsPoint // P2-01: pick-a-point mode
+          ? this.port.beginAbilityTarget(a.towerId, a.abilityId)
+          : this.port.useAbility(a.towerId, a.abilityId),
+      );
       c.add(hit);
     });
   }
@@ -739,7 +743,7 @@ export class Hud {
     const c = this.confirmC;
     c.removeAll(true);
     this.confirmOk = null;
-    if (!vm.placing || !this.opts.touch) return;
+    if (!(vm.placing || vm.aiming) || !this.opts.touch) return; // P2-01: aiming reuses ✓/✕
     const s = this.scene;
     const cancel = makeButton(s, {
       x: -CONFIRM_SIZE - 6,

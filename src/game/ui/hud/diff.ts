@@ -55,7 +55,7 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
     ),
     toasts: JSON.stringify(vm.toasts),
     result: JSON.stringify(vm.result),
-    placing: JSON.stringify(vm.placing),
+    placing: JSON.stringify([vm.placing, vm.aiming ?? null]),
   };
 }
 

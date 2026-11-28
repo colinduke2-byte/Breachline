@@ -103,7 +103,9 @@ function play(seed: number): Result {
  * set added, `rules.roundgen`). Same pops, leaks, cash and ticks, so no behavior changed.
  */
 const GOLDEN = {
-  hash: 'e92568a4',
+  // P2-01 on top: the snapshot gained `state.timed` and `statuses` (both empty here); with
+  // those stripped the hash equals P2-02's 'e92568a4'. Every number is unchanged.
+  hash: '95e17799',
   cash: 468,
   lives: 136,
   pops: 153,

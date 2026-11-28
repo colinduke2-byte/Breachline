@@ -9,15 +9,16 @@
  *   2. auto-start the next round if due
  *   3. round phase only:
  *      a. spawn units due this tick
- *      b. match timers: ability cooldowns, timed-effect and buff durations (Phase 2); expired
+ *      b. match timers: ability cooldowns, timed-effect and buff durations (P2-01); expired
  *         timed effects end here
- *   4. recompute buffs / auras into each tower's `buffs` (Phase 2 slot; runs in every phase)
+ *   4. recompute buffs / auras into each tower's `buffs` and switch loadout variants (P2-01
+ *      `stepBuffs`; runs in every phase; see src/sim/buffs.ts for the order)
  *   5. tower behaviors `update` (ascending tower id), then the `world.drones` view is rebuilt
  *   6. projectiles, every phase (fire order): homing re-aim, move, swept collision → damage
  *      pipeline, expiry
- *   7. round phase only: status ticks (burn damage, freeze/stun expiry; Phase 2) and regen growth
- *      (P2-02 `stepRegen`), then units move (× the freeplay speed scale); leaks cost lives;
- *      lives ≤ 0 → `gameLost`
+ *   7. round phase only: status ticks (burn damage, expiry; P2-01 src/sim/status.ts) and regen
+ *      growth (P2-02 `stepRegen`), then units move (× the status speed factor × the freeplay
+ *      speed scale); leaks cost lives; lives ≤ 0 → `gameLost`
  *   8. compact the unit store and the projectile pool (dead removed; survivors keep their order)
  *   9. round phase only: round end check → bonus cash, `roundEnded`, maybe `gameWon`
  *  10. aggregated pop `cashChanged`, `tick++`, flush events
@@ -58,10 +59,13 @@
  *   world.towerList()                  towers in ascending id; `.state` has x, y, type, tiers,
  *     targeting and aimX/aimY: the normalized facing (turret angle = Math.atan2(aimY, aimX);
  *     (0, -1) = never aimed yet). Facing snaps; tween it in the renderer if you like.
+ *   world.statusMask[i]                P2-01: STATUS_* bits (src/sim/status.ts) of unit slot i
+ *     (frozen / slowed / stunned / burning / vulnerable tints); same indexing as world.units
  *   world.state                        cash, lives, round, phase, speed, ...
  *   world.events                       `on(type, fn)` / `onAny(fn)`; payloads are pooled: copy
  *     what you keep. Visual triggers: unitSpawned, layerPopped (pop fx at x/y), unitRemoved,
- *     unitLeaked, projectileFired (muzzle flash), bossDamaged, towerPlaced/Upgraded/Sold, ...
+ *     unitLeaked, projectileFired (muzzle flash), bossDamaged, towerPlaced/Upgraded/Sold,
+ *     towerFx (P2-01: chain segments, beams, ramp beams each tick, pulse rings), ...
  * A unit or projectile that disappears between two ticks was removed: the events say why.
  */
 import { tierIndex, type Tiers } from '@data/patch';
@@ -71,7 +75,6 @@ import {
   type BehaviorKind,
   type DamageSpec,
   type Effect,
-  type EffectKind,
   type GameContent,
   type ModifierKey,
   type ProjectileSpec,
@@ -81,6 +84,7 @@ import {
   type RoundDef,
   type StatusApplication,
   type TargetingMode,
+  type TowerCategory,
   type TowerLoadout,
 } from '@data/schemas';
 import { createDefaultRegistry } from './behaviors';
@@ -97,7 +101,14 @@ import {
   type UnitRef,
 } from './behaviors/types';
 import { OK, reject, type Command, type CommandResult } from './commands';
-import { buffedDamage, buffedPierce, neutralBuffs, type TowerBuffs } from './buffs';
+import {
+  buffedDamage,
+  buffedPierce,
+  buffedRange,
+  combineBuffs,
+  neutralBuffs,
+  type TowerBuffs,
+} from './buffs';
 import {
   compileContent,
   spawnTick,
@@ -139,6 +150,14 @@ import {
 import { SpatialGrid, sortIndices } from './spatial';
 import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade } from './upgrades';
+// P2-01
+import { SUPPORTED_EFFECTS, selectTowers } from './abilities';
+import { buffWins } from './buffs';
+import { StatusStore, type StatusEntrySnapshot, type StatusHost, type StatusView } from './status';
+import type { TowerFxKind } from './behaviors/types';
+import type { LanePath } from './lanes';
+import type { AreaSelector, Buff, TowerSelector } from '@data/schemas';
+// end P2-01
 
 /**
  * Match mode, fixed at creation. Freeplay is not a mode: it is `WorldState.freeplay`, entered
@@ -176,6 +195,25 @@ export interface WorldConfig {
   allowMissingBehaviors?: boolean;
   /** Freeplay rounds past the authored round set (Phase 3). Omitted = no rounds past the set. */
   roundGenerator?: RoundGenerator;
+  /**
+   * P2-01: research node ids owned by the player (`content.research`). Their `towerBuff` effects
+   * become permanent buffs (source -1) and `startCash` adds to the starting cash. A node with
+   * `livesPerRound` throws for now (Phase 3).
+   */
+  research?: readonly string[];
+}
+
+/**
+ * P2-01: a timed ability effect on one tower (src/sim/abilities.ts). `buff` indexes
+ * `content.variants.buffs` (-1 for `addBehavior`); `mod` is the loadout-variant mod index in the
+ * target's type (-1 = none). `left` = seconds of round time left.
+ */
+export interface TimedEntry {
+  target: number;
+  source: number;
+  buff: number;
+  mod: number;
+  left: number;
 }
 
 /** Recursive readonly, for the views the outside world gets of sim state. */
@@ -216,6 +254,11 @@ export interface TowerState {
   /** Seconds left, parallel to `loadout.abilities`. */
   abilityCooldowns: number[];
   behaviors: BehaviorSlot[];
+  /**
+   * P2-01: active loadout-variant mask (src/sim/variants.ts); the loadout is
+   * `variants.towers[type].table[tierIndex][variant]`. Absent (old snapshots) = 0.
+   */
+  variant?: number;
 }
 
 /** All serializable match state except units and RNG (stored alongside in the snapshot). */
@@ -250,6 +293,8 @@ export interface WorldState {
   /** Towers placeable this match (challenge rules), null = all. */
   allowedTowers: string[] | null;
   heroPlaced: boolean;
+  /** P2-01: timed buffs / added behaviors in application order. Absent in old snapshots = []. */
+  timed: TimedEntry[];
 }
 
 export interface QueuedCommand {
@@ -271,14 +316,15 @@ export interface WorldSnapshot {
   units: UnitStoreSnapshot;
   projectiles: ProjectileStoreSnapshot;
   pending: QueuedCommand[];
+  /** P2-01: unit statuses (absent in old snapshots = none). */
+  statuses?: StatusEntrySnapshot[];
 }
 
-/** Effect kinds the world can execute today. Others make the command reject `notImplemented`. */
-const SUPPORTED_EFFECTS: ReadonlySet<EffectKind> = new Set<EffectKind>([
-  'grantCash',
-  'grantLives',
-  'signalBehavior',
-]);
+/** P2-01: one reusable entry of a tower's active-buff list. */
+interface BuffSlot {
+  sourceId: number;
+  buff: Buff;
+}
 
 /** Key for `internals(world)` in src/sim/testing.ts. */
 export const WORLD_INTERNALS: unique symbol = Symbol('breachline.world.internals');
@@ -294,8 +340,9 @@ export interface WorldInternals {
   /** Pay pop cash (aggregated into one `cashChanged` per tick). Used by the damage pipeline. */
   creditPop(amount: number): void;
   /**
-   * The mutable buff block of a tower (tests and sandbox, until the Phase 2 buff runtime owns
-   * it; once tick step 4 recomputes buffs, values written here are overwritten each tick).
+   * The mutable buff block of a tower (tests and sandbox). Tick step 4 (P2-01) rewrites it only
+   * while the buff runtime has, or had last tick, at least one buff on that tower; otherwise
+   * values written here persist.
    */
   buffs(towerId: number): TowerBuffs;
   /**
@@ -320,8 +367,15 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** Live tower = serializable state + compiled def + effective loadout. Implements `TowerSelf`. */
 class TowerRuntime implements TowerSelf {
-  /** Recomputed by the buff step (Phase 2); not serialized (derived from active buffs). */
+  /** Recomputed by the buff step (P2-01 `stepBuffs`); not serialized (derived). */
   readonly buffs: TowerBuffs = neutralBuffs();
+  // P2-01: reusable active-buff list (step 4), its length, and last tick's length
+  readonly active: BuffSlot[] = [];
+  /** Mod index per active entry (-1 none): pathMods buffs switch variants only if they win. */
+  readonly activeMod: number[] = [];
+  activeCount = 0;
+  lastActive = 0;
+  // end P2-01
   constructor(
     public state: TowerState,
     public compiled: CompiledTower,
@@ -347,6 +401,9 @@ class TowerRuntime implements TowerSelf {
   }
   get footprint(): number {
     return this.compiled.def.footprint;
+  }
+  get category(): TowerCategory {
+    return this.compiled.def.category; // P2-01 (selectors)
   }
 }
 
@@ -387,6 +444,14 @@ export class World {
   private towers: TowerRuntime[] = [];
   private pending: QueuedCommand[] = [];
   private readonly ctx: BehaviorContext;
+  // P2-01
+  private readonly status: StatusStore;
+  private readonly statusHost: StatusHost;
+  /** Permanent research buffs (source -1), in node order. */
+  private readonly research: { selector: TowerSelector; buff: Buff }[] = [];
+  /** Units picked by an ability area (command time). */
+  private areaBuf = new Int32Array(256);
+  // end P2-01
   // ── P2-02 ──
   /** Freeplay scaling of the current round (derived from state; recomputed on round start/restore). */
   private readonly scaling: RoundScaling;
@@ -418,6 +483,26 @@ export class World {
     this.grid = new SpatialGrid(this.content.map.size.w, this.content.map.size.h, GRID_CELL);
     this.proj = new ProjectileStore(512, this.content.hitListCap);
     this.ctx = this.makeContext();
+    // P2-01
+    this.status = new StatusStore(this.content.variants.status);
+    this.statusHost = {
+      isAlive: (i) => this.store.isAlive(i),
+      burn: (i, spec, amount, src) => {
+        const credit = this.towerById(src);
+        this.hitUnit(i, amount, spec.damage, credit ? src : -1, credit, -1);
+      },
+    };
+    let researchCash = 0;
+    for (const id of config.research ?? []) {
+      const node = config.content.research.find((r) => r.id === id);
+      if (!node) throw new Error(`unknown research node "${id}"`);
+      for (const e of node.effects) {
+        if (e.effect === 'towerBuff') this.research.push({ selector: e.selector, buff: e.buff });
+        else if (e.effect === 'startCash') researchCash += e.add;
+        else throw new Error(`research "${id}": effect "${e.effect}" is Phase 3`);
+      }
+    }
+    // end P2-01
     // P2-02
     this.scaling = neutralScaling(this.content.rules);
     this.regenTable = buildRegenTable(this.content.units);
@@ -431,7 +516,7 @@ export class World {
       round: 0,
       epoch: 0,
       freeplay: false,
-      cash: d.startCash,
+      cash: d.startCash + researchCash,
       lives: this.ruleMods.livesOverride ?? d.lives,
       speed: this.content.rules.speeds[0] ?? 1,
       autoStart: this.ruleMods.forceAutoStart,
@@ -447,6 +532,7 @@ export class World {
       supportDropsUsed: {},
       allowedTowers: this.pickAllowedTowers(),
       heroPlaced: false,
+      timed: [],
     };
   }
 
@@ -465,6 +551,11 @@ export class World {
   /** Read-only view of the projectiles in flight (see the header). */
   get projectiles(): ProjectileView {
     return this.proj;
+  }
+
+  /** P2-01: STATUS_* bits per unit slot (src/sim/status.ts); index like `world.units`. */
+  get statusMask(): StatusView['mask'] {
+    return this.status.mask;
   }
 
   /** P2-02. Read-only view of every drone (render layer; see src/sim/drones.ts). */
@@ -553,18 +644,21 @@ export class World {
         this.stepSpawns(); // 3a
         this.stepTimers(); // 3b
       }
-      // 4. buff / aura recompute (Phase 2)
+      this.stepBuffs(); // 4 (P2-01)
       this.stepBehaviors(); // 5
       this.refreshDrones(); // 5 (P2-02: render view of the drones)
       this.stepProjectiles(); // 6
       if (s.phase === 'round' && !this.isOver) {
-        // 7. status ticks + regen (Phase 2), then movement
+        // 7. status ticks (P2-01) + regen (P2-02), then movement
+        this.status.tick(DT, this.store.count, this.statusHost); // P2-01
         this.stepRegen(); // P2-02
         this.stepUnits();
         this.grid.invalidate();
       }
     }
+    if (this.store.deadCount > 0) this.status.compact(this.store.alive, this.store.count); // P2-01
     this.store.compact(); // 8
+    this.status.sync(this.store.count); // P2-01: slots appended this tick start clean
     this.proj.compact();
     this.grid.invalidate();
     if (s.phase === 'round') this.checkRoundEnd(); // 9
@@ -595,6 +689,7 @@ export class World {
       units: this.store.snapshot(),
       projectiles: this.proj.snapshot(),
       pending: clone(this.pending),
+      statuses: this.status.snapshot(this.store.id, this.store.count), // P2-01
     };
   }
 
@@ -610,8 +705,10 @@ export class World {
       throw new Error('snapshot was taken with different game content');
     }
     this.s = clone(snap.state);
+    this.s.timed ??= []; // P2-01: older snapshots
     this.#rng.setState(snap.rng);
     this.store.restore(snap.units);
+    this.status.restore(snap.statuses ?? [], this.store.count, (id) => this.store.indexOf(id));
     this.proj.restore(snap.projectiles);
     this.grid.invalidate();
     this.pending = clone(snap.pending);
@@ -620,7 +717,7 @@ export class World {
     this.towers = this.s.towers.map((ts) => {
       const compiled = this.towerDef(ts.type);
       if (!compiled) throw new Error(`snapshot references unknown tower "${ts.type}"`);
-      return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers));
+      return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers, ts.variant ?? 0));
     });
     this.roundDef = this.s.round > 0 ? this.roundFor(this.s.round) : null;
     this.updateScaling(); // P2-02
@@ -654,9 +751,13 @@ export class World {
     return this.towers.find((t) => t.state.id === id);
   }
 
-  private loadoutFor(compiled: CompiledTower, tiers: Tiers): TowerLoadout {
-    const l = compiled.loadouts[tierIndex(tiers)];
-    if (!l) throw new Error(`illegal tiers [${tiers.join(',')}] for ${compiled.def.id}`);
+  /** Loadout for `tiers` with loadout-variant `mask` active (P2-01; 0 = plain tier loadout). */
+  private loadoutFor(compiled: CompiledTower, tiers: Tiers, mask = 0): TowerLoadout {
+    const l =
+      mask === 0
+        ? compiled.loadouts[tierIndex(tiers)]
+        : this.content.variants.towers.get(compiled.def.id)?.table[tierIndex(tiers)]?.[mask];
+    if (!l) throw new Error(`illegal tiers [${tiers.join(',')}]/${mask} for ${compiled.def.id}`);
     return l;
   }
 
@@ -829,7 +930,7 @@ export class World {
         const price = this.price(up.cost);
         const tiers: [number, number] = [...t.state.tiers];
         tiers[cmd.path]++;
-        const next = this.loadoutFor(t.compiled, tiers);
+        const next = this.loadoutFor(t.compiled, tiers, t.state.variant ?? 0);
         this.swapLoadout(t, next);
         t.state.tiers = tiers;
         t.state.spent += price;
@@ -851,6 +952,7 @@ export class World {
         const refund = sellValue(t.state.spent, undo, this.content.rules);
         this.towers.splice(i, 1);
         s.towers.splice(i, 1);
+        s.timed = s.timed.filter((e) => e.target !== t.state.id); // P2-01
         this.changeCash(refund, 'towerSold', t.state.id);
         const e = this.events.push('towerSold');
         e.towerId = t.state.id;
@@ -867,7 +969,7 @@ export class World {
         const ability = t.loadout.abilities[i] as AbilityDef;
         t.state.abilityCooldowns[i] = ability.cooldown;
         t.state.used = true;
-        this.runEffects(ability.effects, 'ability', t);
+        this.runEffects(ability.effects, 'ability', t, cmd.x ?? NaN, cmd.y ?? NaN);
         const hasPoint = ability.targeting === 'point';
         const e = this.events.push('abilityUsed');
         e.towerId = t.state.id;
@@ -894,7 +996,7 @@ export class World {
         const d = this.content.supportDrops.get(cmd.dropId);
         if (!d) return;
         s.supportDropsUsed[d.id] = (s.supportDropsUsed[d.id] ?? 0) + 1;
-        this.runEffects(d.effects, 'supportDrop', null);
+        this.runEffects(d.effects, 'supportDrop', null, cmd.x ?? NaN, cmd.y ?? NaN);
         const hasPoint = d.targeting === 'point';
         const e = this.events.push('supportDropUsed');
         e.dropId = d.id;
@@ -965,10 +1067,13 @@ export class World {
     return this.registry.get(kind);
   }
 
+  /** Run effects in order (src/sim/abilities.ts has the rules). (px, py): the point or NaN. */
   private runEffects(
     effects: readonly Effect[],
     source: 'ability' | 'supportDrop',
     tower: TowerRuntime | null,
+    px: number,
+    py: number,
   ): void {
     for (const fx of effects) {
       switch (fx.effect) {
@@ -985,6 +1090,40 @@ export class World {
         case 'grantLives':
           this.changeLives(fx.amount, source);
           break;
+        // P2-01
+        case 'buffTowers': {
+          const v = this.content.variants;
+          const bi = v.buffIndex.get(fx.buff) ?? -1;
+          const mod = v.effectMod.get(fx) ?? -1;
+          const range = tower ? tower.loadout.range : 0;
+          for (const t of this.towers) {
+            if (selectTowers(fx.selector, tower, range, t))
+              this.addTimed(t.state.id, tower ? tower.state.id : -1, bi, mod, fx.duration);
+          }
+          break;
+        }
+        case 'addBehavior': {
+          const mod = this.content.variants.effectMod.get(fx) ?? -1;
+          if (tower && mod >= 0)
+            this.addTimed(tower.state.id, tower.state.id, -1, mod, fx.duration);
+          break;
+        }
+        case 'strike': {
+          const buf = this.selectArea(fx.area, tower, px, py, fx.damage, fx.requiresCamoDetection);
+          const cap = fx.pierce ?? buf.n;
+          const amount = tower ? buffedDamage(fx.damage.amount, tower.buffs) : fx.damage.amount;
+          const id = tower ? tower.state.id : -1;
+          for (let q = 0; q < buf.n && q < cap; q++)
+            this.hitUnit(buf.out[q] as number, amount, fx.damage, id, tower, -1);
+          break;
+        }
+        case 'applyStatus': {
+          const buf = this.selectArea(fx.area, tower, px, py, null, false);
+          for (let q = 0; q < buf.n; q++)
+            this.applyStatusTo(tower, buf.out[q] as number, fx.status);
+          break;
+        }
+        // end P2-01
         default:
           // Unreachable: validate() rejects unsupported effects with `notImplemented`.
           break;
@@ -1247,7 +1386,7 @@ export class World {
     return i;
   }
 
-  /** Match timers (round phase only). Phase 2 adds timed-effect / buff durations here. */
+  /** Match timers (round phase only): ability cooldowns, timed effects (P2-01). */
   private stepTimers(): void {
     for (let t = 0; t < this.towers.length; t++) {
       const cds = (this.towers[t] as TowerRuntime).state.abilityCooldowns;
@@ -1256,7 +1395,318 @@ export class World {
         cds[i] = v > 0 ? v : 0;
       }
     }
+    // P2-01: timed buffs / added behaviors count down; expired ones end (stable, in place)
+    const timed = this.s.timed;
+    let w = 0;
+    for (let r = 0; r < timed.length; r++) {
+      const e = timed[r] as TimedEntry;
+      e.left -= DT;
+      if (e.left > 1e-9) timed[w++] = e;
+    }
+    timed.length = w;
   }
+
+  // ── P2-01: buff runtime (tick step 4) ────────────────────────────────────────────────────
+
+  /** Start (or refresh to max(left, duration)) a timed effect on tower `target`. */
+  private addTimed(target: number, source: number, buff: number, mod: number, d: number): void {
+    for (const e of this.s.timed) {
+      if (e.target === target && e.source === source && e.buff === buff && e.mod === mod) {
+        if (d > e.left) e.left = d;
+        return;
+      }
+    }
+    this.s.timed.push({ target, source, buff, mod, left: d });
+  }
+
+  private pushBuff(t: TowerRuntime, sourceId: number, buff: Buff, mod: number): void {
+    const k = t.activeCount++;
+    const slot = t.active[k];
+    if (slot) {
+      slot.sourceId = sourceId;
+      slot.buff = buff;
+    } else t.active.push({ sourceId, buff }); // grows once per tower, then reused
+    t.activeMod[k] = mod;
+  }
+
+  /**
+   * Tick step 4 (every phase): rebuild every tower's active-buff list (research, then auras by
+   * source id and behavior order, then timed buffs in application order), combine it into
+   * `buffs`, and switch the loadout variant when the set of active mods changed. A tower with no
+   * buff this tick and none last tick is left untouched (no work; sandbox writes persist).
+   */
+  private stepBuffs(): void {
+    const ts = this.towers;
+    const n = ts.length;
+    for (let t = 0; t < n; t++) (ts[t] as TowerRuntime).activeCount = 0;
+    for (let r = 0; r < this.research.length; r++) {
+      const rb = this.research[r] as { selector: TowerSelector; buff: Buff };
+      for (let t = 0; t < n; t++) {
+        const tgt = ts[t] as TowerRuntime;
+        if (selectTowers(rb.selector, null, 0, tgt)) this.pushBuff(tgt, -1, rb.buff, -1);
+      }
+    }
+    for (let a = 0; a < n; a++) {
+      const src = ts[a] as TowerRuntime;
+      const defs = src.loadout.behaviors;
+      for (let b = 0; b < defs.length; b++) {
+        const def = defs[b] as (typeof defs)[number];
+        if (def.kind !== 'aura') continue;
+        for (let t = 0; t < n; t++) {
+          const tgt = ts[t] as TowerRuntime;
+          if (selectTowers(def.selector, src, src.loadout.range, tgt))
+            this.pushBuff(tgt, src.state.id, def.buff, -1);
+        }
+      }
+    }
+    const timed = this.s.timed;
+    const buffs = this.content.variants.buffs;
+    for (let i = 0; i < timed.length; i++) {
+      const e = timed[i] as TimedEntry;
+      if (e.buff < 0) continue;
+      const tgt = this.towerById(e.target);
+      if (tgt) this.pushBuff(tgt, e.source, buffs[e.buff] as Buff, e.mod);
+    }
+    for (let t = 0; t < n; t++) {
+      const tgt = ts[t] as TowerRuntime;
+      const count = tgt.activeCount;
+      if (count > 0 || tgt.lastActive > 0) combineBuffs(tgt.active, tgt.buffs, count);
+      tgt.lastActive = count;
+      let mask = 0;
+      for (let k = 0; k < count; k++) {
+        const m = tgt.activeMod[k] as number;
+        if (m >= 0 && buffWins(tgt.active, count, k)) mask |= 1 << m;
+      }
+      for (let i = 0; i < timed.length; i++) {
+        const e = timed[i] as TimedEntry;
+        if (e.buff < 0 && e.mod >= 0 && e.target === tgt.state.id) mask |= 1 << e.mod;
+      }
+      if (mask !== (tgt.state.variant ?? 0)) {
+        tgt.state.variant = mask;
+        this.swapLoadout(tgt, this.loadoutFor(tgt.compiled, tgt.state.tiers, mask));
+      }
+    }
+  }
+
+  // ── P2-01: ability areas ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Can an ability with domain `targets` (HIT_* mask) and camo sight `seesCamo` affect unit
+   * slot i? `bit`/`bypass`: damage filter (0 = none). Vulnerable statuses remove immunities.
+   */
+  private affects(i: number, targets: number, seesCamo: boolean, bit: number, bypass: number) {
+    const u = this.store;
+    if (u.alive[i] !== 1) return false;
+    const mods = u.mods[i] as number;
+    if ((targets & (mods & MOD_FLYING ? HIT_AIR : HIT_GROUND)) === 0) return false;
+    if (mods & MOD_CAMO && !seesCamo) return false;
+    if (bit !== 0) {
+      const cu = this.content.units[u.type[i] as number] as (typeof this.content.units)[number];
+      if (cu.immunityMask & bit & ~bypass & ~this.removedImmunities(i)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Units an effect `area` picks (src/sim/abilities.ts "Areas"), into `this.areaBuf`. `damage`
+   * filters immune units (null = no filter); camo is picked unless `requiresCamo` and the source
+   * can't see camo. Allocates only when the buffer grows (command time, not per tick).
+   */
+  private selectArea(
+    area: AreaSelector,
+    src: TowerRuntime | null,
+    px: number,
+    py: number,
+    damage: DamageSpec | null,
+    requiresCamo: boolean,
+  ): { out: Int32Array; n: number } {
+    const u = this.store;
+    if (this.areaBuf.length < u.count) {
+      let cap = this.areaBuf.length;
+      while (cap < u.count) cap *= 2;
+      this.areaBuf = new Int32Array(cap);
+    }
+    const out = this.areaBuf;
+    const tg = src ? src.loadout.targets : 'both';
+    const targets = tg === 'both' ? HIT_GROUND | HIT_AIR : tg === 'air' ? HIT_AIR : HIT_GROUND;
+    const seesCamo =
+      !requiresCamo || (src !== null && (src.loadout.camoDetection || src.buffs.grantCamo));
+    const bit = damage ? DAMAGE_BIT[damage.type] : 0;
+    const bypass = damage ? damageMask(damage.bypassImmunity) : 0;
+    const c = this.content;
+    let n = 0;
+    const circle = (cx: number, cy: number, r: number): void => {
+      for (let i = 0; i < u.count; i++) {
+        if (!this.affects(i, targets, seesCamo, bit, bypass)) continue;
+        const reach = r + (c.units[u.type[i] as number] as (typeof c.units)[number]).def.size;
+        const dx = (u.x[i] as number) - cx;
+        const dy = (u.y[i] as number) - cy;
+        if (dx * dx + dy * dy <= reach * reach) out[n++] = i;
+      }
+    };
+    switch (area.area) {
+      case 'screen':
+        for (let i = 0; i < u.count; i++)
+          if (this.affects(i, targets, seesCamo, bit, bypass)) out[n++] = i;
+        break;
+      case 'point':
+        if (Number.isFinite(px) && Number.isFinite(py)) circle(px, py, area.radius);
+        break;
+      case 'self':
+        if (src) circle(src.state.x, src.state.y, area.radius);
+        break;
+      case 'strongest': {
+        if (!src) break;
+        circle(src.state.x, src.state.y, buffedRange(src.loadout.range, src.buffs));
+        let m = 0;
+        for (let q = 0; q < n; q++) {
+          const i = out[q] as number;
+          if (!area.bossOnly || (c.units[u.type[i] as number] as (typeof c.units)[number]).def.boss)
+            out[m++] = i;
+        }
+        // selection sort by (RBE desc, distance left asc, id asc): count is small
+        const k = m < area.count ? m : area.count;
+        for (let a = 0; a < k; a++) {
+          let best = a;
+          for (let b = a + 1; b < m; b++)
+            if (this.stronger(out[b] as number, out[best] as number)) best = b;
+          const tmp = out[a] as number;
+          out[a] = out[best] as number;
+          out[best] = tmp;
+        }
+        n = k;
+        break;
+      }
+      case 'line': {
+        if (!src) break;
+        let dx: number;
+        let dy: number;
+        if (Number.isFinite(px) && Number.isFinite(py)) {
+          dx = px - src.state.x;
+          dy = py - src.state.y;
+        } else {
+          dx = src.state.aimX;
+          dy = src.state.aimY;
+        }
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (!(len > 0)) break;
+        n = this.lineQuery(
+          src.state.x,
+          src.state.y,
+          dx / len,
+          dy / len,
+          area.length,
+          area.width,
+          null,
+          targets,
+          seesCamo,
+          bit,
+          bypass,
+          out,
+        );
+        break;
+      }
+    }
+    return { out, n };
+  }
+
+  /** `strong` ordering: more RBE left, then less distance left, then lower id. */
+  private stronger(a: number, b: number): boolean {
+    const ra = this.rbeAt(a);
+    const rb = this.rbeAt(b);
+    if (ra !== rb) return ra > rb;
+    const u = this.store;
+    const la =
+      (this.content.lanes[u.lane[a] as number] as LanePath).length - (u.distance[a] as number);
+    const lb =
+      (this.content.lanes[u.lane[b] as number] as LanePath).length - (u.distance[b] as number);
+    if (la !== lb) return la < lb;
+    return (u.id[a] as number) < (u.id[b] as number);
+  }
+
+  /**
+   * Units touched by the segment (x, y) + (dx, dy) × [0, length] with half-width width / 2,
+   * ordered along it (ties: store order), into `out`; returns the count (truncated to
+   * `out.length`). Filter: `self` → `targetable`, else `affects(targets, seesCamo, ...)`.
+   */
+  private lineQuery(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    length: number,
+    width: number,
+    self: TowerSelf | null,
+    targets: number,
+    seesCamo: boolean,
+    bit: number,
+    bypass: number,
+    out: Int32Array,
+  ): number {
+    const u = this.store;
+    const c = this.content;
+    const x1 = x + dx * length;
+    const y1 = y + dy * length;
+    const slack = width / 2 + c.maxUnitSize;
+    const n = this.nearby(
+      (x < x1 ? x : x1) - slack,
+      (y < y1 ? y : y1) - slack,
+      (x > x1 ? x : x1) + slack,
+      (y > y1 ? y : y1) + slack,
+    );
+    if (this.cand.length < n) {
+      let cap = this.cand.length;
+      while (cap < n) cap *= 2;
+      this.cand = new Int32Array(cap);
+      this.candT = new Float64Array(cap);
+    }
+    const cand = this.cand;
+    const candT = this.candT;
+    let m = 0;
+    for (let q = 0; q < n; q++) {
+      const k = this.near[q] as number;
+      if (
+        self
+          ? !this.targetable(k, self, bit, bypass)
+          : !this.affects(k, targets, seesCamo, bit, bypass)
+      )
+        continue;
+      const ux = (u.x[k] as number) - x;
+      const uy = (u.y[k] as number) - y;
+      let t = ux * dx + uy * dy;
+      t = t < 0 ? 0 : t > length ? length : t;
+      const ex = ux - dx * t;
+      const ey = uy - dy * t;
+      const reach = width / 2 + (c.units[u.type[k] as number] as (typeof c.units)[number]).def.size;
+      if (ex * ex + ey * ey > reach * reach) continue;
+      let j = m++;
+      while (
+        j > 0 &&
+        ((candT[j - 1] as number) > t ||
+          ((candT[j - 1] as number) === t && (cand[j - 1] as number) > k))
+      ) {
+        cand[j] = cand[j - 1] as number;
+        candT[j] = candT[j - 1] as number;
+        j--;
+      }
+      cand[j] = k;
+      candT[j] = t;
+    }
+    const k = m < out.length ? m : out.length;
+    for (let q = 0; q < k; q++) out[q] = cand[q] as number;
+    return k;
+  }
+
+  /** Immunities removed from unit slot i by vulnerable statuses (0 fast path). */
+  private removedImmunities(i: number): number {
+    return this.status.active === 0 ? 0 : this.status.removedImmunities(i);
+  }
+
+  /** Movement factor of unit slot i from its statuses (1 fast path). */
+  private speedOf(i: number, boss: boolean): number {
+    return this.status.active === 0 ? 1 : this.status.speedFactor(i, boss);
+  }
+  // ── end P2-01 ────────────────────────────────────────────────────────────────────────────
 
   private stepBehaviors(): void {
     for (let t = 0; t < this.towers.length; t++) {
@@ -1290,7 +1740,10 @@ export class World {
       if (u.alive[i] !== 1) continue;
       const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
       const lane = c.lanes[u.lane[i] as number] as (typeof c.lanes)[number];
-      const d = (u.distance[i] as number) + cu.speedPx * this.scaling.speedMul * DT; // P2-02 scale
+      // P2-01 status speed factor × P2-02 freeplay speed scale
+      const d =
+        (u.distance[i] as number) +
+        cu.speedPx * this.scaling.speedMul * DT * this.speedOf(i, cu.def.boss);
       u.distance[i] = d;
       if (d >= lane.length) {
         this.leak(i);
@@ -1409,6 +1862,7 @@ export class World {
   ): number {
     if (!this.store.isAlive(i) || !(amount > 0)) return 0;
     if (credit) credit.state.used = true;
+    if (this.status.active > 0) amount += this.status.bonusDamage(i); // P2-01 vulnerable
     const bit = DAMAGE_BIT[dmg.type];
     const bypass = damageMask(dmg.bypassImmunity);
     return this.damageLayers(i, amount, bit, bypass, dmg, towerId, credit, proj);
@@ -1433,7 +1887,7 @@ export class World {
     let popped = 0;
     for (;;) {
       const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
-      if (cu.immunityMask & bit & ~bypass) return popped;
+      if (cu.immunityMask & bit & ~bypass & ~this.removedImmunities(i)) return popped; // P2-01
       const mods = u.mods[i] as number;
       let mult = 1;
       if (cu.def.boss) mult *= dmg.vsBoss;
@@ -1549,16 +2003,34 @@ export class World {
   }
 
   /**
-   * Status application hook. Phase 1: the status engine is Phase 2, so this does nothing (and
-   * never throws). Phase 2 implements the stacking rule (src/sim/status.ts) here; both
-   * `ctx.applyStatus` and projectile `onHit` come through it.
+   * Status application (P2-01): `ctx.applyStatus`, every `onHit` / `statuses` list and the
+   * `applyStatus` effect come through here. Applicability rules (appliesTo, boss freeze, cryo
+   * immunity, burn immunity) then the stacking rule: src/sim/status.ts header.
    */
-  private applyStatusTo(
-    _credit: TowerRuntime | null,
-    _ref: number,
-    _status: StatusApplication,
-  ): void {
-    // Phase 2
+  private applyStatusTo(credit: TowerRuntime | null, ref: number, status: StatusApplication): void {
+    const si = this.content.variants.status.index.get(status);
+    if (si === undefined) {
+      throw new Error('applyStatus: the status is not from the content (pass the def object)');
+    }
+    if (!this.store.isAlive(ref)) return;
+    const cu = this.content.units[
+      this.store.type[ref] as number
+    ] as (typeof this.content.units)[number];
+    const boss = cu.def.boss;
+    if ((status.appliesTo === 'boss' && !boss) || (status.appliesTo === 'nonBoss' && boss)) return;
+    let amount = 0;
+    if (status.status === 'freeze') {
+      if (boss && status.bossSlowFactor === undefined) return;
+      const cryo = DAMAGE_BIT.cryo;
+      if (cu.immunityMask & cryo & ~this.removedImmunities(ref) && !status.bypassImmunity) return;
+    } else if (status.status === 'burn') {
+      const d = status.damage;
+      const bit = DAMAGE_BIT[d.type];
+      if (cu.immunityMask & bit & ~damageMask(d.bypassImmunity) & ~this.removedImmunities(ref))
+        return;
+      amount = credit ? buffedDamage(d.amount, credit.buffs) : d.amount;
+    }
+    this.status.apply(ref, si, credit ? credit.state.id : -1, amount);
   }
 
   // ── projectiles (tick step 6) ────────────────────────────────────────────────────────────
@@ -1575,6 +2047,17 @@ export class World {
       if (spec.homing && (p.homing[i] as number) >= 0) {
         const r = this.store.indexOf(p.homing[i] as number);
         if (r < 0) p.homing[i] = -1;
+        // G1-delta D1 (P2-01): a target this shot can no longer hit (popped into an immune
+        // layer, out of domain) is let go at once, so the shot flies straight on
+        else if (
+          !this.projectileCanHit(
+            i,
+            r,
+            DAMAGE_BIT[spec.damage.type],
+            damageMask(spec.damage.bypassImmunity),
+          )
+        )
+          p.homing[i] = -1;
         else {
           const dx = (this.store.x[r] as number) - (p.x[i] as number);
           const dy = (this.store.y[r] as number) - (p.y[i] as number);
@@ -1612,7 +2095,7 @@ export class World {
     if (((p.targets[i] as number) & domain) === 0) return false;
     const immune = (this.content.units[u.type[k] as number] as (typeof this.content.units)[number])
       .immunityMask;
-    if (immune & bit & ~bypass) return false;
+    if (immune & bit & ~bypass & ~this.removedImmunities(k)) return false; // P2-01
     return !p.hasHit(i, u.id[k] as number);
   }
 
@@ -1747,7 +2230,7 @@ export class World {
       const domain = (u.mods[k] as number) & MOD_FLYING ? HIT_AIR : HIT_GROUND;
       if ((targets & domain) === 0) continue;
       const cu = c.units[u.type[k] as number] as (typeof c.units)[number];
-      if (cu.immunityMask & bit & ~bypass) continue;
+      if (cu.immunityMask & bit & ~bypass & ~this.removedImmunities(k)) continue; // P2-01
       const dx = (u.x[k] as number) - x;
       const dy = (u.y[k] as number) - y;
       const reach = sp.radius + cu.def.size;
@@ -1873,7 +2356,8 @@ export class World {
       const immune = (
         this.content.units[u.type[i] as number] as (typeof this.content.units)[number]
       ).immunityMask;
-      if (immune & dmgBit && !(bypass & dmgBit)) return false;
+      if (immune & dmgBit && !(bypass & dmgBit) && !(this.removedImmunities(i) & dmgBit))
+        return false; // P2-01: vulnerable removes immunities for targeting too
     }
     return true;
   }
@@ -1893,9 +2377,11 @@ export class World {
       dt: DT,
       rng: world.#rng,
       units: world.store,
-      findTarget(self, x, y, range, mode, damage): UnitRef {
+      findTarget(self, x, y, range, mode, damage, exclude, excludeCount, idBelow): UnitRef {
         const u = world.store;
         const c = world.content;
+        const nx = exclude ? (excludeCount ?? 0) : 0; // P2-01 exclusions
+        const below = idBelow ?? Number.POSITIVE_INFINITY;
         const dmgBit = dmgBitOf(damage);
         const bypass = bypassOf(damage);
         const slack = range + c.maxUnitSize;
@@ -1907,6 +2393,15 @@ export class World {
         for (let q = 0; q < n; q++) {
           const i = near[q] as number;
           if (!world.targetable(i, self, dmgBit, bypass)) continue;
+          // P2-01
+          const uid = u.id[i] as number;
+          if (uid >= below) continue;
+          if (nx > 0) {
+            let skip = false;
+            for (let e = 0; e < nx && !skip; e++) skip = (exclude as Int32Array)[e] === uid;
+            if (skip) continue;
+          }
+          // end P2-01
           const cu = c.units[u.type[i] as number] as (typeof c.units)[number];
           const dx = (u.x[i] as number) - x;
           const dy = (u.y[i] as number) - y;
@@ -1990,6 +2485,55 @@ export class World {
         }
       },
       scratch: (slot, minLength) => world.scratch(slot, minLength),
+      // P2-01
+      get nextUnitId() {
+        return world.s.nextUnitId;
+      },
+      isTargetable(self, ref, x, y, range, damage): boolean {
+        if (
+          !world.store.isAlive(ref) ||
+          !world.targetable(ref, self, dmgBitOf(damage), bypassOf(damage))
+        )
+          return false;
+        const u = world.store;
+        const cu = world.content.units[
+          u.type[ref] as number
+        ] as (typeof world.content.units)[number];
+        const dx = (u.x[ref] as number) - x;
+        const dy = (u.y[ref] as number) - y;
+        const reach = range + cu.def.size;
+        return dx * dx + dy * dy <= reach * reach;
+      },
+      queryLine(self, x, y, dirX, dirY, length, width, damage, out): number {
+        return world.lineQuery(
+          x,
+          y,
+          dirX,
+          dirY,
+          length,
+          width,
+          self,
+          0,
+          false,
+          dmgBitOf(damage),
+          bypassOf(damage),
+          out,
+        );
+      },
+      buffedPierce: (self, pierce) => buffedPierce(pierce, self.buffs),
+      fx(self, behaviorId, fx: TowerFxKind, x0, y0, x1, y1, value, unitId) {
+        const e = world.events.push('towerFx');
+        e.towerId = self.id;
+        e.behaviorId = behaviorId;
+        e.fx = fx;
+        e.x0 = x0;
+        e.y0 = y0;
+        e.x1 = x1;
+        e.y1 = y1;
+        e.value = value;
+        e.unitId = unitId;
+      },
+      // end P2-01
       aim(self, dirX, dirY) {
         const st = (self as TowerRuntime).state;
         st.aimX = dirX;
