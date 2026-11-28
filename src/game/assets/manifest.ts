@@ -201,6 +201,14 @@ export const manifest: readonly AssetEntry[] = [
   e('icon-xp', 'ui/icon-xp.svg', 48, 48),
   e('badge-level', 'ui/badge-level.svg', 64, 64),
   // end phase 3 art (P3-10)
+  // P4-23 art polish
+  e('proj-bomblet', 'towers/missile-bomblet.svg', 24, 12),
+  e('proj-scatter-blade', 'towers/scatter-blade.svg', 24, 24),
+  e('proj-scatter-nova', 'towers/scatter-nova.svg', 28, 28),
+  e('proj-cryo-lance', 'towers/cryo-lance.svg', 48, 16),
+  e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
+  e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
+  // end P4-23
 ];
 
 export const manifestKeys: readonly string[] = manifest.map((m) => m.key);

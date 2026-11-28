@@ -508,3 +508,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **Result (none, 4 seeds):** Verdant Hard r64 wall gone, generalist 0/4 -> 4/4; r54/r63 no longer walls; Dustfall Hard generalist dies r62-77 instead of r54-63 (still not a win, partly the pending regen runaway); Rimeholm Easy still 4/8 bots; Rimeholm Hard r26 still flagged (naive and pulse-spam die there by design). Report: `docs/balance/p4-21-rounds.md`.
 - **Map not changed:** shrinking Rimeholm's ridges changed no result (planner never builds there; halfWidth and lane length are pinned by p2-11 tests).
 - TODO: per-map/per-difficulty pressure multiplier for Rimeholm Easy and Dustfall Hard (docs/requests.md); re-run after the regen runaway fix.
+## P4-23: Art polish (sonnet-builder)
+- Added 6 original SVGs and manifest keys (`// P4-23` block): `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance`, `fx-cryo-pulse`, `tower-drone-gunship`.
+- Wired: Cryo burst -> `fx-cryo-pulse`, Drone A3 Gunship sets `behaviors.main.visualKey` to `tower-drone-gunship` (Spectre Swarm inherits). Numbers untouched.
+- NOT wired (blocked, see docs/requests.md): `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance`. Any new `proj-*` key in tower data must be in `src/audio/soundMap.ts` (tests/audio/g2b-audio.test.ts) and the p2-27 test pins the bomblet key; both outside my ownership.
+- Test: tests/assets/p4-23-art.test.ts. Contact sheet: docs/art/p4-23-preview.png (docs/art/p4-23-preview.html is an unused browser variant; the PNG was composed with sharp since Playwright's chromium was missing).
+- TODO: the four keys above. Renderer must scale `fx-cryo-pulse` (96px) to the burst radius if it does not already.

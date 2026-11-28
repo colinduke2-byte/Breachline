@@ -37,7 +37,7 @@ export const cryoEmitter = defineTower({
         interval: 2.2,
         damage: { amount: 1, type: 'cryo' },
         status: { status: 'freeze', duration: 1 },
-        visualKey: 'proj-cryo',
+        visualKey: 'fx-cryo-pulse',
       },
     ],
   },
