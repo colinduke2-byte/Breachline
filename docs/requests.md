@@ -39,11 +39,11 @@ Template:
 - Requester: P2-20
 - Request: the `strike` ability effect with point-targeted `useAbility` (P2-01 ability runtime). `src/data/towers/drone.ts` already carries the Orbital Strike ability data; `useAbility` returns `notImplemented` until then. Also: no `drone-gunship` / `drone-scout` visual keys exist in the manifest; the drone craft uses `tower-drone-craft` for all tiers.
 - Why: B4 ability is inert until the runtime lands.
-- Status: open
+- Status: done (the `strike` effect runtime landed in P2-01 / G2a; Orbital Strike fires, verified in the G2b review smoke). Marked done in G2b-fix-data. The missing `drone-gunship` / `drone-scout` visual keys are an art request, not tracked here.
 ## 2026-11-27 · P2-21 · simPort shop test hard-codes a one-tower roster
 - **Request:** `tests/game/simPort.test.ts` ("starts from content", line ~54) does `expect(vm.shop).toEqual([pulse-turret])` against `standardContent`. Registering any Wave 2.1 tower in `standard.ts` breaks it (Ore Extractor added a second shop entry, hotkey 2). Change it to `toMatchObject`/`vm.shop[0]` or filter to `pulse-turret` (Orchestrator, at merge, since every tower builder hits it).
 - **Why:** outside P2-21's owned paths, so left unedited; `npm run check` is red on this one test until then.
-- **Status:** open
+- **Status:** done (G2b-fix-data: the test was changed to filter on `pulse-turret`; `npm run check` is green).
 ### Sandbox sim commands (spawn unit, skip to round)
 - Date: 2026-11-27
 - Requester: P2-23
@@ -56,4 +56,4 @@ Template:
 - Requester: G2a-fix-opus
 - Request: in `src/game/matchContent.ts` `worldConfigFor`, pass `roundGenerator: createRoundGenerator(content.units)` for `mode === 'sandbox'` too (today only Freeplay gets it). Without it `sandboxSkipToRound` past the authored set (r81+ on Medium/Hard, and the panel's stepper goes to 150) is rejected `noMoreRounds` ("No such round on this map" in the panel). Sandbox already applies freeplay HP/speed scaling past the difficulty's final round.
 - Why: outside G2a-fix-opus's owned paths.
-- Status: open
+- Status: done (`worldConfigFor` in src/game/matchContent.ts passes `roundGenerator` for every mode; confirmed in G2b-fix-data).

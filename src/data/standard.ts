@@ -1,7 +1,8 @@
 /**
- * The standard content bundle (Phase 1 slice): rules + difficulties + units + towers + rounds +
- * maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
- * It is `partial` until Phase 2 fills rounds up to each difficulty's `finalRound`.
+ * The standard content bundle (Phase 2): rules + difficulties + units + all 9 towers + rounds +
+ * 3 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
+ * Rounds 1-14 are hand-authored; rounds 15+ come from the Phase 2 round builders. Keep the
+ * `partial` flag in tests until every difficulty's `finalRound` has a round.
  * Same shape as `./examples/index.ts`.
  */
 import { difficulties } from './difficulties';

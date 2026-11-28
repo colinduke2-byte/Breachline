@@ -11,8 +11,8 @@
  * - Path A (Marksman): Full Metal (kinetic bypasses Plated), Thermal Scope (camo detection),
  *   Penetrator, Deadeye (x2 vs bosses).
  * - Path B (Tempo): Quick Bolt, Burst Fire, Supply Drop (ability), Overwatch (global snipers rate).
- * - Burst Fire (B2) is a `volley` on the chain: 3 shots per interval, re-picking the target each
- *   shot. (shots - 1) x spacing must stay under the fastest interval (validateAll checks it).
+ * - Burst Fire (B2) is a `volley` on the chain: 2 shots per interval, re-picking the target each
+ *   shot (G2b F6: was 3 shots for $400, which tripled all of path A). (shots - 1) x spacing must stay under the fastest interval (validateAll checks it).
  * - Unlocks at player level 1 (PLAN §1.7: start with Pulse, Scatter, Sniper).
  * - Tuning numbers are first-pass; the balance runner (Phase 4) owns the final values.
  */
@@ -98,8 +98,8 @@ export const railSniper = defineTower({
         {
           name: 'Burst Fire',
           description: 'Fires a quick burst of shots every reload.',
-          cost: 400,
-          patch: { set: { 'behaviors.main.volley': { shots: 3, spacing: 0.12 } } },
+          cost: 550,
+          patch: { set: { 'behaviors.main.volley': { shots: 2, spacing: 0.15 } } },
         },
         {
           name: 'Supply Drop',

@@ -353,3 +353,21 @@
 - **Result (groups of 4+ units, r15-80):** under 0.35 s 18%, over 1.2 s 33% (before: 0% dense, 99% over 1.2 s, mostly one clamped 1.6 s value); no spacing value above 10% of groups; every 5 rounds has a 6+ unit group under 0.4 s. RBE per round within a few % of the old curve (breathers lower); r15-r80 RBE table printed by `p2-10-swarm` and spacing table by the new test.
 - **Tests:** tests/sim/g2b-rounds-variety.test.ts (histogram, no dominant spacing, rush per 5 rounds, distinct spacings per 10, no cloned neighbours, mixed-lane air rounds, camo/regen theme rounds, breather, pacing, milestone anchors). p2-10-swarm unchanged and green; `npm run check` green (1202 tests).
 - **Not done / TODO:** no re-run of the full balance runner (area towers were the point; Orchestrator should re-run `npm run balance` after merge); the F1 beatability bot only covers rounds 1-10, which are untouched.
+## G2b-fix-data (sonnet-builder, branch g2b/data)
+F1, F4, F6, F8 closed. `npm run check` green (1232 tests).
+- **F1:** Missile Battery got `homing: true` and interval 1.6 -> 1.4 (homing alone cleared r14 on Medium with only 12/150 lives; 1.4 leaves 60%). Cryo needed no change. New `tests/sim/g2b-single-tower.test.ts` (bot: buy 3 copies, then tier 1-2 upgrades, then more copies; Dustfall; asserts r1-14 cleared with >= 40% lives). Drone/Laser/Ore and Hard exempt per the Orchestrator.
+- **F4:** Ore `unlockLevel: 6`; Cryo T3/T4 `xpRequired` 300/900. `tests/sim/g2b-data.test.ts` pins the PLAN §1.4 costs, §1.7 unlock table and 300/900 on all nine towers.
+- **F6:** Sniper B2 Burst Fire 3 shots/$400 -> 2 shots (spacing 0.15)/$550 (sniper test updated). Bunker Buster 200 -> 2000 damage, cooldown 60 -> 45 s. Missile B2 now also sets bypassImmunity on Cluster bomblets via an `optional` patch path (A2+B2 bomblets hurt Void). Boss answers still >= 2 (Laser Melt, Sniper A4, Missile A4, Drone B1).
+- **F8:** stale Drone Bay TODO removed, standard.ts header updated, Orbital Strike / shop-test / sandbox-generator requests marked done.
+- TODO: none. Rimeholm is not covered by the single-tower bot (needs a two-lane bot).
+
+Rule results (Dustfall, seed 2026, lives left after r14):
+
+| Tower | Easy | Medium |
+|---|---|---|
+| pulse-turret | 200/200 | 150/150 |
+| scatter-node | 187/200 | 101/150 |
+| rail-sniper | 200/200 | 150/150 |
+| missile-battery | 172/200 | 90/150 |
+| cryo-emitter | 200/200 | 150/150 |
+| arc-coil | 175/200 | 110/150 |

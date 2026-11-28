@@ -18,6 +18,7 @@ export const oreExtractor = defineTower({
   category: 'economy',
   cost: 1000,
   footprint: 28,
+  unlockLevel: 6,
   targetingModes: [],
   visualKey: 'tower-ore',
   base: {

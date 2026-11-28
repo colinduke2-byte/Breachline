@@ -15,7 +15,8 @@
  *   Bomblets reuse `proj-missile` (no smaller key in the manifest yet).
  * - B4 Shockwave: stun appended to `splash.onHit` AND `projectile.onHit` (the directly hit unit
  *   gets `onHit`, not `splash.onHit`). Own `stackKey` so it coexists with Stun Charge's boss stun.
- * - Bunker Buster only reaches bosses inside the tower's own range (G2a notes).
+ * - Bunker Buster: 2000 blast every 45 s (about 44 dps vs a Titan, on a par with a base Laser's
+ *   ramp), so A4 is a real boss answer (PLAN §1.3). It only reaches bosses inside the tower's own range (G2a notes).
  */
 import { defineTower } from '../schemas';
 
@@ -35,13 +36,14 @@ export const missileBattery = defineTower({
       {
         kind: 'projectile',
         id: 'main',
-        interval: 1.6,
+        interval: 1.4,
         projectile: {
           speed: 420,
           damage: { amount: 1, type: 'blast' },
           pierce: 1,
           lifetime: 1.5,
           radius: 6,
+          homing: true,
           splash: {
             radius: 45,
             pierce: 8,
@@ -97,7 +99,8 @@ export const missileBattery = defineTower({
         },
         {
           name: 'Bunker Buster',
-          description: 'Reloads faster. Gains an ability: a huge hit on the strongest boss in range.',
+          description:
+            'Reloads faster. Gains an ability: a huge hit on the strongest boss in range.',
           cost: 5500,
           xpRequired: 900,
           visualKey: 'tower-missile-a4',
@@ -108,13 +111,13 @@ export const missileBattery = defineTower({
                 id: 'bunker',
                 name: 'Bunker Buster',
                 description: 'A huge hit on the strongest boss in range.',
-                cooldown: 60,
+                cooldown: 45,
                 iconKey: 'ability-bunker-buster',
                 effects: [
                   {
                     effect: 'strike',
                     area: { area: 'strongest', count: 1, bossOnly: true },
-                    damage: { amount: 200, type: 'blast' },
+                    damage: { amount: 2000, type: 'blast' },
                   },
                 ],
               },
@@ -140,7 +143,10 @@ export const missileBattery = defineTower({
             set: {
               'behaviors.main.projectile.damage.bypassImmunity': ['blast'],
               'behaviors.main.projectile.splash.damage.bypassImmunity': ['blast'],
+              // A2 + B2: the Cluster bomblets (their splash uses their own `damage`) get it too.
+              'behaviors.main.projectile.onImpact.projectile.damage.bypassImmunity': ['blast'],
             },
+            optional: ['behaviors.main.projectile.onImpact.projectile.damage.bypassImmunity'],
           },
         },
         {
