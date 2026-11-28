@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sharedAudio } from '@audio/index';
 import { difficulties } from '@data/difficulties';
 import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
 import type { MapDef } from '@data/schemas';
@@ -45,6 +46,7 @@ export class MapSelectScene extends Phaser.Scene {
 
   create(): void {
     this.cfg = { ...remembered };
+    sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeRotate);

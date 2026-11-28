@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
@@ -6,6 +7,15 @@ import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+
+/** Menu music (G2b-F2): the shared audio plays the menu loop at the saved volume. */
+function startMenuMusic(): void {
+  const audio = sharedAudio();
+  const st = new SettingsStore().get();
+  audio.setMusicVolume(st.musicVolume);
+  audio.setSfxVolume(st.sfxVolume);
+  audio.setMusicMode('menu');
+}
 
 /** Main menu (P2-23): Play → map select, Settings (the shared panel), Credits (stub). */
 export class MenuScene extends Phaser.Scene {
@@ -17,6 +27,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
+    startMenuMusic();
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeRotate);
@@ -74,8 +85,13 @@ export class MenuScene extends Phaser.Scene {
 
   private openSettings(): void {
     if (this.settingsPanel?.isOpen || this.credits) return;
+    const menuStore = this.settingsPanel ? null : new SettingsStore();
+    menuStore?.subscribe((st, changed) => {
+      if (changed.includes('musicVolume')) sharedAudio().setMusicVolume(st.musicVolume);
+      if (changed.includes('sfxVolume')) sharedAudio().setSfxVolume(st.sfxVolume);
+    });
     this.settingsPanel ??= new SettingsPanel(this, {
-      store: new SettingsStore(),
+      store: menuStore ?? new SettingsStore(),
       context: 'menu',
       onResume: () => this.settingsPanel?.close(),
       onRestart: () => {},

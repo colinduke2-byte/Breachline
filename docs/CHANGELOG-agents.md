@@ -371,3 +371,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 | missile-battery | 172/200 | 90/150 |
 | cryo-emitter | 200/200 | 150/150 |
 | arc-coil | 175/200 | 110/150 |
+## G2b-fix-audio: F2 audio (sonnet-builder)
+- **SFX:** 21 new presets (per-tower shots, sniper/arc/cryo/laser fx, ore chime, 6 ability sounds, boss spawn/hit/death, status blips). Event mapping is data in `src/audio/soundMap.ts`: shots by `visualKey`, `towerFx` by tower type + kind (laser hum pitches up with ramp, hard-throttled to one per 110 ms via per-group windows), abilities by id (all 10 covered, tested against tower data), `towerCash` chime, boss sounds, `roundEnded` jingle.
+- **Music:** three original procedural chiptune loops (menu/game/boss) in `musicTracks.ts`, rendered by pure `music.ts`; `AudioManager.setMusicMode` crossfades, defers until unlock, respects the music volume. `sharedAudio()` singleton; Menu/MapSelect play menu, Game plays game and switches to boss while a boss unit lives. Old URL-based `playMusic` stub removed.
+- Hooks: Game.ts (audio wiring only), Menu.ts, MapSelect.ts (music only). Tests: tests/audio/g2b-audio.test.ts (presets render, mapping tables, boss flag, music determinism, crossfade).
+- **TODOs left:** freeze/burn/stun blips are not played (no status event) and Missile explosion is approximated by pops credited to a missile tower (no impact event); both in docs/requests.md. No device listening test done.

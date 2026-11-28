@@ -1,6 +1,15 @@
 /** Sim events → sounds. Only type imports from the sim; payloads are pooled so nothing is kept. */
 import type { SimEventMap, SimEventType } from '@sim/events';
 import type { PresetName } from './presets';
+import {
+  ABILITY_SOUNDS,
+  DEFAULT_ABILITY,
+  DEFAULT_SHOT,
+  EXPLOSIVE_TOWERS,
+  RAMP_DETUNE_CENTS,
+  TOWER_FX_SOUNDS,
+  VISUAL_KEY_SOUNDS,
+} from './soundMap';
 
 /** The slice of AudioManager this module needs. */
 export interface SfxPlayer {
@@ -12,16 +21,91 @@ export interface SimEventSource {
   on<K extends SimEventType>(type: K, fn: (e: { type: K } & SimEventMap[K]) => void): () => void;
 }
 
+export interface SimAudioOptions {
+  /** Is this unit type a boss? Enables boss sounds and `onBossChange`. */
+  isBossType?: (unitType: string) => boolean;
+  /** Called when "a boss is alive" flips (drives the boss music track). */
+  onBossChange?: (alive: boolean) => void;
+  /** Resolve a tower id to its type when it was not seen through `towerPlaced` (e.g. restores). */
+  towerTypeOf?: (towerId: number) => string | undefined;
+}
+
 /** Subscribe sound effects to sim events. Returns an unsubscribe function. */
-export function attachSimAudio(events: SimEventSource, audio: SfxPlayer): () => void {
+export function attachSimAudio(
+  events: SimEventSource,
+  audio: SfxPlayer,
+  opts: SimAudioOptions = {},
+): () => void {
+  const types = new Map<number, string>();
+  const bosses = new Set<number>();
+  const typeOf = (id: number): string | undefined => types.get(id) ?? opts.towerTypeOf?.(id);
+  const isBoss = opts.isBossType;
+  let bossAlive = false;
+  const syncBoss = (): void => {
+    const now = bosses.size > 0;
+    if (now === bossAlive) return;
+    bossAlive = now;
+    opts.onBossChange?.(now);
+  };
+
   const offs = [
-    events.on('layerPopped', () => void audio.play('pop1')),
+    events.on('layerPopped', (e) => {
+      if (isBoss?.(e.unitType)) {
+        audio.play(e.childType === '' ? 'bossDeath' : 'popBig');
+        if (e.childType !== '' && !isBoss(e.childType)) {
+          bosses.delete(e.unitId);
+          syncBoss();
+        }
+        return;
+      }
+      audio.play('pop1');
+      const t = e.towerId >= 0 ? typeOf(e.towerId) : undefined;
+      if (t !== undefined && EXPLOSIVE_TOWERS.includes(t)) audio.play('missileBoom');
+    }),
     events.on('unitLeaked', () => void audio.play('leak')),
-    events.on('towerPlaced', () => void audio.play('place')),
-    events.on('towerSold', () => void audio.play('sell')),
+    events.on('unitSpawned', (e) => {
+      if (!isBoss?.(e.unitType)) return;
+      bosses.add(e.unitId);
+      if (e.parentId < 0) audio.play('bossSpawn');
+      syncBoss();
+    }),
+    events.on('unitRemoved', (e) => {
+      if (bosses.delete(e.unitId)) syncBoss();
+    }),
+    events.on('bossDamaged', () => void audio.play('bossHit')),
+    events.on('towerPlaced', (e) => {
+      types.set(e.towerId, e.towerType);
+      audio.play('place');
+    }),
+    events.on('towerSold', (e) => {
+      types.delete(e.towerId);
+      audio.play('sell');
+    }),
     events.on('towerUpgraded', () => void audio.play('upgrade')),
-    events.on('projectileFired', () => void audio.play('pulseShot')),
+    events.on(
+      'projectileFired',
+      (e) => void audio.play(VISUAL_KEY_SOUNDS[e.visualKey] ?? DEFAULT_SHOT),
+    ),
+    events.on('towerFx', (e) => {
+      const t = typeOf(e.towerId);
+      const name =
+        (t !== undefined ? TOWER_FX_SOUNDS[`${t}:${e.fx}`] : undefined) ??
+        TOWER_FX_SOUNDS[`*:${e.fx}`];
+      if (!name) return;
+      if (e.fx === 'ramp') audio.play(name, { detune: e.value * RAMP_DETUNE_CENTS });
+      else audio.play(name);
+    }),
+    events.on(
+      'abilityUsed',
+      (e) => void audio.play(ABILITY_SOUNDS[e.abilityId] ?? DEFAULT_ABILITY),
+    ),
+    events.on('towerCash', () => void audio.play('oreChime')),
     events.on('roundStarted', () => void audio.play('roundStart')),
+    events.on('roundEnded', () => {
+      bosses.clear();
+      syncBoss();
+      audio.play('roundWin');
+    }),
     events.on('gameWon', () => void audio.play('roundWin')),
     events.on('gameLost', () => void audio.play('gameOver')),
   ];
