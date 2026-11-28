@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
-import { sharedMeta, type MetaService } from '@meta/service'; // P3-01
+import { sharedMeta, sharedMetaIfReady, type MetaService } from '@meta/service'; // P3-01
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { ProfileScene } from './Profile';
 
 /** Menu music (G2b-F2): the shared audio plays the menu loop at the saved volume. */
 function startMenuMusic(): void {
@@ -66,8 +67,23 @@ export class MenuScene extends Phaser.Scene {
         onClick: fn,
       }).setDepth(5);
     btn(380, 110, 'Play', C.green, C.greenDark, () => this.scene.start('MapSelect'));
-    btn(512, 76, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
-    btn(608, 76, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
+    btn(512, 76, 'Profile', C.orange, C.orangeDark, () => this.openProfile());
+    // Settings and Credits share a row so the Continue button (y 704) keeps its place.
+    const half = (w - 12) / 2;
+    const halfBtn = (dx: number, label: string, fill: number, shade: number, fn: () => void) =>
+      makeButton(this, {
+        x: x + dx,
+        y: 608,
+        w: half,
+        h: 76,
+        label,
+        fontSize: FS_BIG,
+        fill,
+        shade,
+        onClick: fn,
+      }).setDepth(5);
+    halfBtn(0, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
+    halfBtn(half + 12, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
 
     // P3-01: "Continue match" once the profile has loaded, plus one-shot save notices.
     const token = ++this.createToken;
@@ -123,6 +139,16 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * P3-22: open the Profile scene. TODO(P3-22): `src/main.ts` should list `ProfileScene` in the
+   * scene array (docs/requests.md); until then the scene is registered here on first use.
+   */
+  private openProfile(): void {
+    if (this.settingsPanel?.isOpen || this.credits) return;
+    if (!this.scene.get('Profile')) this.scene.add('Profile', ProfileScene);
+    this.scene.start('Profile');
+  }
+
   private openSettings(): void {
     if (this.settingsPanel?.isOpen || this.credits) return;
     const menuStore = this.settingsPanel ? null : new SettingsStore();
@@ -133,6 +159,7 @@ export class MenuScene extends Phaser.Scene {
     this.settingsPanel ??= new SettingsPanel(this, {
       store: menuStore ?? new SettingsStore(),
       context: 'menu',
+      saveCodes: sharedMetaIfReady() ?? undefined, // P3-22: Copy / Import Save Code
       onResume: () => this.settingsPanel?.close(),
       onRestart: () => {},
       onQuit: () => {},
