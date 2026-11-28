@@ -13,6 +13,7 @@ import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { drawChallengeList } from '../ui/loadout/ChallengeList';
 import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
 import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
+import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { defaultLoadoutContent } from './Loadout';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
@@ -64,6 +65,7 @@ export class MapSelectScene extends Phaser.Scene {
   create(): void {
     this.cfg = { ...remembered };
     this.challengesOpen = false;
+    this.confirm = null;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
@@ -74,7 +76,9 @@ export class MapSelectScene extends Phaser.Scene {
       .setDepth(5);
     this.ui = this.add.container(0, 0).setDepth(10);
     this.render();
-    this.input.keyboard?.on('keydown-ESC', () => this.back());
+    this.input.keyboard?.on('keydown-ESC', () =>
+      this.confirm ? this.closeConfirm() : this.back(),
+    );
     // P3-22: medals need the profile; redraw once it has loaded (usually already has).
     const token = ++this.token;
     if (!sharedMetaIfReady())
@@ -94,11 +98,31 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   private start(): void {
-    // TODO(G3-F6): ask "Replace your saved match?" here once `meta.hasSavedMatch()` exists (Opus card).
     remembered = { ...this.cfg };
-    // Sandbox has no loadout (infinite everything, no meta inputs).
-    if (this.cfg.mode === 'sandbox') this.scene.start('Game', { config: { ...this.cfg } });
-    else this.scene.start('Loadout', { config: { ...this.cfg }, content: this.content });
+    // Sandbox has no loadout (infinite everything, no meta inputs): it starts the match right
+    // here, so it is where the saved match would be replaced. Standard asks at the Loadout's Start.
+    if (this.cfg.mode === 'sandbox') {
+      this.confirmReplace(() => this.scene.start('Game', { config: { ...this.cfg } }));
+    } else this.scene.start('Loadout', { config: { ...this.cfg }, content: this.content });
+  }
+
+  /** P4-11: "Replace your saved match?" when a save exists, else just go. */
+  private confirm: Phaser.GameObjects.Container | null = null;
+  private confirmReplace(go: () => void): void {
+    const save = sharedMetaIfReady()?.matchSave ?? null;
+    if (!save) return go();
+    if (this.confirm) return;
+    this.confirm = openReplaceConfirm(
+      this,
+      save.label,
+      () => (this.closeConfirm(), go()),
+      () => this.closeConfirm(),
+    );
+  }
+
+  private closeConfirm(): void {
+    this.confirm?.destroy();
+    this.confirm = null;
   }
 
   private set(patch: Partial<MatchConfig>): void {

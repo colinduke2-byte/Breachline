@@ -1189,6 +1189,16 @@ export const GameRulesSchema = z.object({
   regenInterval: PositiveSeconds,
   /** Max px a child is placed behind/ahead of its parent when spawned from a pop. */
   childSpread: Px,
+  /**
+   * P4-03. Ceiling for lives REGEN (research `livesPerRound`, Core regen, at round end):
+   *   'startLives'  regen never lifts lives above the match's starting lives (difficulty lives
+   *                 + research `startLives`, or a challenge's `livesOverride`); regen at or
+   *                 above it adds nothing
+   *   'none'        no ceiling
+   * Explicit +lives effects (abilities/drops with `grantLives`, e.g. Shield Patch) ignore it and
+   * may go above. Absent = 'none' (pre-P4-03 content).
+   */
+  livesRegenCap: z.enum(['startLives', 'none']).optional(),
   freeplay: z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),

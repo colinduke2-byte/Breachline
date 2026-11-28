@@ -1,0 +1,275 @@
+/**
+ * Buy policy engine shared by every bot (P4-01). A bot is DATA (a `BotDef`: build order + repeat
+ * block, see types.ts); this file turns it into commands.
+ *
+ * Build phase (`BotRunner.build`):
+ *   1. collect every economy tower (pickups / vault)
+ *   2. pick the next unmet goal: unmet `due` goals whose deadline is within DUE_LEAD rounds go
+ *      first, then `goals` in order, then the `repeat` block scaled by k = 1, 2, 3, ...
+ *   3. take ONE action for it (buy a copy via the planner, or the next upgrade of the first copy
+ *      that is short), apply it immediately with one build-phase tick (build ticks advance no match
+ *      timer, so this is free), and go back to 2
+ *   4. stop when the next action is unaffordable: the bot saves up for it (strict build order)
+ * A goal the sim rejects for a structural reason (path rule, max tier, locked) is dropped and
+ * noted, so a bad bot definition never deadlocks a run.
+ *
+ * Round phase (`BotRunner.abilities`, every ABILITY_EVERY ticks): use every ready ability while
+ * units are on the map; point abilities aim at the boss with the most HP, else the unit furthest
+ * along its lane.
+ *
+ * Every bot plays with everything unlocked (no tower-XP gating); the report says so.
+ */
+import type { HeroDef, TowerDef } from '@data/schemas';
+import type { Command } from '@sim/commands';
+import { priceOf } from '@sim/economy';
+import type { World } from '@sim/world';
+import { placementOpts, type Planner } from './planner';
+import type { BotDef, Goal, TierPair } from './types';
+
+/** A due goal jumps the queue this many rounds before its deadline. */
+export const DUE_LEAD = 5;
+/** Round-phase ability check interval, ticks. */
+export const ABILITY_EVERY = 30;
+/** Safety cap on actions per build phase. */
+const MAX_ACTIONS = 200;
+/** Safety cap on the repeat multiplier. */
+const MAX_REPEAT = 40;
+
+type Action =
+  | { kind: 'buy'; tower: string }
+  | { kind: 'upgrade'; towerId: number; path: 0 | 1 }
+  | { kind: 'hero' }
+  | { kind: 'none' };
+
+export class BotRunner {
+  readonly milestones: Record<string, number> = {};
+  readonly notes: string[] = [];
+  private readonly dropped = new Set<Goal>();
+  private readonly towerDefs: ReadonlyMap<string, TowerDef>;
+  private readonly heroDef: HeroDef | null;
+  private repeatK = 1;
+
+  constructor(
+    private readonly world: World,
+    readonly bot: BotDef,
+    readonly hero: string | null,
+    readonly planner: Planner,
+  ) {
+    const m = new Map<string, TowerDef>();
+    for (const [id, t] of world.content.towers) m.set(id, t.def);
+    this.towerDefs = m;
+    this.heroDef = hero ? (world.content.heroes.get(hero) ?? null) : null;
+    for (const g of [...bot.goals, ...bot.repeat]) if (g.tag) this.milestones[g.tag] = 0;
+  }
+
+  private price(cost: number): number {
+    const c = this.world.content;
+    return priceOf(cost, c.difficulty.priceMultiplier, c.rules);
+  }
+
+  /** Own towers of a type, purchase order (ascending id). Heroes excluded. */
+  private copies(type: string): { id: number; tiers: readonly [number, number] }[] {
+    const out: { id: number; tiers: readonly [number, number] }[] = [];
+    for (const t of this.world.towerList())
+      if (!t.state.hero && t.state.type === type) out.push({ id: t.state.id, tiers: t.tiers });
+    return out;
+  }
+
+  private scaled(g: Goal, k: number): Goal {
+    return g.kind === 'have' ? { ...g, count: g.count * k } : g;
+  }
+
+  /** True if the goal is satisfied right now. */
+  met(g: Goal): boolean {
+    if (g.kind === 'hero') return !this.heroDef || this.world.state.heroPlaced;
+    const own = this.copies(g.tower);
+    const from = g.from ?? 0;
+    if (own.length < from + g.count) return false;
+    const want: TierPair = g.tiers ?? [0, 0];
+    for (let i = from; i < from + g.count; i++) {
+      const t = own[i]!.tiers;
+      if (t[0] < want[0] || t[1] < want[1]) return false;
+    }
+    return true;
+  }
+
+  /** The next action for an unmet goal. */
+  private actionFor(g: Goal): Action {
+    if (g.kind === 'hero') return { kind: 'hero' };
+    const own = this.copies(g.tower);
+    const from = g.from ?? 0;
+    if (own.length < from + g.count) return { kind: 'buy', tower: g.tower };
+    const want: TierPair = g.tiers ?? [0, 0];
+    // Larger target path first (ties: path A), so 4/2 builds never hit the 3/3 wall.
+    const order: (0 | 1)[] = want[1] > want[0] ? [1, 0] : [0, 1];
+    for (let i = from; i < from + g.count; i++) {
+      const t = own[i]!.tiers;
+      for (const p of order)
+        if (t[p] < want[p]) return { kind: 'upgrade', towerId: own[i]!.id, path: p };
+    }
+    return { kind: 'none' };
+  }
+
+  /** Next unmet goal for `round`, or null when everything (incl. MAX_REPEAT repeats) is done. */
+  private nextGoal(round: number): Goal | null {
+    const live = (g: Goal): boolean => !this.dropped.has(g) && !this.met(g);
+    for (const g of this.bot.goals)
+      if (g.due !== undefined && round >= g.due - DUE_LEAD && live(g)) return g;
+    for (const g of this.bot.goals) if (live(g)) return g;
+    if (this.bot.repeat.length === 0) return null;
+    while (this.repeatK <= MAX_REPEAT) {
+      for (const base of this.bot.repeat) {
+        if (this.dropped.has(base)) continue;
+        const g = this.scaled(base, this.repeatK);
+        if (!this.met(g)) return Object.assign(g, { base });
+      }
+      this.repeatK++;
+    }
+    return null;
+  }
+
+  private drop(g: Goal, why: string, round: number): void {
+    const base = (g as Goal & { base?: Goal }).base ?? g;
+    this.dropped.add(base);
+    const label =
+      g.kind === 'hero'
+        ? 'hero'
+        : `${g.tower} x${g.count}${g.from ? ` from #${g.from}` : ''} ${(g.tiers ?? [0, 0]).join('/')}`;
+    this.notes.push(`r${round}: dropped goal ${label} (${why})`);
+  }
+
+  /** Apply one command now (one build-phase tick). Returns the sim's verdict. */
+  private apply(cmd: Command): boolean {
+    const res = this.world.check(cmd);
+    if (!res.ok) return false;
+    this.world.enqueue(cmd);
+    this.world.tick();
+    return true;
+  }
+
+  private recordMilestones(round: number): void {
+    for (const g of [...this.bot.goals, ...this.bot.repeat])
+      if (g.tag && this.milestones[g.tag] === 0 && this.met(g)) this.milestones[g.tag] = round;
+  }
+
+  /** One build phase before `round` starts. Mutates the world (applies commands + build ticks). */
+  build(round: number): void {
+    for (const t of this.world.towerList())
+      if (!t.state.hero && this.towerDefs.get(t.state.type)?.category === 'economy')
+        this.apply({ type: 'collectTower', towerId: t.state.id });
+
+    for (let n = 0; n < MAX_ACTIONS; n++) {
+      const g = this.nextGoal(round);
+      if (!g) break;
+      const a = this.actionFor(g);
+      if (!this.act(g, a, round)) break;
+    }
+    this.recordMilestones(round);
+  }
+
+  /** Returns true to keep going, false to stop (saving up). */
+  private act(g: Goal, a: Action, round: number): boolean {
+    const cash = this.world.state.cash;
+    switch (a.kind) {
+      case 'none':
+        return true;
+      case 'hero': {
+        const h = this.heroDef!;
+        if (cash < this.price(h.cost)) return false;
+        const opts = placementOpts(h, false);
+        const spot = this.planner.pick(h, opts, (x, y) => ({
+          type: 'placeHero',
+          heroType: h.id,
+          x,
+          y,
+        }));
+        if (!spot || !this.apply({ type: 'placeHero', heroType: h.id, x: spot.x, y: spot.y })) {
+          this.drop(g, spot ? 'rejected' : 'no valid spot', round);
+          return true;
+        }
+        this.planner.record(h, spot, opts);
+        return true;
+      }
+      case 'buy': {
+        const def = this.towerDefs.get(a.tower);
+        if (!def) {
+          this.drop(g, 'unknown tower', round);
+          return true;
+        }
+        if (cash < this.price(def.cost)) return false;
+        const opts = placementOpts(def, true);
+        const cmdFor = (x: number, y: number): Command => ({
+          type: 'placeTower',
+          towerType: def.id,
+          x,
+          y,
+        });
+        const spot = this.planner.pick(def, opts, cmdFor);
+        if (!spot || !this.apply(cmdFor(spot.x, spot.y))) {
+          this.drop(g, spot ? 'rejected' : 'no valid spot', round);
+          return true;
+        }
+        this.planner.record(def, spot, opts);
+        return true;
+      }
+      case 'upgrade': {
+        const cmd: Command = { type: 'upgradeTower', towerId: a.towerId, path: a.path };
+        const res = this.world.check(cmd);
+        if (!res.ok) {
+          if (res.reason === 'insufficientCash') return false;
+          this.drop(g, res.reason, round);
+          return true;
+        }
+        this.apply(cmd);
+        return true;
+      }
+    }
+  }
+
+  /** Round phase: fire every ready ability (call every ABILITY_EVERY ticks). Returns uses. */
+  abilities(onUse: (abilityId: string) => void): void {
+    const u = this.world.units;
+    if (u.count === 0) return;
+    for (const t of this.world.towerList()) {
+      const abil = t.loadout.abilities;
+      for (let i = 0; i < abil.length; i++) {
+        if ((t.state.abilityCooldowns[i] ?? 0) > 0) continue;
+        const id = abil[i]!.id;
+        let cmd: Command = { type: 'useAbility', towerId: t.state.id, abilityId: id };
+        let res = this.world.check(cmd);
+        if (!res.ok && res.reason === 'targetRequired') {
+          const p = this.targetPoint();
+          if (!p) continue;
+          cmd = { ...cmd, x: p.x, y: p.y };
+          res = this.world.check(cmd);
+        }
+        if (!res.ok) continue;
+        this.world.enqueue(cmd);
+        onUse(id);
+      }
+    }
+  }
+
+  /** The boss with the most HP, else the unit furthest along its lane. */
+  private targetPoint(): { x: number; y: number } | null {
+    const u = this.world.units;
+    const units = this.world.content.units;
+    let best = -1;
+    let bestBoss = -1;
+    let bossHp = -1;
+    let far = -1;
+    for (let i = 0; i < u.count; i++) {
+      if (!u.alive[i]) continue;
+      if (units[u.type[i]!]!.def.boss && u.hp[i]! > bossHp) {
+        bossHp = u.hp[i]!;
+        bestBoss = i;
+      }
+      if (u.distance[i]! > far) {
+        far = u.distance[i]!;
+        best = i;
+      }
+    }
+    const i = bestBoss >= 0 ? bestBoss : best;
+    return i < 0 ? null : { x: u.x[i]!, y: u.y[i]! };
+  }
+}

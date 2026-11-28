@@ -8,6 +8,15 @@
  *              type (the type its round spawned it as; children inherit it) grows one layer every
  *              `rules.regenInterval` s without being popped, to `regenParent(origin, type)`.
  *              Every pop restarts the countdown. Emits `unitRegrew`.
+ *              P4-03 (no runaway): regen never undoes a SPLIT. When a regen layer pops into 2+
+ *              children (in total), every resulting unit's ceiling (`origin`) becomes its own
+ *              spawned type: the in-place child's and each extra child's. A single-child pop
+ *              keeps the ceiling, so regen still restores a unit's own lost layers. Invariant:
+ *              Σ RBE(origin) over the live units of a spawn tree only goes down (a split turns
+ *              RBE(P) into Σ RBE(children) = RBE(P) − hp(P)), and each unit holds at most
+ *              RBE(origin), so a tree never holds more RBE than its round spawn, however long
+ *              it is held in range (tests/sim/p4-03-regen.test.ts). Before P4-03 every child
+ *              kept the round's origin and regrew into its own full copy: exponential growth.
  *   flying     spawns on the air lane; ground-only towers can't target it and their projectiles
  *              pass under it; children stay on the air lane (they spawn on the parent's lane).
  *   fortified  layer HP × 2 at spawn (`layerHp`); NOT inherited by children.

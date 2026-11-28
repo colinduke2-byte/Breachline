@@ -36,10 +36,19 @@ const CURVE: readonly (readonly [number, number, number])[] = [
 /** Share of the curve left for escorts on a boss round (the boss itself fills the rest). */
 const BOSS_ESCORT_SHARE = 0.6;
 
+/** P4-21: slight RBE reduction from r50 (Hard is the only difficulty that reaches r61+). */
+const LATE_EASE_FROM = 50;
+const LATE_EASE_PER_ROUND = 0.011;
+const LATE_EASE_FLOOR = 0.7;
+
 function budget(round: number): number {
   let seg = CURVE[0]!;
   for (const s of CURVE) if (round >= s[0]) seg = s;
-  return seg[1] * Math.pow(seg[2], round - seg[0]);
+  const ease =
+    round > LATE_EASE_FROM
+      ? Math.max(LATE_EASE_FLOOR, 1 - LATE_EASE_PER_ROUND * (round - LATE_EASE_FROM))
+      : 1;
+  return seg[1] * Math.pow(seg[2], round - seg[0]) * ease;
 }
 
 /** Spawn window in seconds (PLAN §1.10: r1-10 ~15-25s, r40-60 ~60-90s of spawning + travel). */
@@ -100,7 +109,9 @@ const SLOTS: readonly Slot[] = [
   // Void (first r24), Cryo, Plated (first r28), Hybrid, Prism, Bulwark.
   { unit: 'void', from: 24, to: 40, share: 0.25, introMin: 6 },
   { unit: 'cryo', from: 27, to: 45, share: 0.2, introMin: 6 },
-  { unit: 'plated', from: 28, to: 80, share: 0.2, introMin: 4 },
+  { unit: 'plated', from: 28, to: 55, share: 0.2, introMin: 4 },
+  // P4-21: Plated (kinetic-immune) is a smaller share of the late budget; r61/r63 were walls.
+  { unit: 'plated', from: 56, to: 80, share: 0.13 },
   { unit: 'hybrid', from: 31, to: 60, share: 0.25, introMin: 4 },
   { unit: 'prism', from: 36, to: 80, share: 0.3, introMin: 3 },
   { unit: 'bulwark', from: 38, to: 80, share: 0.3, introMin: 2 },
@@ -162,14 +173,23 @@ const THEME_BY_DIGIT: readonly Theme[] = [
 const TANKY = new Set(['void', 'cryo', 'hybrid', 'plated', 'prism', 'bulwark']);
 /** Budget multiplier for the round after a boss round. */
 const BREATHER_BUDGET = 0.8;
+/** P4-21: budget multiplier for generated camo-theme rounds (r26 was a wall on Rimeholm Hard). */
+const CAMO_ROUND_BUDGET = 0.88;
 /** Share multiplier for the slots a themed round is about. */
-const THEME_BOOST = 6;
 const THEME_DAMP = 0.4;
 /** Camo theme rounds use a much smaller boost: only 3 of 9 towers can see camo (G2b delta N1). */
-const CAMO_THEME_BOOST = 2;
+const CAMO_THEME_BOOST = 1.7;
+/** P4-21: air and regen theme rounds were walls (r54, r63, r64); gentler boosts and a flying cap. */
+const AIR_THEME_BOOST = 2.2;
+const REGEN_THEME_BOOST = 2;
+const REGEN_SHARE_CAP_EARLY = 0.4;
+const REGEN_SHARE_CAP_LATE = 0.36;
+/** Cap on the flying share of a generated round's RBE (like camo): before r40, from r40 on. */
+const FLYING_SHARE_CAP_EARLY = 0.35;
+const FLYING_SHARE_CAP_LATE = 0.4;
 /** Cap on the camo share of a generated round's RBE (N1): before r40, from r40 on. */
-const CAMO_SHARE_CAP_EARLY = 0.3;
-const CAMO_SHARE_CAP_LATE = 0.45;
+const CAMO_SHARE_CAP_EARLY = 0.27;
+const CAMO_SHARE_CAP_LATE = 0.33;
 const CAMO_CAP_ROUND = 40;
 
 interface OutGroup {
@@ -308,9 +328,9 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
   ],
   // r34 signature: camo and regen theme, thin and sneaky.
   34: [
-    h('swarmer', 14, 0.7, 0, CAMO),
+    h('swarmer', 10, 0.7, 0, CAMO),
     h('racer', 14, 0.45, 5, REGEN),
-    h('striker', 18, 0.9, 10, CAMO),
+    h('striker', 12, 0.9, 10, CAMO),
     h('plated', 5, 2.2, 6),
     h('swarmer', 20, 0.2, 22, REGEN),
     h('hybrid', 6, 1.8, 14),
@@ -330,7 +350,7 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('prism', 3, 1.8, 8),
     h('hybrid', 6, 0.8, 4),
     h('void', 10, 0.25, 18),
-    h('swarmer', 24, 0.3, 10, CAMO),
+    h('swarmer', 16, 0.3, 10, CAMO),
     h('racer', 14, 0.7, 14, FLY, 'air'),
   ],
   // r40 Carrier.
@@ -362,11 +382,11 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
   ],
   // r56 signature: flying Hybrid/Prism wave across both lanes.
   56: [
-    h('hybrid', 18, 0.35, 0, FLY, 'air'),
-    h('prism', 6, 2.4, 14, FLY, 'air'),
+    h('hybrid', 14, 0.35, 0, FLY, 'air'),
+    h('prism', 4, 2.4, 14, FLY, 'air'),
     h('swarmer', 25, 0.15, 6),
     h('bulwark', 4, 3, 20),
-    h('plated', 10, 2.2, 8, REGEN),
+    h('plated', 7, 2.2, 8, REGEN),
     h('swarmer', 25, 0.15, 34),
     h('racer', 30, 0.4, 36, CAMO),
   ],
@@ -381,11 +401,11 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
   ],
   // r66 signature: breather after the r65 boss, regen theme, tanky and spaced.
   66: [
-    h('plated', 14, 1.6, 0, REGEN),
-    h('prism', 16, 1.8, 6, REGEN),
-    h('bulwark', 8, 2.4, 12),
-    h('hybrid', 20, 0.9, 18, CAMO),
-    h('swarmer', 70, 0.4, 4, FLY, 'air'),
+    h('plated', 9, 1.6, 0, REGEN),
+    h('prism', 10, 1.8, 6, REGEN),
+    h('bulwark', 6, 2.4, 12),
+    h('hybrid', 14, 0.9, 18, CAMO),
+    h('swarmer', 50, 0.4, 4, FLY, 'air'),
   ],
   // r72 signature: fortified Bulwark wall plus a dense camo rush.
   72: [
@@ -427,12 +447,14 @@ function themeOf(round: number): Theme {
 }
 
 /** Density (seconds between units) for slot k under a theme: the point of the whole rework. */
-function densityOf(theme: Theme, s: Slot, k: number): number {
+function densityOf(theme: Theme, s: Slot, k: number, round: number): number {
   const tanky = TANKY.has(s.unit) || (s.mods?.includes('fortified') ?? false);
   const flying = s.mods?.includes('flying') ?? false;
   switch (theme) {
     case 'rush':
-      return tanky ? 0.5 + 0.1 * (k % 5) : 0.12 + 0.04 * (k % 4);
+      // P4-21: from r60 the late ease leaves too few units for 0.5 s files; keep one dense rush.
+      if (tanky) return round >= 60 ? 0.3 + 0.07 * (k % 5) : 0.5 + 0.1 * (k % 5);
+      return 0.12 + 0.04 * (k % 4);
     case 'spread':
       return tanky ? 1.8 + 0.2 * (k % 3) : 1 + 0.15 * (k % 3);
     case 'mixed':
@@ -452,9 +474,9 @@ function shareMultiplier(theme: Theme, s: Slot): number {
   const flying = s.mods?.includes('flying') ?? false;
   const camoMod = s.mods?.includes('camo') ?? false;
   const regenMod = s.mods?.includes('regen') ?? false;
-  if (theme === 'air') return flying ? THEME_BOOST : THEME_DAMP;
+  if (theme === 'air') return flying ? AIR_THEME_BOOST : THEME_DAMP;
   if (theme === 'camo') return camoMod ? CAMO_THEME_BOOST : THEME_DAMP;
-  if (theme === 'regen') return regenMod ? THEME_BOOST : THEME_DAMP;
+  if (theme === 'regen') return regenMod ? REGEN_THEME_BOOST : THEME_DAMP;
   return 1;
 }
 
@@ -469,10 +491,13 @@ function composeRound(round: number): OutGroup[] {
   let total = budget(round);
   if (boss) total *= BOSS_ESCORT_SHARE;
   else if (bossRounds().has(round - 1)) total *= BREATHER_BUDGET;
+  else if (theme === 'camo') total *= CAMO_ROUND_BUDGET;
   const active = SLOTS.filter((s) => round >= s.from && round <= s.to);
   const mult = active.map((s) => shareMultiplier(theme, s));
   // A theme with no matching slot active degrades to a plain mixed round.
-  const boosted = mult.some((m) => m === THEME_BOOST || m === CAMO_THEME_BOOST);
+  const boosted = mult.some(
+    (m) => m === AIR_THEME_BOOST || m === CAMO_THEME_BOOST || m === REGEN_THEME_BOOST,
+  );
   const eff = boosted ? mult : active.map(() => 1);
   const shareSum = active.reduce((a, s, k) => a + s.share * eff[k]!, 0);
   const win = windowSeconds(round);
@@ -485,26 +510,31 @@ function composeRound(round: number): OutGroup[] {
     if (round === s.from && s.introMin) count = Math.max(count, s.introMin);
     return count;
   });
-  // N1: cap the camo share of RBE; the RBE taken off camo groups goes to the other groups.
-  const isCamo = active.map((s) => s.mods?.includes('camo') ?? false);
+  // N1: cap the camo (and, P4-21, flying) share of RBE; the RBE taken off goes to the other groups.
   const rbeOfSlot = (s: Slot): number => rbeOf(s.unit, s.mods?.includes('fortified') ?? false);
   const sumRbe = (pick: (k: number) => boolean): number =>
     active.reduce((a, s, k) => a + (pick(k) ? counts[k]! * rbeOfSlot(s) : 0), 0);
-  const cap = round < CAMO_CAP_ROUND ? CAMO_SHARE_CAP_EARLY : CAMO_SHARE_CAP_LATE;
-  const camoRbe = sumRbe((k) => isCamo[k]!);
-  const allRbe = sumRbe(() => true);
-  if (camoRbe > cap * allRbe && camoRbe < allRbe) {
-    const camoScale = (cap * allRbe) / camoRbe;
-    const otherScale = ((1 - cap) * allRbe) / (allRbe - camoRbe);
-    active.forEach((s, k) => {
-      const floor = round === s.from && s.introMin ? s.introMin : 1;
-      counts[k] = Math.max(floor, Math.round(counts[k]! * (isCamo[k] ? camoScale : otherScale)));
-    });
-  }
+  const capShare = (mod: ModifierKey, early: number, late: number): void => {
+    const isMod = active.map((s) => s.mods?.includes(mod) ?? false);
+    const cap = round < CAMO_CAP_ROUND ? early : late;
+    const modRbe = sumRbe((k) => isMod[k]!);
+    const allRbe = sumRbe(() => true);
+    if (modRbe > cap * allRbe && modRbe < allRbe) {
+      const modScale = (cap * allRbe) / modRbe;
+      const otherScale = ((1 - cap) * allRbe) / (allRbe - modRbe);
+      active.forEach((s, k) => {
+        const floor = round === s.from && s.introMin ? s.introMin : 1;
+        counts[k] = Math.max(floor, Math.round(counts[k]! * (isMod[k] ? modScale : otherScale)));
+      });
+    }
+  };
+  capShare('camo', CAMO_SHARE_CAP_EARLY, CAMO_SHARE_CAP_LATE);
+  capShare('flying', FLYING_SHARE_CAP_EARLY, FLYING_SHARE_CAP_LATE);
+  capShare('regen', REGEN_SHARE_CAP_EARLY, REGEN_SHARE_CAP_LATE);
   active.forEach((s, k) => {
     const count = counts[k]!;
     // Density decides the spacing; the window only ever tightens it (never stretches it).
-    let spacing = Math.min(MAX_SPACING, Math.max(MIN_SPACING, densityOf(theme, s, k)));
+    let spacing = Math.min(MAX_SPACING, Math.max(MIN_SPACING, densityOf(theme, s, k, round)));
     if (count > 1)
       spacing = Math.max(MIN_SPACING, Math.min(spacing, (win * WINDOW_FILL) / (count - 1)));
     const dur = (count - 1) * spacing;

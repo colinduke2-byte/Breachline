@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px sans-serif}section{padding:16px;display:flex;gap:28px;align-items:center;flex-wrap:wrap}.l{background:#f1ebe0}.d{background:#161c28;color:#e8eef7}figure{margin:0;text-align:center}img{display:block;margin:0 auto 4px}</style>
+<script>
+const items=[['towers/missile-projectile.svg',40,18,'proj-missile (old)'],['towers/missile-bomblet.svg',24,12,'proj-bomblet'],['towers/scatter-projectile.svg',20,20,'proj-scatter (old)'],['towers/scatter-blade.svg',24,24,'proj-scatter-blade'],['towers/scatter-nova.svg',28,28,'proj-scatter-nova'],['towers/cryo-projectile.svg',64,64,'proj-cryo (old)'],['towers/cryo-lance.svg',48,16,'proj-cryo-lance'],['fx/fx-cryo-pulse.svg',96,96,'fx-cryo-pulse'],['towers/drone-craft.svg',40,40,'drone-craft (old)'],['towers/drone-gunship.svg',40,40,'drone-gunship']];
+for(const c of ['l','d']){let h='<section class="'+c+'">';for(const [p,w,hh,n] of items)h+=`<figure><img src="../../assets/svg/${p}" width="${w*2}" height="${hh*2}">${n}</figure>`;document.write(h+'</section>')}
+</script>

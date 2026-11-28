@@ -1,7 +1,7 @@
 /**
  * One match's meta bookkeeping (no Phaser, no DOM): listens to a world's events and
  * - counts pops / economy cash per tower TYPE (tower XP source; sold towers keep counting),
- * - autosaves a `MatchSave` at every round end that lands in the build phase,
+ * - autosaves a `MatchSave` at every round end that lands in the build phase (Nonstop: the chained next round too),
  * - pays the match into the profile on `gameWon` / `gameLost` (`applyMatchOutcome`), removes the
  *   Support Drops used from the inventory, clears the save, and exposes the `MatchEndSummary`.
  *
@@ -149,7 +149,7 @@ export class MatchSession {
   }
 
   /**
-   * Save now if the match is in the build phase (tab hidden, quit to menu). Returns true if a
+   * Save now if the match is in the build phase, or a Nonstop chained round (tab hidden, quit to menu). Returns true if a
    * save was written. Outside a round end, mid-round states are never saved: quitting mid-round
    * keeps the last round-end save.
    */

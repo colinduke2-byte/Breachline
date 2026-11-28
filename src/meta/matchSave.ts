@@ -1,6 +1,7 @@
 /**
- * In-progress match saves (PLAN §2.6 "a closed tab resumes"). One slot: the latest build-phase
- * snapshot of the current match, written at every round end.
+ * In-progress match saves (PLAN §2.6 "a closed tab resumes"). One slot: the latest round-end
+ * snapshot of the current match (build phase; in Nonstop the chained round that already started,
+ * restored paused), written at every round end.
  *
  * A save holds everything needed to rebuild the identical world:
  *   createWorld(worldConfigFor(content, save.config, save.inputs), save.snapshot.seed)

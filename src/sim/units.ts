@@ -112,7 +112,11 @@ export class UnitStore implements UnitView {
   id: Int32Array;
   /** Index into `CompiledContent.units` (current layer). */
   type: Int32Array;
-  /** Type the unit was spawned as by its round (regen grows back up to this). Children inherit it. */
+  /**
+   * Regen ceiling: the type regen grows back up to. A round spawn's own type; children inherit
+   * it, except that a regen unit's split resets it to each child's own type (P4-03,
+   * src/sim/modifiers.ts).
+   */
   origin: Int32Array;
   /** Index into `CompiledContent.lanes`. */
   lane: Int32Array;
