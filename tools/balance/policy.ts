@@ -48,6 +48,10 @@ export class BotRunner {
   private readonly towerDefs: ReadonlyMap<string, TowerDef>;
   private readonly heroDef: HeroDef | null;
   private repeatK = 1;
+  /** Towers the match lets the bot place (challenge rules), null = no restriction. */
+  private readonly usable: ReadonlySet<string> | null;
+  /** Repeat block actually used: the bot's own, or a generic one over the usable towers. */
+  private readonly repeatBlock: Goal[];
 
   constructor(
     private readonly world: World,
@@ -60,6 +64,39 @@ export class BotRunner {
     this.towerDefs = m;
     this.heroDef = hero ? (world.content.heroes.get(hero) ?? null) : null;
     for (const g of [...bot.goals, ...bot.repeat]) if (g.tag) this.milestones[g.tag] = 0;
+    // P4-24: challenge rules (Restricted Arsenal allow-list, Austerity banned categories)
+    const allowed = world.state.allowedTowers;
+    const banned = world.ruleMods.bannedCategories;
+    if (!allowed && banned.length === 0) {
+      this.usable = null;
+      this.repeatBlock = bot.repeat;
+    } else {
+      const ok = new Set<string>();
+      for (const [id, d] of m)
+        if ((!allowed || allowed.includes(id)) && !banned.includes(d.category)) ok.add(id);
+      this.usable = ok;
+      const allKept = bot.repeat.every((g) => this.available(g));
+      this.repeatBlock = allKept ? bot.repeat : this.fallbackRepeat(ok, m);
+    }
+  }
+
+  /** False when a challenge rule makes the goal's tower unplaceable. */
+  private available(g: Goal): boolean {
+    return g.kind !== 'have' || !this.usable || this.usable.has(g.tower);
+  }
+
+  /** Generic repeat block for a restricted tower set: every non-economy tower, rate path then both. */
+  private fallbackRepeat(ok: ReadonlySet<string>, defs: ReadonlyMap<string, TowerDef>): Goal[] {
+    const out: Goal[] = [];
+    for (const id of ok) {
+      if (defs.get(id)?.category === 'economy') continue;
+      out.push({ kind: 'have', tower: id, count: 1, tiers: [2, 0] });
+    }
+    for (const id of ok) {
+      if (defs.get(id)?.category === 'economy') continue;
+      out.push({ kind: 'have', tower: id, count: 1, tiers: [3, 2] });
+    }
+    return out;
   }
 
   private price(cost: number): number {
@@ -112,13 +149,14 @@ export class BotRunner {
 
   /** Next unmet goal for `round`, or null when everything (incl. MAX_REPEAT repeats) is done. */
   private nextGoal(round: number): Goal | null {
-    const live = (g: Goal): boolean => !this.dropped.has(g) && !this.met(g);
+    const live = (g: Goal): boolean =>
+      !this.dropped.has(g) && this.available(g) && !this.met(g);
     for (const g of this.bot.goals)
       if (g.due !== undefined && round >= g.due - DUE_LEAD && live(g)) return g;
     for (const g of this.bot.goals) if (live(g)) return g;
-    if (this.bot.repeat.length === 0) return null;
+    if (this.repeatBlock.length === 0) return null;
     while (this.repeatK <= MAX_REPEAT) {
-      for (const base of this.bot.repeat) {
+      for (const base of this.repeatBlock) {
         if (this.dropped.has(base)) continue;
         const g = this.scaled(base, this.repeatK);
         if (!this.met(g)) return Object.assign(g, { base });

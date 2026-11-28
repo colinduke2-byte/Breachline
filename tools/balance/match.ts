@@ -35,6 +35,8 @@ export const ROUND_TICK_CAP = 60 * 900;
  * exponentially (seen: 100k+ units in one round, minutes of CPU and GBs of memory).
  */
 export const UNIT_CAP = 10000;
+/** Nonstop matches: the bot buys every this many ticks (1 s) as well as at each round change. */
+const NONSTOP_BUY_EVERY = 60;
 
 let cached: GameContent | null = null;
 
@@ -53,11 +55,16 @@ export function runMatch(
   const t0 = now();
   const cpu0 = process.cpuUsage();
   const bot = botById(spec.bot);
+  const challengeDef = spec.challenge
+    ? content.challenges.find((x) => x.id === spec.challenge)
+    : undefined;
+  if (spec.challenge && !challengeDef) throw new Error(`unknown challenge "${spec.challenge}"`);
   const world = createWorld(
     {
       content,
       mapId: spec.map,
-      difficultyId: spec.difficulty,
+      difficultyId: challengeDef ? challengeDef.difficulty : spec.difficulty,
+      ...(challengeDef ? { challenge: challengeDef.id } : {}),
       hero: spec.hero,
       research: spec.research,
     },
@@ -118,28 +125,7 @@ export function runMatch(
   const rounds: RoundStat[] = [];
   let reached = 0;
   let aborted = '';
-  for (let r = 1; r <= last; r++) {
-    const tr = now();
-    runner.build(r);
-    const livesBefore = world.state.lives;
-    roundLeak = 0;
-    world.enqueue({ type: 'startRound' });
-    world.tick();
-    let ticks = 0;
-    let peak = 0;
-    while (world.state.phase === 'round' && ticks < ROUND_TICK_CAP && !aborted) {
-      if (ticks % ABILITY_EVERY === 0)
-        runner.abilities((id) => (abilities[id] = (abilities[id] ?? 0) + 1));
-      if (ticks % HEAT_EVERY === 0) sampleHeat();
-      if (world.units.count > peak) {
-        peak = world.units.count;
-        if (peak > UNIT_CAP)
-          aborted = `r${r}: more than ${UNIT_CAP} live units (regen growth outran the defence); match stopped`;
-      }
-      world.tick();
-      ticks++;
-    }
-    reached = r;
+  const pushRound = (r: number, livesBefore: number, peak: number, ms: number): void => {
     let worth = world.state.cash;
     for (const t of world.towerList()) worth += t.state.spent;
     rounds.push({
@@ -149,12 +135,81 @@ export function runMatch(
       cash: world.state.cash,
       worth,
       peakUnits: peak,
-      ms: Math.round(now() - tr),
+      ms,
     });
-    if (ticks >= ROUND_TICK_CAP)
-      runner.notes.push(`r${r}: round hit the ${ROUND_TICK_CAP}-tick cap`);
-    if (aborted || world.state.phase === 'lost' || world.state.phase === 'won') break;
-  }
+  };
+  const over = (): boolean => world.state.phase === 'lost' || world.state.phase === 'won';
+  if (world.ruleMods.nonstop) {
+    // P4-24 Nonstop: the sim chains the rounds itself, so the bot buys on a timer (a player can
+    // buy at any time) and every round change closes the previous round's stat.
+    let r = 1;
+    let livesBefore = world.state.lives;
+    let peak = 0;
+    let roundTicks = 0;
+    let tr = now();
+    runner.build(1);
+    roundLeak = 0;
+    world.enqueue({ type: 'startRound' });
+    world.tick();
+    for (let t = 0; !aborted && !over(); t++) {
+      if (world.state.round !== r) {
+        pushRound(r, livesBefore, peak, Math.round(now() - tr));
+        reached = r;
+        if (r >= last) break;
+        r = world.state.round;
+        livesBefore = world.state.lives;
+        roundLeak = 0;
+        peak = 0;
+        roundTicks = 0;
+        tr = now();
+        runner.build(r);
+      } else if (t % NONSTOP_BUY_EVERY === 0) runner.build(r);
+      if (t % ABILITY_EVERY === 0)
+        runner.abilities((id) => (abilities[id] = (abilities[id] ?? 0) + 1));
+      if (t % HEAT_EVERY === 0) sampleHeat();
+      if (world.units.count > peak) {
+        peak = world.units.count;
+        if (peak > UNIT_CAP)
+          aborted = `r${r}: more than ${UNIT_CAP} live units (regen growth outran the defence); match stopped`;
+      }
+      world.tick();
+      if (++roundTicks >= ROUND_TICK_CAP) {
+        runner.notes.push(`r${r}: round hit the ${ROUND_TICK_CAP}-tick cap`);
+        break;
+      }
+    }
+    if (reached < r || over()) {
+      if (rounds[rounds.length - 1]?.round !== r) pushRound(r, livesBefore, peak, Math.round(now() - tr));
+      reached = r;
+    }
+  } else
+    for (let r = 1; r <= last; r++) {
+      const tr = now();
+      runner.build(r);
+      const livesBefore = world.state.lives;
+      roundLeak = 0;
+      world.enqueue({ type: 'startRound' });
+      world.tick();
+      let ticks = 0;
+      let peak = 0;
+      while (world.state.phase === 'round' && ticks < ROUND_TICK_CAP && !aborted) {
+        if (ticks % ABILITY_EVERY === 0)
+          runner.abilities((id) => (abilities[id] = (abilities[id] ?? 0) + 1));
+        if (ticks % HEAT_EVERY === 0) sampleHeat();
+        if (world.units.count > peak) {
+          peak = world.units.count;
+          if (peak > UNIT_CAP)
+            aborted = `r${r}: more than ${UNIT_CAP} live units (regen growth outran the defence); match stopped`;
+        }
+        world.tick();
+        ticks++;
+      }
+      reached = r;
+      pushRound(r, livesBefore, peak, Math.round(now() - tr));
+      if (ticks >= ROUND_TICK_CAP)
+        runner.notes.push(`r${r}: round hit the ${ROUND_TICK_CAP}-tick cap`);
+      if (aborted || over()) break;
+    }
   if (aborted) runner.notes.push(aborted);
 
   const maxTiers: Record<string, string> = {};

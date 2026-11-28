@@ -118,3 +118,9 @@ Template:
 - Rimeholm Easy stays at 4/8 bots (needs 5) and Dustfall Hard generalist is borderline. Rounds are shared by every map and the late ease affects Medium too. A `pressureMultiplier` (or `rbeMultiplier`) on `MapDef` and/or `DifficultyDef`, applied by the sim when spawning, would let Rimeholm and Hard be tuned alone. Needs a schemas.ts and sim change (Opus).
 ## P4-23 request: wire the new projectile art (Orchestrator / audio owner) - DONE (wired in P4-23 follow-up)
 Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance`. Wiring was held back because tests/audio/g2b-audio.test.ts requires every `proj-*` key in tower data to be in `VISUAL_KEY_SOUNDS` (src/audio/soundMap.ts) with unique sounds, and tests/sim/p2-27-missile.test.ts line 238 pins the bomblet key to `proj-missile`. Needed: map the four keys to sounds (alias to missileLaunch/scatterBurst/cryoPulse and relax the uniqueness assertion, or add presets), update the p2-27 expectation, then set visualKeys: missile.ts Cluster Payload onImpact -> `proj-bomblet`; scatter.ts B3 patch `set 'behaviors.main.projectile.visualKey'` -> blade, Maelstrom storm -> blade, A4 patch set -> nova; cryo.ts B3 lance -> `proj-cryo-lance`.
+
+## P4-24 (sonnet-builder): fractional `unitHpMul` is a cliff
+`ceil(hp * unitHpMul)` makes every 1-HP unit 2 HP for any mul in (1, 2], so a Challenge cannot be
+tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
+the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
+be tightened without a difficulty change.
