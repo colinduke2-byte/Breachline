@@ -52,7 +52,8 @@ async function seedProfile(page: Page): Promise<void> {
         open.onsuccess = () => {
           const profile = {
             version: 1,
-            updatedAt: 1,
+            // G3 F1: newer than the first boot's default, which is also mirrored to localStorage
+            updatedAt: Date.now(),
             xp: 100000,
             level: 10,
             shards: 500,

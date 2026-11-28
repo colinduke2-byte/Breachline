@@ -317,6 +317,11 @@ export interface MatchEndSummary {
   medal: { kind: string; key: string; isNew: boolean } | null;
   /** Tower types that gained XP, in content order. */
   towers: TowerXpGain[];
+  /**
+   * G3 F4: this award was already paid (a save replayed after its award was committed). Nothing
+   * changed; `awarded` is false. The match-end card may say "Rewards already received".
+   */
+  alreadyPaid?: true;
 }
 
 /** Rounds the outcome pays for (see `MatchResultKind`). */

@@ -25,6 +25,13 @@ export interface MatchSaveConfig {
   difficultyId: string;
   mode: GameMode;
   challengeId?: string;
+  /**
+   * G3 F3: the Loadout pick, so Restart after Continue starts the same loadout. Hero id, null =
+   * No hero; absent in saves written before G3 (`matchConfigFromSave` falls back to `inputs.hero`).
+   */
+  heroId?: string | null;
+  /** G3 F3: Support Drops brought (id -> count). Absent in pre-G3 saves (fallback: the inventory). */
+  drops?: Record<string, number>;
 }
 
 /** Session progress not yet paid into the profile (see MatchSession). */
@@ -41,6 +48,12 @@ export interface MatchProgress {
 
 export interface MatchSave {
   version: typeof MATCH_SAVE_VERSION;
+  /**
+   * G3 F4: a stable id of this match (kept across resumes, new on Restart). The award of a match
+   * is recorded in `Profile.paidAwards` under `awardToken(matchId, ...)`, so replaying the final
+   * round from a save that outlived its award can't pay twice. Absent in pre-G3 saves.
+   */
+  matchId?: string;
   /** ms since epoch. */
   savedAt: number;
   config: MatchSaveConfig;
@@ -55,12 +68,15 @@ const Count = z.record(z.string(), z.number().int().min(0));
 
 const MatchSaveShape = z.object({
   version: z.literal(MATCH_SAVE_VERSION),
+  matchId: z.string().min(1).optional(),
   savedAt: z.number(),
   config: z.object({
     mapId: z.string().min(1),
     difficultyId: z.string().min(1),
     mode: z.enum(['standard', 'sandbox', 'challenge']),
     challengeId: z.string().optional(),
+    heroId: z.string().nullable().optional(),
+    drops: Count.optional(),
   }),
   label: z.object({ mapName: z.string(), round: z.number().int().min(0) }),
   inputs: z.object({
@@ -69,6 +85,7 @@ const MatchSaveShape = z.object({
       .optional(),
     research: z.array(z.string()).optional(),
     supportDropInventory: Count.optional(),
+    hero: z.string().nullable().optional(),
   }),
   progress: z.object({
     awarded: z.boolean(),
@@ -93,7 +110,11 @@ export const MATCH_DISCARD_TEXT: Readonly<Record<MatchDiscardReason, string>> = 
 export type MatchSaveCheck =
   { ok: true; save: MatchSave } | { ok: false; reason: MatchDiscardReason };
 
-/** Validate a stored save (parsed JSON). Never throws. */
+/**
+ * Validate a stored save (parsed JSON). Never throws. Returns the PARSED value (G3 F3): every
+ * field the game reads must be in `MatchSaveShape`, or it is stripped here. The world snapshot is
+ * passed through whole (`world.restore` validates it).
+ */
 export function checkMatchSave(raw: unknown): MatchSaveCheck {
   const o = raw as { version?: unknown; snapshot?: { v?: unknown } } | null;
   if (typeof o !== 'object' || o === null) return { ok: false, reason: 'invalid' };
@@ -102,7 +123,7 @@ export function checkMatchSave(raw: unknown): MatchSaveCheck {
     return { ok: false, reason: 'outdated' };
   const p = MatchSaveShape.safeParse(raw);
   if (!p.success) return { ok: false, reason: 'invalid' };
-  return { ok: true, save: raw as MatchSave };
+  return { ok: true, save: p.data as unknown as MatchSave };
 }
 
 export type RestoreResult = { ok: true; world: World } | { ok: false; reason: MatchDiscardReason };

@@ -12,9 +12,14 @@ import {
   defaultProfile,
   encodeProfile,
   openIdbStore,
+  STORAGE_NOTICE,
   type MatchSave,
   type Settings,
 } from '@meta/index';
+
+/** Notices other than the memory-backend one (these tests run on the memory store). */
+const notes = (m: MetaService): string[] =>
+  m.takeNotices().filter((n) => n !== STORAGE_NOTICE.memory);
 
 const settingsBox = (init: Partial<Settings> = {}) => {
   let s: Settings = { ...DEFAULT_SETTINGS, ...init };
@@ -47,7 +52,7 @@ describe('MetaService', () => {
     await m.flush();
     expect(JSON.parse(kv.data.get(PROFILE_KEY)!)).toMatchObject({ version: 1, level: 1 });
     expect(m.matchSave).toBeNull();
-    expect(m.takeNotices()).toEqual([]);
+    expect(notes(m)).toEqual([]);
   });
 
   it('profile and match save persist across reopen (IndexedDB)', async () => {
@@ -93,8 +98,8 @@ describe('MetaService', () => {
     const m = await MetaService.open({ kv, now: () => 5, readSettings: settingsBox().read });
     expect(m.profile.level).toBe(1);
     expect(kv.data.get(`${PROFILE_BACKUP_PREFIX}5`)).toBe('{not json');
-    expect(m.takeNotices()).toEqual([PROFILE_NOTICE.invalid]);
-    expect(m.takeNotices()).toEqual([]);
+    expect(notes(m)).toEqual([PROFILE_NOTICE.invalid]);
+    expect(notes(m)).toEqual([]);
   });
 
   it('a newer-version profile is kept as a backup, not overwritten silently', async () => {
@@ -103,7 +108,7 @@ describe('MetaService', () => {
     kv.data.set(PROFILE_KEY, newer);
     const m = await MetaService.open({ kv, now: () => 6, readSettings: settingsBox().read });
     expect(kv.data.get(`${PROFILE_BACKUP_PREFIX}6`)).toBe(newer);
-    expect(m.takeNotices()).toEqual([PROFILE_NOTICE.newer]);
+    expect(notes(m)).toEqual([PROFILE_NOTICE.newer]);
   });
 
   it('a v0 profile is migrated and rewritten as v1', async () => {
@@ -120,14 +125,14 @@ describe('MetaService', () => {
     kv.data.set(MATCH_KEY, JSON.stringify(fakeSave({}, 4)));
     const m = await MetaService.open({ kv, readSettings: settingsBox().read });
     expect(m.matchSave).toBeNull();
-    expect(m.takeNotices()).toEqual([MATCH_DISCARD_TEXT.outdated]);
+    expect(notes(m)).toEqual([MATCH_DISCARD_TEXT.outdated]);
     expect(kv.data.has(MATCH_KEY)).toBe(false);
 
     const kv2 = createMemoryStore();
     kv2.data.set(MATCH_KEY, '{"version":1,"broken":true}');
     const m2 = await MetaService.open({ kv: kv2, readSettings: settingsBox().read });
     expect(m2.matchSave).toBeNull();
-    expect(m2.takeNotices()).toEqual([MATCH_DISCARD_TEXT.invalid]);
+    expect(notes(m2)).toEqual([MATCH_DISCARD_TEXT.invalid]);
   });
 
   it('beginNewMatch settles a stale save: drops it used are consumed once', async () => {

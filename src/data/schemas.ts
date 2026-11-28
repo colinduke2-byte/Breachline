@@ -726,7 +726,7 @@ export const EffectSchema = z.discriminatedUnion('effect', [
    * subtracts the layers it popped from `pops`; at 0 the hazard is gone (the last hit may pop a
    * few more than what was left). `duration` = seconds of ROUND time before it expires (paused in
    * the build phase); omit it to keep the hazard until its pops are used. Flying units never
-   * touch it. A child that spawns BEHIND the hazard crosses it again (BTD road-spike feel).
+   * touch it. A child that spawns BEHIND the hazard crosses it again (each crossing is a hit).
    */
   z.object({
     effect: z.literal('trackHazard'),
@@ -1268,6 +1268,128 @@ export const GameContentSchema = z.object({
 });
 export type GameContent = z.infer<typeof GameContentSchema>;
 export type GameContentInput = z.input<typeof GameContentSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Meta: progression table, player settings, saved profile (P3-01; moved here in G3 F6).
+// src/meta/schema.ts and src/meta/settings.ts re-export these for compatibility.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The progression table (`src/data/progression.ts`; the math is src/meta/progression.ts). */
+export const ProgressionSchema = z
+  .object({
+    maxLevel: z.number().int().min(2),
+    levelXp: z.array(z.number().int().positive()),
+    researchPointsPerLevel: NonNegInt,
+    matchXp: z.object({
+      perRound: z.number().nonnegative(),
+      winBonus: z.number().nonnegative(),
+      difficultyMul: z.record(z.string(), z.number().positive()),
+      challengeMul: z.number().positive(),
+      freeplayPerRound: z.number().nonnegative(),
+    }),
+    shards: z.object({
+      perRound: z.number().nonnegative(),
+      winBonus: z.number().nonnegative(),
+      firstWin: z.record(z.string(), NonNegInt),
+      challengeFirstWin: NonNegInt,
+      freeplayPerRound: z.number().nonnegative(),
+    }),
+    towerXp: z.object({
+      perPop: z.number().nonnegative(),
+      perCash: z.number().nonnegative(),
+      maxPerMatch: z.number().int().positive(),
+    }),
+    medals: z.record(z.string(), z.string().min(1)),
+    challengeUnlockDifficulty: z.string().min(1),
+    supportDropMaxOwned: z.number().int().positive(),
+  })
+  .refine((p) => p.levelXp.length === p.maxLevel - 1, 'levelXp needs maxLevel - 1 entries')
+  .refine(
+    (p) => p.levelXp.every((v, i) => i === 0 || v > (p.levelXp[i - 1] ?? 0)),
+    'levelXp must be strictly increasing',
+  );
+export type Progression = z.infer<typeof ProgressionSchema>;
+
+const volume = (fallback: number) =>
+  z
+    .number()
+    .catch(fallback)
+    .transform((v) => (v < 0 ? 0 : v > 1 ? 1 : v));
+
+/**
+ * Player settings (PLAN §1.12). Never fails: anything (garbage, a missing field, a non-object)
+ * parses to valid settings, each bad field falling back to its default (the defaults ARE this
+ * schema: `SettingsSchema.parse({})`). Volumes are clamped to 0..1; unknown keys are dropped.
+ */
+export const SettingsSchema = z.preprocess(
+  (v) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : {}),
+  z.object({
+    musicVolume: volume(0.5),
+    sfxVolume: volume(0.8),
+    graphics: z.enum(['low', 'high']).catch('high'),
+    autoStart: z.boolean().catch(false),
+    unlockAll: z.boolean().catch(false),
+  }),
+);
+export type SettingsData = z.output<typeof SettingsSchema>;
+
+/** Current profile format. Bump it with a migration in `src/meta/profile.ts`. */
+export const PROFILE_VERSION = 1;
+
+const MetaCount = z.record(z.string(), NonNegInt);
+
+/** Best result per medal key (`medalKey()`): a medal is earned once `wins > 0`. */
+export const MedalRecordSchema = z.object({
+  wins: NonNegInt,
+  /** Highest round reached (wins and losses). */
+  bestRound: NonNegInt,
+});
+export type MedalRecord = z.infer<typeof MedalRecordSchema>;
+
+export const ProfileStatsSchema = z.object({
+  matches: NonNegInt.default(0),
+  wins: NonNegInt.default(0),
+  losses: NonNegInt.default(0),
+  roundsSurvived: NonNegInt.default(0),
+  pops: NonNegInt.default(0),
+  xpEarned: NonNegInt.default(0),
+  shardsEarned: NonNegInt.default(0),
+  bestRound: NonNegInt.default(0),
+});
+export type ProfileStats = z.infer<typeof ProfileStatsSchema>;
+
+/**
+ * The persisted player profile (PLAN §1.7, §2.6). JSON-safe. `level` is stored for display but
+ * always re-derived from `xp` on load (`normalizeProfile` in src/meta/profile.ts), so it can't
+ * drift.
+ */
+export const ProfileSchema = z.object({
+  version: z.literal(PROFILE_VERSION),
+  /** ms since epoch of the last change (meta layer only; never read by the sim). */
+  updatedAt: z.number().nonnegative(),
+  /** Total player XP ever earned. */
+  xp: NonNegInt,
+  level: z.number().int().min(1),
+  shards: NonNegInt,
+  /** Tower XP per tower type id (gates T3/T4 via `UpgradeDef.xpRequired`). */
+  towerXp: MetaCount,
+  /** Tower / hero ids granted by level-ups so far (for "new!" badges; the sim gates by level). */
+  unlocks: z.array(z.string()),
+  /** Owned research node ids, in purchase order. */
+  research: z.array(z.string()),
+  medals: z.record(z.string(), MedalRecordSchema),
+  /** Support Drop inventory (bought with Shards), per drop id. */
+  supportDrops: MetaCount,
+  /** Mirror of the settings store (exported with the code; localStorage stays the source). */
+  settings: SettingsSchema,
+  stats: ProfileStatsSchema,
+  /**
+   * G3 F4: idempotency tokens of the last match awards paid (`awardToken` in src/meta/session.ts,
+   * newest last, capped). Optional: profiles written before G3 have none.
+   */
+  paidAwards: z.array(z.string()).optional(),
+});
+export type Profile = z.infer<typeof ProfileSchema>;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Authoring helpers (identity functions that give autocomplete on the INPUT type)

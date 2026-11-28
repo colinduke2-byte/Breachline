@@ -22,6 +22,11 @@ export interface MetaWorldInputs {
   unlocks?: Unlocks;
   research?: string[];
   supportDropInventory?: Record<string, number>;
+  /**
+   * G3 F3: `WorldConfig.hero` (the Loadout pick: an id, null = No hero, absent = every hero).
+   * `worldInputsFor` never sets it; the game layer adds the pick (`withLoadoutInputs`).
+   */
+  hero?: string | null;
 }
 
 export function worldInputsFor(

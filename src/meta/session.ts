@@ -45,6 +45,8 @@ export interface MatchSessionOptions {
   autosave?: boolean;
   /** Progress of a resumed save. */
   progress?: MatchProgress;
+  /** G3 F4: the resumed save's `matchId` (absent = a new match: one is generated). */
+  matchId?: string;
   /** Called once per award (win, loss, Freeplay end) with the summary to show. */
   onSummary?: (summary: MatchEndSummary) => void;
 }
@@ -52,6 +54,25 @@ export interface MatchSessionOptions {
 const bump = (rec: Record<string, number>, key: string, n: number): void => {
   rec[key] = (rec[key] ?? 0) + n;
 };
+
+/** G3 F4: how many award tokens a profile keeps (newest last). */
+export const PAID_AWARDS_KEPT = 16;
+
+/**
+ * G3 F4: the idempotency token of one award of one match. A win and the Freeplay end of the same
+ * run are different awards; a loss ends the match.
+ */
+export function awardToken(matchId: string, result: MatchResultKind, round: number): string {
+  return result === 'won' ? `${matchId}:won` : `${matchId}:${result}:${round}`;
+}
+
+let idCounter = 0;
+/** A match id unique enough for one player's saves (meta only; the sim never sees it). */
+export function newMatchId(now: number): string {
+  idCounter = (idCounter + 1) % 0x10000;
+  const rnd = Math.floor(Math.random() * 0x100000000);
+  return `${now.toString(36)}-${idCounter.toString(36)}-${rnd.toString(36)}`;
+}
 
 export class MatchSession {
   private world: World | null = null;
@@ -61,12 +82,15 @@ export class MatchSession {
   private readonly autosave: boolean;
   private finished = false;
   private last: MatchEndSummary | null = null;
+  /** G3 F4: stable across resumes (stored in the save). */
+  readonly matchId: string;
 
   constructor(
     private readonly host: MetaHost,
     private readonly opts: MatchSessionOptions,
   ) {
     this.autosave = opts.autosave ?? opts.config.mode !== 'sandbox';
+    this.matchId = opts.matchId ?? newMatchId(host.now());
     const p = opts.progress ?? emptyProgress();
     this.progress = {
       awarded: p.awarded,
@@ -110,7 +134,7 @@ export class MatchSession {
         if (type !== undefined && e.amount > 0) bump(this.progress.cash, type, e.amount);
       }),
       ev.on('roundEnded', () => {
-        if (this.autosave) this.saveNow();
+        if (this.autosave) this.saveAt(true);
       }),
       ev.on('gameWon', () => this.award('won')),
       ev.on('gameLost', () => this.award(this.progress.awarded ? 'freeplayEnd' : 'lost')),
@@ -125,15 +149,30 @@ export class MatchSession {
   }
 
   /**
-   * Save now if the match is in the build phase (round end, tab hidden, quit to menu).
-   * Returns true if a save was written. Mid-round states are never saved.
+   * Save now if the match is in the build phase (tab hidden, quit to menu). Returns true if a
+   * save was written. Outside a round end, mid-round states are never saved: quitting mid-round
+   * keeps the last round-end save.
    */
   saveNow(): boolean {
+    return this.saveAt(false);
+  }
+
+  /**
+   * G3 F2: `roundEnd` = called from the `roundEnded` listener (end of the tick, after flush).
+   * In Nonstop the next round has already started in that tick (phase 'round'), so the chained
+   * round end is saved mid-round. That snapshot is taken at a tick boundary and restores exactly
+   * (tests/game/g3-nonstop-resume.test.ts).
+   */
+  private saveAt(roundEnd: boolean): boolean {
     const w = this.world;
-    if (!w || this.finished || !this.autosave || w.state.phase !== 'build') return false;
+    if (!w || this.finished || !this.autosave) return false;
+    const phase = w.state.phase;
+    const chained = roundEnd && phase === 'round' && w.ruleMods.nonstop;
+    if (phase !== 'build' && !chained) return false;
     const snapshot = w.snapshot();
     this.host.saveMatch({
       version: 1,
+      matchId: this.matchId,
       savedAt: this.host.now(),
       config: { ...this.opts.config },
       label: { mapName: w.content.map.name, round: w.state.round },
@@ -167,12 +206,21 @@ export class MatchSession {
       this.host.commit(consumeSupportDrops(this.host.profile as Profile, delta, this.host.now()));
   }
 
+  /**
+   * Pay one award. G3 F4: the profile commit and `clearMatch` happen in the same synchronous call,
+   * so `MetaService` writes them in ONE storage transaction. If the save outlived its award anyway
+   * (localStorage, a crash between writes), the token in `Profile.paidAwards` stops a replayed
+   * final round from paying (or consuming drops) twice: the summary then has `alreadyPaid`.
+   */
   private award(result: MatchResultKind): void {
     const w = this.world;
     if (!w || this.finished) return;
     const c = this.opts.config;
+    const before = this.host.profile as Profile;
+    const token = awardToken(this.matchId, result, w.state.round);
+    const paid = (before.paidAwards ?? []).includes(token);
     const { profile, summary } = applyMatchOutcome(
-      this.host.profile as Profile,
+      before,
       {
         mapId: c.mapId,
         difficultyId: c.difficultyId,
@@ -187,14 +235,21 @@ export class MatchSession {
       w.content.content,
       this.host.now(),
     );
-    if (summary.awarded) this.host.commit(profile);
-    this.consumeDrops();
+    if (paid) {
+      this.last = { ...summary, awarded: false, alreadyPaid: true };
+    } else {
+      if (summary.awarded) {
+        const tokens = [...(profile.paidAwards ?? []), token].slice(-PAID_AWARDS_KEPT);
+        this.host.commit({ ...profile, paidAwards: tokens });
+      }
+      this.consumeDrops();
+      this.last = summary;
+    }
     this.progress.pops = {};
     this.progress.cash = {};
     if (result === 'won') this.progress.awarded = true;
     else this.finished = true;
     this.host.clearMatch();
-    this.last = summary;
-    this.opts.onSummary?.(summary);
+    this.opts.onSummary?.(this.last);
   }
 }
