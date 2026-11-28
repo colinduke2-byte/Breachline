@@ -4,6 +4,8 @@ export const SETTINGS_UI = {
   /** Panel is centred on the play area (1280 wide). */
   centerX: 640,
   centerY: 450,
+  /** Rows under the Close button in the pause panel (P3-22): Restart + Quit, then Quit without saving. */
+  extraRows: 2,
   depth: 1400,
   padX: 40,
   rowH: 72,

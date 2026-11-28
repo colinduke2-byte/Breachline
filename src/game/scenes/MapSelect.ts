@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { difficulties } from '@data/difficulties';
-import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
+import { dustfallMine, rimeholmColony, standardContent, verdantHollow } from '@data/standard';
+import { PROGRESSION } from '@meta/progression';
+import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import type { MapDef } from '@data/schemas';
 import { GAME_WIDTH } from '../layout';
 import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 
@@ -39,6 +42,9 @@ let remembered: MatchConfig = { ...DEFAULT_MATCH_CONFIG };
 export class MapSelectScene extends Phaser.Scene {
   private cfg: MatchConfig = { ...remembered };
   private ui!: Phaser.GameObjects.Container;
+  /** P3-22: the Challenges line shown after pressing the Challenges button. */
+  private challengeNote: string | null = null;
+  private token = 0;
 
   constructor() {
     super('MapSelect');
@@ -57,6 +63,17 @@ export class MapSelectScene extends Phaser.Scene {
     this.ui = this.add.container(0, 0).setDepth(10);
     this.render();
     this.input.keyboard?.on('keydown-ESC', () => this.back());
+    // P3-22: medals need the profile; redraw once it has loaded (usually already has).
+    const token = ++this.token;
+    if (!sharedMetaIfReady())
+      void sharedMeta().then(() => {
+        if (token === this.token && this.sys.isActive()) this.render();
+      });
+  }
+
+  /** A medal texture (or nothing when the art is missing) centred on (x, y). */
+  private medal(c: Phaser.GameObjects.Container, key: string, x: number, y: number, size: number) {
+    if (this.textures.exists(key)) c.add(this.add.image(x, y, key).setDisplaySize(size, size));
   }
 
   private back(): void {
@@ -71,6 +88,7 @@ export class MapSelectScene extends Phaser.Scene {
 
   private set(patch: Partial<MatchConfig>): void {
     this.cfg = { ...this.cfg, ...patch };
+    this.challengeNote = null;
     remembered = { ...this.cfg };
     this.render();
   }
@@ -80,6 +98,7 @@ export class MapSelectScene extends Phaser.Scene {
     const c = this.ui;
     const { card } = L;
     const left = (GAME_WIDTH - (card.w * 3 + card.gap * 2)) / 2;
+    const profile = sharedMetaIfReady()?.profile ?? null;
 
     MAPS.forEach((m, i) => {
       const x = left + i * (card.w + card.gap);
@@ -124,6 +143,23 @@ export class MapSelectScene extends Phaser.Scene {
           .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))
           .setOrigin(0, 0),
       );
+      // P3-22: bronze / silver / gold slots for this map (Standard mode)
+      const slots = profile
+        ? medalSlots(
+            profile,
+            m.id,
+            difficulties.map((d) => d.id),
+          )
+        : [];
+      slots.forEach((slot, k) =>
+        this.medal(
+          c,
+          slot.textureKey,
+          x + card.w - 20 - (slots.length - k) * 44 + 22,
+          ty + card.thumbH + 30,
+          40,
+        ),
+      );
       c.add(
         this.add
           .text(x + 20, ty + card.thumbH + 56, m.flavor, {
@@ -162,6 +198,10 @@ export class MapSelectScene extends Phaser.Scene {
       c.add(
         this.add.text(x + dw / 2, L.diffY + 28, d.name, textStyle(FS_BIG, T.white)).setOrigin(0.5),
       );
+      if (profile) {
+        const slot = medalSlots(profile, this.cfg.mapId, [d.id])[0];
+        if (slot) this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44);
+      }
       c.add(
         this.add
           .text(
@@ -193,14 +233,48 @@ export class MapSelectScene extends Phaser.Scene {
         }),
       );
     });
+    // P3-22: Challenges entry. Locked until a Medium win on the map; the list itself is P3-23.
+    const map = MAPS.find((m) => m.id === this.cfg.mapId) ?? MAPS[0];
+    const diffName = difficulties.find((d) => d.id === PROGRESSION.challengeUnlockDifficulty)?.name;
+    const available =
+      (standardContent as { challenges?: readonly unknown[] }).challenges?.length ?? 0;
+    const entry = profile
+      ? challengeEntry(profile, map?.id ?? '', map?.name ?? '', diffName ?? 'Medium', available)
+      : null;
+    const locked = !entry?.unlocked;
+    const challengeOn = this.challengeNote !== null;
+    c.add(
+      makeButton(this, {
+        x: dleft + (mw + 20) * 2,
+        y: L.modeY,
+        w: mw,
+        h: L.modeH,
+        label: locked ? 'Challenges  (locked)' : 'Challenges',
+        fontSize: locked ? FS_BODY + 2 : FS_BIG - 4,
+        fill: challengeOn ? C.orange : C.panelDeep,
+        shade: challengeOn ? C.orangeDark : C.ink,
+        dim: locked,
+        onClick: () => {
+          this.challengeNote = entry?.text ?? 'Loading your profile...';
+          this.render();
+        },
+      }),
+    );
     const cur = MODES.find((m) => m.id === this.cfg.mode);
     c.add(
       this.add
         .text(
-          dleft + mw * 2 + 60,
+          dleft + (mw + 20) * 3 + 10,
           L.modeY + L.modeH / 2,
-          cur?.blurb ?? '',
-          textStyle(FS_BODY + 2, T.white, false),
+          this.challengeNote ?? cur?.blurb ?? '',
+          {
+            ...textStyle(
+              FS_BODY,
+              this.challengeNote !== null && locked ? T.orange : T.white,
+              false,
+            ),
+            wordWrap: { width: 440 },
+          },
         )
         .setOrigin(0, 0.5),
     );

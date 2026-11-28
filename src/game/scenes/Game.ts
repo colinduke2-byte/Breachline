@@ -267,6 +267,11 @@ export class GameScene extends Phaser.Scene {
         this.closeSettings();
       },
       onQuit: () => this.leaveToMenu(),
+      // P3-22: give up the match without saving (no autosave, nothing paid).
+      onQuitNoSave: () => {
+        this.session?.abandon();
+        this.scene.start('Menu');
+      },
     });
     this.hud = new Hud(this, this.port, {
       touch: this.touch,

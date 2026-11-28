@@ -81,3 +81,10 @@ Template:
 - **`src/game/config.ts` `MATCH.unlockAll`** is now unused (Game.ts takes unlocks from the profile and the "Unlock all" setting). Remove it and its stale "Phase 1 has no meta layer" comment.
 - **"Unlock all" mid-match**: the world's unlocks are fixed at creation, so toggling it in the pause panel applies from the next match or Restart. The settings UI card should say so.
 - Status: open
+
+## 2026-11-27 · P3-22 (profile UI) · follow-ups outside the owned paths
+- **Register `ProfileScene` in `src/main.ts`** (scene array: `[BootScene, MenuScene, MapSelectScene, ProfileScene, GameScene, SandboxScene]`). Until then `MenuScene.openProfile()` adds it on first use (marked `TODO(P3-22)`); remove that line once registered.
+- **Wire "Quit without saving" in `src/game/scenes/Game.ts`**: the pause `SettingsPanel` now takes `onQuitNoSave`; pass `onQuitNoSave: () => { this.session?.abandon(); this.scene.start('Menu'); }` (do NOT call `leaveToMenu()`, it saves). The button is hidden while the option is missing, and it asks for confirmation itself.
+- **Support Drop shop content**: the Profile shop reads `standardContent.supportDrops`, which is empty until P3-02's content (`exampleSupportDrops` pattern) is added to `src/data/standard.ts`. Until then the shop shows "No drops in the shop yet." (Challenges likewise: `standardContent.challenges`.)
+- **Challenges in MapSelect**: the entry shows the lock / unlock state only; picking a Challenge needs `MatchMode` `'challenge'` + `challengeId` (see P3-01 follow-ups).
+- Status: open
