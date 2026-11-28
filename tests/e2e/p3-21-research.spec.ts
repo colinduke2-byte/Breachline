@@ -7,7 +7,8 @@ import { RESEARCH_UI as U } from '../../src/game/ui/research/config';
  * Run: `PW_SCREENSHOTS=1 PW_CHANNEL=chrome npx playwright test tests/e2e/p3-21-research.spec.ts
  * --project=desktop-chromium --project=pixel-7-landscape`.
  */
-const RESEARCH_BTN = { x: 800, y: 550 };
+// Research is the left half of the row under Play (menu column x 580, w 440, half 214).
+const RESEARCH_BTN = { x: 687, y: 550 };
 const BUY = { x: U.detail.x + U.detail.w / 2, y: U.detail.y + U.detail.h - U.buyBtn.h / 2 - 28 };
 const RESET = { x: U.resetBtn.x + U.resetBtn.w / 2, y: U.resetBtn.y + U.resetBtn.h / 2 };
 const CONFIRM_RESET = { x: 960, y: 550 };
