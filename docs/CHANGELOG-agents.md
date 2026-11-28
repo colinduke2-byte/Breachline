@@ -284,3 +284,9 @@
 - `src/data/towers/laser.ts` (`laserLance`, cost 750, unlock level 7): `rampBeam` main behavior, A Focus Lens/Overcharge/Melt/Solar Lance (ability `solar`, `overdriveMul` set in the same tier), B Split Beam/Refractor/Thermal Optics (camo)/Prism Array; tier visual keys a3/a4/b3/b4; registered in the `standard.ts` Wave 2.1 marker blocks.
 - Tests: `tests/sim/p2-30-laser.test.ts` (validateAll, tier combos, manifest keys, Dustfall pops, ramp, Plated/flying/camo counters, Melt vs boss, Solar fill-ramp, Split/Prism beam counts, Refractor).
 - Descriptions note that extra beams are multi-target (no gain on a lone boss), per G2a. xpRequired 300/900 on T3/T4 copied from the Drone Bay pattern. No TODOs, no new requests.
+
+## P2-31: status + tower FX rendering (sonnet-builder)
+- `UnitViews` now reads `world.statusMask` (TODO(P2-01) removed): frozen/burn/stun overlays, subtle blue tint for slow, purple silhouette outline (new `K_VULN` overlay) for vulnerable. `viewsConfig.STATUS_BIT` was wrong vs the sim; it now mirrors `STATUS_*`.
+- New `views/TowerFx.ts` (+ `fxConfig.ts`, `fxMath.ts`): pooled rendering of `towerFx` (jagged chain 120 ms, rail beam streak, Laser Lance ramp beam with thickness/glow by ramp, burst rings) and `abilityUsed` strikes (orbital column + ring, shockwave ring, Tempest flash, Absolute Zero frost + ring), keyed by ability id in config. Graphics Low: fewer chain segments, no glow, no flash, half frost. Wired in `Game.ts`.
+- `?scene=view-preview&fx=1` (fixed: duplicate drone/ore ids since they ship in standardContent) places cryo/arc/laser/rail/status/ability examples; `tools/shots-p2-31.mjs` -> `docs/screens/p2-31-*.png`.
+- TODO: ability FX are matched by ability id in `fxConfig` (new abilities need an entry); the laser beam is stretched, not tiled; burst ring screenshot was not clearly captured.

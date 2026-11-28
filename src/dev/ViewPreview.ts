@@ -1,5 +1,12 @@
 import Phaser from 'phaser';
-import { exampleDroneBay, exampleOreExtractor } from '@data/examples';
+import {
+  exampleAbilityPatterns,
+  exampleArcCoil,
+  exampleCryoEmitter,
+  exampleLaserLance,
+  exampleRailBeam,
+  exampleStatusPatterns,
+} from '@data/examples';
 import { standardContent } from '@data/standard';
 import { loadContent } from '@data/validate';
 import { createWorld, type World } from '@sim/world';
@@ -15,14 +22,53 @@ import { DroneViews } from '@game/views/DroneView';
 import { PickupViews } from '@game/views/PickupViews';
 import { ProjectileViews } from '@game/views/ProjectileViews';
 import { TowerViews } from '@game/views/TowerViews';
+import { TowerFx } from '@game/views/TowerFx';
 import { UnitViews } from '@game/views/UnitViews';
 import { Hud } from '@game/ui/hud/Hud';
 import { SimUiPort } from '@game/ui/simPort';
 
+/** P2-31 `?fx=1`: tower example id -> [x, y, path-0 upgrades, path-1 upgrades]. */
+const FX_TOWERS: readonly [string, number, number, number, number][] = [
+  ['cryo-example', 220, 218, 4, 0],
+  ['arc-example', 460, 218, 4, 2],
+  ['lance-example', 960, 270, 0, 0],
+  ['rail-example', 860, 270, 0, 3],
+  ['status-example', 330, 490, 2, 2],
+  ['ability-example', 1180, 400, 0, 0],
+];
+
+const FX_EXAMPLES = [
+  exampleCryoEmitter,
+  exampleArcCoil,
+  exampleLaserLance,
+  exampleRailBeam,
+  exampleStatusPatterns,
+  exampleAbilityPatterns,
+];
+/** The examples have no art of their own: borrow a shipped tower's. */
+const FX_ART: Record<string, string> = {
+  'cryo-example': 'tower-cryo',
+  'arc-example': 'tower-arc',
+  'lance-example': 'tower-laser',
+  'rail-example': 'tower-sniper',
+  'status-example': 'tower-missile',
+  'ability-example': 'tower-pulse',
+};
+
+/** Ability id -> the example tower that owns it (for the `__fxPreview.cast` dev hook). */
+const FX_ABILITY_OWNER: Record<string, string> = {
+  orbital: 'ability-example',
+  shockwave: 'ability-example',
+  tempest: 'arc-example',
+  'absolute-zero': 'cryo-example',
+};
+
 /**
  * Dev-only scene (`?scene=view-preview`, P2-22): the real views over a world with a Drone Bay, two
  * Ore Extractors and a hand-placed set of modifier units and bosses, for screenshots. `warm=N`
- * simulates N seconds of round 1 first (drones patrol, pickups accumulate).
+ * simulates N seconds of round 1 first (drones patrol, pickups accumulate). `fx=1` (P2-31) instead
+ * places the cryo / arc / laser / rail / status / ability example towers over a stream of tough
+ * units and runs live; `window.__fxPreview` exposes `cast(abilityId, x, y)` and the active FX counts.
  */
 export class ViewPreviewScene extends Phaser.Scene {
   private world!: World;
@@ -33,6 +79,7 @@ export class ViewPreviewScene extends Phaser.Scene {
   private drones!: DroneViews;
   private pickups!: PickupViews;
   private effects!: Effects;
+  private towerFx!: TowerFx;
   private hud!: Hud;
   private readonly stepper = new FixedStepper({
     stepMs: DT * 1000,
@@ -40,6 +87,9 @@ export class ViewPreviewScene extends Phaser.Scene {
     maxStepsPerSpeed: 4,
   });
   private run = false;
+  /** Freeze the FX clock and the sim (screenshots): set by `__fxPreview.hold`. */
+  private holdAt: number | null = null;
+  private lastTime = 0;
 
   constructor() {
     super('ViewPreview');
@@ -57,17 +107,8 @@ export class ViewPreviewScene extends Phaser.Scene {
         ...standardContent,
         towers: [
           ...(standardContent.towers ?? []),
-          // The example drone art key is the manifest's `tower-drone-craft`.
-          {
-            ...exampleDroneBay,
-            base: {
-              ...exampleDroneBay.base,
-              behaviors: (exampleDroneBay.base.behaviors ?? []).map((b) =>
-                b.kind === 'drone' ? { ...b, visualKey: 'tower-drone-craft' } : b,
-              ),
-            },
-          },
-          exampleOreExtractor,
+          // drone-bay and ore-extractor now ship in standardContent (Wave 2.1).
+          ...FX_EXAMPLES.map((t) => ({ ...t, visualKey: FX_ART[t.id] ?? t.visualKey })),
         ],
       },
       { partial: true },
@@ -97,11 +138,13 @@ export class ViewPreviewScene extends Phaser.Scene {
     this.drones = new DroneViews(this);
     this.pickups = new PickupViews(this, (id) => this.port.collect(id));
     this.effects = new Effects(this, false);
+    this.towerFx = new TowerFx(this, params.get('low') === '1');
     this.units.setWorld(w);
     this.projectiles.setWorld(w);
     this.drones.setWorld(w);
     this.pickups.setWorld();
     this.effects.setWorld(w);
+    this.towerFx.setWorld(w);
     this.hud = new Hud(this, this.port, {
       touch: false,
       ghostAnchor: () => null,
@@ -109,6 +152,12 @@ export class ViewPreviewScene extends Phaser.Scene {
       isBlocked: () => false,
     });
 
+    const fxMode = params.get('fx') === '1';
+    if (fxMode) {
+      this.setupFx(w);
+      this.run = true;
+      return;
+    }
     w.enqueue({ type: 'placeTower', towerType: 'drone-bay', x: 900, y: 500 });
     w.enqueue({ type: 'placeTower', towerType: 'ore-extractor', x: 880, y: 270 });
     w.enqueue({ type: 'placeTower', towerType: 'ore-extractor', x: 300, y: 500 });
@@ -162,10 +211,46 @@ export class ViewPreviewScene extends Phaser.Scene {
     this.add.rectangle(0, 0, 1, 1, COLORS.playArea).setVisible(false);
   }
 
+  /** P2-31: example fx towers over a stream of tough units; running live. */
+  private setupFx(w: World): void {
+    const cheat = internals(w);
+    for (const [type, x, y] of FX_TOWERS) w.enqueue({ type: 'placeTower', towerType: type, x, y });
+    w.tick();
+    for (const [type, , , a, b] of FX_TOWERS) {
+      const t = w.towerList().find((q) => q.state.type === type);
+      if (!t) continue;
+      for (let k = 0; k < a; k++) w.enqueue({ type: 'upgradeTower', towerId: t.state.id, path: 0 });
+      for (let k = 0; k < b; k++) w.enqueue({ type: 'upgradeTower', towerId: t.state.id, path: 1 });
+    }
+    w.tick();
+    for (let d = 60; d <= 1200; d += 75) cheat.spawn('bulwark', d);
+    cheat.state.cash = 100_000;
+    w.enqueue({ type: 'startRound' });
+    w.tick();
+    const hook = {
+      world: w,
+      fx: this.towerFx,
+      hold: (on: boolean): void => {
+        this.holdAt = on ? this.lastTime : null;
+      },
+      cast: (abilityId: string, x?: number, y?: number): void => {
+        const owner = FX_ABILITY_OWNER[abilityId];
+        const t = w.towerList().find((q) => q.state.type === owner);
+        if (!t) return;
+        const cmd = { type: 'useAbility', towerId: t.state.id, abilityId } as const;
+        w.enqueue(x === undefined ? cmd : { ...cmd, x, y: y ?? 0 });
+        w.tick();
+      },
+    };
+    (window as unknown as { __fxPreview?: typeof hook }).__fxPreview = hook;
+  }
+
   override update(time: number, delta: number): void {
     const w = this.world;
+    this.lastTime = time;
     this.effects.update(time);
-    if (this.run) {
+    this.towerFx.update(this.holdAt ?? time);
+    if (this.run && this.holdAt === null) {
       const n = this.stepper.advance(delta, 1);
       for (let i = 0; i < n && !w.isOver; i++) w.tick();
       this.port.afterTicks();

@@ -19,21 +19,11 @@ import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
 import { BossExplosions } from './BossExplosions';
 import { UnitOverlays, overlayMask } from './UnitOverlays';
-import { VIEWS } from './viewsConfig';
+import { STATUS_BIT, VIEWS } from './viewsConfig';
 
 const HALF_PI = Math.PI / 2;
 const CAMO_ALPHA = VIEWS.overlay.camoAlpha;
 const FLYING_SCALE = VIEWS.overlay.flyingScale;
-
-/**
- * Status bits of unit `i` (STATUS_BIT: frozen / burn / stun) for the status overlays.
- * TODO(P2-01): the unit store has no status columns yet (the status engine is P2-01, in flight).
- * When it lands, read its freeze / burn / stun fields here and return the OR of the bits; the
- * overlays (UnitOverlays) already draw `fx-frozen`, `fx-burn` and `fx-stun` for them.
- */
-function statusBits(_units: World['units'], _i: number): number {
-  return 0;
-}
 
 export class UnitViews {
   private readonly sprites: Phaser.GameObjects.Image[] = [];
@@ -41,6 +31,7 @@ export class UnitViews {
   private spriteId = new Float64Array(64).fill(-1);
   private spriteAngle = new Float64Array(64);
   private spriteMods = new Int32Array(64).fill(-1);
+  private spriteSlow = new Int8Array(64);
   private visible = 0;
   /** Per unit type: texture key and display size. */
   private keys: string[] = [];
@@ -76,6 +67,7 @@ export class UnitViews {
 
   draw(world: World, alpha: number): void {
     const u = world.units;
+    const sm = world.statusMask;
     const n = u.count;
     const now = this.scene.time.now;
     this.ensure(n);
@@ -84,6 +76,8 @@ export class UnitViews {
       const id = u.id[i] as number;
       const type = u.type[i] as number;
       const mods = u.mods[i] as number;
+      const status = sm[i] ?? 0;
+      const slow = status & STATUS_BIT.slow ? 1 : 0;
       const x = u.x[i] as number;
       const y = u.y[i] as number;
       const px = u.prevX[i] as number;
@@ -97,12 +91,15 @@ export class UnitViews {
         s.setTexture(this.keys[type] ?? '__MISSING');
         this.spriteMods[i] = -1; // force a size refresh
       }
-      if (this.spriteMods[i] !== mods) {
+      if (this.spriteMods[i] !== mods || this.spriteSlow[i] !== slow) {
         this.spriteMods[i] = mods;
+        this.spriteSlow[i] = slow;
         const size = (this.sizes[type] ?? 32) * (mods & MOD_FLYING ? FLYING_SCALE : 1);
         s.setDisplaySize(size, size);
         s.setAlpha(mods & MOD_CAMO ? CAMO_ALPHA : 1);
-        if (mods & MOD_FORTIFIED) s.setTint(VIEWS.overlay.fortifiedTint);
+        if (mods & MOD_FORTIFIED) {
+          s.setTint(slow ? VIEWS.overlay.slowFortifiedTint : VIEWS.overlay.fortifiedTint);
+        } else if (slow) s.setTint(VIEWS.overlay.slowTint);
         else s.clearTint();
         s.setDepth(mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units);
       }
@@ -120,7 +117,7 @@ export class UnitViews {
       const stage = this.bossType[type]
         ? this.overlays.stageFor(type, (u.hp[i] as number) / Math.max(1, u.maxHp[i] as number))
         : -1;
-      const want = overlayMask(mods, statusBits(u, i), stage);
+      const want = overlayMask(mods, status, stage);
       this.overlays.update(
         i,
         type,
@@ -159,6 +156,7 @@ export class UnitViews {
       while (cap < n) cap *= 2;
       this.spriteType = growI32(this.spriteType, cap, -1);
       this.spriteMods = growI32(this.spriteMods, cap, -1);
+      this.spriteSlow = growI8(this.spriteSlow, cap);
       this.spriteId = growF64(this.spriteId, cap, -1);
       this.spriteAngle = growF64(this.spriteAngle, cap, 0);
     }
@@ -172,6 +170,12 @@ export class UnitViews {
 
 function growI32(a: Int32Array, cap: number, fill: number): Int32Array<ArrayBuffer> {
   const b = new Int32Array(cap).fill(fill);
+  b.set(a);
+  return b;
+}
+
+function growI8(a: Int8Array, cap: number): Int8Array<ArrayBuffer> {
+  const b = new Int8Array(cap);
   b.set(a);
   return b;
 }
