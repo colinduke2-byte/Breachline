@@ -57,8 +57,20 @@ Template:
 - Request: in `src/game/matchContent.ts` `worldConfigFor`, pass `roundGenerator: createRoundGenerator(content.units)` for `mode === 'sandbox'` too (today only Freeplay gets it). Without it `sandboxSkipToRound` past the authored set (r81+ on Medium/Hard, and the panel's stepper goes to 150) is rejected `noMoreRounds` ("No such round on this map" in the panel). Sandbox already applies freeplay HP/speed scaling past the difficulty's final round.
 - Why: outside G2a-fix-opus's owned paths.
 - Status: done (`worldConfigFor` in src/game/matchContent.ts passes `roundGenerator` for every mode; confirmed in G2b-fix-data).
-- Status: open
 
 ## G2b-F2 (audio): events the audio layer is missing
 - **`statusApplied { unitId, status: 'freeze'|'burn'|'stun', towerId }`** (throttled by the listener): needed for the freeze/burn/stun application blips. Presets `freezeBlip`/`burnBlip`/`stunBlip` and `STATUS_SOUNDS` exist in `src/audio/` but nothing plays them. TODO(G2b-F2) in `src/audio/soundMap.ts`.
 - **`projectileImpact { projectileId, towerId, x, y, splash }`**: Missile explosion currently plays on pops credited to a `missile-battery` (EXPLOSIVE_TOWERS), which misses detonations that pop nothing. An impact event would let it play on the real detonation.
+
+## P3-00 N4: GameTestHook should expose the audio manager
+- Date: 2026-11-27
+- Requester: P3-00 (sonnet-builder)
+- Request: add `audio: AudioManager` (or just `musicMode(): MusicMode | null`) to `GameTestHook` in `src/game/scenes/Game.ts`, set from `this.audio`.
+- Why: tests/e2e/phase2.spec.ts spawns a real boss on Rimeholm and asserts the boss bar, but cannot assert that the music switches to `'boss'` (AudioManager is module-private to the bundle). Outside P3-00's owned paths. The spec carries a `TODO(P3-00 N4)` where the assertion belongs.
+- Status: open
+
+## P3-00 N3: Game scene should pre-render the boss track explicitly (optional)
+- Date: 2026-11-27
+- Requester: P3-00 (sonnet-builder)
+- Request: none required. `AudioManager.setMusicMode('game')` now schedules the boss loop render after the first frame (`prerender('boss')`), which covers `Game.ts:156` unchanged. If Game wants to control the timing itself it can call `sharedAudio().prerender('boss')` from its first `update`.
+- Status: informational

@@ -315,4 +315,65 @@ describe('G2b-F2 music', () => {
     am.setMusicMode(null);
     expect(m.sources[1]?.stop).toHaveBeenCalled();
   });
+
+  it('N3: the boss loop is rendered while the game loop starts, not when it is first requested', async () => {
+    const m = music();
+    const jobs: (() => void)[] = [];
+    const am = new AudioManager({
+      createContext: () => m.ctx,
+      target: null,
+      defer: (job) => void jobs.push(job),
+    });
+    await am.unlock();
+    am.setMusicMode('game');
+    expect(am.hasMusicBuffer('game')).toBe(true);
+    expect(am.hasMusicBuffer('boss')).toBe(false); // deferred past the first frame
+    expect(jobs).toHaveLength(1);
+    jobs.shift()!();
+    expect(am.hasMusicBuffer('boss')).toBe(true);
+    // The boss switch itself renders nothing new.
+    const created = vi.spyOn(m.ctx, 'createBuffer');
+    am.setMusicMode('boss', 1);
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('N3: canPlay mirrors the throttle without recording a play', async () => {
+    const m = music();
+    let now = 0;
+    const am = new AudioManager({ createContext: () => m.ctx, now: () => now, target: null });
+    expect(am.canPlay('laserHum')).toBe(false); // locked
+    await am.unlock();
+    expect(am.canPlay('laserHum')).toBe(true);
+    for (let i = 0; i < 20; i++) expect(am.canPlay('laserHum')).toBe(true); // checks never consume
+    let ok = 0;
+    for (let i = 0; i < 50; i++) if (am.play('laserHum')) ok++;
+    expect(ok).toBe(THROTTLE_MAX.laserHum ?? ok);
+    expect(am.canPlay('laserHum')).toBe(false);
+    now += 10_000;
+    expect(am.canPlay('laserHum')).toBe(true);
+  });
+
+  it('N3: towerFx builds no options object for throttled ramp events', () => {
+    const played: unknown[] = [];
+    let allow = false;
+    const handlers = new Map<string, (e: unknown) => void>();
+    attachSimAudio(
+      {
+        on: (type, fn) => {
+          handlers.set(type, fn as (e: unknown) => void);
+          return () => undefined;
+        },
+      },
+      {
+        canPlay: () => allow,
+        play: (name, o) => (played.push([name, o]), true),
+      },
+      { towerTypeOf: () => 'laser-lance' },
+    );
+    for (let i = 0; i < 100; i++) handlers.get('towerFx')!({ towerId: 4, fx: 'ramp', value: 0.5 });
+    expect(played).toHaveLength(0);
+    allow = true;
+    handlers.get('towerFx')!({ towerId: 4, fx: 'ramp', value: 0.5 });
+    expect(played).toEqual([['laserHum', { detune: 600 }]]);
+  });
 });

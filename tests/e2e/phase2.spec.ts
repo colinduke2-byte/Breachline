@@ -4,8 +4,10 @@ import { expect, test, type Page } from '@playwright/test';
  * G2b F7: Phase 2 towers on the two new maps, in Sandbox. For each map: boot a sandbox match
  * directly (`?map=&mode=sandbox`), place three different Phase 2 towers (Laser with Split Beam,
  * Arc Coil, Cryo Emitter), spawn units through the same port commands the Sandbox panel sends
- * (`sandboxSpawn`, a boss on Rimeholm), run round 1 at 3x and assert no page errors and no
- * rejected command. Screenshots (desktop only) go to docs/screens/g2b-*.png, reviewed by hand.
+ * (`sandboxSpawn`, a real boss, the Carrier, on Rimeholm), run round 1 at 3x and assert no page
+ * errors, no rejected command and, where a boss is spawned, that the boss bar view model shows it.
+ * Screenshots go to the Playwright output dir; set `PW_SCREENSHOTS=1` to write the desktop ones to
+ * docs/screens/g2b-*.png instead (for the hand-reviewed set).
  *
  * Run with `PW_CHANNEL=chrome npx playwright test tests/e2e/phase2.spec.ts
  * --project=desktop-chromium --project=pixel-7-landscape`.
@@ -17,6 +19,8 @@ interface Plan {
   towers: [string, number, number, number, number][];
   spawns: [string, number][];
   tag: string;
+  /** Unit id of a `boss: true` unit among `spawns` (the boss bar must show up). */
+  boss?: string;
   /** ms into round 1 (at 3x) for the screenshot */
   shotMs: number;
 }
@@ -44,9 +48,10 @@ const PLANS: Plan[] = [
       ['missile-battery', 0, 1, 560, 500],
     ],
     spawns: [
-      ['bulwark', 1],
+      ['carrier', 1],
       ['striker', 4],
     ],
+    boss: 'carrier',
     tag: 'rimeholm',
     shotMs: 3500,
   },
@@ -100,7 +105,7 @@ for (const plan of PLANS) {
       if (m.type() === 'error') errors.push(m.text());
     });
     const shot = (name: string): string =>
-      info.project.name === 'desktop-chromium'
+      process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium'
         ? `docs/screens/g2b-${plan.tag}-${name}.png`
         : info.outputPath(`${info.project.name}-${plan.tag}-${name}.png`);
 
@@ -152,6 +157,29 @@ for (const plan of PLANS) {
         ),
       )
       .toBe('round');
+    if (plan.boss) {
+      // Boss bar: the HUD view model carries the boss while it is alive (not null, HP > 0).
+      await expect
+        .poll(() =>
+          page.evaluate(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            () => (window as any).__breachlineTest.port.getViewModel().boss as unknown,
+          ),
+        )
+        .toMatchObject({ hp: expect.any(Number), maxHp: expect.any(Number) });
+      const bar = await page.evaluate(
+        () =>
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).__breachlineTest.port.getViewModel().boss as {
+            hp: number;
+            maxHp: number;
+          },
+      );
+      expect(bar.hp).toBeGreaterThan(0);
+      expect(bar.maxHp).toBeGreaterThanOrEqual(bar.hp);
+      // TODO(P3-00 N4): the boss music mode ('boss') cannot be asserted yet: GameTestHook has no
+      // audio handle. See docs/requests.md "GameTestHook: expose the audio manager".
+    }
     await press(); // 2x
     await press(); // 3x
     await page.waitForTimeout(plan.shotMs);

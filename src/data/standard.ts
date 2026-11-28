@@ -1,7 +1,8 @@
 /**
  * The standard content bundle (Phase 2): rules + difficulties + units + all 9 towers + rounds +
  * 3 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
- * Rounds 1-14 are hand-authored; rounds 15+ come from the Phase 2 round builders. Keep the
+ * Rounds 1-10 are hand-authored (rounds/standard.ts); rounds 11-80 are the committed output of
+ * tools/round-gen.ts (11-14 frozen, milestone/boss rounds hand-placed inside the generator). Keep the
  * `partial` flag in tests until every difficulty's `finalRound` has a round.
  * Same shape as `./examples/index.ts`.
  */
