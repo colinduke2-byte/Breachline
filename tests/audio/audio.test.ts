@@ -177,10 +177,10 @@ describe('AudioManager', () => {
 
 describe('attachSimAudio', () => {
   it('maps events to presets and unsubscribes', () => {
-    const handlers = new Map<string, () => void>();
+    const handlers = new Map<string, (e: unknown) => void>();
     const src: SimEventSource = {
       on: (type, fn) => {
-        handlers.set(type, fn as () => void);
+        handlers.set(type, fn as (e: unknown) => void);
         return () => void handlers.delete(type);
       },
     };
@@ -196,7 +196,14 @@ describe('attachSimAudio', () => {
       gameLost: 'gameOver',
     };
     for (const [ev, preset] of Object.entries(expected)) {
-      handlers.get(ev)?.();
+      handlers.get(ev)?.({
+        towerId: -1,
+        towerType: '',
+        unitType: 'x',
+        childType: 'y',
+        unitId: 1,
+        visualKey: 'proj-pulse',
+      });
       expect(played.pop()).toBe(preset);
     }
     off();

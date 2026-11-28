@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { standardContent } from '@data/standard';
 import { DT } from '@sim/constants';
 import { createWorld, type World } from '@sim/world';
-import { AudioManager, attachSimAudio } from '@audio/index';
+import { attachSimAudio, pickMusicMode, sharedAudio, type AudioManager } from '@audio/index';
 import { SettingsStore, type Settings } from '@meta/settings';
 import { DEPTHS, FEEL, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
@@ -106,8 +106,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.settings = new SettingsStore();
-    this.audio = new AudioManager();
-    this.audio.attachUnlock();
+    this.audio = sharedAudio();
     this.audio.setMusicVolume(this.settings.get().musicVolume);
     this.audio.setSfxVolume(this.settings.get().sfxVolume);
 
@@ -152,7 +151,14 @@ export class GameScene extends Phaser.Scene {
     this.cleanup.push(
       this.port.onWorld((w) => {
         offAudio?.();
-        offAudio = attachSimAudio(w.events, this.audio);
+        const bossTypes = new Set<string>();
+        for (const u of w.content.units) if (u.def.boss) bossTypes.add(u.def.id);
+        this.audio.setMusicMode(pickMusicMode('game', false));
+        offAudio = attachSimAudio(w.events, this.audio, {
+          isBossType: (t) => bossTypes.has(t),
+          onBossChange: (alive) => this.audio.setMusicMode(pickMusicMode('game', alive)),
+          towerTypeOf: (id) => w.getTower(id)?.state.type,
+        });
         for (const off of offTowers) off();
         const dirty = (): void => this.towers.markDirty();
         offTowers = [

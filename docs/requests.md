@@ -57,3 +57,7 @@ Template:
 - Request: in `src/game/matchContent.ts` `worldConfigFor`, pass `roundGenerator: createRoundGenerator(content.units)` for `mode === 'sandbox'` too (today only Freeplay gets it). Without it `sandboxSkipToRound` past the authored set (r81+ on Medium/Hard, and the panel's stepper goes to 150) is rejected `noMoreRounds` ("No such round on this map" in the panel). Sandbox already applies freeplay HP/speed scaling past the difficulty's final round.
 - Why: outside G2a-fix-opus's owned paths.
 - Status: open
+
+## G2b-F2 (audio): events the audio layer is missing
+- **`statusApplied { unitId, status: 'freeze'|'burn'|'stun', towerId }`** (throttled by the listener): needed for the freeze/burn/stun application blips. Presets `freezeBlip`/`burnBlip`/`stunBlip` and `STATUS_SOUNDS` exist in `src/audio/` but nothing plays them. TODO(G2b-F2) in `src/audio/soundMap.ts`.
+- **`projectileImpact { projectileId, towerId, x, y, splash }`**: Missile explosion currently plays on pops credited to a `missile-battery` (EXPLOSIVE_TOWERS), which misses detonations that pop nothing. An impact event would let it play on the real detonation.
