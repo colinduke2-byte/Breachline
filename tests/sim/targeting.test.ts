@@ -3,13 +3,13 @@
  * `targets` (ground/air), camo detection (+ grantCamo buff), immunities (+ bypass), range to the
  * unit's edge, ties, and the aim vector.
  */
+import { P } from './helpers';
 import { describe, expect, it } from 'vitest';
 import { TARGETING_MODES, type BehaviorDefOf, type TowerDefInput } from '@data/schemas';
 import { BehaviorRegistry } from '@sim/behaviors/registry';
 import { NO_UNIT, type BehaviorModule, type BehaviorState } from '@sim/behaviors/types';
 import { internals } from '@sim/testing';
 import { arena, gun, placeAt, spawn } from './combat-helpers';
-import { proj } from './helpers';
 
 /** Records, every tick, the unit id picked by each targeting mode. */
 const probe: BehaviorModule<'projectile', BehaviorState> = {
@@ -110,7 +110,7 @@ describe('targeting modes', () => {
     expect(picks(w, t).first).toBe(s);
 
     const ap = probeWorld((tw) => {
-      proj(tw.base.behaviors![0]).projectile.damage.bypassImmunity = ['kinetic'];
+      tw.base.behaviors!.map(P)[0]!.projectile.damage.bypassImmunity = ['kinetic'];
     });
     const a = placeAt(ap, 'probe', 400, 380);
     const p = spawn(ap, 'plated', 450);

@@ -150,6 +150,24 @@ const DAMAGE_COLORS: Record<DamageTypeVM, number> = {
   none: C.grey,
 };
 
+/**
+ * Damage-type icon: the manifest's real `icon-<type>` frame when its texture is loaded, else the
+ * Graphics glyph below (HUD preview without the atlas, or `none`). Centered on (0,0).
+ */
+export function makeDamageTypeIcon(
+  scene: Phaser.Scene,
+  type: DamageTypeVM,
+  size: number,
+): Phaser.GameObjects.Image | Phaser.GameObjects.Graphics {
+  const key = `icon-${type}`;
+  if (type !== 'none' && scene.textures.exists(key)) {
+    const img = scene.add.image(0, 0, key);
+    img.setScale(size / Math.max(img.width, img.height));
+    return img;
+  }
+  return makeDamageIcon(scene, type, size);
+}
+
 /** Tiny damage-type glyph drawn with Graphics, centered on (0,0) in a `size` box. */
 export function makeDamageIcon(
   scene: Phaser.Scene,

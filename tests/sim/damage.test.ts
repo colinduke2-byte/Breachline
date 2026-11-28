@@ -123,7 +123,9 @@ describe('multipliers', () => {
     const id = spawn(w, 'boss', 100);
     const boss = collect(w, 'bossDamaged');
     expect(hit(w, id, 1, dmg({ vsBoss: 2 }))).toBe(0);
-    expect(boss).toEqual([{ type: 'bossDamaged', unitId: id, hp: 2, maxHp: 4 }]);
+    expect(boss).toEqual([
+      { type: 'bossDamaged', unitId: id, hp: 2, maxHp: 4, unitType: 'boss', belowHp: 0 },
+    ]);
     // 3 raw × 2 = 6 vs 2 hp left: pops, leftover 4 effective = 2 raw → each drone takes 2 raw
     expect(hit(w, id, 3, dmg({ vsBoss: 2 }))).toBe(5); // boss + 2 drones + 2 sparks
     expect(boss.at(-1)).toMatchObject({ unitId: id, hp: 0 });

@@ -11,7 +11,7 @@ import { createDefaultRegistry } from '@sim/behaviors';
 import { TICK_RATE } from '@sim/constants';
 import { internals } from '@sim/testing';
 import { arena, collect, gun, placeAt, slot, spawn } from './combat-helpers';
-import { copy, proj, run } from './helpers';
+import { copy, run, P } from './helpers';
 
 const LANE_Y = 450;
 
@@ -43,7 +43,7 @@ function range(
     (raw) =>
       raw.towers!.push(
         gun('gun', (t) => {
-          Object.assign(proj(t.base.behaviors![0]).projectile, spec);
+          Object.assign(t.base.behaviors!.map(P)[0]!.projectile, spec);
           patch?.(t);
         }),
       ),
@@ -180,7 +180,7 @@ describe('homing', () => {
     run(w, 2);
     internals(w).hit(
       slot(w, u),
-      proj(w.getTower(1)!.loadout.behaviors[0]).projectile.damage,
+      w.getTower(1)!.loadout.behaviors.map(P)[0]!.projectile.damage,
       1,
       -1,
     );

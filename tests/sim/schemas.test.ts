@@ -17,7 +17,7 @@ import {
   type TowerDefInput,
 } from '@data/schemas';
 import { validateAll } from '@data/validate';
-import { copy, proj, rawContent } from './helpers';
+import { copy, rawContent, P } from './helpers';
 
 const errorsOf = (mutate: (c: GameContentInput) => void, partial = true): string[] => {
   const c = rawContent();
@@ -57,7 +57,7 @@ describe('upgrade patch resolution', () => {
   const tower = TowerDefSchema.parse(examplePulseTurret);
   const main = (a: number, b: number) => {
     const l = resolveLoadout(tower, [a, b]);
-    const m = proj(l.behaviors.find((x) => x.id === 'main'));
+    const m = P(l.behaviors.find((x) => x.id === 'main')!);
     return { l, m };
   };
 

@@ -68,8 +68,14 @@ export interface SimEventMap {
   };
   /** A regen unit grew back one layer; `unitType` is its new type. */
   unitRegrew: { unitId: number; unitType: string };
-  /** A boss took damage (screen shake, boss HP bar). Bosses only. */
-  bossDamaged: { unitId: number; hp: number; maxHp: number };
+  /**
+   * A boss took damage (screen shake, boss HP bar). Bosses only. `hp`/`maxHp` are the CURRENT
+   * layer's. P2-02 (multi-layer bar): `unitType` is the current layer's type and `belowHp` the
+   * full HP of every boss layer still inside it (all boss descendants, e.g. a Dreadnought's 4
+   * Carriers), so the boss's total HP left is `hp + belowHp`. A bar that wants a fixed maximum
+   * keeps the first `maxHp + belowHp` it saw for that `unitId` (the id survives pops).
+   */
+  bossDamaged: { unitId: number; hp: number; maxHp: number; unitType: string; belowHp: number };
   unitRemoved: { unitId: number; reason: 'destroyed' | 'leaked' };
   /**
    * A unit reached the Core. `x`/`y` is the exit point of its lane (the lane's last waypoint)
@@ -99,6 +105,12 @@ export interface SimEventMap {
   /** `hasPoint` false → x/y are the tower position. */
   abilityUsed: { towerId: number; abilityId: string; hasPoint: boolean; x: number; y: number };
   supportDropUsed: { dropId: string; hasPoint: boolean; x: number; y: number };
+  /**
+   * P2-02. An economy behavior paid cash to the player (`ctx.grantCash`): an auto payout, a
+   * collect, a withdrawal or a round-end bonus. Emitted right after its `cashChanged`
+   * (reason 'economy'); `x`/`y` are the tower's position, for the floating "+$N" text.
+   */
+  towerCash: { towerId: number; x: number; y: number; amount: number };
   /** `towerId` = the tower that generated the cash (economy, sale, ability), -1 if none/many. */
   cashChanged: { cash: number; delta: number; reason: CashReason; towerId: number };
   livesChanged: { lives: number; delta: number; reason: LivesReason };
@@ -167,7 +179,14 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     childType: '',
   }),
   unitRegrew: () => ({ type: 'unitRegrew', unitId: -1, unitType: '' }),
-  bossDamaged: () => ({ type: 'bossDamaged', unitId: -1, hp: 0, maxHp: 0 }),
+  bossDamaged: () => ({
+    type: 'bossDamaged',
+    unitId: -1,
+    hp: 0,
+    maxHp: 0,
+    unitType: '',
+    belowHp: 0,
+  }),
   unitRemoved: () => ({ type: 'unitRemoved', unitId: -1, reason: 'destroyed' }),
   unitLeaked: () => ({
     type: 'unitLeaked',
@@ -208,6 +227,7 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     y: 0,
   }),
   supportDropUsed: () => ({ type: 'supportDropUsed', dropId: '', hasPoint: false, x: 0, y: 0 }),
+  towerCash: () => ({ type: 'towerCash', towerId: -1, x: 0, y: 0, amount: 0 }),
   cashChanged: () => ({ type: 'cashChanged', cash: 0, delta: 0, reason: 'pop', towerId: -1 }),
   livesChanged: () => ({ type: 'livesChanged', lives: 0, delta: 0, reason: 'leak' }),
   roundStarted: () => ({ type: 'roundStarted', round: 0 }),

@@ -241,6 +241,8 @@ export function createMockUiPort(): MockUiPort {
       targeting: t.targeting,
       targetingModes: ['first', 'last', 'strong', 'close'],
       hasTargeting: true,
+      canCollect: false, // P2-02
+      collectable: 0,
       paths: [slot(t, 0), slot(t, 1)],
     };
   }
@@ -402,6 +404,10 @@ export function createMockUiPort(): MockUiPort {
     setAutoStart(on) {
       autoStart = on;
       if (on && phase === 'build') startRound();
+      bump();
+    },
+    collect() {
+      // P2-02: the mock has no economy towers
       bump();
     },
     useAbility(id, abilityId) {

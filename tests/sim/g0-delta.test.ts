@@ -21,7 +21,7 @@ import { Rng } from '@sim/rng';
 import { internals } from '@sim/testing';
 import { createWorld } from '@sim/world';
 import { arena, collect, gun, placeAt, spawn, towerDef } from './combat-helpers';
-import { content, copy, exec, proj, rawContent, run } from './helpers';
+import { content, copy, exec, rawContent, run, P } from './helpers';
 
 describe('D1: the world applies damage and pierce buffs at the ctx boundary', () => {
   it('fireProjectile samples damage/pierce buffs at FIRE time and stores them on the projectile', () => {
@@ -102,20 +102,17 @@ describe('D2: prefix-based same-path discard', () => {
 
   it('re-adding behavior X discards the same path`s earlier ops under behaviors.X (no x0.8 x0.5 on the restated interval)', () => {
     const def = pulseWith((t) => {
-      const main = copy(proj(t.base.behaviors![0]));
+      const main = copy(P(t.base.behaviors![0]!));
       main.interval = 0.1;
       t.paths[0].tiers[3].patch = { removeBehavior: ['main'], addBehavior: [main] };
     });
-    expect(proj(resolveLoadout(def, [4, 0]).behaviors[0]).interval).toBe(0.1);
+    expect(P(resolveLoadout(def, [4, 0]).behaviors[0]!).interval).toBe(0.1);
     // the other path still stacks on top of the restated behavior
-    const b2 = proj(resolveLoadout(def, [4, 2]).behaviors[0]).projectile;
+    const b2 = resolveLoadout(def, [4, 2]).behaviors.map(P)[0]!.projectile;
     expect(b2.pierce).toBe(2);
     expect(b2.damage.bypassImmunity).toEqual(['kinetic']);
     // and tiers below the swap are untouched
-    expect(proj(resolveLoadout(def, [3, 0]).behaviors[0]).interval).toBeCloseTo(
-      0.8 * 0.8 * 0.5,
-      12,
-    );
+    expect(P(resolveLoadout(def, [3, 0]).behaviors[0]!).interval).toBeCloseTo(0.8 * 0.8 * 0.5, 12);
   });
 
   it('a set of an ancestor object discards the same path`s earlier ops beneath it', () => {
@@ -126,12 +123,12 @@ describe('D2: prefix-based same-path discard', () => {
     };
     pattern.paths[1].tiers[0].patch.add = { 'behaviors.main.projectile.damage.amount': 1 };
     const def = TowerDefSchema.parse(pattern);
-    expect(proj(resolveLoadout(def, [4, 0]).behaviors[0]).projectile.damage).toMatchObject({
+    expect(resolveLoadout(def, [4, 0]).behaviors.map(P)[0]!.projectile.damage).toMatchObject({
       amount: 5,
       type: 'energy',
     });
-    expect(proj(resolveLoadout(def, [4, 1]).behaviors[0]).projectile.damage.amount).toBe(6); // other path on top
-    expect(proj(resolveLoadout(def, [3, 1]).behaviors[0]).projectile.damage.amount).toBe(3); // A1 + B1 below the set
+    expect(resolveLoadout(def, [4, 1]).behaviors.map(P)[0]!.projectile.damage.amount).toBe(6); // other path on top
+    expect(resolveLoadout(def, [3, 1]).behaviors.map(P)[0]!.projectile.damage.amount).toBe(3); // A1 + B1 below the set
     const r = validateAll({ ...raw, towers: [pattern] } as GameContentInput, { partial: true });
     expect(r.errors).toEqual([]);
   });
@@ -139,7 +136,7 @@ describe('D2: prefix-based same-path discard', () => {
   it('later tiers of the same path stack on top of the set again', () => {
     const def = TowerDefSchema.parse(towerDef(rawContent(), 'pattern-turret'));
     // A3 sets splash (object); B2 adds splash.radius (other path, optional) → 50 at [3,2]
-    expect(proj(resolveLoadout(def, [3, 2]).behaviors[0]).projectile.splash!.radius).toBe(50);
+    expect(resolveLoadout(def, [3, 2]).behaviors.map(P)[0]!.projectile.splash!.radius).toBe(50);
   });
 });
 

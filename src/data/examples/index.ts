@@ -20,6 +20,13 @@ import { exampleLaserLance } from './laser-lance';
 import { exampleRailBeam } from './rail-beam';
 import { exampleStatusPatterns } from './status-patterns';
 // end P2-01
+// P2-02
+import { exampleDroneBay } from './drone-bay';
+import { exampleFreeplayGenerator, exampleFreeplayRound } from './freeplay-example';
+import { exampleTwinLaneMap } from './map-two-lanes';
+import { exampleOreExtractor } from './ore-extractor';
+import { exampleModifierRounds } from './rounds-modifiers';
+import { exampleModifierUnits } from './units-modifiers';
 
 export {
   exampleMap,
@@ -37,21 +44,39 @@ export {
   exampleRailBeam,
   exampleStatusPatterns,
   // end P2-01
+  // P2-02
+  exampleDroneBay,
+  exampleFreeplayGenerator,
+  exampleFreeplayRound,
+  exampleModifierRounds,
+  exampleModifierUnits,
+  exampleOreExtractor,
+  exampleTwinLaneMap,
 };
 
 export const exampleContent: GameContentInput = {
   rules,
   difficulties,
-  units: exampleUnits,
+  units: [...exampleUnits, ...exampleModifierUnits],
   towers: [examplePulseTurret, examplePatchPatterns, exampleProjectilePatterns],
-  roundSets: [exampleRoundSet],
-  maps: [exampleMap],
+  roundSets: [exampleRoundSet, exampleModifierRounds],
+  maps: [exampleMap, exampleTwinLaneMap],
+};
+
+/**
+ * P2-02: `exampleContent` plus the Wave 2.0 example towers (Drone Bay, Ore Extractor). Kept
+ * separate so tests that build worlds from `exampleContent` with a partial behavior registry
+ * don't need the new modules. Validated in tests/sim/p2-02-examples.test.ts.
+ */
+export const exampleContentWave2: GameContentInput = {
+  ...exampleContent,
+  towers: [...(exampleContent.towers ?? []), exampleDroneBay, exampleOreExtractor],
 };
 
 // P2-01
 /**
  * The Wave 2.0 primitive examples (P2-01). Kept out of `exampleContent` so worlds built from it
- * with a projectile-only registry stay valid. Validated in tests/sim/p2-01-examples.test.ts.
+ * with a projectile-only registry stay valid. Validated in tests/sim/p2-01-carryover.test.ts.
  */
 export const exampleTowersP2 = [
   exampleCryoEmitter,

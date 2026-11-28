@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { internals } from '@sim/testing';
 import { createWorld } from '@sim/world';
 import { EXTRA_UNITS } from './combat-helpers';
-import { content, copy, proj } from './helpers';
+import { content, copy, P } from './helpers';
 
 const ROWS = [100, 250, 400, 550, 700, 850];
 const points: [number, number][] = [];
@@ -54,7 +54,11 @@ function build(churn = false) {
     };
     const t = raw.towers!.find((x) => x.id === 'pulse-turret')!;
     Object.assign(t.base.behaviors![0]!, { interval: 0.1 });
-    Object.assign(proj(t.base.behaviors![0]).projectile, { pierce: 40, lifetime: 1.2, speed: 450 });
+    Object.assign(t.base.behaviors!.map(P)[0]!.projectile, {
+      pierce: 40,
+      lifetime: 1.2,
+      speed: 450,
+    });
   });
   const w = createWorld(
     { content: c, mapId: 'serpent', difficultyId: 'medium', rules: { infiniteCash: true } },

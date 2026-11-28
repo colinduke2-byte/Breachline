@@ -1,27 +1,28 @@
 /**
  * The game's default behavior registry. Each Wave-2.0 primitive adds one `register` line here.
- * Phase 1: `projectile`. P2-01: `burst`, `chain`, `beam`, `rampBeam`, `aura`.
+ * Phase 1: `projectile`. P2-01: `burst`, `chain`, `beam`, `rampBeam`, `aura`. P2-02: `drone`,
+ * `economy`.
  */
 import { auraBehavior } from './aura';
 import { beamBehavior } from './beam';
 import { burstBehavior } from './burst';
 import { chainBehavior } from './chain';
+import { droneBehavior } from './drone';
+import { economyBehavior } from './economy';
 import { projectileBehavior } from './projectile';
 import { rampBeamBehavior } from './ramp';
 import { BehaviorRegistry } from './registry';
 
 export function createDefaultRegistry(): BehaviorRegistry {
-  return (
-    new BehaviorRegistry()
-      .register(projectileBehavior)
-      // P2-01
-      .register(burstBehavior)
-      .register(chainBehavior)
-      .register(beamBehavior)
-      .register(rampBeamBehavior)
-      .register(auraBehavior)
-    // end P2-01
-  );
+  return new BehaviorRegistry()
+    .register(projectileBehavior)
+    .register(burstBehavior) // P2-01
+    .register(chainBehavior) // P2-01
+    .register(beamBehavior) // P2-01
+    .register(rampBeamBehavior) // P2-01
+    .register(auraBehavior) // P2-01
+    .register(droneBehavior) // P2-02
+    .register(economyBehavior); // P2-02
 }
 
 export { BehaviorRegistry } from './registry';
@@ -35,3 +36,13 @@ export { burstBehavior, type BurstState } from './burst';
 export { chainBehavior, type ChainState } from './chain';
 export { rampBeamBehavior, type RampState } from './ramp';
 // end P2-01
+// P2-02
+export { droneBehavior, pickDroneTarget, SIGNAL_STRAFE, type DroneState } from './drone';
+export {
+  economyBehavior,
+  economyCollectable,
+  hasCollectable,
+  SIGNAL_WITHDRAW,
+  type EconomyState,
+} from './economy';
+export { strikeCircle, strikeLine } from './strike';

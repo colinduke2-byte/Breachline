@@ -46,16 +46,16 @@ function distToSegment(p: Pt, a: Pt, b: Pt): number {
 }
 
 describe('standard content bundle', () => {
-  it('validateAll passes (partial: Phase 1 ships rounds 1-10 only)', () => {
+  it('validateAll passes (partial)', () => {
     const r = validateAll(standardContent, { partial: true });
     expect(r.errors).toEqual([]);
     expect(r.ok).toBe(true);
   });
 
-  it('partial: false only complains about missing rounds past 10', () => {
+  it('validateAll passes in full (rounds 1-80 cover every difficulty)', () => {
     const r = validateAll(standardContent, { partial: false });
-    expect(r.ok).toBe(false);
-    for (const e of r.errors) expect(e).toMatch(/finalRound \d+ > 10 rounds/);
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
   });
 
   it('each piece parses against its schema', () => {
@@ -68,12 +68,16 @@ describe('standard content bundle', () => {
 describe('units', () => {
   it('spark/drone/striker use the PLAN 1.3 speeds, colors and RBE', () => {
     const parsed = units.map((u) => UnitDefSchema.parse(u));
-    expect(parsed.map((u) => [u.id, u.speed, u.layerColor])).toEqual([
+    expect(parsed.slice(0, 3).map((u) => [u.id, u.speed, u.layerColor])).toEqual([
       ['spark', 1, '#e8413c'],
       ['drone', 1.4, '#2f7de1'],
       ['striker', 1.8, '#38b34a'],
     ]);
-    expect(Object.fromEntries(computeRbe(parsed))).toEqual({ spark: 1, drone: 2, striker: 3 });
+    expect(Object.fromEntries(computeRbe(parsed))).toMatchObject({
+      spark: 1,
+      drone: 2,
+      striker: 3,
+    });
   });
 });
 
@@ -203,7 +207,7 @@ describe('Dustfall Mine', () => {
 
 describe('standard rounds 1-10', () => {
   const rbe = computeRbe(units.map((u) => UnitDefSchema.parse(u)));
-  const rounds = standardRounds.rounds;
+  const rounds = standardRounds.rounds.slice(0, 10);
 
   it('has exactly 10 contiguous rounds under the "standard" round set', () => {
     expect(standardRounds.id).toBe('standard');

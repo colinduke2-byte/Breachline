@@ -70,12 +70,19 @@ export function abilityTower(): TowerDefInput {
 export const SPOT = { x: 300, y: 300 } as const;
 
 /**
- * Narrow a behavior to the `projectile` kind (P2-01 widened `BehaviorDef` with more kinds).
- * Works on parsed defs and on authoring inputs; throws if it is another kind.
+/**
+ * P2-02: narrow a behavior def to the `projectile` kind (tests that poke projectile fields of the
+ * example towers; `BehaviorDef` is a union since Wave 2.0). Throws on another kind.
  */
+export function P<T extends { kind: string }>(b: T): Extract<T, { kind: 'projectile' }> {
+  if (b.kind !== 'projectile') throw new Error(`expected a projectile behavior, got ${b.kind}`);
+  return b as Extract<T, { kind: 'projectile' }>;
+}
+
+/** P2-01 tests: `P` that also accepts `undefined` (e.g. the result of `find`). */
 export function proj<T extends { kind: string }>(
   b: T | undefined,
 ): Extract<T, { kind: 'projectile' }> {
-  if (!b || b.kind !== 'projectile') throw new Error('expected a projectile behavior');
-  return b as Extract<T, { kind: 'projectile' }>;
+  if (!b) throw new Error('expected a projectile behavior, got none');
+  return P(b);
 }

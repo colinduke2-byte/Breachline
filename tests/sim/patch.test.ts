@@ -14,7 +14,7 @@ import {
   type UpgradePatchInput,
 } from '@data/schemas';
 import { validateAll } from '@data/validate';
-import { copy, proj, rawContent } from './helpers';
+import { copy, rawContent, P } from './helpers';
 
 const errorsOf = (mutate: (c: GameContentInput) => void): string[] => {
   const c = rawContent();
@@ -63,7 +63,7 @@ describe('F1.1 cross-path structural conflicts', () => {
     const t = pulse(c);
     tier(t, 0, 3).patch = replaceMain(t, 'proj-a4');
     const l = resolveLoadout(TowerDefSchema.parse(t), [4, 1]);
-    const m = proj(l.behaviors.find((b) => b.id === 'main'));
+    const m = P(l.behaviors.find((b) => b.id === 'main')!);
     expect(m.projectile.visualKey).toBe('proj-a4');
     expect(l.range).toBe(200); // B1 still applies
   });
@@ -72,7 +72,9 @@ describe('F1.1 cross-path structural conflicts', () => {
 describe('F1.2 append extends object arrays order-independently', () => {
   const t = TowerDefSchema.parse(examplePatchPatterns);
   const onHit = (a: number, b: number) =>
-    proj(resolveLoadout(t, [a, b]).behaviors.find((x) => x.id === 'main')).projectile.onHit;
+    resolveLoadout(t, [a, b])
+      .behaviors.map(P)
+      .find((x) => x.id === 'main')!.projectile.onHit;
 
   it('each path appends its own status; both apply at [2,2]', () => {
     expect(onHit(0, 0)).toEqual([]);
@@ -112,7 +114,9 @@ describe('F1.3 set may create optional fields; `optional` skips absent targets',
   it('set creates a whole optional object; a later-tier add on its field applies', () => {
     const t = TowerDefSchema.parse(examplePatchPatterns);
     const splash = (a: number, b: number) =>
-      proj(resolveLoadout(t, [a, b]).behaviors.find((x) => x.id === 'main')).projectile.splash;
+      resolveLoadout(t, [a, b])
+        .behaviors.map(P)
+        .find((x) => x.id === 'main')!.projectile.splash;
     expect(splash(2, 2)).toBeUndefined(); // B2's optional add skipped, no error
     expect(splash(3, 0)).toMatchObject({ radius: 40, pierce: 6 });
     expect(splash(3, 2)).toMatchObject({ radius: 50, pierce: 6 });
@@ -154,7 +158,7 @@ describe('F1.3 set may create optional fields; `optional` skips absent targets',
 
 describe('F1.4 / decision 2: a set discards the same path’s earlier add/mul', () => {
   const pierce = (t: TowerDefInput, a: number, b: number) =>
-    proj(resolveLoadout(TowerDefSchema.parse(t), [a, b]).behaviors[0]).projectile.pierce;
+    resolveLoadout(TowerDefSchema.parse(t), [a, b]).behaviors.map(P)[0]!.projectile.pierce;
 
   it('Hyperrail is `set pierce 100` and B2/B3 tuning no longer changes it', () => {
     expect(pierce(examplePulseTurret, 2, 4)).toBe(100);

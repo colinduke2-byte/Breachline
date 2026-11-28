@@ -11,7 +11,7 @@ import { TICK_RATE } from '@sim/constants';
 import { EventQueue, SIM_EVENT_TYPES, type SimEvent } from '@sim/events';
 import { internals } from '@sim/testing';
 import { createWorld, type World, type WorldConfig } from '@sim/world';
-import { SPOT, abilityTower, content, copy, exec, proj, run, world } from './helpers';
+import { SPOT, abilityTower, content, copy, exec, run, world, P } from './helpers';
 
 const place = (w: World, towerType = 'pulse-turret', at: { x: number; y: number } = SPOT) =>
   exec(w, { type: 'placeTower', towerType, x: at.x, y: at.y });
@@ -275,7 +275,9 @@ describe('F12 world surface', () => {
     expect(() => w.tick()).toThrow(TypeError);
     const t = world();
     place(t);
-    expect(Object.isFrozen(proj(t.getTower(1)!.loadout.behaviors[0]).projectile.damage)).toBe(true);
+    expect(Object.isFrozen(t.getTower(1)!.loadout.behaviors.map(P)[0]!.projectile.damage)).toBe(
+      true,
+    );
   });
 
   it('state and units are read-only views; cheats go through internals()', () => {
