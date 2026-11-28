@@ -127,7 +127,7 @@ describe('each challenge', () => {
     expect(w.ruleMods.forceFortifiedBosses).toBe(true);
   });
   it('Nonstop and forced auto-start', () => {
-    const w = mk(ON('nonstop'));
+    const w = mk(ON('nonstop', 'hard'));
     expect(w.ruleMods.nonstop).toBe(true);
     expect(w.ruleMods.forceAutoStart).toBe(true);
   });
@@ -138,7 +138,7 @@ describe('each challenge', () => {
     expect(w.challenge?.difficulty).toBe('hard');
   });
   it('Austerity bans economy towers and selling', () => {
-    const w = mk(ON('austerity'));
+    const w = mk(ON('austerity', 'hard'));
     expect(w.ruleMods.bannedCategories).toEqual(['economy']);
     expect(w.ruleMods.sellingDisabled).toBe(true);
     expect(
@@ -149,7 +149,7 @@ describe('each challenge', () => {
 
 describe('challenge restrictions', () => {
   it('rejects Cash Crate in a challenge, allows the others (not Shield Patch under Zero Tolerance)', () => {
-    const w = mk({ mode: 'challenge', challenge: 'austerity', supportDropInventory: ALL });
+    const w = mk({ mode: 'challenge', challenge: 'austerity', difficultyId: 'hard', supportDropInventory: ALL });
     expect(why(w.check({ type: 'useSupportDrop', dropId: 'cash-crate' }))).toBe(
       'supportDropUnavailable',
     );
