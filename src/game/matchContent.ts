@@ -61,6 +61,10 @@ export function matchConfigFromParams(
  * it only for rounds past the authored set, so Standard reaches its real final round and
  * Freeplay continues past it) and, in Sandbox, infinite cash and lives via the world's rule
  * modifiers (no sim change needed).
+ *
+ * P3-01: `extra` carries the meta inputs, `worldInputsFor(profile, content, mode, settings)`
+ * from src/meta/worldInputs.ts (unlocks + tower XP, research, Support Drop inventory). Omitted =
+ * the sim default (everything unlocked), which tests and dev tools rely on.
  */
 export function worldConfigFor(
   content: GameContent,

@@ -4,6 +4,12 @@ import { DT } from '@sim/constants';
 import { createWorld, type World } from '@sim/world';
 import { attachSimAudio, pickMusicMode, sharedAudio, type AudioManager } from '@audio/index';
 import { SettingsStore, type Settings } from '@meta/settings';
+// P3-01 meta: profile → world inputs, autosave/resume, match-end summary
+import { MATCH_DISCARD_TEXT, restoreMatch, type MatchProgress } from '@meta/matchSave';
+import type { MatchEndSummary } from '@meta/progression';
+import { sharedMeta, sharedMetaIfReady } from '@meta/service';
+import { MatchSession } from '@meta/session';
+import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
 import { DEPTHS, FEEL, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
@@ -14,6 +20,7 @@ import {
   matchConfigFromParams,
   worldConfigFor,
   type MatchConfig,
+  type MatchMode,
 } from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
@@ -31,6 +38,13 @@ import { UnitViews } from '../views/UnitViews';
 /** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
 const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
 
+/** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
+export interface GameSceneData {
+  config?: MatchConfig;
+  /** Resume the saved match (`MetaService.matchSave`). */
+  resume?: boolean;
+}
+
 /** Test/debug hook on `window.__breachlineTest` (e2e drives and inspects the game through it). */
 export interface GameTestHook {
   port: SimUiPort;
@@ -40,6 +54,8 @@ export interface GameTestHook {
   counts(): { units: number; projectiles: number; towers: number; pops: number };
   /** Logical position of the touch ✓ button centre, or null when hidden. */
   confirmButton(): Point | null;
+  /** P3-01: the latest match-end summary (null until a win / loss). */
+  matchSummary(): MatchEndSummary | null;
 }
 
 /**
@@ -80,16 +96,30 @@ export class GameScene extends Phaser.Scene {
 
   /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
   private matchConfig: MatchConfig | null = null;
+  /** P3-01: resume the saved match (Menu "Continue"). */
+  private resume = false;
+  private session: MatchSession | null = null;
+  private matchSummary: MatchEndSummary | null = null;
 
   constructor() {
     super('Game');
   }
 
-  init(data?: { config?: MatchConfig }): void {
+  init(data?: GameSceneData): void {
     this.matchConfig = data?.config ?? null;
+    this.resume = data?.resume === true;
   }
 
   create(): void {
+    // P3-01: the profile must be loaded (normally done by the Menu); a direct `?scene=game`
+    // boot waits for it, then restarts this scene with the same data.
+    const meta = sharedMetaIfReady();
+    if (!meta) {
+      const data: GameSceneData = { resume: this.resume };
+      if (this.matchConfig) data.config = this.matchConfig;
+      void sharedMeta().then(() => this.scene.restart(data));
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
     const dev = this.sys.game.device;
     const touchParam = params.get('touch');
@@ -99,7 +129,16 @@ export class GameScene extends Phaser.Scene {
     let seed = Number(params.get('seed') ?? NaN);
     if (!Number.isFinite(seed)) seed = Math.floor(Math.random() * 0x7fffffff);
 
-    const config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
+    // P3-01 resume: the saved config wins over menu/query picks.
+    const save = this.resume ? meta.matchSave : null;
+    let config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
+    if (save && (save.config.mode === 'standard' || save.config.mode === 'sandbox')) {
+      config = {
+        mapId: save.config.mapId,
+        difficultyId: save.config.difficultyId,
+        mode: save.config.mode as MatchMode,
+      };
+    }
     const content = buildMatchContent(standardContent, {
       finalRound: MATCH.finalRound,
       stressUnits: stress,
@@ -110,12 +149,36 @@ export class GameScene extends Phaser.Scene {
     this.audio.setMusicVolume(this.settings.get().musicVolume);
     this.audio.setSfxVolume(this.settings.get().sfxVolume);
 
+    // P3-01: each world is either the resumed save (first world only) or a new match whose
+    // inputs come from the profile (unlocks, tower XP, research, Support Drops).
+    let pendingResume = save && save.config.mode === config.mode ? save : null;
+    let inputs: MetaWorldInputs = {};
+    let progress: MatchProgress | undefined;
+    let discardText: string | null = null;
+    const makeWorld = (inp: MetaWorldInputs, s: number): World =>
+      createWorld(worldConfigFor(content, config, inp), s);
+    const nextWorld = (): World => {
+      progress = undefined;
+      if (pendingResume) {
+        const sv = pendingResume;
+        pendingResume = null;
+        const r = restoreMatch(sv, (s) => makeWorld(sv.inputs, s));
+        if (r.ok) {
+          inputs = sv.inputs;
+          progress = sv.progress;
+          return r.world;
+        }
+        meta.clearMatch();
+        discardText = MATCH_DISCARD_TEXT[r.reason];
+      }
+      this.session?.abandon(); // Restart: the running match is given up (nothing paid)
+      meta.beginNewMatch(); // a stale save this match replaces
+      inputs = worldInputsFor(meta.profile, content, config.mode, this.settings.get());
+      return makeWorld(inputs, seed++ >>> 0);
+    };
+
     this.port = new SimUiPort({
-      createWorld: () =>
-        createWorld(
-          worldConfigFor(content, config, MATCH.unlockAll ? {} : { unlocks: { unlockAll: false } }),
-          seed++ >>> 0,
-        ),
+      createWorld: nextWorld,
       toastMs: FEEL.toastMs,
       softRefreshMs: FEEL.softRefreshMs,
       popsRefreshMs: FEEL.popsRefreshMs,
@@ -176,12 +239,25 @@ export class GameScene extends Phaser.Scene {
         this.stepper.reset();
         // The auto-start default applies to every new match (also after Restart).
         if (this.settings.get().autoStart) this.port.setAutoStart(true);
+        // P3-01: meta session (tower XP, autosave at round end, match-end award).
+        this.session?.detach();
+        this.matchSummary = null;
+        this.session = new MatchSession(meta, {
+          config: { mapId: config.mapId, difficultyId: config.difficultyId, mode: config.mode },
+          inputs,
+          autosave: config.mode !== 'sandbox' && stress === 0,
+          ...(progress ? { progress } : {}),
+          onSummary: (sum) => (this.matchSummary = sum),
+        });
+        this.session.attach(w);
       }),
       () => {
         offAudio?.();
         for (const off of offTowers) off();
+        this.session?.detach();
       },
     );
+    if (discardText) this.port.toast(discardText, 'error');
 
     this.settingsPanel = new SettingsPanel(this, {
       store: this.settings,
@@ -190,14 +266,14 @@ export class GameScene extends Phaser.Scene {
         this.port.restart();
         this.closeSettings();
       },
-      onQuit: () => this.scene.start('Menu'),
+      onQuit: () => this.leaveToMenu(),
     });
     this.hud = new Hud(this, this.port, {
       touch: this.touch,
       ghostAnchor: () => this.confirmAnchorPoint(),
       onSettings: () => this.toggleSettings(),
       isBlocked: () => this.settingsPanel.isOpen,
-      onMenu: () => this.scene.start('Menu'),
+      onMenu: () => this.leaveToMenu(),
     });
     if (config.mode === 'sandbox') this.scene.launch('Sandbox', { port: this.port });
     this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
@@ -229,6 +305,7 @@ export class GameScene extends Phaser.Scene {
         const y = Math.min(GAME_HEIGHT - s - 12, a.y + CONFIRM_LAYOUT.dy);
         return { x: x + 6 + s / 2, y: y + s / 2 };
       },
+      matchSummary: () => this.matchSummary,
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -236,6 +313,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   override update(time: number, delta: number): void {
+    if (!this.port) return; // P3-01: waiting for the profile (see create)
     const world = this.port.world;
     this.effects.update(time);
     this.towerFx.update(time);
@@ -269,6 +347,12 @@ export class GameScene extends Phaser.Scene {
       `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
     );
     this.overlay.update(time);
+  }
+
+  /** P3-01: a build-phase match is saved on the way out, so the menu can offer "Continue". */
+  private leaveToMenu(): void {
+    this.session?.saveNow();
+    this.scene.start('Menu');
   }
 
   // ── input ──────────────────────────────────────────────────────────────────────────────
@@ -399,6 +483,7 @@ export class GameScene extends Phaser.Scene {
   private installPauses(): void {
     const onVis = (): void => {
       this.hiddenPaused = document.hidden;
+      if (document.hidden) this.session?.saveNow(); // P3-01: iOS may kill a hidden tab
       this.stepper.reset();
     };
     document.addEventListener('visibilitychange', onVis);
@@ -411,6 +496,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shutdown(): void {
+    this.session?.detach(); // P3-01
+    this.session = null;
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
     this.scene.stop('Sandbox');

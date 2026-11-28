@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
+import { sharedMeta, type MetaService } from '@meta/service'; // P3-01
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
@@ -68,6 +69,12 @@ export class MenuScene extends Phaser.Scene {
     btn(512, 76, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
     btn(608, 76, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
 
+    // P3-01: "Continue match" once the profile has loaded, plus one-shot save notices.
+    const token = ++this.createToken;
+    void sharedMeta().then((meta) => {
+      if (token === this.createToken && this.sys.isActive()) this.showMeta(meta);
+    });
+
     this.add
       .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, 'v0.1 dev build', textStyle(18, T.grey, false))
       .setOrigin(1, 1)
@@ -81,6 +88,39 @@ export class MenuScene extends Phaser.Scene {
       this.settingsPanel = null;
       this.credits = null;
     });
+  }
+
+  private createToken = 0;
+
+  /** P3-01: the Continue button (when a match save exists) and save notices as a toast. */
+  private showMeta(meta: MetaService): void {
+    const save = meta.matchSave;
+    if (save) {
+      const w = 640;
+      makeButton(this, {
+        x: GAME_WIDTH / 2 - w / 2,
+        y: 704,
+        w,
+        h: 76,
+        label: `Continue match (${save.label.mapName}, Round ${save.label.round})`,
+        fontSize: FS_BODY + 4,
+        fill: C.yellow,
+        shade: 0xc9a21c,
+        onClick: () => this.scene.start('Game', { resume: true }),
+      }).setDepth(5);
+    }
+    const notes = meta.takeNotices();
+    if (notes.length > 0) {
+      const t = this.add
+        .text(GAME_WIDTH / 2, 830, notes.join('\n'), {
+          ...textStyle(FS_BODY, T.white),
+          align: 'center',
+          wordWrap: { width: 1200 },
+        })
+        .setOrigin(0.5)
+        .setDepth(6);
+      this.time.delayedCall(6000, () => t.destroy());
+    }
   }
 
   private openSettings(): void {
