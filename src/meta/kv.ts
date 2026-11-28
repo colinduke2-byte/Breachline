@@ -10,6 +10,9 @@
  * - IndexedDB reopens its connection once and retries when an operation fails (a connection
  *   closed while the tab was in the background), then reports the failure.
  * - `setMany` (G3 F4) writes several keys in ONE IndexedDB transaction: all or nothing.
+ * - Every IndexedDB read and write has a timeout (`IDB_OP_TIMEOUT_MS`, P4-02), like `open`: a
+ *   request that never answers (a wedged Safari connection) reports `error` / false instead of
+ *   stalling the save chain forever. A timed-out write is aborted, so it can't land later.
  *
  * The environment (`indexedDB`, `localStorage`) is injected so tests run in Node
  * (tests/meta use `fake-indexeddb`).
@@ -67,6 +70,8 @@ export const KV_STORE_NAME = 'kv';
 export const KV_LS_PREFIX = 'breachline.kv.';
 /** A Safari private-mode IndexedDB can hang on open: give up after this many ms. */
 export const IDB_OPEN_TIMEOUT_MS = 2000;
+/** P4-02: a read or write transaction that has not finished after this many ms has failed. */
+export const IDB_OP_TIMEOUT_MS = 4000;
 
 export function createMemoryStore(): KvStore & { readonly data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -134,9 +139,20 @@ export function createLocalStorageStore(ls: LocalStorageLike, prefix = KV_LS_PRE
   };
 }
 
-/** One IndexedDB request; `error` on onerror or a throw (e.g. InvalidStateError: closed). */
-function readRequest(db: IDBDatabase, key: string): Promise<KvRead> {
-  return new Promise((resolve) => {
+/**
+ * One IndexedDB request; `error` on onerror, a throw (e.g. InvalidStateError: closed) or no answer
+ * within `timeoutMs`.
+ */
+function readRequest(db: IDBDatabase, key: string, timeoutMs: number): Promise<KvRead> {
+  return new Promise((resolveRaw) => {
+    let settled = false;
+    const timer = setTimeout(() => resolve(ERROR), timeoutMs);
+    function resolve(v: KvRead): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveRaw(v);
+    }
     try {
       const r = db.transaction(KV_STORE_NAME, 'readonly').objectStore(KV_STORE_NAME).get(key);
       r.onsuccess = () => {
@@ -161,10 +177,28 @@ function readRequest(db: IDBDatabase, key: string): Promise<KvRead> {
   });
 }
 
-/** Write through ONE transaction and resolve on COMPLETE (durable), false on error/abort. */
-function write(db: IDBDatabase, entries: readonly KvEntry[]): Promise<boolean> {
-  return new Promise((resolve) => {
+/**
+ * Write through ONE transaction and resolve on COMPLETE (durable), false on error / abort / no
+ * answer within `timeoutMs` (the transaction is then aborted, so it never lands late).
+ */
+function write(db: IDBDatabase, entries: readonly KvEntry[], timeoutMs: number): Promise<boolean> {
+  return new Promise((resolveRaw) => {
     let tx: IDBTransaction | null = null;
+    let settled = false;
+    const timer = setTimeout(() => {
+      try {
+        tx?.abort();
+      } catch {
+        /* already finished */
+      }
+      resolve(false);
+    }, timeoutMs);
+    function resolve(v: boolean): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveRaw(v);
+    }
     try {
       tx = db.transaction(KV_STORE_NAME, 'readwrite');
       tx.oncomplete = () => resolve(true);
@@ -235,12 +269,13 @@ function openDb(
 
 /**
  * Open (creating if needed) the IndexedDB backend, or null if it can't be opened.
- * A failed read or write closes the connection, reopens it once (same timeout) and retries.
+ * A failed (or timed-out) read or write closes the connection, reopens it once and retries.
  */
 export async function openIdbStore(
   factory: IDBFactory,
   dbName = KV_DB_NAME,
   timeoutMs = IDB_OPEN_TIMEOUT_MS,
+  opTimeoutMs = IDB_OP_TIMEOUT_MS,
 ): Promise<KvStore | null> {
   const first = await openDb(factory, dbName, timeoutMs);
   if (!first) return null;
@@ -278,13 +313,13 @@ export async function openIdbStore(
   };
   const read = async (k: string): Promise<KvRead> =>
     (await withRetry(
-      (d) => readRequest(d, k),
+      (d) => readRequest(d, k, opTimeoutMs),
       (r) => r.status === 'error',
     )) ?? ERROR;
   const setMany = async (entries: readonly KvEntry[]): Promise<boolean> =>
     entries.length === 0 ||
     ((await withRetry(
-      (d) => write(d, entries),
+      (d) => write(d, entries, opTimeoutMs),
       (ok) => !ok,
     )) ??
       false);

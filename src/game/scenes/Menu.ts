@@ -7,6 +7,7 @@ import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { startScene } from './lazy';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 
 /** Menu music (G2b-F2): the shared audio plays the menu loop at the saved volume. */
@@ -88,7 +89,7 @@ export class MenuScene extends Phaser.Scene {
         shade,
         onClick: fn,
       }).setDepth(5);
-    halfBtn(0, 512, 'Research', C.orange, C.orangeDark, () => this.scene.start('Research'));
+    halfBtn(0, 512, 'Research', C.orange, C.orangeDark, () => startScene(this, 'Research')); // P4-02 lazy
     halfBtn(half + 12, 512, 'Profile', C.orange, C.orangeDark, () => this.openProfile());
     halfBtn(0, 608, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
     halfBtn(half + 12, 608, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
@@ -149,7 +150,7 @@ export class MenuScene extends Phaser.Scene {
 
   private openProfile(): void {
     if (this.settingsPanel?.isOpen || this.credits) return;
-    this.scene.start('Profile');
+    startScene(this, 'Profile'); // P4-02 lazy chunk
   }
 
   private openSettings(): void {

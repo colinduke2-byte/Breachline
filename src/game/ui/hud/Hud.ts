@@ -6,9 +6,10 @@
  * Icons are placeholders keyed by `iconKey` (see `makeIcon`): real atlas frames with the same key
  * are picked up automatically when art lands.
  */
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
+import { bakeGraphics, bakeTree } from '../bake';
 import { MatchEndPanel } from '../matchEnd';
 import type {
   HeroPanelVM,
@@ -115,7 +116,7 @@ export class Hud {
   private readonly toastsC: Container;
   private readonly confirmC: Container;
   private readonly resultC: Container;
-  private readonly bg: Phaser.GameObjects.Graphics;
+  private readonly bg: Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
 
   /** P3-33: challenge banner state (big for BANNER_MS after it first shows, then a pill). */
   private bannerId: string | null = null;
@@ -126,6 +127,8 @@ export class Hud {
   private matchEnd: MatchEndPanel | null = null;
   private shownSummary: MatchEndSummary | null = null;
   private readonly keyHandler = (ev: KeyboardEvent): void => this.onKey(ev);
+  /** P4-02: a section was rebuilt this frame; bake its static Graphics (see ../bake.ts). */
+  private needsBake = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -133,8 +136,10 @@ export class Hud {
     private readonly opts: HudOptions,
   ) {
     this.vm = port.getViewModel();
-    this.bg = scene.add.graphics().setDepth(DEPTH.panel - 1);
-    this.drawPanelBackground();
+    const bg = scene.add.graphics().setDepth(DEPTH.panel - 1);
+    this.drawPanelBackground(bg);
+    bg.setScrollFactor(0);
+    this.bg = bakeGraphics(scene, bg) ?? bg; // P4-02: static, baked once
     const mk = (x: number, depth: number): Container => scene.add.container(x, 0).setDepth(depth);
     this.topC = mk(PANEL.x, DEPTH.panel);
     this.midC = mk(PANEL.x, DEPTH.panel);
@@ -160,7 +165,6 @@ export class Hud {
       this.resultC,
     ])
       c.setScrollFactor(0);
-    this.bg.setScrollFactor(0);
     this.unsubscribe = port.subscribe((vm) => {
       this.vm = vm;
       this.dirty = true;
@@ -174,13 +178,37 @@ export class Hud {
     if (this.dirty) {
       this.dirty = false;
       this.vm = this.port.getViewModel();
-      this.apply(this.tracker.update(this.vm));
+      const changed = this.tracker.update(this.vm);
+      this.apply(changed);
+      if (changed.length > 0) this.needsBake = true;
     }
     this.syncChallenge();
+    if (this.needsBake) this.bakeSections();
     // P3-20: the session pays out right after the result appears; redraw once with the summary.
     if (this.vm.result && (this.opts.matchSummary?.() ?? null) !== this.shownSummary)
       this.renderResult(this.vm);
     this.positionConfirm();
+  }
+
+  /**
+   * P4-02: every HUD Graphics is drawn once per section rebuild and never redrawn, so they are
+   * baked into cached textures (Phaser re-tessellates live Graphics every frame). The result panel
+   * (ui/matchEnd) is left alone.
+   */
+  private bakeSections(): void {
+    this.needsBake = false;
+    for (const c of [
+      this.topC,
+      this.midC,
+      this.bottomC,
+      this.abilitiesC,
+      this.dropsC,
+      this.challengeC,
+      this.bossC,
+      this.toastsC,
+      this.confirmC,
+    ])
+      bakeTree(this.scene, c);
   }
 
   destroy(): void {
@@ -240,8 +268,7 @@ export class Hud {
     }
   }
 
-  private drawPanelBackground(): void {
-    const g = this.bg;
+  private drawPanelBackground(g: Phaser.GameObjects.Graphics): void {
     g.fillStyle(C.panelDeep, 1);
     g.fillRect(PANEL.x, 0, PANEL.w, PANEL.h);
     // top bar + bottom bar plates
@@ -253,22 +280,37 @@ export class Hud {
 
   // ---------------------------------------------------------------- top bar
 
+  /**
+   * P4-02: cash / lives / round change many times a second during a round. The texts are built
+   * once and then only `setText` (no destroy/create, and the pause button is not rebuilt).
+   */
+  private topTexts: {
+    cash: Phaser.GameObjects.Text;
+    lives: Phaser.GameObjects.Text;
+    round: Phaser.GameObjects.Text;
+  } | null = null;
+
   private renderTop(vm: Readonly<UiViewModel>): void {
+    const cash = formatCash(vm.cash);
+    const lives = `♥ ${formatCount(vm.lives)}`;
+    const round = `Round ${formatRound(vm.round, vm.finalRound)}`;
+    const t = this.topTexts;
+    if (t && t.cash.active) {
+      if (t.cash.text !== cash) t.cash.setText(cash);
+      if (t.lives.text !== lives) t.lives.setText(lives);
+      if (t.round.text !== round) t.round.setText(round);
+      return;
+    }
     const c = this.topC;
     c.removeAll(true);
     const s = this.scene;
-    c.add(s.add.text(PAD + 4, 8, formatCash(vm.cash), textStyle(FS_BIG + 4, T.yellow)));
-    c.add(s.add.text(PAD + 4, 58, `♥ ${formatCount(vm.lives)}`, textStyle(FS_BODY + 2, T.red)));
-    c.add(
-      s.add
-        .text(
-          PANEL.w - PAD - 4,
-          60,
-          `Round ${formatRound(vm.round, vm.finalRound)}`,
-          textStyle(FS_BODY, T.white),
-        )
-        .setOrigin(1, 0),
-    );
+    const cashT = s.add.text(PAD + 4, 8, cash, textStyle(FS_BIG + 4, T.yellow));
+    const livesT = s.add.text(PAD + 4, 58, lives, textStyle(FS_BODY + 2, T.red));
+    const roundT = s.add
+      .text(PANEL.w - PAD - 4, 60, round, textStyle(FS_BODY, T.white))
+      .setOrigin(1, 0);
+    c.add([cashT, livesT, roundT]);
+    this.topTexts = { cash: cashT, lives: livesT, round: roundT };
     // pause/settings stub: two bars
     const btn = makeButton(s, {
       x: PANEL.w - PAD - 52,
@@ -372,7 +414,7 @@ export class Hud {
         }
       }
       if (item.locked || !item.affordable) card.setAlpha(0.6);
-      const hit = s.add.rectangle(cw / 2, ch / 2, cw, ch, 0xffffff, 0.001);
+      const hit = s.add.zone(cw / 2, ch / 2, cw, ch);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () =>
         active ? this.port.cancelPlacement() : this.port.beginPlacement(item.defId),
@@ -701,7 +743,7 @@ export class Hud {
           )
           .setOrigin(1, 0.5),
       );
-      const hit = s.add.rectangle(INNER_W / 2, 28, INNER_W, 56, 0xffffff, 0.001);
+      const hit = s.add.zone(INNER_W / 2, 28, INNER_W, 56);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () =>
         a.needsPoint
@@ -807,7 +849,7 @@ export class Hud {
           .setMaxLines(2),
       );
       // still clickable so the adapter can answer with a toast
-      const hit = s.add.rectangle(btnX + btnW / 2, btnY + topH / 2, btnW, topH, 0xffffff, 0.001);
+      const hit = s.add.zone(btnX + btnW / 2, btnY + topH / 2, btnW, topH);
       hit.setInteractive();
       hit.on('pointerup', () => this.port.upgrade(sel.towerId, slot.path));
       c.add(hit);
@@ -901,7 +943,7 @@ export class Hud {
     g.fillCircle(vm.autoStart ? sw.x + sw.w - 16 : sw.x + 16, sw.y + 16, 11);
     g.lineStyle(2, C.ink, 1);
     g.strokeCircle(vm.autoStart ? sw.x + sw.w - 16 : sw.x + 16, sw.y + 16, 11);
-    const hit = s.add.rectangle(PANEL.w / 2, ty + 22, INNER_W, 44, 0xffffff, 0.001);
+    const hit = s.add.zone(PANEL.w / 2, ty + 22, INNER_W, 44);
     hit.setInteractive({ useHandCursor: true });
     hit.on('pointerup', () => this.port.setAutoStart(!vm.autoStart));
     c.add(hit);
@@ -942,8 +984,13 @@ export class Hud {
             .setOrigin(0.5),
         );
       }
-      const hit = s.add.circle(cx, cy, size / 2, 0xffffff, 0.001);
-      hit.setInteractive({ useHandCursor: true });
+      // P4-02: a Zone never renders (an alpha-0.001 shape still costs a draw every frame).
+      const hit = s.add.zone(cx, cy, size, size);
+      hit.setInteractive({
+        hitArea: new Phaser.Geom.Circle(size / 2, size / 2, size / 2),
+        hitAreaCallback: Phaser.Geom.Circle.Contains,
+        useHandCursor: true,
+      });
       hit.on('pointerup', () =>
         a.needsPoint // P2-01: pick-a-point mode
           ? this.port.beginAbilityTarget(a.towerId, a.abilityId)
@@ -1014,7 +1061,7 @@ export class Hud {
       if (!d.usable && d.left > 0 && d.lockLabel && note === null)
         note = `${d.name}: ${d.lockLabel}`;
       // still clickable when unusable, so the adapter can answer with a toast
-      const hit = s.add.rectangle(cx, cy, size, size, 0xffffff, 0.001);
+      const hit = s.add.zone(cx, cy, size, size);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => {
         if (aiming) this.port.cancelPlacement();
@@ -1048,6 +1095,7 @@ export class Hud {
       this.bannerForce = false;
       this.renderChallenge(this.vm, big);
       this.renderToasts(this.vm); // toasts sit below a big banner
+      this.needsBake = true;
     }
   }
 
@@ -1079,7 +1127,7 @@ export class Hud {
           })
           .setMaxLines(2),
       );
-      const hit = s.add.rectangle(x + w / 2, y + h / 2, w, h, 0xffffff, 0.001);
+      const hit = s.add.zone(x + w / 2, y + h / 2, w, h);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => {
         this.bannerShownAt = -BANNER_MS; // tap to dismiss
@@ -1099,7 +1147,7 @@ export class Hud {
       c.add(icon);
       label.setOrigin(0, 0.5).setPosition(x + 48, y + h / 2);
       c.add(label);
-      const hit = s.add.rectangle(x + w / 2, y + h / 2, w, h, 0xffffff, 0.001);
+      const hit = s.add.zone(x + w / 2, y + h / 2, w, h);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => {
         this.bannerShownAt = this.scene.time.now; // tap the pill to read the rules again
@@ -1169,7 +1217,7 @@ export class Hud {
       c.add(g);
       txt.setOrigin(0.5).setPosition(PLAY_AREA.w / 2, y + h / 2);
       c.add(txt);
-      const hit = s.add.rectangle(PLAY_AREA.w / 2, y + h / 2, w, h, 0xffffff, 0.001);
+      const hit = s.add.zone(PLAY_AREA.w / 2, y + h / 2, w, h);
       hit.setInteractive();
       hit.on('pointerup', () => this.port.dismissToast(t.id));
       c.add(hit);

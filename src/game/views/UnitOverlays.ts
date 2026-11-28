@@ -60,8 +60,23 @@ export class UnitOverlays {
   /** Per unit type: damage overlay textures (null for non-boss or missing art). */
   private dmgKeys: (readonly string[] | null)[] = [];
   private fxOk: boolean[] = [];
+  /** P4-02 Graphics Low: no flying drop shadows, no regen pulse animation. */
+  private reduced = false;
 
   constructor(private readonly scene: Phaser.Scene) {}
+
+  /** P4-02: Graphics Low drops the cosmetic-only overlays (the gameplay tells stay). */
+  setReducedEffects(on: boolean): void {
+    this.reduced = on;
+    if (!on) return;
+    const bit = 1 << K_SHADOW;
+    for (let i = 0; i < this.shown.length; i++) {
+      if ((this.shown[i] as number) & bit) {
+        this.pools[K_SHADOW]![i]?.setVisible(false);
+        this.shown[i] = (this.shown[i] as number) & ~bit;
+      }
+    }
+  }
 
   setWorld(world: World): void {
     const tex = this.scene.textures;
@@ -96,6 +111,7 @@ export class UnitOverlays {
     nowMs: number,
   ): void {
     this.ensure(i);
+    if (this.reduced) want &= ~(1 << K_SHADOW);
     const had = this.shown[i] as number;
     if (want === 0 && had === 0) return;
     for (let k = 0; k < KINDS; k++) {
@@ -131,7 +147,9 @@ export class UnitOverlays {
         sz = size * 0.9;
       } else if (k === K_REGEN) {
         sz = Math.min(O.regenMaxPx, Math.max(O.regenMinPx, size * O.regenSizeFrac));
-        const pulse = 1 + O.regenPulseAmp * Math.sin((nowMs / O.regenPulseMs) * Math.PI * 2);
+        const pulse = this.reduced
+          ? 1
+          : 1 + O.regenPulseAmp * Math.sin((nowMs / O.regenPulseMs) * Math.PI * 2);
         sz *= pulse;
         px += size * 0.36;
         py -= size * 0.36;
@@ -150,7 +168,8 @@ export class UnitOverlays {
       }
       s.setPosition(px, py);
       s.setDisplaySize(sz, sz);
-      s.setDepth(depth);
+      // P4-02: setDepth always queues a sort of the whole display list; only call it on change.
+      if (s.depth !== depth) s.setDepth(depth);
       if (k === K_REGEN) {
         s.setRotation(0);
       } else if (k === K_SHADOW) {

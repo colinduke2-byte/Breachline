@@ -18,7 +18,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "atlas": "node -e \"console.log('atlas: not implemented (Phase 2)')\"",
+    "atlas": "node tools/build-atlas.ts",
     "balance": "node -e \"console.log('balance: not implemented (Phase 4)')\""
   },
   "dependencies": {

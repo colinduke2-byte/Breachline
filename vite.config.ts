@@ -21,8 +21,17 @@ export default defineConfig({
   resolve: { alias: aliases },
   build: {
     target: 'es2022',
-    // Phaser alone is ~1.5 MB minified; it is split into its own chunk later (Phase 4 perf pass).
-    chunkSizeWarningLimit: 2500,
+    // P4-02: Phaser (~1.2 MB minified, ~330 kB gzip) is its own chunk, so a game-only deploy keeps
+    // it cached. The warning limit covers that chunk.
+    chunkSizeWarningLimit: 1400,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string): string | undefined {
+          if (id.includes('/node_modules/phaser/')) return 'phaser';
+          return undefined;
+        },
+      },
+    },
   },
   server: { host: false },
   plugins: [

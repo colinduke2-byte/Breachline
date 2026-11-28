@@ -1391,6 +1391,47 @@ export const ProfileSchema = z.object({
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
+/** Current in-progress match save format (`src/meta/matchSave.ts`; P4-02 moved the shape here). */
+export const MATCH_SAVE_VERSION = 1;
+
+const SaveCountSchema = z.record(z.string(), z.number().int().min(0));
+
+/**
+ * An in-progress match save as stored (PLAN §2.6; `MatchSave` in src/meta/matchSave.ts is the
+ * typed view). Every field the game reads must be listed: `checkMatchSave` returns the PARSED
+ * value, so anything missing here is stripped. The world snapshot is opaque (`world.restore`
+ * validates it).
+ */
+export const MatchSaveSchema = z.object({
+  version: z.literal(MATCH_SAVE_VERSION),
+  matchId: z.string().min(1).optional(),
+  savedAt: z.number(),
+  config: z.object({
+    mapId: z.string().min(1),
+    difficultyId: z.string().min(1),
+    mode: z.enum(['standard', 'sandbox', 'challenge']),
+    challengeId: z.string().optional(),
+    heroId: z.string().nullable().optional(),
+    drops: SaveCountSchema.optional(),
+  }),
+  label: z.object({ mapName: z.string(), round: z.number().int().min(0) }),
+  inputs: z.object({
+    unlocks: z
+      .object({ unlockAll: z.boolean(), playerLevel: z.number().int(), towerXp: SaveCountSchema })
+      .optional(),
+    research: z.array(z.string()).optional(),
+    supportDropInventory: SaveCountSchema.optional(),
+    hero: z.string().nullable().optional(),
+  }),
+  progress: z.object({
+    awarded: z.boolean(),
+    pops: SaveCountSchema,
+    cash: SaveCountSchema,
+    dropsConsumed: SaveCountSchema,
+  }),
+  snapshot: z.looseObject({ v: z.number(), seed: z.number(), contentHash: z.string() }),
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Authoring helpers (identity functions that give autocomplete on the INPUT type)
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,217 @@
+/**
+ * The asset list (P1-06), split out of manifest.ts in P4-02 so Node tools (tools/build-atlas.ts)
+ * can import it: no Phaser, no Vite. Keys match `visualKey` / `iconKey` values used in `src/data/**`.
+ * `path` is repo-relative (assets/svg/...); `width`/`height` are the logical size (the SVG viewBox).
+ *
+ * Conventions: unit art faces +x (east); turret heads face +x and rotate about the centre of their
+ * 96x96 box; `tower-pulse` is the static base (the head is drawn on top, keyed by tier).
+ *
+ * Adding art: append an entry here, then run `npm run atlas` (tests/assets/atlas.test.ts fails
+ * until the atlas is rebuilt; the game still loads a missing key as a single SVG meanwhile).
+ */
+
+export interface AssetEntry {
+  readonly key: string;
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+const e = (key: string, path: string, width: number, height: number): AssetEntry => ({
+  key,
+  path: `assets/svg/${path}`,
+  width,
+  height,
+});
+
+const unit = (id: string): AssetEntry[] => [
+  e(`unit-${id}`, `units/unit-${id}.svg`, 64, 64),
+  e(`unit-${id}-pop-0`, `units/unit-${id}-pop-0.svg`, 64, 64),
+  e(`unit-${id}-pop-1`, `units/unit-${id}-pop-1.svg`, 64, 64),
+];
+
+/** Boss: body, 3 damage overlays (`-dmg-0..2`) and a 4-frame explosion (`-pop-0..3`). */
+const bossUnit = (id: string, size: number): AssetEntry[] => [
+  e(`unit-${id}`, `units/unit-${id}.svg`, size, size),
+  ...[0, 1, 2].map((i) => e(`unit-${id}-dmg-${i}`, `units/unit-${id}-dmg-${i}.svg`, size, size)),
+  ...[0, 1, 2, 3].map((i) => e(`unit-${id}-pop-${i}`, `units/unit-${id}-pop-${i}.svg`, size, size)),
+];
+
+export const manifest: readonly AssetEntry[] = [
+  ...unit('spark'),
+  ...unit('drone'),
+  ...unit('striker'),
+
+  // units (P2-12) -- append-only block; keep separate from other builders' entries
+  ...unit('racer'),
+  ...unit('swarmer'),
+  ...unit('void'),
+  ...unit('cryo'),
+  ...unit('hybrid'),
+  ...unit('plated'),
+  ...unit('prism'),
+  ...unit('bulwark'),
+  ...bossUnit('carrier', 128),
+  ...bossUnit('dreadnought', 192),
+  ...bossUnit('titan', 256),
+  e('fx-camo', 'fx/fx-camo.svg', 64, 64),
+  e('fx-regen', 'fx/fx-regen.svg', 64, 64),
+  e('fx-flying', 'fx/fx-flying.svg', 64, 64),
+  e('fx-frozen', 'fx/fx-frozen.svg', 64, 64),
+  e('fx-burn', 'fx/fx-burn.svg', 64, 64),
+  e('fx-stun', 'fx/fx-stun.svg', 64, 64),
+  // end units (P2-12)
+
+  e('tower-pulse', 'towers/pulse-base.svg', 96, 96),
+  e('tower-pulse-head', 'towers/pulse-head-base.svg', 96, 96),
+  e('tower-pulse-a3', 'towers/pulse-head-a3.svg', 96, 96),
+  e('tower-pulse-a4', 'towers/pulse-head-a4.svg', 96, 96),
+  e('tower-pulse-b3', 'towers/pulse-head-b3.svg', 96, 96),
+  e('tower-pulse-b4', 'towers/pulse-head-b4.svg', 96, 96),
+  e('proj-pulse', 'towers/pulse-projectile.svg', 32, 16),
+
+  e('bg-dustfall-mine', 'maps/bg-dustfall-mine.svg', 1280, 900),
+
+  // maps (P2-11)
+  e('bg-verdant-hollow', 'maps/bg-verdant-hollow.svg', 1280, 900),
+  e('bg-rimeholm-colony', 'maps/bg-rimeholm-colony.svg', 1280, 900),
+  // end maps (P2-11)
+
+  e('icon-kinetic', 'ui/icon-kinetic.svg', 48, 48),
+  e('icon-blast', 'ui/icon-blast.svg', 48, 48),
+  e('icon-cryo', 'ui/icon-cryo.svg', 48, 48),
+  e('icon-energy', 'ui/icon-energy.svg', 48, 48),
+  e('icon-camo', 'ui/icon-camo.svg', 48, 48),
+  e('icon-air', 'ui/icon-air.svg', 48, 48),
+  e('icon-ground', 'ui/icon-ground.svg', 48, 48),
+  e('icon-cash', 'ui/icon-cash.svg', 48, 48),
+  e('icon-lives', 'ui/icon-lives.svg', 48, 48),
+  e('icon-play', 'ui/icon-play.svg', 48, 48),
+  e('icon-fastforward', 'ui/icon-fastforward.svg', 48, 48),
+  e('icon-lock', 'ui/icon-lock.svg', 48, 48),
+  e('ability-storm', 'ui/ability-storm.svg', 48, 48),
+
+  // towers (P2-13)
+  e('tower-scatter', 'towers/scatter-base.svg', 96, 96),
+  e('tower-scatter-head', 'towers/scatter-head-base.svg', 96, 96),
+  e('tower-scatter-a3', 'towers/scatter-head-a3.svg', 96, 96),
+  e('tower-scatter-a4', 'towers/scatter-head-a4.svg', 96, 96),
+  e('tower-scatter-b3', 'towers/scatter-head-b3.svg', 96, 96),
+  e('tower-scatter-b4', 'towers/scatter-head-b4.svg', 96, 96),
+  e('tower-sniper', 'towers/sniper-base.svg', 96, 96),
+  e('tower-sniper-head', 'towers/sniper-head-base.svg', 96, 96),
+  e('tower-sniper-a3', 'towers/sniper-head-a3.svg', 96, 96),
+  e('tower-sniper-a4', 'towers/sniper-head-a4.svg', 96, 96),
+  e('tower-sniper-b3', 'towers/sniper-head-b3.svg', 96, 96),
+  e('tower-sniper-b4', 'towers/sniper-head-b4.svg', 96, 96),
+  e('tower-missile', 'towers/missile-base.svg', 96, 96),
+  e('tower-missile-head', 'towers/missile-head-base.svg', 96, 96),
+  e('tower-missile-a3', 'towers/missile-head-a3.svg', 96, 96),
+  e('tower-missile-a4', 'towers/missile-head-a4.svg', 96, 96),
+  e('tower-missile-b3', 'towers/missile-head-b3.svg', 96, 96),
+  e('tower-missile-b4', 'towers/missile-head-b4.svg', 96, 96),
+  e('tower-cryo', 'towers/cryo-base.svg', 96, 96),
+  e('tower-cryo-head', 'towers/cryo-head-base.svg', 96, 96),
+  e('tower-cryo-a3', 'towers/cryo-head-a3.svg', 96, 96),
+  e('tower-cryo-a4', 'towers/cryo-head-a4.svg', 96, 96),
+  e('tower-cryo-b3', 'towers/cryo-head-b3.svg', 96, 96),
+  e('tower-cryo-b4', 'towers/cryo-head-b4.svg', 96, 96),
+  e('tower-arc', 'towers/arc-base.svg', 96, 96),
+  e('tower-arc-head', 'towers/arc-head-base.svg', 96, 96),
+  e('tower-arc-a3', 'towers/arc-head-a3.svg', 96, 96),
+  e('tower-arc-a4', 'towers/arc-head-a4.svg', 96, 96),
+  e('tower-arc-b3', 'towers/arc-head-b3.svg', 96, 96),
+  e('tower-arc-b4', 'towers/arc-head-b4.svg', 96, 96),
+  e('tower-drone', 'towers/drone-base.svg', 96, 96),
+  e('tower-drone-head', 'towers/drone-head-base.svg', 96, 96),
+  e('tower-drone-a3', 'towers/drone-head-a3.svg', 96, 96),
+  e('tower-drone-a4', 'towers/drone-head-a4.svg', 96, 96),
+  e('tower-drone-b3', 'towers/drone-head-b3.svg', 96, 96),
+  e('tower-drone-b4', 'towers/drone-head-b4.svg', 96, 96),
+  e('tower-ore', 'towers/ore-base.svg', 96, 96),
+  e('tower-ore-head', 'towers/ore-head-base.svg', 96, 96),
+  e('tower-ore-a3', 'towers/ore-head-a3.svg', 96, 96),
+  e('tower-ore-a4', 'towers/ore-head-a4.svg', 96, 96),
+  e('tower-ore-b3', 'towers/ore-head-b3.svg', 96, 96),
+  e('tower-ore-b4', 'towers/ore-head-b4.svg', 96, 96),
+  e('tower-laser', 'towers/laser-base.svg', 96, 96),
+  e('tower-laser-head', 'towers/laser-head-base.svg', 96, 96),
+  e('tower-laser-a3', 'towers/laser-head-a3.svg', 96, 96),
+  e('tower-laser-a4', 'towers/laser-head-a4.svg', 96, 96),
+  e('tower-laser-b3', 'towers/laser-head-b3.svg', 96, 96),
+  e('tower-laser-b4', 'towers/laser-head-b4.svg', 96, 96),
+  e('proj-scatter', 'towers/scatter-projectile.svg', 20, 20),
+  e('proj-sniper', 'towers/sniper-projectile.svg', 64, 12),
+  e('proj-missile', 'towers/missile-projectile.svg', 40, 18),
+  e('proj-cryo', 'towers/cryo-projectile.svg', 64, 64),
+  e('proj-arc', 'towers/arc-projectile.svg', 48, 16),
+  e('proj-drone-dart', 'towers/drone-projectile.svg', 24, 10),
+  e('proj-laser-beam', 'towers/laser-beam.svg', 64, 16),
+  e('tower-drone-craft', 'towers/drone-craft.svg', 40, 40),
+  e('proj-ore-pickup', 'towers/ore-pickup.svg', 32, 32),
+  e('ability-maelstrom', 'ui/ability-maelstrom.svg', 48, 48),
+  e('ability-supply-drop', 'ui/ability-supply-drop.svg', 48, 48),
+  e('ability-overwatch', 'ui/ability-overwatch.svg', 48, 48),
+  e('ability-bunker-buster', 'ui/ability-bunker-buster.svg', 48, 48),
+  e('ability-shockwave', 'ui/ability-shockwave.svg', 48, 48),
+  e('ability-absolute-zero', 'ui/ability-absolute-zero.svg', 48, 48),
+  e('ability-tempest', 'ui/ability-tempest.svg', 48, 48),
+  e('ability-strafing-run', 'ui/ability-strafing-run.svg', 48, 48),
+  e('ability-orbital-strike', 'ui/ability-orbital-strike.svg', 48, 48),
+  e('ability-central-reserve', 'ui/ability-central-reserve.svg', 48, 48),
+  e('ability-solar-lance', 'ui/ability-solar-lance.svg', 48, 48),
+  // end towers (P2-13)
+
+  // phase 3 art (P3-10)
+  e('hero-rook-head', 'heroes/rook-head.svg', 96, 96),
+  e('hero-vega-head', 'heroes/vega-head.svg', 96, 96),
+  e('hero-rook-l4', 'heroes/rook-head-l4.svg', 96, 96),
+  e('hero-vega-l4', 'heroes/vega-head-l4.svg', 96, 96),
+  e('hero-rook-l7', 'heroes/rook-head-l7.svg', 96, 96),
+  e('hero-vega-l7', 'heroes/vega-head-l7.svg', 96, 96),
+  e('hero-rook-l10', 'heroes/rook-head-l10.svg', 96, 96),
+  e('hero-vega-l10', 'heroes/vega-head-l10.svg', 96, 96),
+  e('hero-rook', 'heroes/rook-base.svg', 96, 96),
+  e('hero-vega', 'heroes/vega-base.svg', 96, 96),
+  e('hero-rook-portrait', 'heroes/rook-portrait.svg', 96, 96),
+  e('hero-vega-portrait', 'heroes/vega-portrait.svg', 96, 96),
+  e('ability-rally', 'ui/ability-rally.svg', 48, 48),
+  e('ability-airstrike', 'ui/ability-airstrike.svg', 48, 48),
+  e('ability-overload-beam', 'ui/ability-overload-beam.svg', 48, 48),
+  e('ability-orbital-lance', 'ui/ability-orbital-lance.svg', 48, 48),
+  e('drop-spike-strip', 'ui/drop-spike-strip.svg', 48, 48),
+  e('drop-orbital-strike', 'ui/drop-orbital-strike.svg', 48, 48),
+  e('drop-shield-patch', 'ui/drop-shield-patch.svg', 48, 48),
+  e('drop-cash-crate', 'ui/drop-cash-crate.svg', 48, 48),
+  e('world-spike-strip', 'fx/world-spike-strip.svg', 64, 32),
+  e('world-orbital-strike', 'fx/world-orbital-strike.svg', 96, 96),
+  e('world-shield-patch', 'fx/world-shield-patch.svg', 64, 64),
+  e('world-cash-crate', 'fx/world-cash-crate.svg', 48, 48),
+  e('research-kinetic', 'ui/research-kinetic.svg', 48, 48),
+  e('research-ordnance', 'ui/research-ordnance.svg', 48, 48),
+  e('research-tech', 'ui/research-tech.svg', 48, 48),
+  e('research-logistics', 'ui/research-logistics.svg', 48, 48),
+  e('research-node-locked', 'ui/research-node-locked.svg', 64, 64),
+  e('research-node-available', 'ui/research-node-available.svg', 64, 64),
+  e('research-node-owned', 'ui/research-node-owned.svg', 64, 64),
+  e('medal-bronze', 'ui/medal-bronze.svg', 48, 48),
+  e('medal-silver', 'ui/medal-silver.svg', 48, 48),
+  e('medal-gold', 'ui/medal-gold.svg', 48, 48),
+  e('medal-challenge', 'ui/medal-challenge.svg', 48, 48),
+  e('medal-empty', 'ui/medal-empty.svg', 48, 48),
+  e('icon-shard', 'ui/icon-shard.svg', 48, 48),
+  e('icon-xp', 'ui/icon-xp.svg', 48, 48),
+  e('badge-level', 'ui/badge-level.svg', 64, 64),
+  // end phase 3 art (P3-10)
+];
+
+/** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */
+export const SVG_RASTER_SCALE = 2;
+
+/**
+ * Entries kept OUT of the atlas: full-screen map backgrounds (2560x1800 at 2x, one per match).
+ * They stay single SVG loads.
+ */
+export function inAtlas(m: AssetEntry): boolean {
+  return !m.key.startsWith('bg-');
+}

@@ -1,224 +1,48 @@
 /**
- * Asset manifest (P1-06). Keys match `visualKey` / `iconKey` values used in `src/data/**`.
- * `path` is repo-relative (assets/svg/...); `width`/`height` are the logical size (the SVG viewBox).
- * `preloadAll` rasterises each SVG at 2x for crispness.
+ * Asset loading (P1-06; atlas P4-02). The entry list lives in `entries.ts` (re-exported here).
  *
- * Conventions: unit art faces +x (east); turret heads face +x and rotate about the centre of their
- * 96x96 box; `tower-pulse` is the static base (the head is drawn on top, keyed by tier).
+ * `preloadAll` loads the packed 2x texture atlas (`assets/atlas/`, built by `npm run atlas`) and
+ * then registers every atlas frame as its OWN texture key (`registerAtlasAliases`), so all code
+ * keeps using plain keys (`add.image(x, y, 'unit-spark')`, `setTexture(key)`,
+ * `textures.exists(key)`) while every sprite shares a few GPU textures and batches. Entries that
+ * are not in the atlas (map backgrounds, or new art before `npm run atlas`) load as single SVGs.
  */
 import type Phaser from 'phaser';
+import atlasJson from '../../../assets/atlas/atlas.json';
+import { inAtlas, manifest, SVG_RASTER_SCALE, type AssetEntry } from './entries';
 
-export interface AssetEntry {
-  readonly key: string;
-  readonly path: string;
-  readonly width: number;
-  readonly height: number;
-}
-
-const e = (key: string, path: string, width: number, height: number): AssetEntry => ({
-  key,
-  path: `assets/svg/${path}`,
-  width,
-  height,
-});
-
-const unit = (id: string): AssetEntry[] => [
-  e(`unit-${id}`, `units/unit-${id}.svg`, 64, 64),
-  e(`unit-${id}-pop-0`, `units/unit-${id}-pop-0.svg`, 64, 64),
-  e(`unit-${id}-pop-1`, `units/unit-${id}-pop-1.svg`, 64, 64),
-];
-
-/** Boss: body, 3 damage overlays (`-dmg-0..2`) and a 4-frame explosion (`-pop-0..3`). */
-const bossUnit = (id: string, size: number): AssetEntry[] => [
-  e(`unit-${id}`, `units/unit-${id}.svg`, size, size),
-  ...[0, 1, 2].map((i) => e(`unit-${id}-dmg-${i}`, `units/unit-${id}-dmg-${i}.svg`, size, size)),
-  ...[0, 1, 2, 3].map((i) => e(`unit-${id}-pop-${i}`, `units/unit-${id}-pop-${i}.svg`, size, size)),
-];
-
-export const manifest: readonly AssetEntry[] = [
-  ...unit('spark'),
-  ...unit('drone'),
-  ...unit('striker'),
-
-  // units (P2-12) -- append-only block; keep separate from other builders' entries
-  ...unit('racer'),
-  ...unit('swarmer'),
-  ...unit('void'),
-  ...unit('cryo'),
-  ...unit('hybrid'),
-  ...unit('plated'),
-  ...unit('prism'),
-  ...unit('bulwark'),
-  ...bossUnit('carrier', 128),
-  ...bossUnit('dreadnought', 192),
-  ...bossUnit('titan', 256),
-  e('fx-camo', 'fx/fx-camo.svg', 64, 64),
-  e('fx-regen', 'fx/fx-regen.svg', 64, 64),
-  e('fx-flying', 'fx/fx-flying.svg', 64, 64),
-  e('fx-frozen', 'fx/fx-frozen.svg', 64, 64),
-  e('fx-burn', 'fx/fx-burn.svg', 64, 64),
-  e('fx-stun', 'fx/fx-stun.svg', 64, 64),
-  // end units (P2-12)
-
-  e('tower-pulse', 'towers/pulse-base.svg', 96, 96),
-  e('tower-pulse-head', 'towers/pulse-head-base.svg', 96, 96),
-  e('tower-pulse-a3', 'towers/pulse-head-a3.svg', 96, 96),
-  e('tower-pulse-a4', 'towers/pulse-head-a4.svg', 96, 96),
-  e('tower-pulse-b3', 'towers/pulse-head-b3.svg', 96, 96),
-  e('tower-pulse-b4', 'towers/pulse-head-b4.svg', 96, 96),
-  e('proj-pulse', 'towers/pulse-projectile.svg', 32, 16),
-
-  e('bg-dustfall-mine', 'maps/bg-dustfall-mine.svg', 1280, 900),
-
-  // maps (P2-11)
-  e('bg-verdant-hollow', 'maps/bg-verdant-hollow.svg', 1280, 900),
-  e('bg-rimeholm-colony', 'maps/bg-rimeholm-colony.svg', 1280, 900),
-  // end maps (P2-11)
-
-  e('icon-kinetic', 'ui/icon-kinetic.svg', 48, 48),
-  e('icon-blast', 'ui/icon-blast.svg', 48, 48),
-  e('icon-cryo', 'ui/icon-cryo.svg', 48, 48),
-  e('icon-energy', 'ui/icon-energy.svg', 48, 48),
-  e('icon-camo', 'ui/icon-camo.svg', 48, 48),
-  e('icon-air', 'ui/icon-air.svg', 48, 48),
-  e('icon-ground', 'ui/icon-ground.svg', 48, 48),
-  e('icon-cash', 'ui/icon-cash.svg', 48, 48),
-  e('icon-lives', 'ui/icon-lives.svg', 48, 48),
-  e('icon-play', 'ui/icon-play.svg', 48, 48),
-  e('icon-fastforward', 'ui/icon-fastforward.svg', 48, 48),
-  e('icon-lock', 'ui/icon-lock.svg', 48, 48),
-  e('ability-storm', 'ui/ability-storm.svg', 48, 48),
-
-  // towers (P2-13)
-  e('tower-scatter', 'towers/scatter-base.svg', 96, 96),
-  e('tower-scatter-head', 'towers/scatter-head-base.svg', 96, 96),
-  e('tower-scatter-a3', 'towers/scatter-head-a3.svg', 96, 96),
-  e('tower-scatter-a4', 'towers/scatter-head-a4.svg', 96, 96),
-  e('tower-scatter-b3', 'towers/scatter-head-b3.svg', 96, 96),
-  e('tower-scatter-b4', 'towers/scatter-head-b4.svg', 96, 96),
-  e('tower-sniper', 'towers/sniper-base.svg', 96, 96),
-  e('tower-sniper-head', 'towers/sniper-head-base.svg', 96, 96),
-  e('tower-sniper-a3', 'towers/sniper-head-a3.svg', 96, 96),
-  e('tower-sniper-a4', 'towers/sniper-head-a4.svg', 96, 96),
-  e('tower-sniper-b3', 'towers/sniper-head-b3.svg', 96, 96),
-  e('tower-sniper-b4', 'towers/sniper-head-b4.svg', 96, 96),
-  e('tower-missile', 'towers/missile-base.svg', 96, 96),
-  e('tower-missile-head', 'towers/missile-head-base.svg', 96, 96),
-  e('tower-missile-a3', 'towers/missile-head-a3.svg', 96, 96),
-  e('tower-missile-a4', 'towers/missile-head-a4.svg', 96, 96),
-  e('tower-missile-b3', 'towers/missile-head-b3.svg', 96, 96),
-  e('tower-missile-b4', 'towers/missile-head-b4.svg', 96, 96),
-  e('tower-cryo', 'towers/cryo-base.svg', 96, 96),
-  e('tower-cryo-head', 'towers/cryo-head-base.svg', 96, 96),
-  e('tower-cryo-a3', 'towers/cryo-head-a3.svg', 96, 96),
-  e('tower-cryo-a4', 'towers/cryo-head-a4.svg', 96, 96),
-  e('tower-cryo-b3', 'towers/cryo-head-b3.svg', 96, 96),
-  e('tower-cryo-b4', 'towers/cryo-head-b4.svg', 96, 96),
-  e('tower-arc', 'towers/arc-base.svg', 96, 96),
-  e('tower-arc-head', 'towers/arc-head-base.svg', 96, 96),
-  e('tower-arc-a3', 'towers/arc-head-a3.svg', 96, 96),
-  e('tower-arc-a4', 'towers/arc-head-a4.svg', 96, 96),
-  e('tower-arc-b3', 'towers/arc-head-b3.svg', 96, 96),
-  e('tower-arc-b4', 'towers/arc-head-b4.svg', 96, 96),
-  e('tower-drone', 'towers/drone-base.svg', 96, 96),
-  e('tower-drone-head', 'towers/drone-head-base.svg', 96, 96),
-  e('tower-drone-a3', 'towers/drone-head-a3.svg', 96, 96),
-  e('tower-drone-a4', 'towers/drone-head-a4.svg', 96, 96),
-  e('tower-drone-b3', 'towers/drone-head-b3.svg', 96, 96),
-  e('tower-drone-b4', 'towers/drone-head-b4.svg', 96, 96),
-  e('tower-ore', 'towers/ore-base.svg', 96, 96),
-  e('tower-ore-head', 'towers/ore-head-base.svg', 96, 96),
-  e('tower-ore-a3', 'towers/ore-head-a3.svg', 96, 96),
-  e('tower-ore-a4', 'towers/ore-head-a4.svg', 96, 96),
-  e('tower-ore-b3', 'towers/ore-head-b3.svg', 96, 96),
-  e('tower-ore-b4', 'towers/ore-head-b4.svg', 96, 96),
-  e('tower-laser', 'towers/laser-base.svg', 96, 96),
-  e('tower-laser-head', 'towers/laser-head-base.svg', 96, 96),
-  e('tower-laser-a3', 'towers/laser-head-a3.svg', 96, 96),
-  e('tower-laser-a4', 'towers/laser-head-a4.svg', 96, 96),
-  e('tower-laser-b3', 'towers/laser-head-b3.svg', 96, 96),
-  e('tower-laser-b4', 'towers/laser-head-b4.svg', 96, 96),
-  e('proj-scatter', 'towers/scatter-projectile.svg', 20, 20),
-  e('proj-sniper', 'towers/sniper-projectile.svg', 64, 12),
-  e('proj-missile', 'towers/missile-projectile.svg', 40, 18),
-  e('proj-cryo', 'towers/cryo-projectile.svg', 64, 64),
-  e('proj-arc', 'towers/arc-projectile.svg', 48, 16),
-  e('proj-drone-dart', 'towers/drone-projectile.svg', 24, 10),
-  e('proj-laser-beam', 'towers/laser-beam.svg', 64, 16),
-  e('tower-drone-craft', 'towers/drone-craft.svg', 40, 40),
-  e('proj-ore-pickup', 'towers/ore-pickup.svg', 32, 32),
-  e('ability-maelstrom', 'ui/ability-maelstrom.svg', 48, 48),
-  e('ability-supply-drop', 'ui/ability-supply-drop.svg', 48, 48),
-  e('ability-overwatch', 'ui/ability-overwatch.svg', 48, 48),
-  e('ability-bunker-buster', 'ui/ability-bunker-buster.svg', 48, 48),
-  e('ability-shockwave', 'ui/ability-shockwave.svg', 48, 48),
-  e('ability-absolute-zero', 'ui/ability-absolute-zero.svg', 48, 48),
-  e('ability-tempest', 'ui/ability-tempest.svg', 48, 48),
-  e('ability-strafing-run', 'ui/ability-strafing-run.svg', 48, 48),
-  e('ability-orbital-strike', 'ui/ability-orbital-strike.svg', 48, 48),
-  e('ability-central-reserve', 'ui/ability-central-reserve.svg', 48, 48),
-  e('ability-solar-lance', 'ui/ability-solar-lance.svg', 48, 48),
-  // end towers (P2-13)
-
-  // phase 3 art (P3-10)
-  e('hero-rook-head', 'heroes/rook-head.svg', 96, 96),
-  e('hero-vega-head', 'heroes/vega-head.svg', 96, 96),
-  e('hero-rook-l4', 'heroes/rook-head-l4.svg', 96, 96),
-  e('hero-vega-l4', 'heroes/vega-head-l4.svg', 96, 96),
-  e('hero-rook-l7', 'heroes/rook-head-l7.svg', 96, 96),
-  e('hero-vega-l7', 'heroes/vega-head-l7.svg', 96, 96),
-  e('hero-rook-l10', 'heroes/rook-head-l10.svg', 96, 96),
-  e('hero-vega-l10', 'heroes/vega-head-l10.svg', 96, 96),
-  e('hero-rook', 'heroes/rook-base.svg', 96, 96),
-  e('hero-vega', 'heroes/vega-base.svg', 96, 96),
-  e('hero-rook-portrait', 'heroes/rook-portrait.svg', 96, 96),
-  e('hero-vega-portrait', 'heroes/vega-portrait.svg', 96, 96),
-  e('ability-rally', 'ui/ability-rally.svg', 48, 48),
-  e('ability-airstrike', 'ui/ability-airstrike.svg', 48, 48),
-  e('ability-overload-beam', 'ui/ability-overload-beam.svg', 48, 48),
-  e('ability-orbital-lance', 'ui/ability-orbital-lance.svg', 48, 48),
-  e('drop-spike-strip', 'ui/drop-spike-strip.svg', 48, 48),
-  e('drop-orbital-strike', 'ui/drop-orbital-strike.svg', 48, 48),
-  e('drop-shield-patch', 'ui/drop-shield-patch.svg', 48, 48),
-  e('drop-cash-crate', 'ui/drop-cash-crate.svg', 48, 48),
-  e('world-spike-strip', 'fx/world-spike-strip.svg', 64, 32),
-  e('world-orbital-strike', 'fx/world-orbital-strike.svg', 96, 96),
-  e('world-shield-patch', 'fx/world-shield-patch.svg', 64, 64),
-  e('world-cash-crate', 'fx/world-cash-crate.svg', 48, 48),
-  e('research-kinetic', 'ui/research-kinetic.svg', 48, 48),
-  e('research-ordnance', 'ui/research-ordnance.svg', 48, 48),
-  e('research-tech', 'ui/research-tech.svg', 48, 48),
-  e('research-logistics', 'ui/research-logistics.svg', 48, 48),
-  e('research-node-locked', 'ui/research-node-locked.svg', 64, 64),
-  e('research-node-available', 'ui/research-node-available.svg', 64, 64),
-  e('research-node-owned', 'ui/research-node-owned.svg', 64, 64),
-  e('medal-bronze', 'ui/medal-bronze.svg', 48, 48),
-  e('medal-silver', 'ui/medal-silver.svg', 48, 48),
-  e('medal-gold', 'ui/medal-gold.svg', 48, 48),
-  e('medal-challenge', 'ui/medal-challenge.svg', 48, 48),
-  e('medal-empty', 'ui/medal-empty.svg', 48, 48),
-  e('icon-shard', 'ui/icon-shard.svg', 48, 48),
-  e('icon-xp', 'ui/icon-xp.svg', 48, 48),
-  e('badge-level', 'ui/badge-level.svg', 64, 64),
-  // end phase 3 art (P3-10)
-];
+export { inAtlas, manifest, SVG_RASTER_SCALE, type AssetEntry };
 
 export const manifestKeys: readonly string[] = manifest.map((m) => m.key);
 
-/** Raster scale applied to every SVG on load. */
-export const SVG_RASTER_SCALE = 2;
-
-/** Maps a repo-relative asset path to a URL the bundler serves. */
-const urls = import.meta.glob('../../../assets/svg/**/*.svg', {
+/**
+ * Single-SVG URLs. Production bundles only the map backgrounds (everything else is in the atlas,
+ * which tests/assets/atlas.test.ts keeps current); dev and tests can reach every SVG, so new art
+ * shows up before `npm run atlas`. The DEV branch is dropped from production builds.
+ */
+const bgUrls = import.meta.glob('../../../assets/svg/maps/*.svg', {
   query: '?url',
   import: 'default',
   eager: true,
 }) as Record<string, string>;
+const devUrls: Record<string, string> = import.meta.env.DEV
+  ? (import.meta.glob('../../../assets/svg/**/*.svg', {
+      query: '?url',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>)
+  : {};
+
+/** Maps a repo-relative asset path to a URL the bundler serves, or null when not bundled. */
+export function assetUrlOrNull(path: string): string | null {
+  const url = bgUrls[`../../../${path}`] ?? devUrls[`../../../${path}`];
+  return url === undefined ? null : toLoadableUrl(url);
+}
 
 export function assetUrl(path: string): string {
-  const url = urls[`../../../${path}`];
-  if (url === undefined) throw new Error(`asset not bundled: ${path}`);
-  return toLoadableUrl(url);
+  const url = assetUrlOrNull(path);
+  if (url === null) throw new Error(`asset not bundled: ${path}`);
+  return url;
 }
 
 /**
@@ -238,12 +62,106 @@ export function toLoadableUrl(url: string): string {
   return `data:${meta || 'text/plain'};base64,${btoa(bin)}`;
 }
 
-/** Queue every manifest SVG on the scene's loader (call from `preload`). */
+/** One atlas page as written by tools/build-atlas.ts (Phaser JSON-hash frames). */
+export interface AtlasPage {
+  image: string;
+  width: number;
+  height: number;
+  frames: Record<string, { frame: { x: number; y: number; w: number; h: number } }>;
+}
+
+export interface AtlasFile {
+  version: number;
+  scale: number;
+  hash: string;
+  pages: AtlasPage[];
+}
+
+/** `Phaser.Loader.Events.POST_PROCESS` (a literal so this module stays importable in Node tests). */
+const LOADER_POST_PROCESS = 'postprocess';
+
+export const atlas = atlasJson as unknown as AtlasFile;
+
+/** Texture key of atlas page `i` (the page itself; game code uses the per-frame alias keys). */
+export const atlasPageKey = (i: number): string => `__atlas-${i}`;
+
+const pageUrls = import.meta.glob('../../../assets/atlas/*.png', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+function atlasPageUrl(image: string): string {
+  const url = pageUrls[`../../../assets/atlas/${image}`];
+  if (url === undefined) throw new Error(`atlas page not bundled: ${image}`);
+  return toLoadableUrl(url);
+}
+
+/** Keys found in the atlas JSON (frames that will be aliased after load). */
+export function atlasKeys(file: AtlasFile = atlas): Set<string> {
+  const out = new Set<string>();
+  for (const p of file.pages) for (const k of Object.keys(p.frames)) out.add(k);
+  return out;
+}
+
+/**
+ * Manifest entries that still load as single SVGs: everything outside the atlas (backgrounds)
+ * plus atlas entries missing from a stale atlas JSON. Pure (tested).
+ */
+export function singleSvgEntries(
+  entries: readonly AssetEntry[] = manifest,
+  keys: ReadonlySet<string> = atlasKeys(),
+): AssetEntry[] {
+  return entries.filter((m) => !inAtlas(m) || !keys.has(m.key));
+}
+
+/**
+ * Queue every asset on the scene's loader (call from `preload`): the atlas pages, then single SVGs
+ * for whatever the atlas lacks. Frame aliases are registered on the loader's POST_PROCESS, i.e.
+ * before the scene's `create` runs.
+ */
 export function preloadAll(scene: Phaser.Scene): void {
-  for (const m of manifest) {
-    scene.load.svg(m.key, assetUrl(m.path), {
+  atlas.pages.forEach((p, i) => {
+    if (scene.textures.exists(atlasPageKey(i))) return;
+    scene.load.atlas(atlasPageKey(i), atlasPageUrl(p.image), { frames: p.frames });
+  });
+  for (const m of singleSvgEntries()) {
+    if (scene.textures.exists(m.key)) continue;
+    const url = assetUrlOrNull(m.path);
+    if (url === null) {
+      console.warn(`asset ${m.key} is not in the atlas: run \`npm run atlas\``);
+      continue;
+    }
+    scene.load.svg(m.key, url, {
       width: m.width * SVG_RASTER_SCALE,
       height: m.height * SVG_RASTER_SCALE,
     });
   }
+  scene.load.once(LOADER_POST_PROCESS, () => registerAtlasAliases(scene.textures));
+}
+
+/**
+ * Registers each frame of each loaded atlas page as a texture of its own (key = frame name) that
+ * SHARES the page's TextureSource (same GPU texture, so sprites still batch). The alias has one
+ * frame, `__BASE`, covering the frame's rect, so `add.image(x, y, key)` draws exactly that frame
+ * at the same 2x size the single-SVG load produced. Keys that already exist (a single-SVG load)
+ * are left alone. Idempotent. Do not `textures.remove()` an alias: it would destroy the shared
+ * page source.
+ */
+export function registerAtlasAliases(textures: Phaser.Textures.TextureManager): number {
+  let n = 0;
+  atlas.pages.forEach((p, i) => {
+    const page = textures.exists(atlasPageKey(i)) ? textures.get(atlasPageKey(i)) : null;
+    const source = page?.source[0];
+    if (!page || !source) return;
+    for (const [key, f] of Object.entries(p.frames)) {
+      if (textures.exists(key)) continue;
+      const tex = textures.create(key, [], f.frame.w, f.frame.h);
+      if (!tex) continue;
+      tex.source.push(source);
+      tex.add('__BASE', 0, f.frame.x, f.frame.y, f.frame.w, f.frame.h);
+      n++;
+    }
+  });
+  return n;
 }

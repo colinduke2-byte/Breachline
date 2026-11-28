@@ -52,6 +52,18 @@ export const FEEL = {
   headTurnRate: 24,
 } as const;
 
+/**
+ * Low-tier detection (PLAN §2.5, P4-02): average frame interval over the first seconds of a match;
+ * above `slowFrameMs` (≈ 45 fps) the game suggests Graphics: Low once per session.
+ */
+export const LOW_TIER = {
+  warmupMs: 1500,
+  windowMs: 5000,
+  slowFrameMs: 22,
+  ignoreAboveMs: 250,
+  toast: 'Running slow? Settings → Graphics: Low',
+} as const;
+
 /** Render depths in the play area (the HUD uses 1000+). */
 export const DEPTHS = {
   background: 0,

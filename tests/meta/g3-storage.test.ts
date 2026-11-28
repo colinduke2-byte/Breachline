@@ -91,12 +91,15 @@ describe('G3 F1: a failed read is not a first run', () => {
     await m.flush();
     expect(kv.data.get(PROFILE_KEY)).toBe(stored);
 
-    // Readable again: the stored profile and the session merge (nothing lost), then it is saved.
-    m.commit({ ...m.profile, xp: 100, updatedAt: 2200 });
+    // Readable again: the session's gains (+25 shards, +100 XP since boot) are ADDED to the
+    // stored profile (G3-delta N2), then it is saved.
+    const base = defaultProfile(2000);
+    m.commit({ ...m.profile, xp: base.xp + 100, updatedAt: 2200 });
     await m.flush();
     const now = JSON.parse(kv.data.get(PROFILE_KEY)!) as Profile;
-    expect(now).toMatchObject({ xp: 5000, level: 8, shards: 400 });
-    expect(m.profile).toMatchObject({ xp: 5000, level: 8 });
+    expect(now).toMatchObject({ xp: 5100, shards: 400 + 25 - base.shards });
+    expect(now.level).toBeGreaterThanOrEqual(8);
+    expect(m.profile).toMatchObject({ xp: 5100 });
     expect(m.storageWarning).toBeNull();
   });
 
@@ -219,7 +222,7 @@ describe('G3 F1: a failed read is not a first run', () => {
     expect(JSON.parse(kv.data.get(PROFILE_KEY)!).xp).toBe(7000); // held back
     m.commit({ ...m.profile, updatedAt: 81 });
     await m.flush();
-    // Readable now: merged, so the unread 7000 XP is kept and the session's shards too.
+    // Readable now: the newer primary (7000 XP) plus the session's +599 shards (N2: added).
     expect(JSON.parse(kv.data.get(PROFILE_KEY)!)).toMatchObject({ xp: 7000, shards: 999 });
   });
 });

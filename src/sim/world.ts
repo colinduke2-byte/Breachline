@@ -1880,7 +1880,7 @@ export class World {
    *   hp   = base                                    if base <= 1
    *          max(base, round(base × freeplay hpMul))  otherwise (G2a F3)
    * Freeplay HP scaling (src/sim/rounds.ts) only applies to layers with more than 1 HP (shells
-   * and bosses), the BTD5 model: a 1-HP basic layer stays 1 HP at every round, so the swarm
+   * and bosses), by design: a 1-HP basic layer stays 1 HP at every round, so the swarm
    * never doubles in one step; multi-HP layers grow smoothly (Bulwark 10 → 11 at k = 3, a
    * 200-HP boss → 204 at k = 1). Rounding is half up and never below the authored base.
    */

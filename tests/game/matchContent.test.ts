@@ -24,3 +24,12 @@ describe('buildMatchContent', () => {
     );
   });
 });
+
+describe('stress round unit (P4-02)', () => {
+  it('uses the last non-boss unit type', () => {
+    const c = buildMatchContent(standardContent, { stressUnits: 10 });
+    const id = c.roundSets[0]!.rounds[0]!.groups[0]!.unit;
+    const def = standardContent.units!.find((u) => u.id === id)!;
+    expect(def.boss ?? false).toBe(false);
+  });
+});
