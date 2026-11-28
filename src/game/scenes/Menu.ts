@@ -66,8 +66,31 @@ export class MenuScene extends Phaser.Scene {
         onClick: fn,
       }).setDepth(5);
     btn(380, 110, 'Play', C.green, C.greenDark, () => this.scene.start('MapSelect'));
-    btn(512, 76, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
-    btn(608, 76, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
+    // P3-21: Research sits under Play; Settings and Credits share the next row.
+    btn(512, 76, 'Research', C.orange, C.orangeDark, () => this.scene.start('Research'));
+    const half = (w - 12) / 2;
+    makeButton(this, {
+      x,
+      y: 608,
+      w: half,
+      h: 76,
+      label: 'Settings',
+      fontSize: FS_BIG,
+      fill: C.cyan,
+      shade: C.cyanDark,
+      onClick: () => this.openSettings(),
+    }).setDepth(5);
+    makeButton(this, {
+      x: x + half + 12,
+      y: 608,
+      w: half,
+      h: 76,
+      label: 'Credits',
+      fontSize: FS_BIG,
+      fill: C.grey,
+      shade: 0x5b6577,
+      onClick: () => this.openCredits(),
+    }).setDepth(5);
 
     // P3-01: "Continue match" once the profile has loaded, plus one-shot save notices.
     const token = ++this.createToken;
