@@ -346,3 +346,8 @@
 - **F9:** Refractor carry pinned exactly (shell dies at 13 ticks held: next ramp = 0.5 × 13/30 + 1 tick/rampTime), plus "no target next tick drops the carry to 0" and "two beams, one unit in range: one beam fires, cross-boost 0 (5 per hit, not 10)" in p2-01-behaviors. The F1 snapshot test with a pending command and active aura already exists in g2a-fixes (checked, not duplicated), so no new `g2a-f9-*` file.
 - **Sandbox generator:** `worldConfigFor` already passed `roundGenerator` to every mode (no change to matchContent.ts needed); added the missing test in tests/game/p2-23-match.test.ts (sandbox skip to authored+1 and to 150, then startRound lands on 150). requests.md entry can be marked done by the Orchestrator.
 - **TODOs left:** none. No sim bug found.
+## P3-10: Art for heroes, Support Drops, research, medals (sonnet-builder)
+- 39 new SVGs in `assets/svg/{heroes,ui,fx}`, manifest block `// phase 3 art (P3-10)`. Heroes: `hero-{rook,vega}` (static pad base), `-head` (level 1), `-l4/-l7/-l10` (head variants, face +x, rotate about centre), `-portrait` (96x96).
+- Abilities: `ability-{rally,airstrike,overload-beam,orbital-lance}`. Drops: `drop-*` icons and world sprites `world-{spike-strip,orbital-strike,shield-patch,cash-crate}`. Research: `research-{kinetic,ordnance,tech,logistics}`, `research-node-{locked,available,owned}`. Medals: `medal-{bronze,silver,gold,challenge,empty}` (bronze/silver/gold = Easy/Medium/Hard). `icon-shard`, `icon-xp`, `badge-level` (blank centre for the number).
+- Tests: `tests/assets/p3-10-art.test.ts`. Contact sheet: `docs/art/p3-preview.{html,png}`. All colours are from palette.json.
+- TODO: none. Spike strip is 64x32 drawn horizontally; the renderer rotates it to the track tangent.
