@@ -135,11 +135,11 @@ describe('floating +$N', () => {
     const fx = new Effects(scene, false);
     fx.setWorld(w);
     fx.update(2000);
-    const e = w.events.push('cashChanged');
-    e.cash = 500;
-    e.delta = 120;
-    e.reason = 'economy';
+    const e = w.events.push('towerCash');
     e.towerId = id;
+    e.x = tower.x;
+    e.y = tower.y;
+    e.amount = 120;
     w.events.flush();
     const t = texts.find((x) => x.visible)!;
     expect(t.text).toBe('+$120');

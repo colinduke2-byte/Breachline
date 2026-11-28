@@ -3,10 +3,14 @@ import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '@game/layout';
 import { BootScene } from '@game/scenes/Boot';
 import { GameScene } from '@game/scenes/Game';
 import { HudPreviewScene } from '@game/scenes/HudPreview';
+import { ViewPreviewScene } from './dev/ViewPreview';
 import './pwa';
 
 // `?scene=hud-preview` boots the HUD against the mock port (dev tool).
-const hudPreview = new URLSearchParams(window.location.search).get('scene') === 'hud-preview';
+const sceneParam = new URLSearchParams(window.location.search).get('scene');
+const hudPreview = sceneParam === 'hud-preview';
+// `?scene=view-preview` (P2-22): the render views over hand-placed units, drones and pickups.
+const viewPreview = sceneParam === 'view-preview';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -18,7 +22,7 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: hudPreview ? [HudPreviewScene] : [BootScene, GameScene],
+  scene: hudPreview ? [HudPreviewScene] : viewPreview ? [ViewPreviewScene] : [BootScene, GameScene],
 });
 
 // Exposed for e2e smoke tests and debugging.

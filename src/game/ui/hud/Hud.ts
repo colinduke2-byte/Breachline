@@ -693,6 +693,12 @@ export class Hud {
       g.fillStyle(C.red, 1);
       g.fillRoundedRect(x + 4, y + 4, Math.max(14, (w - 8) * frac), h - 8, 8);
     }
+    // P2-22: one divider per boss generation (fractions of the total HP).
+    g.lineStyle(3, C.ink, 1);
+    for (const seg of b.segments ?? []) {
+      const sx = x + 4 + (w - 8) * seg;
+      g.lineBetween(sx, y + 4, sx, y + h - 4);
+    }
     g.lineStyle(OUTLINE_W, C.ink, 1);
     g.strokeRoundedRect(x, y, w, h, 12);
     c.add(g);

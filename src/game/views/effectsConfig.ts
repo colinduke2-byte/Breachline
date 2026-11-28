@@ -7,8 +7,8 @@ export const JUICE = {
   floatFontPx: 30,
   floatColor: '#ffd84a',
   floatStroke: '#0b1020',
-  /** Cash reasons that float from the tower that earned them (pop cash is far too frequent). */
-  floatReasons: ['economy', 'ability', 'supportDrop'],
+  /** Cash reasons that float from the tower that earned them (pop cash is far too frequent); economy cash floats from `towerCash`. */
+  floatReasons: ['ability', 'supportDrop'],
   /** Muzzle flash on `projectileFired`. */
   muzzleMs: 70,
   muzzlePool: 24,
