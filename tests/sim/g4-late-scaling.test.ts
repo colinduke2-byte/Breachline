@@ -64,6 +64,19 @@ describe('lateScaling data', () => {
     ).toThrow();
   });
 
+  it('rejects a fromRound at or past finalRound', () => {
+    const base = difficulties.find((d) => d.id === 'hard')!;
+    const mk = (fromRound: number) => ({
+      ...base,
+      lateScaling: { ...base.lateScaling!, fromRound },
+    });
+    expect(() => DifficultyDefSchema.parse(mk(base.finalRound))).toThrow();
+    expect(() => DifficultyDefSchema.parse(mk(base.finalRound + 5))).toThrow();
+    expect(DifficultyDefSchema.parse(mk(base.finalRound - 1)).lateScaling?.fromRound).toBe(
+      base.finalRound - 1,
+    );
+  });
+
   it('only Hard has it (Easy and Medium are unchanged)', () => {
     for (const d of difficulties) {
       if (d.id === 'hard') expect(d.lateScaling).toBeDefined();

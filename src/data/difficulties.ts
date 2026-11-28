@@ -32,7 +32,9 @@ export const difficulties: DifficultyDef[] = [
     shardMultiplier: 2,
     roundSet: 'standard',
     // G4-fix-balance-2 (schemas.ts `lateScaling`): from r73, +4% multi-HP layer HP and +2% unit
-    // speed per round (r80: x1.32 / x1.16), no extra pop cash. Starts after r72, where the
+    // speed per round (r80: x1.32 / x1.16), no extra pop cash. HP is rounded per layer, so small
+    // layers move in steps (a 4-HP layer is unchanged until r76); only bosses and big layers follow
+    // the curve smoothly. Starts after r72, where the
     // no-loadout generalist on Dustfall and the default one on Rimeholm are at their limit.
     lateScaling: { fromRound: 72, hpPerRound: 0.04, speedPerRound: 0.02 },
   },

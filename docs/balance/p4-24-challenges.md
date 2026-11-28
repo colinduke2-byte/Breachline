@@ -34,6 +34,26 @@ Reliable (4/4) winners: Nonstop generalist, bulwark; Austerity generalist, eco-r
 Restricted Arsenal, Double Plating and Zero Tolerance are unchanged (see Before: beatable but hard;
 Zero Tolerance won 4/4 by generalist and bulwark; Double Plating only laser-boss 1/4).
 
+## Re-measured on shipped content (G4-fix-verdant F2, content hash `11490303`)
+
+Same command, re-run after the G4 trims, the r73+ Hard ramp and the Verdant lane edit
+(`npm run balance -- --map dustfall-mine --challenge all --loadout default --seeds 4`, 200 matches).
+The tables above predate those passes and are kept for history; this one replaces them.
+
+| challenge | generalist | pulse | missile | eco | arc | laser | drone | naive | scatter | bulwark |
+|---|---|---|---|---|---|---|---|---|---|---|
+| restricted-arsenal | 1/4 | r17-23 | 1/4 | 1/4 | 1/4 | 2/4 | 1/4 | r15-22 | 2/4 | 2/4 |
+| double-plating | r16-18 | r22-23 | r11 | r12-13 | r14-18 | r38-60 | r12-13 | r16-17 | r17-20 | r23-25 |
+| nonstop | WIN | r23-25 | r9 | r14-15 | r17-41 | r23-67 | r14 | r17-26 | r40-41 | WIN |
+| zero-tolerance | 2/4 (loss r18) | r20-22 | r17-26 | r11 | r11-17 | r22 | r11-12 | r13-22 | r13-14 | 3/4 (loss r60) |
+| austerity | WIN | r26 | r54 | WIN | r40 | r67-72 | r15-35 | r26 | r40 | r42-80 (0/4) |
+
+- All three Hard challenges are still winnable: Nonstop (generalist, bulwark 4/4), Zero Tolerance
+  (bulwark 3/4, generalist 2/4), Austerity (generalist, eco-rush 4/4). No tuning was done.
+- Zero Tolerance is now 3/4 for bulwark and 2/4 for generalist (was 4/4 for both). The losses come
+  before r73 (r18 and r60), so they are from the research and hero trims, not the late ramp.
+- Double Plating is unchanged: only laser-boss wins, and not reliably (best r60).
+
 ## Finding: fractional `unitHpMul` is a cliff
 
 HP is `ceil(hp * mul)`, and most early units have 1 HP, so any multiplier above 1 turns them into 2 HP.

@@ -583,3 +583,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Diagnostic on Verdant Hard, default generalist (runner already reports leaks/lives per round): 16/16 seeds WIN 100% with zero leaks. Same with Rook Airstrike off, Rally off, own attack ~0, all three off, `--hero none`, `--research none`, both none, and loadout `none`.
 - So Rook is not the cover under the shipped r73+ late scaling (the earlier "hero gives cover" finding came from the experimental fromRound 50 scaling). No Rook value can make the generalist leak here. rook.ts is unchanged.
 - TODO for Orchestrator: the Verdant Hard generalist gap needs a map or round lever (e.g. Verdant hard roundPressure plus a matching income cut), or the target should be waived for Verdant. Not a Rook lever.
+
+## G4-fix-verdant (sonnet-builder): F1-F3
+- F1: Verdant lane tail edited exactly as Fable specified (3 points instead of 5, lane ~3,020 px, one self-crossing; p2-11 test updated to 1). Background regenerated, atlas rebuilt. Full matrix docs/balance/g4-after-3.md (hash 11490303): Verdant Hard `none` generalist 4/4 at 73/72/63/100 lives, eco-rush 4/4; all g4-after-2 targets hold, same 3 Rimeholm misses. `default` generalist on Verdant Hard still 100% (no leaks).
+- F2: Hard Challenges re-measured (p4-24-challenges.md): all three still winnable, Zero Tolerance bulwark 3/4 and generalist 2/4. No tuning.
+- F3: lateScaling comments note per-layer HP rounding; DifficultyDefSchema rejects `lateScaling.fromRound >= finalRound` (test added).
+- Outside owned dirs: src/game/matchContent.ts now drops `lateScaling` when a dev finalRound cap goes at or below fromRound (the new refinement otherwise broke 5 test files). Orchestrator to review.

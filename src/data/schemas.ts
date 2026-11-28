@@ -1163,35 +1163,44 @@ export const ResearchNodeDefSchema = z.object({
 export type ResearchNodeDef = z.infer<typeof ResearchNodeDefSchema>;
 export type ResearchNodeDefInput = z.input<typeof ResearchNodeDefSchema>;
 
-export const DifficultyDefSchema = z.object({
-  id: IdSchema,
-  name: z.string().min(1),
-  lives: Int.min(1),
-  startCash: NonNegInt,
-  priceMultiplier: z.number().positive(),
-  finalRound: Int.min(1),
-  shardMultiplier: Multiplier,
-  roundSet: IdSchema,
-  /**
-   * G4-fix-balance-2. Optional late-round scaling for this difficulty, in every mode: for
-   * rounds past `fromRound`, with k = min(round, finalRound) − fromRound,
-   *   layer HP × (1 + hpPerRound × k)   (multi-HP layers only, like freeplay HP scaling)
-   *   unit speed × (1 + speedPerRound × k)
-   *   pop cash × popCashMul (default 1) for every round past `fromRound` (like the late income
-   *   drop of the genre; freeplay's `popIncomeMul` multiplies on top past its drop round)
-   * HP and speed add pressure without adding income (raising a round's RBE pays for itself).
-   * k stops growing at `finalRound`; freeplay scaling adds on top of it
-   * (src/sim/rounds.ts `roundScaling`). Absent = no late scaling (pre-G4 content).
-   */
-  lateScaling: z
-    .object({
-      fromRound: Int.min(1),
-      hpPerRound: z.number().min(0),
-      speedPerRound: z.number().min(0),
-      popCashMul: z.number().positive().max(1).optional(),
-    })
-    .optional(),
-});
+export const DifficultyDefSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string().min(1),
+    lives: Int.min(1),
+    startCash: NonNegInt,
+    priceMultiplier: z.number().positive(),
+    finalRound: Int.min(1),
+    shardMultiplier: Multiplier,
+    roundSet: IdSchema,
+    /**
+     * G4-fix-balance-2. Optional late-round scaling for this difficulty, in every mode: for
+     * rounds past `fromRound`, with k = min(round, finalRound) − fromRound,
+     *   layer HP × (1 + hpPerRound × k)   (multi-HP layers only, like freeplay HP scaling)
+     *     Layer HP is rounded per layer (round(base × hpMul)), so small layers move in steps: a 4-HP
+     *     layer is unchanged until hpMul reaches 1.125 and only large layers and bosses follow the
+     *     stated curve smoothly.
+     *   unit speed × (1 + speedPerRound × k)
+     *   pop cash × popCashMul (default 1) for every round past `fromRound` (like the late income
+     *   drop of the genre; freeplay's `popIncomeMul` multiplies on top past its drop round)
+     * HP and speed add pressure without adding income (raising a round's RBE pays for itself).
+     * k stops growing at `finalRound`; freeplay scaling adds on top of it
+     * (src/sim/rounds.ts `roundScaling`). Absent = no late scaling (pre-G4 content).
+     */
+    lateScaling: z
+      .object({
+        fromRound: Int.min(1),
+        hpPerRound: z.number().min(0),
+        speedPerRound: z.number().min(0),
+        popCashMul: z.number().positive().max(1).optional(),
+      })
+      .optional(),
+  })
+  .refine((d) => d.lateScaling === undefined || d.lateScaling.fromRound < d.finalRound, {
+    message:
+      'lateScaling.fromRound must be below finalRound (it would never apply outside freeplay)',
+    path: ['lateScaling', 'fromRound'],
+  });
 export type DifficultyDef = z.infer<typeof DifficultyDefSchema>;
 
 /** Global balance rules (PLAN §1.2, §1.4). One object for the whole game. */
