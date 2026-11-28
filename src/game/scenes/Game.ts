@@ -58,6 +58,8 @@ export interface GameTestHook {
   confirmButton(): Point | null;
   /** P3-01: the latest match-end summary (null until a win / loss). */
   matchSummary(): MatchEndSummary | null;
+  /** G3 F6: the current music mode ('game' | 'boss' | ...), null when silent. */
+  musicMode(): string | null;
 }
 
 /**
@@ -318,6 +320,7 @@ export class GameScene extends Phaser.Scene {
         return { x: x + 6 + s / 2, y: y + s / 2 };
       },
       matchSummary: () => this.matchSummary,
+      musicMode: () => this.audio.musicMode,
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -415,7 +418,10 @@ export class GameScene extends Phaser.Scene {
         const picks = list.map((t) => ({
           x: t.state.x,
           y: t.state.y,
-          footprint: this.port.world.content.towers.get(t.state.type)?.def.footprint ?? 20,
+          footprint:
+            this.port.world.content.towers.get(t.state.type)?.def.footprint ??
+            this.port.world.content.heroes.get(t.state.type)?.footprint ?? // G3 F5
+            20,
         }));
         const i = pickTower(picks, p.x, p.y, FEEL.selectSlop, FEEL.selectMinRadius);
         this.port.selectTower(i >= 0 ? (list[i]?.state.id ?? null) : null);

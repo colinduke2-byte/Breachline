@@ -177,8 +177,12 @@ for (const plan of PLANS) {
       );
       expect(bar.hp).toBeGreaterThan(0);
       expect(bar.maxHp).toBeGreaterThanOrEqual(bar.hp);
-      // TODO(P3-00 N4): the boss music mode ('boss') cannot be asserted yet: GameTestHook has no
-      // audio handle. See docs/requests.md "GameTestHook: expose the audio manager".
+      // G3 F6: the boss track is playing while the boss is alive.
+      const music = await page.evaluate(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        () => (window as any).__breachlineTest.musicMode() as string | null,
+      );
+      expect(music).toBe('boss');
     }
     await press(); // 2x
     await press(); // 3x

@@ -25,7 +25,9 @@ import {
   damageTypeLabel,
   dropCountLabel,
   heroXpText,
+  shopCardRects,
   shopDisplayOrder,
+  type ShopRect,
   spreadBadgeGap,
   deltaTone,
   formatCash,
@@ -91,6 +93,8 @@ const BOTTOM_Y = 770;
 const CARD_W = 93;
 const CARD_H = 180;
 const CARD_GAP = 8;
+const HERO_ROW_H = 96; // F5: the hero card is a full-width row above the 3-column grid
+const CARD_WIDE_MIN = 150;
 const CONFIRM_SIZE = 56;
 
 type Container = Phaser.GameObjects.Container;
@@ -297,54 +301,67 @@ export class Hud {
   private renderShop(vm: Readonly<UiViewModel>): void {
     const c = this.midC;
     const s = this.scene;
-    shopDisplayOrder(vm.shop).forEach((item, i) => {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const x = PAD + col * (CARD_W + CARD_GAP);
-      const y = MID_Y + row * (CARD_H + CARD_GAP);
+    const order = shopDisplayOrder(vm.shop);
+    const rects = shopCardRects(order, {
+      x: PAD,
+      y: MID_Y,
+      innerW: INNER_W,
+      midBottom: MID_BOTTOM,
+      cardW: CARD_W,
+      cardH: CARD_H,
+      gap: CARD_GAP,
+      heroH: HERO_ROW_H,
+    });
+    order.forEach((item, i) => {
+      const r = rects[i] as ShopRect;
+      const { x, y, w: cw, h: ch } = r;
       const card = s.add.container(x, y);
       const g = s.add.graphics();
       const active = vm.placing === item.defId;
-      roundedBox(g, 0, 0, CARD_W, CARD_H, C.panelFill, 14, active ? C.orange : C.ink);
+      roundedBox(g, 0, 0, cw, ch, C.panelFill, 14, active ? C.orange : C.ink);
       if (active) {
         g.lineStyle(OUTLINE_W + 1, C.orange, 1);
-        g.strokeRoundedRect(1, 1, CARD_W - 2, CARD_H - 2, 14);
+        g.strokeRoundedRect(1, 1, cw - 2, ch - 2, 14);
       } else if (!item.locked && item.affordable) {
         g.lineStyle(2, C.cyan, 1);
-        g.strokeRoundedRect(3, 3, CARD_W - 6, CARD_H - 6, 12);
+        g.strokeRoundedRect(3, 3, cw - 6, ch - 6, 12);
       }
       card.add(g);
       const hero = item.isHero === true;
       if (hero && !active) {
         g.lineStyle(OUTLINE_W, C.yellow, 1); // P3-33: gold frame marks the hero card
-        g.strokeRoundedRect(1.5, 1.5, CARD_W - 3, CARD_H - 3, 13);
+        g.strokeRoundedRect(1.5, 1.5, cw - 3, ch - 3, 13);
       }
+      const wide = hero && cw > CARD_WIDE_MIN;
       const icon = makeIcon(s, item.iconKey, hero ? 60 : 52, item.locked || !item.affordable);
-      icon.setPosition(CARD_W / 2 + (hero ? 0 : 6), hero ? 58 : 46);
+      icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : hero ? 58 : 46);
       card.add(icon);
-      if (hero) card.add(this.heroTag(CARD_W / 2, 4));
+      // Hero: full-width row, icon left, name (wrapped, never clipped) and cost on the right.
+      if (hero) card.add(this.heroTag(wide ? 50 : cw / 2, 4));
+      const nameX = wide ? 100 + (cw - 100) / 2 : cw / 2;
+      const nameW = wide ? cw - 100 - 8 : cw - 6;
       const name = s.add
-        .text(CARD_W / 2, hero ? 90 : 78, item.name, {
+        .text(nameX, wide ? 6 : hero ? 90 : 78, item.name, {
           ...textStyle(FS_BODY, T.white),
           align: 'center',
-          wordWrap: { width: CARD_W - 6 },
+          wordWrap: { width: nameW },
         })
         .setOrigin(0.5, 0)
         .setMaxLines(2);
       card.add(name);
       if (item.locked) {
-        card.add(this.padlock(CARD_W - 20, 20));
+        card.add(this.padlock(cw - 20, 20));
         card.add(
           s.add
-            .text(CARD_W / 2, CARD_H - 18, item.lockLabel ?? 'Locked', textStyle(FS_BODY, T.orange))
+            .text(nameX, ch - 18, item.lockLabel ?? 'Locked', textStyle(FS_BODY, T.orange))
             .setOrigin(0.5),
         );
       } else {
         card.add(
           s.add
             .text(
-              CARD_W / 2,
-              CARD_H - 18,
+              nameX,
+              ch - 18,
               formatCash(item.cost),
               textStyle(FS_BODY, item.affordable ? T.yellow : T.red),
             )
@@ -355,7 +372,7 @@ export class Hud {
         }
       }
       if (item.locked || !item.affordable) card.setAlpha(0.6);
-      const hit = s.add.rectangle(CARD_W / 2, CARD_H / 2, CARD_W, CARD_H, 0xffffff, 0.001);
+      const hit = s.add.rectangle(cw / 2, ch / 2, cw, ch, 0xffffff, 0.001);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () =>
         active ? this.port.cancelPlacement() : this.port.beginPlacement(item.defId),
