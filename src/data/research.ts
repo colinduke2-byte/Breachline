@@ -104,7 +104,7 @@ const nodes = [
     branch: 'ordnance',
     cost: 1,
     requires: ['ordnance-1'],
-    effects: [buff('ordnance-3', ['drone-bay'], { mul: { rate: 1.05 } })],
+    effects: [buff('ordnance-3', ['drone-bay'], { mul: { rate: 1.03 } })],
   },
   {
     id: 'ordnance-4',

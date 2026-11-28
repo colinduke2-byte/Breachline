@@ -494,3 +494,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Result: Scatter bot wins Verdant Medium 4/4 (74% lives, Scatter 16% of damage) and Easy on Dustfall/Verdant; loses Dustfall/Rimeholm Medium (r40-42, r32-40). Before: no Scatter win above Easy.
 - No change to `scatter.ts` numbers (card condition met), so p2-25 test untouched. Report: `docs/balance/p4-20-scatter.md`.
 - TODO none. Note: registry order changed the default bot count to 9 (naive no longer last).
+## P4-22: Drone Bay + research tuning (sonnet-builder)
+- **Drone Bay (numbers only):** Gunship interval x0.5 -> x0.85; Spectre Swarm 6000 -> 8000, 6 -> 4 drones, +80 speed; Strafing Run damage 3 -> 2, cooldown 45; Orbital cooldown 60; research ordnance-3 rate x1.03. Heroes unchanged (Rook 2%, Vega 15-17% of damage).
+- **Result (Hard, default loadout, 4 seeds):** drone-air went from 3/4 (Dustfall) and 4/4 (Verdant) wins with Drone 83% to 1/4 on both; pooled Drone share in winning runs 60% -> 36%. Still wins Medium 4/4 on both maps. Generalist unchanged. Report: docs/balance/p4-22-drone.md. Test: tests/sim/p2-20-drone-p4-tuning.test.ts.
+- **TODO/caveat:** the lone remaining drone-air win per map is still ~82% Drone; Dustfall seed 4 now dies r23. Not further nerfed to avoid breaking early game.
