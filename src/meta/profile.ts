@@ -4,7 +4,7 @@
  *
  * Migrations: `PROFILE_MIGRATIONS[v]` turns a version-v object into version v + 1. `migrateProfile`
  * chains them up to `PROFILE_VERSION`, then validates with `ProfileSchema`. To change the format:
- * 1. bump `PROFILE_VERSION` in schema.ts and edit `ProfileSchema`;
+ * 1. bump `PROFILE_VERSION` and edit `ProfileSchema` (src/data/schemas.ts);
  * 2. add `PROFILE_MIGRATIONS[old]` that fills/renames fields;
  * 3. add a fixture of the old shape to tests/meta/profile.test.ts.
  */
@@ -133,6 +133,8 @@ const maxRecord = (
  * - research: the list of the profile with more XP (ties → incoming), since the union could
  *   exceed the points available.
  * - settings: the local device's (volumes and graphics are per device).
+ * - paidAwards (G3 F4): union.
+ * Generous by design (friends-only game, G3 F4 decision): see docs/PLAYTEST.md.
  */
 export function mergeProfiles(local: Profile, incoming: Profile, now: number): Profile {
   const medals: Profile['medals'] = { ...local.medals };
@@ -156,5 +158,9 @@ export function mergeProfiles(local: Profile, incoming: Profile, now: number): P
     supportDrops: maxRecord(local.supportDrops, incoming.supportDrops),
     settings: local.settings,
     stats,
+    // G3 F4: awards paid on either side stay paid
+    ...(local.paidAwards || incoming.paidAwards
+      ? { paidAwards: [...new Set([...(local.paidAwards ?? []), ...(incoming.paidAwards ?? [])])] }
+      : {}),
   });
 }

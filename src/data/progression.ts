@@ -1,6 +1,6 @@
 /**
  * Meta progression tuning (PLAN §1.7). NUMBERS ONLY: the math is in `src/meta/progression.ts`,
- * the zod schema is `ProgressionSchema` in `src/meta/schema.ts` (validated in
+ * the zod schema is `ProgressionSchema` in `src/data/schemas.ts` (validated in
  * tests/meta/progression.test.ts). First-pass values; the Phase 4 balance runner owns the final ones.
  *
  * What is NOT here (single source of truth elsewhere):

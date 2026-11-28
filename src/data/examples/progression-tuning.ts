@@ -4,7 +4,7 @@
  * The real table is `src/data/progression.ts`. This file shows a VARIANT built by spreading it,
  * which is the pattern for dev/QA tables and for the Phase 4 balance runner's experiments:
  * change only the numbers you are tuning, keep the shape. Validate with
- * `ProgressionSchema.parse(...)` (src/meta/schema.ts); tests/meta/fixtures.test.ts does.
+ * `ProgressionSchema.parse(...)` (src/data/schemas.ts); tests/meta/fixtures.test.ts does.
  *
  * Rules the schema enforces:
  * - `levelXp` has exactly `maxLevel - 1` strictly increasing entries (total XP to reach 2..max).

@@ -16,3 +16,19 @@ Per docs/reviews/G3.md:
   - remove the BTD-naming comment at `schemas.ts:729`
   - "starting a new match replaces a saved one" must ask for confirmation first (a Game-scene start hook with a simple confirm, or block at MapSelect with a dialog if Continue exists; coordinate: the Sonnet card owns MapSelect, so expose a `meta.hasSavedMatch()` helper and note it)
 `npm run check` and `npm run build` green; e2e for meta/loadout specs (`PW_CHANNEL=chrome`, unique PW_PORT). Changelog. Commit on `g3/opus`.
+
+## Result (opus-engineer, 2026-11-27)
+Contracts touched (all additive, no `SNAPSHOT_VERSION` / `MATCH_SAVE_VERSION` / `PROFILE_VERSION` bump, golden unchanged, no sim edit). Flag for the delta review:
+- `KvStore` (src/meta/kv.ts): new required members `read(key): Promise<KvRead>` (`found` / `missing` / `error`) and `setMany(entries)` (IndexedDB: one transaction). `get` kept (convenience). New `openMirrorStore(primary, env)`. IndexedDB store reopens the connection once and retries a failed op.
+- `MetaService`: `hasSavedMatch()`, `storageWarning` (persistent line or null), `retryStorage()`, option `mirror`; `STORAGE_NOTICE` texts. Notices now include the memory-backend notice.
+- Persisted formats (optional fields): `Profile.paidAwards?: string[]` (award idempotency tokens, capped 16, union on merge); `MatchSave.matchId?`; `MatchSaveConfig.heroId?: string | null`, `drops?`; `MetaWorldInputs.hero?: string | null` (all in the zod shape). `checkMatchSave` now returns the PARSED value.
+- `MatchEndSummary.alreadyPaid?: true` (a replayed award; `awarded` false).
+- `MatchSession`: chained Nonstop round ends are saved mid-round; `matchId` option/field; exports `awardToken`, `newMatchId`, `PAID_AWARDS_KEPT`.
+- src/game/matchContent.ts: `LoadoutInputs` removed (use `MetaWorldInputs`); `matchConfigFromSave(config, inputs?)` returns `heroId` / `drops` (fallbacks for pre-G3 saves); new `saveConfigOf(cfg)`.
+- src/data/schemas.ts: `ProgressionSchema`, `SettingsSchema` (+ `SettingsData`), `PROFILE_VERSION`, `MedalRecordSchema`, `ProfileStatsSchema`, `ProfileSchema` moved here; src/meta/schema.ts re-exports; `sanitizeSettings` / `DEFAULT_SETTINGS` now derive from `SettingsSchema` (same behaviour, tested).
+
+Follow-ups for other owners (docs/requests.md is owned by the Sonnet card this wave, so listed here):
+- MapSelect / Loadout (Sonnet): confirm "Replace your saved match?" before Start when `meta.hasSavedMatch()`.
+- Menu (Sonnet, optional): show `meta.storageWarning` as a persistent line (today it appears once via `takeNotices`).
+- Match-end card (Sonnet, optional): `summary.alreadyPaid` -> "Rewards already received" instead of "Sandbox: no rewards".
+- tests/e2e/p3-34-loadout.spec.ts `seedProfile` now writes `updatedAt: Date.now()` (a seed older than the mirrored first-boot default loses, by design).

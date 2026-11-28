@@ -9,7 +9,7 @@ import { MATCH_DISCARD_TEXT, restoreMatch, type MatchProgress } from '@meta/matc
 import type { MatchEndSummary } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
-import { worldInputsFor } from '@meta/worldInputs';
+import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
 import { DEPTHS, FEEL, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
@@ -19,9 +19,9 @@ import {
   buildMatchContent,
   matchConfigFromParams,
   matchConfigFromSave,
+  saveConfigOf,
   withLoadoutInputs,
   worldConfigFor,
-  type LoadoutInputs,
   type MatchConfig,
 } from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
@@ -134,7 +134,8 @@ export class GameScene extends Phaser.Scene {
     // P3-01 resume: the saved config wins over menu/query picks.
     const save = this.resume ? meta.matchSave : null;
     let config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
-    if (save) config = matchConfigFromSave(save.config); // P3-34: includes the challenge
+    // P3-34: includes the challenge; G3 F3: and the Loadout (Restart keeps hero + drops)
+    if (save) config = matchConfigFromSave(save.config, save.inputs);
     const content = buildMatchContent(standardContent, {
       finalRound: MATCH.finalRound,
       stressUnits: stress,
@@ -148,21 +149,24 @@ export class GameScene extends Phaser.Scene {
     // P3-01: each world is either the resumed save (first world only) or a new match whose
     // inputs come from the profile (unlocks, tower XP, research, Support Drops).
     let pendingResume = save && save.config.mode === config.mode ? save : null;
-    let inputs: LoadoutInputs = {};
+    let inputs: MetaWorldInputs = {};
     let progress: MatchProgress | undefined;
+    let matchId: string | undefined; // G3 F4: kept across a resume, new on Restart
     let discardText: string | null = null;
-    const makeWorld = (inp: LoadoutInputs, s: number): World =>
+    const makeWorld = (inp: MetaWorldInputs, s: number): World =>
       createWorld(worldConfigFor(content, config, inp), s);
     const nextWorld = (): World => {
       progress = undefined;
+      matchId = undefined;
       if (pendingResume) {
         const sv = pendingResume;
         pendingResume = null;
-        const saved: LoadoutInputs = { hero: null, ...sv.inputs }; // pre-Loadout saves: no hero
+        const saved: MetaWorldInputs = { hero: null, ...sv.inputs }; // pre-Loadout saves: no hero
         const r = restoreMatch(sv, (s) => makeWorld(saved, s));
         if (r.ok) {
           inputs = saved;
           progress = sv.progress;
+          matchId = sv.matchId;
           return r.world;
         }
         meta.clearMatch();
@@ -244,13 +248,9 @@ export class GameScene extends Phaser.Scene {
         this.session?.detach();
         this.matchSummary = null;
         this.session = new MatchSession(meta, {
-          config: {
-            mapId: config.mapId,
-            difficultyId: config.difficultyId,
-            mode: config.mode,
-            ...(config.challengeId !== undefined ? { challengeId: config.challengeId } : {}),
-          },
+          config: saveConfigOf(config), // G3 F3: with the Loadout pick
           inputs,
+          ...(matchId !== undefined ? { matchId } : {}),
           autosave: config.mode !== 'sandbox' && stress === 0,
           ...(progress ? { progress } : {}),
           onSummary: (sum) => (this.matchSummary = sum),

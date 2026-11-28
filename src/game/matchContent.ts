@@ -12,6 +12,7 @@
 import { createRoundGenerator } from '@data/roundgen';
 import type { GameContent, GameContentInput, RoundDef } from '@data/schemas';
 import { loadContent } from '@data/validate';
+import type { MatchSaveConfig } from '@meta/matchSave';
 import type { MetaWorldInputs } from '@meta/worldInputs';
 import type { GameMode, WorldConfig } from '@sim/world';
 
@@ -30,20 +31,17 @@ export interface MatchConfig {
   drops?: Record<string, number>;
 }
 
-/** Meta inputs plus the Loadout's hero pick; `hero` is a `WorldConfig` field, so it flows through `extra`. */
-export type LoadoutInputs = MetaWorldInputs & { hero?: string | null };
-
 /**
  * Applies the Loadout to the profile's world inputs: the Support Drops brought (never more than
- * owned) and the hero pick (old saves have none: the restore path adds `hero: null`). Sandbox inputs stay `{}`. TODO(P3-34): the hero rides in the saved
- * `inputs` (the save keeps raw JSON); see docs/requests.md for a typed field.
+ * owned) and the hero pick (`MetaWorldInputs.hero`, stored in the match save). Sandbox inputs
+ * stay `{}`.
  */
 export function withLoadoutInputs(
   inputs: Readonly<MetaWorldInputs>,
   cfg: Readonly<MatchConfig>,
-): LoadoutInputs {
+): MetaWorldInputs {
   if (cfg.mode === 'sandbox') return { ...inputs };
-  const out: LoadoutInputs = { ...inputs };
+  const out: MetaWorldInputs = { ...inputs };
   if (cfg.drops && inputs.supportDropInventory) {
     const inv: Record<string, number> = {};
     for (const [id, owned] of Object.entries(inputs.supportDropInventory)) {
@@ -57,18 +55,38 @@ export function withLoadoutInputs(
   return out;
 }
 
-/** A saved match's config back into a `MatchConfig` (the hero comes from the saved inputs). */
-export function matchConfigFromSave(c: {
-  mapId: string;
-  difficultyId: string;
-  mode: MatchMode;
-  challengeId?: string;
-}): MatchConfig {
+/**
+ * A saved match's config back into a `MatchConfig`, Loadout included (G3 F3), so Restart after
+ * Continue starts the same hero and drops. Saves written before G3 have no `heroId` / `drops` in
+ * the config: the hero falls back to the saved `inputs.hero` (none = No hero) and the drops to the
+ * saved inventory (which is exactly what was brought).
+ */
+export function matchConfigFromSave(
+  c: MatchSaveConfig,
+  inputs: Readonly<MetaWorldInputs> = {},
+): MatchConfig {
+  const drops = c.drops ?? inputs.supportDropInventory;
   return {
     mapId: c.mapId,
     difficultyId: c.difficultyId,
     mode: c.mode,
     ...(c.challengeId !== undefined ? { challengeId: c.challengeId } : {}),
+    ...(c.mode !== 'sandbox'
+      ? { heroId: c.heroId !== undefined ? c.heroId : (inputs.hero ?? null) }
+      : {}),
+    ...(c.mode !== 'sandbox' && drops ? { drops: { ...drops } } : {}),
+  };
+}
+
+/** The part of a `MatchConfig` stored in a match save (`MatchSaveConfig`). JSON-safe. */
+export function saveConfigOf(cfg: Readonly<MatchConfig>): MatchSaveConfig {
+  return {
+    mapId: cfg.mapId,
+    difficultyId: cfg.difficultyId,
+    mode: cfg.mode,
+    ...(cfg.challengeId !== undefined ? { challengeId: cfg.challengeId } : {}),
+    ...(cfg.heroId !== undefined ? { heroId: cfg.heroId } : {}),
+    ...(cfg.drops !== undefined ? { drops: { ...cfg.drops } } : {}),
   };
 }
 
