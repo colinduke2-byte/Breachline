@@ -498,3 +498,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **Drone Bay (numbers only):** Gunship interval x0.5 -> x0.85; Spectre Swarm 6000 -> 8000, 6 -> 4 drones, +80 speed; Strafing Run damage 3 -> 2, cooldown 45; Orbital cooldown 60; research ordnance-3 rate x1.03. Heroes unchanged (Rook 2%, Vega 15-17% of damage).
 - **Result (Hard, default loadout, 4 seeds):** drone-air went from 3/4 (Dustfall) and 4/4 (Verdant) wins with Drone 83% to 1/4 on both; pooled Drone share in winning runs 60% -> 36%. Still wins Medium 4/4 on both maps. Generalist unchanged. Report: docs/balance/p4-22-drone.md. Test: tests/sim/p2-20-drone-p4-tuning.test.ts.
 - **TODO/caveat:** the lone remaining drone-air win per map is still ~82% Drone; Dustfall seed 4 now dies r23. Not further nerfed to avoid breaking early game.
+## P4-23: Art polish (sonnet-builder)
+- Added 6 original SVGs and manifest keys (`// P4-23` block): `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance`, `fx-cryo-pulse`, `tower-drone-gunship`.
+- Wired: Cryo burst -> `fx-cryo-pulse`, Drone A3 Gunship sets `behaviors.main.visualKey` to `tower-drone-gunship` (Spectre Swarm inherits). Numbers untouched.
+- NOT wired (blocked, see docs/requests.md): `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance`. Any new `proj-*` key in tower data must be in `src/audio/soundMap.ts` (tests/audio/g2b-audio.test.ts) and the p2-27 test pins the bomblet key; both outside my ownership.
+- Test: tests/assets/p4-23-art.test.ts. Contact sheet: docs/art/p4-23-preview.png (docs/art/p4-23-preview.html is an unused browser variant; the PNG was composed with sharp since Playwright's chromium was missing).
+- TODO: the four keys above. Renderer must scale `fx-cryo-pulse` (96px) to the burst radius if it does not already.
