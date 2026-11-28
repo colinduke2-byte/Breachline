@@ -114,3 +114,5 @@ Template:
 
 ## 2026-11-28 · Orchestrator · flaky test
 - tests/audio/g2b-audio.test.ts 'every new preset exists, renders…' times out under heavy CPU load (parallel balance runs). Raise its timeout. **Status:** open
+## P4-21 (sonnet-builder): per-map or per-difficulty round pressure
+- Rimeholm Easy stays at 4/8 bots (needs 5) and Dustfall Hard generalist is borderline. Rounds are shared by every map and the late ease affects Medium too. A `pressureMultiplier` (or `rbeMultiplier`) on `MapDef` and/or `DifficultyDef`, applied by the sim when spawning, would let Rimeholm and Hard be tuned alone. Needs a schemas.ts and sim change (Opus).
