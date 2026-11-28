@@ -1,6 +1,7 @@
 /**
- * In-progress match saves (PLAN §2.6 "a closed tab resumes"). One slot: the latest build-phase
- * snapshot of the current match, written at every round end.
+ * In-progress match saves (PLAN §2.6 "a closed tab resumes"). One slot: the latest round-end
+ * snapshot of the current match (build phase; in Nonstop the chained round that already started,
+ * restored paused), written at every round end.
  *
  * A save holds everything needed to rebuild the identical world:
  *   createWorld(worldConfigFor(content, save.config, save.inputs), save.snapshot.seed)
@@ -13,12 +14,13 @@
  * whose snapshot is from another version, or from other content (`contentHash`), is discarded
  * with a notice (`MATCH_DISCARD_TEXT`), never a crash.
  */
-import { z } from 'zod';
+import { MATCH_SAVE_VERSION, MatchSaveSchema } from '@data/schemas';
 import { SNAPSHOT_VERSION } from '@sim/constants';
 import type { GameMode, World, WorldSnapshot } from '@sim/world';
 import type { MetaWorldInputs } from './worldInputs';
 
-export const MATCH_SAVE_VERSION = 1;
+/** The stored shape is `MatchSaveSchema` in src/data/schemas.ts (P4-02, golden rule 2). */
+export { MATCH_SAVE_VERSION, MatchSaveSchema };
 
 export interface MatchSaveConfig {
   mapId: string;
@@ -64,39 +66,6 @@ export interface MatchSave {
   snapshot: WorldSnapshot;
 }
 
-const Count = z.record(z.string(), z.number().int().min(0));
-
-const MatchSaveShape = z.object({
-  version: z.literal(MATCH_SAVE_VERSION),
-  matchId: z.string().min(1).optional(),
-  savedAt: z.number(),
-  config: z.object({
-    mapId: z.string().min(1),
-    difficultyId: z.string().min(1),
-    mode: z.enum(['standard', 'sandbox', 'challenge']),
-    challengeId: z.string().optional(),
-    heroId: z.string().nullable().optional(),
-    drops: Count.optional(),
-  }),
-  label: z.object({ mapName: z.string(), round: z.number().int().min(0) }),
-  inputs: z.object({
-    unlocks: z
-      .object({ unlockAll: z.boolean(), playerLevel: z.number().int(), towerXp: Count })
-      .optional(),
-    research: z.array(z.string()).optional(),
-    supportDropInventory: Count.optional(),
-    hero: z.string().nullable().optional(),
-  }),
-  progress: z.object({
-    awarded: z.boolean(),
-    pops: Count,
-    cash: Count,
-    dropsConsumed: Count,
-  }),
-  // The world snapshot is opaque here: `world.restore` validates it.
-  snapshot: z.looseObject({ v: z.number(), seed: z.number(), contentHash: z.string() }),
-});
-
 export type MatchDiscardReason = 'invalid' | 'outdated' | 'content' | 'restoreFailed';
 
 /** Toast text for a discarded save. */
@@ -112,7 +81,7 @@ export type MatchSaveCheck =
 
 /**
  * Validate a stored save (parsed JSON). Never throws. Returns the PARSED value (G3 F3): every
- * field the game reads must be in `MatchSaveShape`, or it is stripped here. The world snapshot is
+ * field the game reads must be in `MatchSaveSchema`, or it is stripped here. The world snapshot is
  * passed through whole (`world.restore` validates it).
  */
 export function checkMatchSave(raw: unknown): MatchSaveCheck {
@@ -121,7 +90,7 @@ export function checkMatchSave(raw: unknown): MatchSaveCheck {
   if (o.version !== MATCH_SAVE_VERSION) return { ok: false, reason: 'outdated' };
   if (typeof o.snapshot?.v === 'number' && o.snapshot.v !== SNAPSHOT_VERSION)
     return { ok: false, reason: 'outdated' };
-  const p = MatchSaveShape.safeParse(raw);
+  const p = MatchSaveSchema.safeParse(raw);
   if (!p.success) return { ok: false, reason: 'invalid' };
   return { ok: true, save: p.data as unknown as MatchSave };
 }

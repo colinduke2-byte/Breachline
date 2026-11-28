@@ -9,11 +9,13 @@ import type Phaser from 'phaser';
 import { C, FONT, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
 import type { Settings, SettingsStore } from '../../../meta/settings';
-import { SETTINGS_UI as U } from './settingsConfig';
+import { SETTINGS_UI as U, settingsButtonRects } from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
 import type { SaveCodeMeta } from './saveCodeFlow';
 import { closeDialogs } from './saveCodeDialog';
 import { copySaveCode, openImportDialog } from './saveCodeUi';
+import { openHelpPanel, type HelpPanelHandle } from '../help';
+import { setTutorialDone } from '../tutorial/store';
 
 export interface SettingsPanelOptions {
   store: SettingsStore;
@@ -44,6 +46,8 @@ export class SettingsPanel {
   private readonly offStore: () => void;
   /** P3-22: "Quit without saving" asks once before it fires. */
   private confirmingAbandon = false;
+  /** P4-25: the open "How to play" panel, if any (closed with this panel). */
+  private help: HelpPanelHandle | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -72,6 +76,8 @@ export class SettingsPanel {
   }
 
   close(): void {
+    this.help?.close();
+    this.help = null;
     this.confirmingAbandon = false;
     this.dragging = null;
     this.redraws.length = 0;
@@ -165,8 +171,23 @@ export class SettingsPanel {
     this.segmented(root, x0, rowY(2), 'Graphics');
     this.toggle(root, x0, rowY(3), 'Auto-start default', 'autoStart');
     this.toggle(root, x0, rowY(4), 'Unlock all (next match)', 'unlockAll');
+    // P4-25: How to play (both contexts) and Replay tutorial (menu only).
+    this.actionRow(root, x0, rowY(5), 'How to play', 'Open', () => {
+      if (this.help?.isOpen) return;
+      this.help = openHelpPanel(this.scene, { onClose: () => (this.help = null) });
+    });
+    if (this.opts.context === 'menu') {
+      const note = s.add
+        .text(x0 + U.padX, rowY(6) + U.minTouch + 2, '', textStyle(FS_BODY - 4, T.green, false))
+        .setOrigin(0, 0);
+      root.add(note);
+      this.actionRow(root, x0, rowY(6), 'Replay tutorial', 'Replay', () => {
+        setTutorialDone(false);
+        note.setText('The tutorial will show on your next Easy Dustfall game.');
+      });
+    }
 
-    const by = y0 + U.firstRowY + 5 * U.rowH + 14;
+    const by = settingsButtonRects(this.opts.context === 'menu' ? 'menu' : 'pause').primary.y; // P4-30
     const bw = w - U.padX * 2;
     root.add(
       makeButton(s, {
@@ -303,6 +324,31 @@ export class SettingsPanel {
       }),
     );
     root.add(status);
+  }
+
+  /** P4-25: a label on the left and an action button on the right. */
+  private actionRow(
+    root: Container,
+    x0: number,
+    y: number,
+    label: string,
+    action: string,
+    onClick: () => void,
+  ): void {
+    this.label(root, x0, y, label);
+    root.add(
+      makeButton(this.scene, {
+        x: x0 + U.panel.w - U.padX - U.actionW,
+        y,
+        w: U.actionW,
+        h: U.minTouch,
+        label: action,
+        fontSize: FS_BODY + 2,
+        fill: C.orange,
+        shade: C.orangeDark,
+        onClick,
+      }),
+    );
   }
 
   private label(root: Container, x: number, y: number, text: string): void {

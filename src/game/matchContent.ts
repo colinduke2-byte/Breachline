@@ -183,7 +183,10 @@ export function worldConfigFor(
 
 export interface MatchContentOptions {
   finalRound?: 'authored' | 'data' | number;
-  /** Dev only: round 1 becomes `stressUnits` units of the last (strongest) unit type. */
+  /**
+   * Dev only: round 1 becomes `stressUnits` units of the last non-boss unit type (P4-02: the
+   * roster now ends with the bosses, and 1,500 Titans is not a swarm).
+   */
   stressUnits?: number;
 }
 
@@ -198,7 +201,7 @@ export function buildMatchContent(
     const stress = opts.stressUnits ?? 0;
     if (stress <= 0) return set;
     const units = base.units ?? [];
-    const unit = units[units.length - 1]?.id;
+    const unit = [...units].reverse().find((u) => !u.boss)?.id;
     if (!unit) return set;
     const r1: RoundDef = {
       round: 1,
@@ -222,7 +225,13 @@ export function buildMatchContent(
     const set = roundSets.find((s) => s.id === d.roundSet);
     const authored = set ? set.rounds.length : d.finalRound;
     const cap = mode === 'authored' ? authored : Math.max(1, Math.floor(mode));
-    return { ...d, finalRound: Math.min(d.finalRound, cap) };
+    const finalRound = Math.min(d.finalRound, cap);
+    // lateScaling must start below finalRound (schema); a dev cap below it means it never applies.
+    if (d.lateScaling && d.lateScaling.fromRound >= finalRound) {
+      const { lateScaling: _unused, ...rest } = d;
+      return { ...rest, finalRound };
+    }
+    return { ...d, finalRound };
   });
 
   return loadContent({ ...base, roundSets, difficulties }, { partial: true });

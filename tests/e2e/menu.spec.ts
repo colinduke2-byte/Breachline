@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
 
 /**
  * P2-23 menu flow: Menu -> Map select -> Medium Dustfall -> game loads, back navigation, Quit to
@@ -14,7 +15,7 @@ const START = { x: 1355, y: 834 };
 const DUSTFALL = { x: 280, y: 316 };
 const MEDIUM = { x: 800, y: 614 };
 const SANDBOX_MODE = { x: 505, y: 734 };
-const QUIT = { x: 783, y: 675 };
+const QUIT = rectCentre(settingsButtonRects('pause').quit); // P4-30: derived, not hard-coded
 
 async function toPage(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = await page.locator('#game canvas').boundingBox();
@@ -136,6 +137,9 @@ test('menu -> map select -> Medium Dustfall -> game; back; quit to menu; sandbox
   await waitScene(page, 'MapSelect');
   await press(page, touch, SANDBOX_MODE.x, SANDBOX_MODE.y);
   await press(page, touch, START.x, START.y);
+  // P4-11: the match above left a save, so Sandbox asks "Replace your saved match?" -> Replace.
+  await page.waitForTimeout(300);
+  await press(page, touch, 630, 542);
   await waitScene(page, 'Sandbox');
   await waitScene(page, 'Game');
   await expect.poll(async () => (await match(page)).mode, { timeout: 10_000 }).toBe('sandbox');

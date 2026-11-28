@@ -24,10 +24,10 @@ export const challenges = defineChallenges([
   {
     id: 'nonstop',
     name: 'Nonstop',
-    description: 'Rounds start back to back. There is no break between them.',
-    difficulty: 'medium',
+    description: 'Rounds start back to back, and you only have 25 lives.',
+    difficulty: 'hard',
     iconKey: 'medal-challenge',
-    rules: { nonstop: true, forceAutoStart: true },
+    rules: { nonstop: true, forceAutoStart: true, livesOverride: 25 },
   },
   {
     id: 'zero-tolerance',
@@ -40,9 +40,9 @@ export const challenges = defineChallenges([
   {
     id: 'austerity',
     name: 'Austerity',
-    description: 'No economy towers, and nothing can be sold.',
-    difficulty: 'medium',
+    description: 'No economy towers, no hero, and nothing can be sold.',
+    difficulty: 'hard',
     iconKey: 'medal-challenge',
-    rules: { bannedCategories: ['economy'], sellingDisabled: true },
+    rules: { bannedCategories: ['economy'], sellingDisabled: true, heroesDisabled: true },
   },
 ]);

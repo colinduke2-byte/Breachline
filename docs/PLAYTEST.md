@@ -1,21 +1,104 @@
 # Playtesting Breachline
 
-## One-time GitHub setting
+There are two ways to share the game. They are not equivalent:
+
+| | Quick play: Claude artifact | Install and offline: GitHub Pages |
+|---|---|---|
+| Link | https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA | https://colinduke2-byte.github.io/Breachline/ |
+| Status | live | **not live until Pages is enabled** (below) |
+| Add to Home Screen / offline | no (no service worker in a sandboxed frame) | yes |
+| Saves | only if the viewer's frame allows storage (see "Saves in the artifact") | IndexedDB + localStorage, reliable |
+| Updated by | `npm run build:artifact`, then upload `dist-artifact/` | every push to `main` / `wave/*` |
+
+## One-time GitHub setting (enables the Pages link)
 Repo **Settings -> Pages -> Build and deployment -> Source: GitHub Actions**.
-Without this the deploy workflow fails. Branch protection on `wave/*` is not needed, but if
-the `github-pages` environment restricts branches, allow `main` and `wave/**`.
+Until this is set, the "Deploy playtest build" workflow skips its build and deploy jobs and
+shows a notice ("Deploy skipped: GitHub Pages is not enabled") instead of failing. If the
+`github-pages` environment restricts branches, allow `main` and `wave/**`.
 
-## URL
-https://colinduke2-byte.github.io/Breachline/
+Once enabled, every push to `main` or `wave/*` redeploys (latest push wins). Watch the "Deploy
+playtest build" run under the Actions tab; it takes about a minute.
 
-Every push to `main` or `wave/*` redeploys (latest push wins). Watch the "Deploy playtest
-build" run under the Actions tab; it takes about a minute.
+## Artifact build (quick-play link)
+```
+npm run build:artifact
+```
+Builds into `dist-artifact/` with relative URLs (`./`), so it works from whatever sub-path the
+viewer uses, and without the service worker, its registration and the PWA manifest (nothing logs
+an error about a missing `sw.js`). The atlas pages and the lazy Research / Profile chunks load by
+relative URL. The script checks this and prints every file; upload the whole folder
+(`index.html`, `assets/`, `icons/`). `node tools/artifact/serve.ts` serves it locally under
+`/play/artifact/`, plus two sandboxed-iframe host pages (`/host-sandboxed.html`,
+`/host-same-origin.html`). `tests/e2e/artifact-smoke.spec.ts` tests all three.
+
+### Saves in the artifact
+Whether progress persists depends on the sandbox flags of the viewer's frame (tested in
+`tests/e2e/artifact-smoke.spec.ts`, Chrome):
+- `sandbox="allow-scripts"` (no `allow-same-origin`): `localStorage` and `indexedDB` both throw
+  `SecurityError`. The game still boots and plays, keeps progress in memory for the session, and
+  the menu shows "Progress can't be saved in this browser mode." Closing the tab loses it.
+- `sandbox="allow-scripts allow-same-origin"`: both work and saves persist (for that frame's
+  origin), with no notice.
+So the menu line is the test: if you don't see it in the artifact, saves are kept. If you do,
+use Menu -> Settings -> Copy Save Code before closing, or play from the Pages link.
+
+## First-run tutorial
+The first Easy Dustfall game shows five guided tips (build, start, upgrade, targeting, fast-forward). Skip it any time; replay it from Menu -> Settings -> Replay tutorial (also in Menu -> Credits). The flag is stored in this browser only (localStorage `breachline.tutorial.v1`), so it is not part of save codes. `?tutorial=1` forces it for testing.
 
 ## Add to Home Screen (iPhone)
-1. Open the URL in **Safari**.
+Pages link only (the artifact link can't be installed).
+1. Open the Pages URL in **Safari**.
 2. Tap Share, then **Add to Home Screen**, then Add.
 3. Launch from the new icon: it runs fullscreen, landscape, and works offline after the first load.
 4. After a new deploy, close and reopen the app once or twice; the service worker updates itself.
+
+## Device check (iPhone)
+The plan's performance bar is "round 80 under 16 ms per frame on an iPhone 13". The desktop
+harness (`tests/perf`, CPU throttled 4x on software GL) can only estimate that; this is how to
+measure it on the phone. Use the Pages link if it is live (the artifact link works too), and close
+other apps first. Charge above 50 % or plug in: Low Power Mode and a worn battery throttle the CPU.
+
+1. **Open with the overlay.** Add `?debug=1` to the URL, for example
+   `https://colinduke2-byte.github.io/Breachline/?debug=1&difficulty=hard`. `debug=1` starts a
+   match directly (Dustfall Mine; add `&map=rimeholm-colony` or `&map=verdant-hollow` for the
+   others) with the green overlay at the top left. On a keyboard the backtick key toggles it.
+2. **Get to a late Hard round at 3x.** Either play a real Hard game to round 60 or later, or,
+   faster, open `?debug=1&difficulty=hard&mode=sandbox`, build about 25 towers of every type and
+   upgrade them (one path to tier 4, the other to tier 2), then use the SANDBOX panel: Skip to
+   round 70 -> Go to round 70, and Spawn extra units (plated, prism, bulwark) until the overlay
+   shows a few hundred units. Press START twice more so the speed reads 3x.
+3. **Read the overlay** for about 10 seconds while the swarm is on screen. Note down:
+   - `frame` (ms) and `fps`: what you feel. 16.7 ms = 60 fps; 33 ms = 30 fps.
+   - `cpu` (average and max): our JavaScript plus Phaser's render submission per frame. This is
+     the number to compare with the desktop table in `docs/CHANGELOG-agents.md`.
+   - `sim` and `update`: the simulation and the whole scene update inside `cpu`.
+   - the unit and projectile counts on the last line.
+4. **Try Graphics Low.** The pause button (it opens Settings) -> Graphics: Low, resume, and read
+   the overlay again at the same moment of the round. Low turns off glows, particles, drop shadows
+   and the regen pulse.
+5. **Record** in the table below (one row per graphics setting) and tell the orchestrator. If
+   High misses 16.7 ms per frame while Low makes it, the follow-up is to default this device tier
+   to Low instead of only showing the "Graphics: Low" toast.
+
+| date | device / iOS | link | map, round, speed | graphics | units | frame ms | cpu ms avg / max | sim ms |
+|---|---|---|---|---|---|---|---|---|
+| | iPhone 13 / | | | High | | | | |
+| | iPhone 13 / | | | Low | | | | |
+
+### Safari Web Inspector (Mac), for a frame-by-frame view
+1. iPhone: Settings -> Apps -> Safari -> Advanced -> turn on **Web Inspector**.
+2. Mac Safari: Settings -> Advanced -> turn on **Show features for web developers** (older macOS:
+   "Show Develop menu in menu bar").
+3. Connect the iPhone to the Mac with a cable, unlock it and tap **Trust** if asked.
+4. Open the game on the iPhone (Safari tab or the Home Screen app). On the Mac: **Develop** menu
+   -> your iPhone -> the Breachline page.
+5. In the inspector, open **Timelines**. In its settings (Edit) enable **JavaScript & Events**,
+   **Rendering Frames** and **CPU**. Press record during the busy part of the round for about
+   10 s, then stop.
+6. In **Rendering Frames**, each bar is one frame; the 60 fps line is 16.7 ms. Note how many
+   bars cross it and the tallest one. The **JavaScript & Events** track shows what ran inside a
+   slow frame (sort the Call Trees by total time). The **CPU** track shows main-thread usage.
+7. Repeat with Graphics Low. A screenshot of the Rendering Frames view for each is enough.
 
 ## LAN testing from the MacBook
 ```

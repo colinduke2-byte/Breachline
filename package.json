@@ -1,7 +1,7 @@
 {
   "name": "breachline",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
+    "build:artifact": "npm run typecheck && node tools/artifact/build.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.sim.json",
     "lint": "eslint . --max-warnings=0",
@@ -18,8 +19,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "atlas": "node -e \"console.log('atlas: not implemented (Phase 2)')\"",
-    "balance": "node -e \"console.log('balance: not implemented (Phase 4)')\""
+    "atlas": "node tools/build-atlas.ts",
+    "balance": "node --disable-warning=ExperimentalWarning tools/balance/launch.ts"
   },
   "dependencies": {
     "lz-string": "^1.5.0",

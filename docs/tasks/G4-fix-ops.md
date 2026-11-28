@@ -1,0 +1,10 @@
+# G4-fix-ops: G4 F4 harness + F5 artifact build (Opus)
+- **Tier:** opus-engineer · **Owns:** tests/perf/**, package.json (scripts only), tools/artifact/** (new), docs/PLAYTEST.md, README.md (the "play / install / offline" section only; coordinate with the G4-fix-ui builder, who owns the rest of README), .github/workflows/**, tests/e2e/artifact-*.spec.ts
+- **F4 heavy perf case:** add a perf scenario that mirrors real Hard peaks: about 500 live units at 3× speed with about 25 upgraded towers of mixed types (chain, beams, drones, freeze fields, splash) and FX on, at ×4 CPU throttle. Report js ms/frame and the 95th/99th-percentile frame time. If the frame time is over budget (16.7 ms at ×1 ⇒ ~67 ms at ×4), find and fix the hot spots (render or sim); no sim behaviour change, golden unchanged. Add a `docs/PLAYTEST.md` section "Device check (iPhone)" telling the user exactly how to measure on a real device: open with `?debug=1`, play to r60+ on Hard at 3×, read the overlay, try Graphics Low, and Safari Web Inspector steps from a Mac.
+- **F5 install/offline on the live channel:**
+  - `npm run build:artifact`: builds with `--base=./` into `dist-artifact/`, strips the service worker and registration safely (no console errors), keeps the atlas and lazy chunks working with relative URLs, and prints the file list
+  - an e2e smoke (`tests/e2e/artifact-smoke.spec.ts`) that serves `dist-artifact/` from a sub-path with a static server and checks boot → menu → start a match → place a tower, no page errors
+  - Verify whether IndexedDB/localStorage work when the page is inside a sandboxed iframe like the Claude viewer (simulate with an `<iframe sandbox="allow-scripts">` host page in the e2e; record the result) and make sure the memory-fallback notice appears if not
+  - README/PLAYTEST: be accurate. Offline install and reliable saves need the GitHub Pages link (the user must enable Pages); the artifact link is for quick play.
+  - Also make the Deploy workflow skip cleanly (with a notice) instead of failing when Pages isn't enabled.
+`npm run check`, `npm run build` and the new e2e green. Changelog with the perf numbers. Commit on `g4/ops`.

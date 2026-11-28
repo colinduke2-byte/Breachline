@@ -164,3 +164,82 @@ export function mergeProfiles(local: Profile, incoming: Profile, now: number): P
       : {}),
   });
 }
+
+/** a + (cur - base) per key, clamped at 0 (`gainOnly`: negative deltas count as 0). */
+const addDelta = (
+  a: Readonly<Record<string, number>>,
+  base: Readonly<Record<string, number>>,
+  cur: Readonly<Record<string, number>>,
+  gainOnly: boolean,
+): Record<string, number> => {
+  const out: Record<string, number> = { ...a };
+  for (const k of new Set([...Object.keys(base), ...Object.keys(cur)])) {
+    let d = (cur[k] ?? 0) - (base[k] ?? 0);
+    if (gainOnly && d < 0) d = 0;
+    if (d === 0) continue;
+    out[k] = Math.max(0, (out[k] ?? 0) + d);
+  }
+  return out;
+};
+
+/**
+ * G3-delta N2 (P4-02): a session that ran on a stand-in profile (the primary read failed, so it
+ * played on a placeholder or the mirror copy) recovers by ADDING what it earned and spent to the
+ * profile it can finally read, instead of a per-field max (which loses the session's gains when
+ * the stored profile is ahead, and refunds anything the session spent).
+ *
+ *   result = anchor + (current - base)
+ *
+ * - `anchor`: the profile just read; `base`: what the session started from; `current`: the
+ *   session's profile now.
+ * - Added: xp, tower XP and stats counters (gains only), shards and Support Drops (bought minus
+ *   spent / consumed; never below 0). `stats.bestRound` and medals: max.
+ * - unlocks: anchor ∪ unlocked this session. research: anchor's, minus nodes the session removed
+ *   (a reset), plus nodes it bought.
+ * - paidAwards: union; settings: the session's (this device). `level` is re-derived from xp.
+ */
+export function addSessionGains(
+  anchor: Profile,
+  base: Profile,
+  current: Profile,
+  now: number,
+): Profile {
+  const baseResearch = new Set(base.research);
+  const curResearch = new Set(current.research);
+  const removed = new Set(base.research.filter((r) => !curResearch.has(r)));
+  const research = anchor.research.filter((r) => !removed.has(r));
+  for (const r of current.research)
+    if (!baseResearch.has(r) && !research.includes(r)) research.push(r);
+  const baseUnlocks = new Set(base.unlocks);
+  const medals: Profile['medals'] = { ...anchor.medals };
+  for (const [k, m] of Object.entries(current.medals)) {
+    const l = medals[k];
+    medals[k] = l
+      ? { wins: Math.max(l.wins, m.wins), bestRound: Math.max(l.bestRound, m.bestRound) }
+      : { ...m };
+  }
+  const { bestRound: _b, ...counters } = current.stats;
+  const { bestRound: _bb, ...baseCounters } = base.stats;
+  const stats = {
+    ...(addDelta(anchor.stats, baseCounters, counters, true) as Profile['stats']),
+    bestRound: Math.max(anchor.stats.bestRound, current.stats.bestRound),
+  };
+  const paid = [...(anchor.paidAwards ?? []), ...(current.paidAwards ?? [])];
+  return normalizeProfile({
+    version: PROFILE_VERSION,
+    updatedAt: now,
+    xp: anchor.xp + Math.max(0, current.xp - base.xp),
+    level: 1,
+    shards: Math.max(0, anchor.shards + current.shards - base.shards),
+    towerXp: addDelta(anchor.towerXp, base.towerXp, current.towerXp, true),
+    unlocks: [
+      ...new Set([...anchor.unlocks, ...current.unlocks.filter((u) => !baseUnlocks.has(u))]),
+    ],
+    research,
+    medals,
+    supportDrops: addDelta(anchor.supportDrops, base.supportDrops, current.supportDrops, false),
+    settings: current.settings,
+    stats,
+    ...(paid.length > 0 ? { paidAwards: [...new Set(paid)] } : {}),
+  });
+}

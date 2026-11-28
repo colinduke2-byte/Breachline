@@ -10,10 +10,11 @@ import type { MatchEndSummary } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
 import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
-import { DEPTHS, FEEL, MATCH } from '../config';
+import { DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
+import { LowTierDetector } from '../loop/lowTier';
 import { FixedStepper } from '../loop/stepper';
 import {
   buildMatchContent,
@@ -28,6 +29,7 @@ import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
+import { isTutorialDone, setTutorialDone, shouldRunTutorial, Tutorial } from '../ui/tutorial'; // P4-10
 import { DroneViews } from '../views/DroneView';
 import { Effects } from '../views/Effects';
 import { TowerFx } from '../views/TowerFx';
@@ -39,6 +41,9 @@ import { UnitViews } from '../views/UnitViews';
 
 /** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
 const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
+
+/** P4-02: the Graphics: Low suggestion is shown at most once per page load. */
+let lowTierSuggested = false;
 
 /** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
 export interface GameSceneData {
@@ -60,6 +65,12 @@ export interface GameTestHook {
   matchSummary(): MatchEndSummary | null;
   /** G3 F6: the current music mode ('game' | 'boss' | ...), null when silent. */
   musicMode(): string | null;
+  /** P4-10: tutorial state (`active` false once finished or skipped). */
+  tutorial(): {
+    active: boolean;
+    step: string | null;
+    buttons: ReturnType<Tutorial['buttons']>;
+  };
 }
 
 /**
@@ -85,6 +96,7 @@ export class GameScene extends Phaser.Scene {
   private audio!: AudioManager;
   private settings!: SettingsStore;
   private settingsPanel!: SettingsPanel;
+  private tutorial: Tutorial | null = null; // P4-10
   private readonly stepper = new FixedStepper({
     stepMs: DT * 1000,
     maxFrameMs: FEEL.maxFrameMs,
@@ -97,6 +109,8 @@ export class GameScene extends Phaser.Scene {
   private hiddenPaused = false;
   private portraitPaused = false;
   private cleanup: (() => void)[] = [];
+  /** P4-02: suggests Graphics: Low after a slow first few seconds (PLAN §2.5). */
+  private lowTier: LowTierDetector | null = null;
 
   /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
   private matchConfig: MatchConfig | null = null;
@@ -155,6 +169,7 @@ export class GameScene extends Phaser.Scene {
     let progress: MatchProgress | undefined;
     let matchId: string | undefined; // G3 F4: kept across a resume, new on Restart
     let discardText: string | null = null;
+    let resumedMidRound = false;
     const makeWorld = (inp: MetaWorldInputs, s: number): World =>
       createWorld(worldConfigFor(content, config, inp), s);
     const nextWorld = (): World => {
@@ -169,6 +184,7 @@ export class GameScene extends Phaser.Scene {
           inputs = saved;
           progress = sv.progress;
           matchId = sv.matchId;
+          resumedMidRound = r.world.state.phase === 'round'; // P4-11 N1
           return r.world;
         }
         meta.clearMatch();
@@ -215,6 +231,12 @@ export class GameScene extends Phaser.Scene {
     this.effects = new Effects(this, this.settings.get().graphics === 'low');
     this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
+    this.units.setReducedEffects(this.settings.get().graphics === 'low'); // P4-02
+    // P4-02: no suggestion under automation (e2e runs on software GL) or when already Low.
+    this.lowTier =
+      lowTierSuggested || navigator.webdriver || this.settings.get().graphics === 'low'
+        ? null
+        : new LowTierDetector(LOW_TIER);
 
     let offAudio: (() => void) | null = null;
     let offTowers: (() => void)[] = [];
@@ -289,12 +311,43 @@ export class GameScene extends Phaser.Scene {
       onMenu: () => this.leaveToMenu(),
       matchSummary: () => this.matchSummary,
     });
+    // P4-10: first-run tutorial (first Easy Dustfall game; `?tutorial=1` forces it)
+    if (
+      shouldRunTutorial({
+        hasConfig: this.matchConfig !== null,
+        resume: this.resume,
+        done: isTutorialDone(),
+        forced: params.get('tutorial') === '1',
+        ...(this.matchConfig
+          ? {
+              mapId: this.matchConfig.mapId,
+              difficultyId: this.matchConfig.difficultyId,
+              mode: this.matchConfig.mode,
+            }
+          : {}),
+      })
+    ) {
+      this.tutorial = new Tutorial(this, this.port, {
+        touch: this.touch,
+        towerPos: () => {
+          const t = this.tutorialTowers()[0];
+          return t ? { x: t.state.x, y: t.state.y } : null;
+        },
+        isBlocked: () => this.settingsPanel.isOpen,
+        onEnd: () => {
+          setTutorialDone(true);
+          this.tutorial = null;
+        },
+      });
+    }
     if (config.mode === 'sandbox') this.scene.launch('Sandbox', { port: this.port });
     this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
 
     this.overlay = new FrameOverlay(this, params.get('debug') === '1');
     this.installInput();
     this.installPauses();
+    // P4-11 N1: a Nonstop Continue restores mid-round; open it paused so it doesn't tick at once.
+    if (resumedMidRound) this.openSettings();
 
     const port = this.port;
     const hook: GameTestHook = {
@@ -321,6 +374,11 @@ export class GameScene extends Phaser.Scene {
       },
       matchSummary: () => this.matchSummary,
       musicMode: () => this.audio.musicMode,
+      tutorial: () => ({
+        active: this.tutorial !== null,
+        step: this.tutorial?.stepId ?? null,
+        buttons: this.tutorial?.buttons() ?? null,
+      }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -329,7 +387,19 @@ export class GameScene extends Phaser.Scene {
 
   override update(time: number, delta: number): void {
     if (!this.port) return; // P3-01: waiting for the profile (see create)
+    this.overlay.beginUpdate(); // P4-02: update-time metric
+    this.frame(time, delta);
+    this.overlay.endUpdate();
+    this.overlay.update(time);
+  }
+
+  private frame(time: number, delta: number): void {
     const world = this.port.world;
+    if (this.lowTier?.feed(delta)) {
+      lowTierSuggested = true;
+      if (this.settings.get().graphics !== 'low') this.port.toast(LOW_TIER.toast);
+    }
+    if (this.lowTier?.finished) this.lowTier = null;
     this.effects.update(time);
     this.towerFx.update(time);
 
@@ -347,6 +417,7 @@ export class GameScene extends Phaser.Scene {
 
     this.port.update(delta);
     this.hud.update();
+    this.tutorial?.update(time, this.tutorialTowers().length); // P4-10
 
     this.towers.draw(world, delta, this.port.selectedTowerId);
     this.units.draw(world, alpha);
@@ -358,10 +429,16 @@ export class GameScene extends Phaser.Scene {
     if (aim) this.ghost.drawAim(g, aim.radius);
     else this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
 
-    this.overlay.setExtra(
-      `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
-    );
-    this.overlay.update(time);
+    if (this.overlay.visible)
+      this.overlay.setExtra(
+        `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
+      );
+  }
+
+  /** P4-10: the towers the tutorial teaches with (heroes have no paths or targeting). */
+  private tutorialTowers(): ReturnType<World['towerList']> {
+    const w = this.port.world;
+    return w.towerList().filter((t) => !w.content.heroes.has(t.state.type));
   }
 
   /** P3-01: a build-phase match is saved on the way out, so the menu can offer "Continue". */
@@ -494,6 +571,7 @@ export class GameScene extends Phaser.Scene {
     if (changed.includes('graphics')) {
       this.effects.setReducedEffects(st.graphics === 'low');
       this.towerFx.setReducedEffects(st.graphics === 'low');
+      this.units.setReducedEffects(st.graphics === 'low'); // P4-02
     }
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }
@@ -519,6 +597,8 @@ export class GameScene extends Phaser.Scene {
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
     this.scene.stop('Sandbox');
+    this.tutorial?.destroy(); // P4-10
+    this.tutorial = null;
     this.hud.destroy();
     this.settingsPanel.destroy();
     this.units.destroy();

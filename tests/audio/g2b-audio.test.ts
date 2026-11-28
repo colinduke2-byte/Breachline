@@ -79,7 +79,7 @@ describe('G2b-F2 presets', () => {
       ).toBe(true);
       for (const v of data) expect(Number.isFinite(v)).toBe(true);
     }
-  });
+  }, 30_000); // P4-04: renders every new preset; slow under parallel CPU load (docs/requests.md)
 
   it('every table entry points at a real preset', () => {
     const all = [

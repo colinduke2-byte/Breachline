@@ -111,7 +111,13 @@ const GOLDEN = {
   // P3-02: 6050b4e6 → cb2d81e8, shape only: `state.hazards` ([]) and `state.nextHazardId` (1),
   // and the content hash (rules gained the `hero` XP block). With those two fields stripped and
   // the content hash taken without `rules.hero`, the hash is exactly '6050b4e6'.
-  hash: 'cb2d81e8',
+  // P4-03: cb2d81e8 → b27995dc, content hash only: rules gained `livesRegenCap`. With that one
+  // field removed from src/data/rules.ts the hash is exactly 'cb2d81e8' (the regen fix does not
+  // touch this run: no regen units). Every number is unchanged.
+  // G4-fix-balance-2: b27995dc → 84865b76, content hash only: the Hard difficulty gained
+  // `lateScaling`. With that field removed from src/data/difficulties.ts the hash is exactly
+  // 'b27995dc' (this run is Medium, rounds 1–5). Every number is unchanged.
+  hash: '84865b76',
   cash: 468,
   lives: 136,
   pops: 153,

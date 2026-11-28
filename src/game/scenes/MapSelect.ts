@@ -13,6 +13,7 @@ import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { drawChallengeList } from '../ui/loadout/ChallengeList';
 import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
 import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
+import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { defaultLoadoutContent } from './Loadout';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
@@ -29,6 +30,17 @@ const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
   intermediate: { label: 'INTERMEDIATE', fill: C.orange },
   advanced: { label: 'ADVANCED', fill: C.red },
 };
+
+/** Shown on a map card's thumbnail (G4 decision 1: the advanced map assumes a hero and research). */
+const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
+  advanced: 'A hero and research recommended', // the badge already says ADVANCED
+};
+/**
+ * G4-fix-2: the hint text uses at most this fraction of the pill's width (so ≥ 15% of it is
+ * padding), measured after layout so a wider fallback font shrinks the text instead of touching
+ * the pill's edge.
+ */
+const HINT_MAX_FILL = 0.85;
 
 const MODES: readonly { id: MatchMode; label: string; blurb: string }[] = [
   { id: 'standard', label: 'Standard', blurb: 'Survive every round to win.' },
@@ -64,6 +76,7 @@ export class MapSelectScene extends Phaser.Scene {
   create(): void {
     this.cfg = { ...remembered };
     this.challengesOpen = false;
+    this.confirm = null;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
@@ -74,7 +87,9 @@ export class MapSelectScene extends Phaser.Scene {
       .setDepth(5);
     this.ui = this.add.container(0, 0).setDepth(10);
     this.render();
-    this.input.keyboard?.on('keydown-ESC', () => this.back());
+    this.input.keyboard?.on('keydown-ESC', () =>
+      this.confirm ? this.closeConfirm() : this.back(),
+    );
     // P3-22: medals need the profile; redraw once it has loaded (usually already has).
     const token = ++this.token;
     if (!sharedMetaIfReady())
@@ -94,11 +109,31 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   private start(): void {
-    // TODO(G3-F6): ask "Replace your saved match?" here once `meta.hasSavedMatch()` exists (Opus card).
     remembered = { ...this.cfg };
-    // Sandbox has no loadout (infinite everything, no meta inputs).
-    if (this.cfg.mode === 'sandbox') this.scene.start('Game', { config: { ...this.cfg } });
-    else this.scene.start('Loadout', { config: { ...this.cfg }, content: this.content });
+    // Sandbox has no loadout (infinite everything, no meta inputs): it starts the match right
+    // here, so it is where the saved match would be replaced. Standard asks at the Loadout's Start.
+    if (this.cfg.mode === 'sandbox') {
+      this.confirmReplace(() => this.scene.start('Game', { config: { ...this.cfg } }));
+    } else this.scene.start('Loadout', { config: { ...this.cfg }, content: this.content });
+  }
+
+  /** P4-11: "Replace your saved match?" when a save exists, else just go. */
+  private confirm: Phaser.GameObjects.Container | null = null;
+  private confirmReplace(go: () => void): void {
+    const save = sharedMetaIfReady()?.matchSave ?? null;
+    if (!save) return go();
+    if (this.confirm) return;
+    this.confirm = openReplaceConfirm(
+      this,
+      save.label,
+      () => (this.closeConfirm(), go()),
+      () => this.closeConfirm(),
+    );
+  }
+
+  private closeConfirm(): void {
+    this.confirm?.destroy();
+    this.confirm = null;
   }
 
   private set(patch: Partial<MatchConfig>): void {
@@ -153,6 +188,20 @@ export class MapSelectScene extends Phaser.Scene {
           })
           .setOrigin(0.5),
       );
+      const hint = TIER_HINT[m.tier];
+      if (hint) {
+        const hy = ty + card.thumbH - 46;
+        const pillW = card.thumbW - 20;
+        const pill = this.add.graphics();
+        roundedBox(pill, tx + 10, hy, pillW, 36, C.ink, 10);
+        c.add(pill);
+        const text = this.add
+          .text(tx + card.thumbW / 2, hy + 18, hint, textStyle(FS_BODY - 4, T.yellow, false))
+          .setOrigin(0.5);
+        const maxW = pillW * HINT_MAX_FILL;
+        if (text.width > maxW) text.setScale(maxW / text.width);
+        c.add(text);
+      }
       c.add(
         this.add
           .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))

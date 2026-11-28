@@ -1,13 +1,20 @@
+import { GAME_VERSION } from '@data/tutorial';
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
 import { sharedMeta, sharedMetaIfReady, type MetaService } from '@meta/service'; // P3-01
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
-import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
-import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { C, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
+import { makeButton, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
+import { openHelpPanel, type HelpPanelHandle } from '../ui/help'; // P4-25
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { startScene } from './lazy';
+import { openCreditsPanel } from './Credits';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+
+/** P4-11: the storage warning's font size (small, bottom, centred). */
+const STORAGE_WARNING_FONT = 20;
 
 /** Menu music (G2b-F2): the shared audio plays the menu loop at the saved volume. */
 function startMenuMusic(): void {
@@ -22,6 +29,7 @@ function startMenuMusic(): void {
 export class MenuScene extends Phaser.Scene {
   private settingsPanel: SettingsPanel | null = null;
   private credits: Phaser.GameObjects.Container | null = null;
+  private help: HelpPanelHandle | null = null; // P4-25
 
   constructor() {
     super('Menu');
@@ -88,26 +96,51 @@ export class MenuScene extends Phaser.Scene {
         shade,
         onClick: fn,
       }).setDepth(5);
-    halfBtn(0, 512, 'Research', C.orange, C.orangeDark, () => this.scene.start('Research'));
+    halfBtn(0, 512, 'Research', C.orange, C.orangeDark, () => startScene(this, 'Research')); // P4-02 lazy
     halfBtn(half + 12, 512, 'Profile', C.orange, C.orangeDark, () => this.openProfile());
     halfBtn(0, 608, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
     halfBtn(half + 12, 608, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
 
+    // P4-25: "How to play" (round "?" button, top right; also reachable from Settings).
+    makeButton(this, {
+      x: GAME_WIDTH - 20 - 76,
+      y: 20,
+      w: 76,
+      h: 76,
+      label: '?',
+      fontSize: 44,
+      fill: C.cyan,
+      shade: C.cyanDark,
+      onClick: () => this.openHelp(),
+    }).setDepth(5);
+
     // P3-01: "Continue match" once the profile has loaded, plus one-shot save notices.
     const token = ++this.createToken;
     void sharedMeta().then((meta) => {
+      // P4-11 N4: a failed read / write is retried on entering the menu and when the tab returns.
+      if (meta.storageWarning) void meta.retryStorage();
+      const onVisible = () => {
+        if (!document.hidden && meta.storageWarning) void meta.retryStorage();
+      };
+      document.addEventListener('visibilitychange', onVisible);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+        document.removeEventListener('visibilitychange', onVisible),
+      );
       if (token === this.createToken && this.sys.isActive()) this.showMeta(meta);
     });
 
     this.add
-      .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, 'v0.1 dev build', textStyle(18, T.grey, false))
+      .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, GAME_VERSION, textStyle(18, T.grey, false))
       .setOrigin(1, 1)
       .setDepth(5);
     this.input.keyboard?.on('keydown-ESC', () => {
+      this.help?.close();
       this.settingsPanel?.close();
       this.closeCredits();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.help?.close();
+      this.help = null;
       this.settingsPanel?.destroy();
       this.settingsPanel = null;
       this.credits = null;
@@ -133,6 +166,8 @@ export class MenuScene extends Phaser.Scene {
         onClick: () => this.scene.start('Game', { resume: true }),
       }).setDepth(5);
     }
+    // P4-11: persistent while progress isn't being saved (re-read: it can clear after a retry).
+    this.showStorageWarning(meta);
     const notes = meta.takeNotices();
     if (notes.length > 0) {
       const t = this.add
@@ -147,9 +182,39 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
+  private storageLine: Phaser.GameObjects.Text | null = null;
+
+  private showStorageWarning(meta: MetaService): void {
+    const sync = () => {
+      const text = meta.storageWarning;
+      if (!text) {
+        this.storageLine?.destroy();
+        this.storageLine = null;
+        return;
+      }
+      if (!this.storageLine)
+        this.storageLine = this.add
+          .text(GAME_WIDTH / 2, GAME_HEIGHT - 16, text, {
+            ...textStyle(STORAGE_WARNING_FONT, T.orange, false),
+            align: 'center',
+            wordWrap: { width: 1200 },
+          })
+          .setOrigin(0.5, 1)
+          .setDepth(6);
+      else this.storageLine.setText(text);
+    };
+    sync();
+    this.time.addEvent({ delay: 2000, loop: true, callback: sync });
+  }
+
+  private openHelp(): void {
+    if (this.help?.isOpen || this.settingsPanel?.isOpen || this.credits) return;
+    this.help = openHelpPanel(this, { onClose: () => (this.help = null) });
+  }
+
   private openProfile(): void {
     if (this.settingsPanel?.isOpen || this.credits) return;
-    this.scene.start('Profile');
+    startScene(this, 'Profile'); // P4-02 lazy chunk
   }
 
   private openSettings(): void {
@@ -172,42 +237,7 @@ export class MenuScene extends Phaser.Scene {
 
   private openCredits(): void {
     if (this.credits || this.settingsPanel?.isOpen) return;
-    const c = this.add.container(0, 0).setDepth(1400);
-    const dim = this.add.rectangle(800, 450, 1600, 900, 0x05070d, 0.75).setInteractive();
-    const g = this.add.graphics();
-    roundedBox(g, 460, 190, 680, 520, C.panelFill, 24, C.cyan);
-    c.add([dim, g]);
-    c.add(this.add.text(800, 250, 'CREDITS', titleStyle(48)).setOrigin(0.5));
-    c.add(
-      this.add
-        .text(
-          800,
-          440,
-          'Breachline\nDesign, code and art: the Breachline team\nBuilt with Phaser and TypeScript\n\nThanks for playing!',
-          {
-            fontFamily: FONT,
-            fontSize: `${FS_BODY + 2}px`,
-            color: T.white,
-            align: 'center',
-            lineSpacing: 10,
-          },
-        )
-        .setOrigin(0.5),
-    );
-    c.add(
-      makeButton(this, {
-        x: 800 - 140,
-        y: 600,
-        w: 280,
-        h: 72,
-        label: 'Close',
-        fontSize: FS_BIG,
-        fill: C.green,
-        shade: C.greenDark,
-        onClick: () => this.closeCredits(),
-      }),
-    );
-    this.credits = c;
+    this.credits = openCreditsPanel(this, () => this.closeCredits()); // P4-10: scenes/Credits.ts
   }
 
   private closeCredits(): void {

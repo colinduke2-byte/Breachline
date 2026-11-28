@@ -151,6 +151,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'dist-artifact/**',
       'node_modules/**',
       'coverage/**',
       'playwright-report/**',

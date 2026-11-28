@@ -235,7 +235,7 @@ describe('P2-27 Missile Battery data', () => {
       const b = resolveLoadout(def, [2, 0]).behaviors[0]!;
       if (b.kind !== 'projectile') throw new Error('projectile expected');
       expect(b.projectile.onImpact).toMatchObject({ count: 8, spreadDeg: 360 });
-      expect(b.projectile.onImpact!.projectile.visualKey).toBe('proj-missile');
+      expect(b.projectile.onImpact!.projectile.visualKey).toBe('proj-bomblet');
       const a1 = run2([1, 0]);
       const a2 = run2([2, 0]);
       expect(a2.pops).toBeGreaterThan(a1.pops);

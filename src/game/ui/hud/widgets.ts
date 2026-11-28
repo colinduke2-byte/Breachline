@@ -1,5 +1,6 @@
 /** Small Phaser widget helpers for the HUD (buttons, panels, placeholder icons). */
 import Phaser from 'phaser';
+import { bakeGraphics } from '../bake';
 import type { DamageTypeVM } from '../port';
 import { C, FONT, FS_BODY, OUTLINE_W, T } from './theme';
 
@@ -74,13 +75,14 @@ export function makeButton(scene: Phaser.Scene, o: ButtonOpts): Phaser.GameObjec
     br: 4,
   });
   c.add(g);
+  bakeGraphics(scene, g); // P4-02: a static shape; see ../bake.ts
   if (o.label) {
     const t = scene.add
       .text(o.w / 2, o.h / 2, o.label, textStyle(o.fontSize ?? FS_BODY, o.textColor ?? T.white))
       .setOrigin(0.5);
     c.add(t);
   }
-  const hit = scene.add.rectangle(o.w / 2, o.h / 2, o.w, o.h, 0xffffff, 0.001);
+  const hit = scene.add.zone(o.w / 2, o.h / 2, o.w, o.h);
   hit.setInteractive({ useHandCursor: true });
   hit.on('pointerdown', () => c.setScale(0.97));
   hit.on('pointerout', () => c.setScale(1));

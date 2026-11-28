@@ -60,6 +60,11 @@ export class UnitViews {
     this.explosions.setWorld(world);
   }
 
+  /** P4-02 Graphics Low: forwarded to the overlays (no drop shadows, no regen pulse). */
+  setReducedEffects(on: boolean): void {
+    this.overlays.setReducedEffects(on);
+  }
+
   /** Number of unit sprites drawn last frame (debug overlay). */
   get drawn(): number {
     return this.visible;
@@ -101,7 +106,9 @@ export class UnitViews {
           s.setTint(slow ? VIEWS.overlay.slowFortifiedTint : VIEWS.overlay.fortifiedTint);
         } else if (slow) s.setTint(VIEWS.overlay.slowTint);
         else s.clearTint();
-        s.setDepth(mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units);
+        // G4 F4: setDepth always queues a full sort of the display list; only call it on change.
+        const depth = mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units;
+        if (s.depth !== depth) s.setDepth(depth);
       }
       const dx = x - px;
       const dy = y - py;

@@ -55,7 +55,7 @@ export const vega = defineHero({
               {
                 effect: 'strike',
                 area: { area: 'line', width: 34, length: 900 },
-                damage: { amount: 12, type: 'energy' },
+                damage: { amount: 8, type: 'energy' },
               },
             ],
           },
@@ -126,7 +126,7 @@ export const vega = defineHero({
               {
                 effect: 'strike',
                 area: { area: 'point', radius: 70 },
-                damage: { amount: 60, type: 'energy', vsBoss: 3 },
+                damage: { amount: 40, type: 'energy', vsBoss: 3 },
               },
             ],
           },

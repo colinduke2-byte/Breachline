@@ -192,22 +192,12 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
       timeout: 20_000,
     })
     .toBe(true);
-  // Two turrets through the port (same actions the HUD calls), then start at 3x.
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const h = (window as any).__breachlineTest;
-    for (const [x, y] of [
-      [300, 265],
-      [950, 265],
-    ]) {
-      h.port.beginPlacement('pulse-turret');
-      h.port.setGhost(x, y);
-      h.port.confirmPlacement();
-    }
-  });
   await page.waitForTimeout(4000); // past boot warm-up: a clean 60-frame window
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const idle = await page.evaluate(() => (window as any).__breachlineTest.stats());
+  // G4-fix-2 N3: the turrets go in only once the swarm is on screen. Until then nothing pops,
+  // so the live count depends only on sim ticks (320 spawns, 0.03 s apart), not on how fast the
+  // runner turns frames; the old version raced two turrets against wall-clock spawning.
   const ff = () =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     page.evaluate(() => (window as any).__breachlineTest.port.startOrFastForward());
@@ -220,6 +210,23 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
   await expect
     .poll(async () => (await state(page)).units, { timeout: 30_000, intervals: [100] })
     .toBeGreaterThanOrEqual(280);
+  // Two turrets through the port (same actions the HUD calls), so the window includes firing.
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const h = (window as any).__breachlineTest;
+    for (const [x, y] of [
+      [300, 265],
+      [950, 265],
+    ]) {
+      h.port.beginPlacement('pulse-turret');
+      h.port.setGhost(x, y);
+      h.port.confirmPlacement();
+    }
+  });
+  await expect
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().towers))
+    .toBe(2);
   await page.waitForTimeout(1500); // fill the 60-frame stats window at full load
   const s = await state(page);
   const stats = await page.evaluate(() =>
@@ -227,7 +234,7 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
     (window as any).__breachlineTest.stats(),
   );
   console.log(
-    `[perf] idle (2 towers, 0 units): fps=${idle.fps.toFixed(1)} frame=${idle.frameMs.toFixed(2)}ms ` +
+    `[perf] idle (0 towers, 0 units): fps=${idle.fps.toFixed(1)} frame=${idle.frameMs.toFixed(2)}ms ` +
       `cpu=${idle.cpuMs.toFixed(2)}ms`,
   );
   console.log(

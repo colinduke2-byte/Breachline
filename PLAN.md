@@ -87,7 +87,7 @@ Economy: **$1 per layer popped**. End-of-round bonus is **$100 + round number**.
 
 **Modifiers** that can be applied to any non-boss unit:
 - `camo`: only towers with camo detection can target it
-- `regen`: grows back one layer at a time, up to its original type
+- `regen`: grows back one layer at a time, up to its original type. A unit that splits does not grow back together: each child's regen ceiling resets to its own type, so regen mainly matters on single-child chains (Spark to Swarmer)
 - `flying`: follows the map's air lane. **Ground-only towers can't target it**
 - `fortified`: (Bulwark and bosses only) double HP
 

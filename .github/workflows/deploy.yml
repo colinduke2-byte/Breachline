@@ -16,7 +16,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # G4 F5: GitHub Pages must be enabled by the repo owner (Settings -> Pages -> Source: GitHub
+  # Actions). Until it is, the build and deploy jobs are skipped with a notice instead of failing.
+  pages-enabled:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '.build_type' > build_type.txt 2> err.txt; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages is enabled (build type: $(cat build_type.txt))."
+            if [ "$(cat build_type.txt)" != "workflow" ]; then
+              echo "::warning title=Pages source::Pages source is '$(cat build_type.txt)'; set Settings -> Pages -> Source to GitHub Actions."
+            fi
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::GitHub Pages is not enabled for this repository. Enable it under Settings -> Pages -> Build and deployment -> Source: GitHub Actions, then re-run. See docs/PLAYTEST.md."
+            cat err.txt || true
+          fi
+
   build:
+    needs: pages-enabled
+    if: needs.pages-enabled.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

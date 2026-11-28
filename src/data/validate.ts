@@ -361,6 +361,13 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
 
   // Challenges, research, support drops
   const diffIds = new Set(c.difficulties.map((d) => d.id));
+  // P4-04: round pressure keys are difficulty ids
+  for (const m of c.maps) {
+    for (const k of Object.keys(m.roundPressure ?? {})) {
+      if (!diffIds.has(k)) errors.push(`maps.${m.id}.roundPressure: unknown difficulty "${k}"`);
+    }
+  }
+  // end P4-04
   for (const ch of c.challenges) {
     if (!diffIds.has(ch.difficulty))
       errors.push(`challenges.${ch.id}: unknown difficulty "${ch.difficulty}"`);

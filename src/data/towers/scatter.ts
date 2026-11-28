@@ -74,7 +74,11 @@ export const scatterNode = defineTower({
           xpRequired: 900,
           visualKey: 'tower-scatter-a4',
           patch: {
-            set: { 'behaviors.main.count': 20, 'behaviors.main.projectile.damage.amount': 2 },
+            set: {
+              'behaviors.main.count': 20,
+              'behaviors.main.projectile.damage.amount': 2,
+              'behaviors.main.projectile.visualKey': 'proj-scatter-nova',
+            },
             add: { 'behaviors.main.projectile.pierce': 1 },
           },
         },
@@ -115,7 +119,10 @@ export const scatterNode = defineTower({
           cost: 1100,
           xpRequired: 300,
           visualKey: 'tower-scatter-b3',
-          patch: { add: { 'behaviors.main.projectile.pierce': 3 } },
+          patch: {
+            set: { 'behaviors.main.projectile.visualKey': 'proj-scatter-blade' },
+            add: { 'behaviors.main.projectile.pierce': 3 },
+          },
         },
         {
           name: 'Maelstrom',
@@ -146,7 +153,7 @@ export const scatterNode = defineTower({
                         damage: { amount: 1, type: 'kinetic' },
                         pierce: 4,
                         lifetime: 0.4,
-                        visualKey: 'proj-scatter',
+                        visualKey: 'proj-scatter-blade',
                       },
                     },
                   },

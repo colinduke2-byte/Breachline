@@ -995,12 +995,22 @@ export const MapDefSchema = z.object({
   /**
    * P2-02. How `lane: 'auto'` ground spawns alternate on a map with several ground lanes
    * (src/sim/rounds.ts `groundLaneFor`):
-   *   unit   every auto ground spawn takes the next ground lane (a match-wide round-robin)
+   *   unit   units alternate within a group (A, B, A, B, …); the lane that leads rotates per
+   *          group and round, phase-shifted per match by seed mod n (P4-04: unit j of group g in
+   *          round r takes ground lane (seed + r - 1 + g + j) mod n, so neither lane always leads)
    *   group  every unit of a group takes the same lane; group g of round r takes ground lane
    *          (r - 1 + g) mod n, so groups alternate within a round and the pattern shifts each round
    * Irrelevant with one ground lane. Flying units always take the air lane.
    */
   laneAlternation: z.enum(['unit', 'group']).default('unit'),
+  /**
+   * P4-04. Optional per-difficulty round pressure for this map: every round group's spawn count
+   * becomes max(1, round(count × pressure)) (src/sim/rounds.ts `pressuredCount`), authored and
+   * generated rounds alike. Keys are difficulty ids (validateAll checks them); a missing key or
+   * a missing field means 1 (unchanged). Lets a map be eased or hardened per difficulty without
+   * touching the shared round set. E.g. `{ "easy": 0.85, "medium": 0.92 }`.
+   */
+  roundPressure: z.record(z.string(), z.number().positive().max(4)).optional(),
 });
 export type MapDef = z.infer<typeof MapDefSchema>;
 export type MapDefInput = z.input<typeof MapDefSchema>;
@@ -1153,16 +1163,44 @@ export const ResearchNodeDefSchema = z.object({
 export type ResearchNodeDef = z.infer<typeof ResearchNodeDefSchema>;
 export type ResearchNodeDefInput = z.input<typeof ResearchNodeDefSchema>;
 
-export const DifficultyDefSchema = z.object({
-  id: IdSchema,
-  name: z.string().min(1),
-  lives: Int.min(1),
-  startCash: NonNegInt,
-  priceMultiplier: z.number().positive(),
-  finalRound: Int.min(1),
-  shardMultiplier: Multiplier,
-  roundSet: IdSchema,
-});
+export const DifficultyDefSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string().min(1),
+    lives: Int.min(1),
+    startCash: NonNegInt,
+    priceMultiplier: z.number().positive(),
+    finalRound: Int.min(1),
+    shardMultiplier: Multiplier,
+    roundSet: IdSchema,
+    /**
+     * G4-fix-balance-2. Optional late-round scaling for this difficulty, in every mode: for
+     * rounds past `fromRound`, with k = min(round, finalRound) − fromRound,
+     *   layer HP × (1 + hpPerRound × k)   (multi-HP layers only, like freeplay HP scaling)
+     *     Layer HP is rounded per layer (round(base × hpMul)), so small layers move in steps: a 4-HP
+     *     layer is unchanged until hpMul reaches 1.125 and only large layers and bosses follow the
+     *     stated curve smoothly.
+     *   unit speed × (1 + speedPerRound × k)
+     *   pop cash × popCashMul (default 1) for every round past `fromRound` (like the late income
+     *   drop of the genre; freeplay's `popIncomeMul` multiplies on top past its drop round)
+     * HP and speed add pressure without adding income (raising a round's RBE pays for itself).
+     * k stops growing at `finalRound`; freeplay scaling adds on top of it
+     * (src/sim/rounds.ts `roundScaling`). Absent = no late scaling (pre-G4 content).
+     */
+    lateScaling: z
+      .object({
+        fromRound: Int.min(1),
+        hpPerRound: z.number().min(0),
+        speedPerRound: z.number().min(0),
+        popCashMul: z.number().positive().max(1).optional(),
+      })
+      .optional(),
+  })
+  .refine((d) => d.lateScaling === undefined || d.lateScaling.fromRound < d.finalRound, {
+    message:
+      'lateScaling.fromRound must be below finalRound (it would never apply outside freeplay)',
+    path: ['lateScaling', 'fromRound'],
+  });
 export type DifficultyDef = z.infer<typeof DifficultyDefSchema>;
 
 /** Global balance rules (PLAN §1.2, §1.4). One object for the whole game. */
@@ -1189,6 +1227,16 @@ export const GameRulesSchema = z.object({
   regenInterval: PositiveSeconds,
   /** Max px a child is placed behind/ahead of its parent when spawned from a pop. */
   childSpread: Px,
+  /**
+   * P4-03. Ceiling for lives REGEN (research `livesPerRound`, Core regen, at round end):
+   *   'startLives'  regen never lifts lives above the match's starting lives (difficulty lives
+   *                 + research `startLives`, or a challenge's `livesOverride`); regen at or
+   *                 above it adds nothing
+   *   'none'        no ceiling
+   * Explicit +lives effects (abilities/drops with `grantLives`, e.g. Shield Patch) ignore it and
+   * may go above. Absent = 'none' (pre-P4-03 content).
+   */
+  livesRegenCap: z.enum(['startLives', 'none']).optional(),
   freeplay: z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),
@@ -1390,6 +1438,47 @@ export const ProfileSchema = z.object({
   paidAwards: z.array(z.string()).optional(),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
+
+/** Current in-progress match save format (`src/meta/matchSave.ts`; P4-02 moved the shape here). */
+export const MATCH_SAVE_VERSION = 1;
+
+const SaveCountSchema = z.record(z.string(), z.number().int().min(0));
+
+/**
+ * An in-progress match save as stored (PLAN §2.6; `MatchSave` in src/meta/matchSave.ts is the
+ * typed view). Every field the game reads must be listed: `checkMatchSave` returns the PARSED
+ * value, so anything missing here is stripped. The world snapshot is opaque (`world.restore`
+ * validates it).
+ */
+export const MatchSaveSchema = z.object({
+  version: z.literal(MATCH_SAVE_VERSION),
+  matchId: z.string().min(1).optional(),
+  savedAt: z.number(),
+  config: z.object({
+    mapId: z.string().min(1),
+    difficultyId: z.string().min(1),
+    mode: z.enum(['standard', 'sandbox', 'challenge']),
+    challengeId: z.string().optional(),
+    heroId: z.string().nullable().optional(),
+    drops: SaveCountSchema.optional(),
+  }),
+  label: z.object({ mapName: z.string(), round: z.number().int().min(0) }),
+  inputs: z.object({
+    unlocks: z
+      .object({ unlockAll: z.boolean(), playerLevel: z.number().int(), towerXp: SaveCountSchema })
+      .optional(),
+    research: z.array(z.string()).optional(),
+    supportDropInventory: SaveCountSchema.optional(),
+    hero: z.string().nullable().optional(),
+  }),
+  progress: z.object({
+    awarded: z.boolean(),
+    pops: SaveCountSchema,
+    cash: SaveCountSchema,
+    dropsConsumed: SaveCountSchema,
+  }),
+  snapshot: z.looseObject({ v: z.number(), seed: z.number(), contentHash: z.string() }),
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Authoring helpers (identity functions that give autocomplete on the INPUT type)
