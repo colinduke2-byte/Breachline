@@ -94,3 +94,8 @@ Template:
 - **Challenge banner pixels**: the e2e asserts `port.getViewModel().challenge` (name present); the HUD banner render belongs to the HUD card (screenshot `docs/screens/p3-34-game-challenge-desktop.png` shows no banner on this branch).
 - **Content**: `standardContent.heroes / supportDrops / challenges` are still empty on this branch; the screens cope and the e2e skips until P3-30/31/32 merge.
 - Status: open
+
+## 2026-11-27 · P4-01 (balance runner) · findings that need sim or schema changes
+- **Runaway regen growth (sim/data, Opus).** Regen children inherit their round's origin type (`src/sim/modifiers.ts`), so a regen unit that stays in range while it is popped more slowly than it regrows (`rules.regenInterval` 1 s) multiplies: one Dustfall Hard round (arc-cryo, Rook + tech research, r67) reached 102,000 live units, minutes of CPU and GBs of memory. The baseline hit the runner's 10,000-unit cap in 13 of 576 runs (11 arc-cryo, freeze/slow keeps the units in range; one generalist at r78). On a phone this is a hang. Options: children regrow only up to their own spawn type (not the round origin), regen paused while frozen/stunned, or a global live-unit budget. Repro: `npm run balance -- --map dustfall-mine --difficulty hard --bots arc-cryo --seeds 2 --loadout default`.
+- **Core Regen has no cap (schema/data).** `livesPerRound` research (logistics-2 + logistics-5) lets lives grow without limit: winning bots end at 180–260% of their starting lives (260/100 on Hard). If that is not intended, a `maxLives` (e.g. the difficulty's starting lives) needs a rule field.
+- Status: open

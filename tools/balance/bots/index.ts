@@ -1,0 +1,29 @@
+/**
+ * Bot registry (P4-01). Order = report column order. `generalist.ts` is the reference bot to copy.
+ */
+import type { BotDef } from '../types';
+import { arcCryo } from './arc-cryo';
+import { droneAir } from './drone-air';
+import { ecoRush } from './eco-rush';
+import { generalist } from './generalist';
+import { laserBoss } from './laser-boss';
+import { missileSniper } from './missile-sniper';
+import { naive } from './naive';
+import { pulseSpam } from './pulse-spam';
+
+export const BOTS: readonly BotDef[] = [
+  generalist,
+  pulseSpam,
+  missileSniper,
+  ecoRush,
+  arcCryo,
+  laserBoss,
+  droneAir,
+  naive,
+];
+
+export function botById(id: string): BotDef {
+  const b = BOTS.find((x) => x.id === id);
+  if (!b) throw new Error(`unknown bot "${id}" (known: ${BOTS.map((x) => x.id).join(', ')})`);
+  return b;
+}
