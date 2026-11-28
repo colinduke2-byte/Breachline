@@ -113,3 +113,6 @@ Importing a save code with **Merge** keeps the best of both profiles field by fi
 
 ## Saves on iPhone / private browsing
 Progress lives in IndexedDB with a copy of the profile in localStorage. If the browser can't store anything (some private modes), the menu says "Progress can't be saved in this browser mode". If the saved progress can't be read on a boot, the game says so, plays on without overwriting it and merges it back in once it can be read.
+
+## Artifact link: release record
+- 2026-11-28: 1.0 (main df2e941) was republished from `dist-artifact/` as 27 files (`npm run build:artifact`) to https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA, version 1795863373-3dcc. The viewer accepted the multi-file folder (no single-file inlining needed). Whether saves persist there depends on the viewer's sandbox flags: if the menu shows "Progress can't be saved in this browser mode", use the Pages link for saves.
