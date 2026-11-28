@@ -6,6 +6,7 @@ import { HudPreviewScene } from '@game/scenes/HudPreview';
 import { ViewPreviewScene } from './dev/ViewPreview';
 import { MapSelectScene } from '@game/scenes/MapSelect';
 import { MenuScene } from '@game/scenes/Menu';
+import { ResearchScene } from '@game/scenes/Research';
 import { SandboxScene } from '@game/scenes/Sandbox';
 import './pwa';
 
@@ -29,7 +30,7 @@ const game = new Phaser.Game({
     ? [HudPreviewScene]
     : viewPreview
       ? [ViewPreviewScene]
-      : [BootScene, MenuScene, MapSelectScene, GameScene, SandboxScene],
+      : [BootScene, MenuScene, MapSelectScene, GameScene, SandboxScene, ResearchScene],
 });
 
 // Exposed for e2e smoke tests and debugging.

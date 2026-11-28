@@ -11,6 +11,7 @@ import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
 import { standardRounds } from './rounds/standard';
+import { research } from './research';
 import { rules } from './rules';
 import { MapDefSchema, type GameContentInput } from './schemas';
 import { pulseTurret } from './towers/pulse';
@@ -52,5 +53,6 @@ export const standardContent: GameContentInput = {
     // end towers (Wave 2.1)
   ],
   roundSets: [standardRounds],
+  research, // P3-21
   maps: [dustfallMine, verdantHollow, rimeholmColony],
 };
