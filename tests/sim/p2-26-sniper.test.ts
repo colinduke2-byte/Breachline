@@ -144,11 +144,37 @@ describe('P2-26 Rail Sniper', () => {
     expect(dmg(4)).toBe(36);
   });
 
-  it('B2 stays a rate-change placeholder (TODO G2a-F4 volley)', () => {
+  it('B2 Burst Fire is a real volley: N shots inside one interval', () => {
     const def = TowerDefSchema.parse(railSniper);
-    const b = (n: number) =>
-      (resolveLoadout(def, [0, n]).behaviors[0] as { interval: number }).interval;
-    expect(b(2)).toBeLessThan(b(1));
+    const beh = resolveLoadout(def, [0, 2]).behaviors[0] as {
+      interval: number;
+      volley?: { shots: number; spacing: number };
+    };
+    expect(beh.volley).toEqual({ shots: 3, spacing: 0.12 });
+    expect((beh.volley!.shots - 1) * beh.volley!.spacing).toBeLessThan(beh.interval);
+
+    const w = world();
+    const id = sniper(w, [0, 2]);
+    const boss = spawn(w, 'titan', 1100);
+    const fx = collect(w, 'towerFx');
+    const ticks: number[] = [];
+    w.events.on('towerFx', (e) => {
+      if (e.towerId === id) ticks.push(w.state.tick);
+    });
+    for (let i = 0; i < 60 * 1.3 * 1.2; i++) w.tick();
+    expect(fx.length).toBeGreaterThanOrEqual(3);
+    expect(fx.slice(0, 3).every((e) => e.unitId === boss)).toBe(true);
+    expect(ticks[2]! - ticks[0]!).toBeLessThan(beh.interval * 60);
+    // the base tower fires once per interval, so Burst Fire triples the shots in the same time
+    const base = world();
+    const bid = sniper(base, [0, 0]);
+    spawn(base, 'titan', 1100);
+    let n = 0;
+    base.events.on('towerFx', (e) => {
+      if (e.towerId === bid) n++;
+    });
+    for (let i = 0; i < 60 * 1.3; i++) base.tick();
+    expect(n).toBe(1);
   });
 
   it('B3 Supply Drop grants cash', () => {
