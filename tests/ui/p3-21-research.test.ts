@@ -31,11 +31,11 @@ describe('effect text', () => {
     expect(effectLines(node('kinetic-5'), names)).toEqual([
       '+1 pierce: Pulse Turret and Scatter Node',
     ]);
-    expect(effectLines(node('tech-1'), names)).toEqual(['+10 range: every attack tower']);
+    expect(effectLines(node('tech-1'), names)).toEqual(['+5 range: every attack tower']);
     expect(effectLines(node('tech-5'), names)[0]).toBe(
-      '+6% fire rate: Arc Coil, Laser Lance and Cryo Emitter',
+      '+4% fire rate: Arc Coil, Laser Lance and Cryo Emitter',
     );
-    expect(effectLines(node('logistics-1'), names)).toEqual(['+$50 starting cash']);
+    expect(effectLines(node('logistics-1'), names)).toEqual(['+$25 starting cash']);
     expect(effectLines(node('logistics-2'), names)).toEqual(['+1 life at the end of every round']);
   });
 

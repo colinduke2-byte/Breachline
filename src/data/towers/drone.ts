@@ -74,7 +74,7 @@ export const droneBay = defineTower({
           visualKey: 'tower-drone-a3',
           patch: {
             set: { 'behaviors.main.visualKey': 'tower-drone-gunship' },
-            mul: { 'behaviors.main.interval': 0.85 },
+            mul: { 'behaviors.main.interval': 0.9 },
             add: { 'behaviors.main.projectile.damage.amount': 1 },
           },
         },
@@ -85,8 +85,8 @@ export const droneBay = defineTower({
           xpRequired: 900,
           visualKey: 'tower-drone-a4',
           patch: {
-            set: { 'behaviors.main.count': 4, 'behaviors.main.patrol': 'hunt' },
-            add: { 'behaviors.main.speed': 80 },
+            set: { 'behaviors.main.count': 3, 'behaviors.main.patrol': 'hunt' },
+            add: { 'behaviors.main.speed': 30 },
           },
         },
       ],

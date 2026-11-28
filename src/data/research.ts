@@ -58,7 +58,7 @@ const nodes = [
     branch: 'kinetic',
     cost: 1,
     requires: ['kinetic-1'],
-    effects: [buff('kinetic-3', ['scatter-node'], { mul: { rate: 1.06 } })],
+    effects: [buff('kinetic-3', ['scatter-node'], { mul: { rate: 1.04 } })],
   },
   {
     id: 'kinetic-4',
@@ -67,7 +67,7 @@ const nodes = [
     branch: 'kinetic',
     cost: 1,
     requires: ['kinetic-2'],
-    effects: [buff('kinetic-4', ['rail-sniper'], { mul: { range: 1.08 } })],
+    effects: [buff('kinetic-4', ['rail-sniper'], { mul: { range: 1.04 } })],
   },
   {
     id: 'kinetic-5',
@@ -86,7 +86,7 @@ const nodes = [
     branch: 'ordnance',
     cost: 1,
     requires: [],
-    effects: [buff('ordnance-1', ['missile-battery'], { mul: { rate: 1.05 } })],
+    effects: [buff('ordnance-1', ['missile-battery'], { mul: { rate: 1.03 } })],
   },
   {
     id: 'ordnance-2',
@@ -113,7 +113,7 @@ const nodes = [
     branch: 'ordnance',
     cost: 1,
     requires: ['ordnance-2'],
-    effects: [buff('ordnance-4', ['drone-bay'], { mul: { range: 1.08 } })],
+    effects: [buff('ordnance-4', ['drone-bay'], { mul: { range: 1.04 } })],
   },
   {
     id: 'ordnance-5',
@@ -122,7 +122,7 @@ const nodes = [
     branch: 'ordnance',
     cost: 2,
     requires: ['ordnance-3', 'ordnance-4'],
-    effects: [buff('ordnance-5', ['missile-battery'], { add: { damage: 1 } })],
+    effects: [buff('ordnance-5', ['missile-battery'], { mul: { damage: 1.1 } })],
   },
   // ── Tech: Arc Coil, Laser Lance, Cryo Emitter (+ every attack tower) ───────────────────────
   {
@@ -136,7 +136,7 @@ const nodes = [
       {
         effect: 'towerBuff',
         selector: { scope: 'global', categories: ['attack'] },
-        buff: { stackKey: 'research-tech-1', add: { range: 10 } },
+        buff: { stackKey: 'research-tech-1', add: { range: 5 } },
       },
     ],
   },
@@ -174,7 +174,7 @@ const nodes = [
     branch: 'tech',
     cost: 2,
     requires: ['tech-3', 'tech-4'],
-    effects: [buff('tech-5', ['arc-coil', 'laser-lance', 'cryo-emitter'], { mul: { rate: 1.06 } })],
+    effects: [buff('tech-5', ['arc-coil', 'laser-lance', 'cryo-emitter'], { mul: { rate: 1.04 } })],
   },
   // ── Logistics: cash and the Core ─────────────────────────────────────────────────────────
   {
@@ -184,7 +184,7 @@ const nodes = [
     branch: 'logistics',
     cost: 1,
     requires: [],
-    effects: [{ effect: 'startCash', add: 50 }],
+    effects: [{ effect: 'startCash', add: 25 }],
   },
   {
     id: 'logistics-2',
@@ -202,7 +202,7 @@ const nodes = [
     branch: 'logistics',
     cost: 1,
     requires: ['logistics-1'],
-    effects: [{ effect: 'startCash', add: 100 }],
+    effects: [{ effect: 'startCash', add: 50 }],
   },
   {
     id: 'logistics-4',
@@ -215,7 +215,7 @@ const nodes = [
       {
         effect: 'towerBuff',
         selector: { scope: 'global', categories: ['attack'] },
-        buff: { stackKey: 'research-logistics-4', mul: { rate: 1.02 } },
+        buff: { stackKey: 'research-logistics-4', mul: { rate: 1.01 } },
       },
     ],
   },
