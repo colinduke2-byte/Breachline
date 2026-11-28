@@ -24,6 +24,7 @@
  */
 import type { TowerFxKind } from './behaviors/types';
 import type { CommandType, RejectReason } from './commands';
+import type { StatusKind } from '@data/schemas';
 
 export type CashReason =
   | 'pop'
@@ -34,9 +35,14 @@ export type CashReason =
   | 'economy'
   | 'ability'
   | 'supportDrop'
-  | 'sandbox';
+  | 'sandbox'
+  /** P3-02: placing a hero (`towerId` = the hero's id). */
+  | 'heroBought'
+  /** P3-02: `buyHeroXp`. */
+  | 'heroXpBought';
 
-export type LivesReason = 'leak' | 'regen' | 'ability' | 'supportDrop' | 'sandbox';
+/** P3-02: 'research' = a `livesPerRound` research node at round end. */
+export type LivesReason = 'leak' | 'regen' | 'ability' | 'supportDrop' | 'sandbox' | 'research';
 
 export interface SimEventMap {
   unitSpawned: {
@@ -139,6 +145,45 @@ export interface SimEventMap {
     unitId: number;
   };
   // end P2-01
+  // ── P3-02 ──────────────────────────────────────────────────────────────────────────────
+  /**
+   * A hero reached `level` (one event per level gained; several can follow one XP grant).
+   * `towerPlaced` / `towerSold` also fire for heroes (`towerType` = the hero id; tell them
+   * apart with `world.content.heroes.has(type)`).
+   */
+  heroLeveled: { towerId: number; heroType: string; level: number; xp: number };
+  /**
+   * A track hazard (Spike Strip) was laid. x/y = the snapped spot on the lane centre line,
+   * dirX/dirY = the lane direction there (rotate the sprite to it), `pops` = layers it can pop.
+   * The live list is `world.state.hazards`. `towerId` -1 = a support drop.
+   */
+  hazardPlaced: {
+    hazardId: number;
+    towerId: number;
+    x: number;
+    y: number;
+    dirX: number;
+    dirY: number;
+    lane: string;
+    visualKey: string;
+    pops: number;
+  };
+  /** A hazard is gone: its pops ran out ('spent') or its duration did ('expired'). */
+  hazardRemoved: { hazardId: number; reason: 'spent' | 'expired' };
+  /**
+   * A status was NEWLY applied to a unit, or a stronger one replaced the old (never on a plain
+   * duration refresh), so a listener sees at most one per unit per status per application.
+   * x/y = the unit's position. `towerId` -1 = no tower (support drop). Inherited statuses (a
+   * child splitting off a frozen unit) do not emit.
+   */
+  statusApplied: { unitId: number; status: StatusKind; x: number; y: number; towerId: number };
+  /**
+   * A projectile with `splash`, `onImpact` or `onExpire` detonated: once per direct hit (at the
+   * hit unit) and once when its lifetime runs out (`expired` true, at its last position), even
+   * when nothing pops. Not when it leaves the map. `visual` = the projectile's `visualKey`.
+   */
+  projectileImpact: { towerId: number; x: number; y: number; visual: string; expired: boolean };
+  // ── end P3-02 ──────────────────────────────────────────────────────────────────────────
   /**
    * One per applied command, in application order. `entityId` = the id the command created
    * (tower id for `placeTower`, hero id for `placeHero`), -1 otherwise or when rejected.
@@ -250,6 +295,38 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     unitId: -1,
   }),
   // end P2-01
+  // P3-02
+  heroLeveled: () => ({ type: 'heroLeveled', towerId: -1, heroType: '', level: 1, xp: 0 }),
+  hazardPlaced: () => ({
+    type: 'hazardPlaced',
+    hazardId: -1,
+    towerId: -1,
+    x: 0,
+    y: 0,
+    dirX: 1,
+    dirY: 0,
+    lane: '',
+    visualKey: '',
+    pops: 0,
+  }),
+  hazardRemoved: () => ({ type: 'hazardRemoved', hazardId: -1, reason: 'spent' }),
+  statusApplied: () => ({
+    type: 'statusApplied',
+    unitId: -1,
+    status: 'freeze',
+    x: 0,
+    y: 0,
+    towerId: -1,
+  }),
+  projectileImpact: () => ({
+    type: 'projectileImpact',
+    towerId: -1,
+    x: 0,
+    y: 0,
+    visual: '',
+    expired: false,
+  }),
+  // end P3-02
   commandResult: () => ({
     type: 'commandResult',
     seq: -1,

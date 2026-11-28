@@ -407,9 +407,9 @@ describe('command rejection reasons', () => {
       reason: 'supportDropUnavailable',
     },
     {
-      name: 'heroes (Phase 3)',
+      name: 'unknown hero (P3-02: heroes run; p3-02-heroes.test.ts)',
       cmd: { type: 'placeHero', heroType: 'rook', x: 300, y: 300 },
-      reason: 'notImplemented',
+      reason: 'unknownTower',
     },
     { name: 'garbage', cmd: { type: 'explode' } as unknown as Command, reason: 'invalidCommand' },
   ];
@@ -489,12 +489,13 @@ describe('command rejection reasons', () => {
     expect(exec(w, { type: 'startRound' }).reason).toBe('noMoreRounds');
   });
 
-  it('abilities: unsupported effects → notImplemented; cooldowns tick only during rounds', () => {
+  it('abilities: trackHazard needs a point on the track; cooldowns tick only during rounds', () => {
     const w = world();
     exec(w, place());
     internals(w).state.cash = 1_000_000;
     for (let i = 0; i < 4; i++) exec(w, { type: 'upgradeTower', towerId: 1, path: 0 });
-    // Storm Gatling (`buffTowers`) works since P2-01; `trackHazard` is still not implemented.
+    // Storm Gatling (`buffTowers`) works since P2-01; `trackHazard` since P3-02 (every effect
+    // kind runs now; an off-track point is `invalidPlacement`, tests/sim/p3-02-drops.test.ts).
     expect(exec(w, { type: 'useAbility', towerId: 1, abilityId: 'storm' }).ok).toBe(true);
     const hz = content((raw) => {
       const t = abilityTower();
@@ -517,7 +518,10 @@ describe('command rejection reasons', () => {
     exec(h, { type: 'placeTower', towerType: 'hazard-turret', x: SPOT.x, y: SPOT.y });
     expect(
       exec(h, { type: 'useAbility', towerId: 1, abilityId: 'payday', x: 10, y: 10 }).reason,
-    ).toBe('notImplemented');
+    ).toBe('invalidPlacement');
+    expect(
+      exec(h, { type: 'useAbility', towerId: 1, abilityId: 'payday', x: 300, y: 450 }).ok,
+    ).toBe(true);
 
     const c = content((raw) => raw.towers!.push(abilityTower()));
     const a = createWorld(

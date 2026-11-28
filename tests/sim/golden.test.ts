@@ -108,7 +108,10 @@ const GOLDEN = {
   // G2a: 95e17799 → 6050b4e6, shape only: SNAPSHOT_VERSION 5, `state.popCarry` (0), the unit
   // column `regrown` (empty), projectile behavior states `shotsLeft` / `shotTimer` (0). With
   // those stripped (and v = 4) the hash is exactly '95e17799'. Every number is unchanged.
-  hash: '6050b4e6',
+  // P3-02: 6050b4e6 → cb2d81e8, shape only: `state.hazards` ([]) and `state.nextHazardId` (1),
+  // and the content hash (rules gained the `hero` XP block). With those two fields stripped and
+  // the content hash taken without `rules.hero`, the hash is exactly '6050b4e6'.
+  hash: 'cb2d81e8',
   cash: 468,
   lives: 136,
   pops: 153,

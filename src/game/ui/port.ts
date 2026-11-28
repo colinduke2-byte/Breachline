@@ -82,7 +82,31 @@ export interface SelectedTowerVM {
   canCollect: boolean;
   /** Cash waiting to be collected (pickups + vault), whole dollars. 0 when `!canCollect`. */
   collectable: number;
+  /** For a hero (P3-02) both slots have `next: null`: heroes level up instead (see `hero`). */
   paths: [UpgradeSlotVM, UpgradeSlotVM];
+  /** P3-02: set when the selection is a hero. Show level, XP bar and Buy XP instead of paths. */
+  hero?: HeroPanelVM;
+}
+
+/** P3-02: hero fields of the selection panel. */
+export interface HeroPanelVM {
+  level: number;
+  maxLevel: number;
+  /** Total XP, floored. */
+  xp: number;
+  /** Total XP at which the current level was reached (0 at level 1). */
+  levelXp: number;
+  /** Total XP of the next level; null at max level. */
+  nextLevelXp: number | null;
+  /** XP bar fill within the current level, 0..1 (1 at max level). */
+  progress: number;
+  /** What the next level gives (data text); null at max level. */
+  nextLevelDescription: string | null;
+  /** Price of "Buy XP" (exactly up to the next level); null at max level or when unavailable. */
+  buyXpCost: number | null;
+  buyXpAffordable: boolean;
+  /** False when the hero can't be sold (data or rules): hide/disable Sell. */
+  canSell: boolean;
 }
 
 export interface ShopItemVM {
@@ -96,6 +120,35 @@ export interface ShopItemVM {
   lockLabel?: string;
   /** Hotkey label for PC, e.g. "1". */
   hotkey?: string;
+  /**
+   * P3-02: the match's hero (at most one card, after the towers; gone once the hero is placed).
+   * `beginPlacement(defId)` works the same; the port sends `placeHero`. `iconKey` = portrait.
+   */
+  isHero?: boolean;
+}
+
+/** P3-02: one Support Drop button (only drops the player brought: owned > 0). */
+export interface SupportDropVM {
+  dropId: string;
+  name: string;
+  description: string;
+  iconKey: string;
+  /** Uses left this match: min(owned, maxPerMatch) − used. */
+  left: number;
+  /** Point drops enter pick-a-point mode (`aiming` with `dropId`) on `useSupportDrop(id)`. */
+  needsPoint: boolean;
+  /** False when it can't be used now (none left, the challenge forbids it, game over). */
+  usable: boolean;
+  /** Short reason when `!usable` and uses are left (e.g. "Not in Challenges"). */
+  lockLabel?: string;
+}
+
+/** P3-02: challenge banner (top of the play area / HUD header). Text from data. */
+export interface ChallengeVM {
+  id: string;
+  name: string;
+  description: string;
+  iconKey?: string;
 }
 
 export interface AbilityVM {
@@ -111,8 +164,12 @@ export interface AbilityVM {
 
 /** P2-01: pick-a-point mode for a point-targeted ability (`beginAbilityTarget`). */
 export interface AimingVM {
+  /** -1 when aiming a Support Drop (P3-02). */
   towerId: number;
+  /** '' when aiming a Support Drop (P3-02). */
   abilityId: string;
+  /** P3-02: set when aiming a point Support Drop instead of an ability. */
+  dropId?: string;
   name: string;
   /** Reticle radius in logical px (the ability's area; a default for lines). */
   radius: number;
@@ -165,6 +222,10 @@ export interface UiViewModel {
    * (touch) calls `confirmPlacement`, ✕ / Esc / right click calls `cancelPlacement`.
    */
   aiming?: AimingVM | null;
+  /** P3-02: the Support Drops row (empty when the player brought none). */
+  supportDrops?: SupportDropVM[];
+  /** P3-02: the challenge being played, or null. */
+  challenge?: ChallengeVM | null;
 }
 
 export interface UiActions {
@@ -191,6 +252,13 @@ export interface UiActions {
   collect(towerId: number): void;
   /** P2-23. After a standard-mode win: keep playing past the final round (Freeplay). */
   continueFreeplay(): void;
+  /**
+   * P3-02: use a Support Drop. A point drop without x/y enters pick-a-point mode (the aiming
+   * flow of abilities: confirm/cancel through `confirmPlacement` / `cancelPlacement`).
+   */
+  useSupportDrop(dropId: string, x?: number, y?: number): void;
+  /** P3-02: buy the XP the selected hero needs for its next level (`HeroPanelVM.buyXpCost`). */
+  buyHeroXp(towerId: number): void;
   restart(): void;
   dismissToast(id: number): void;
 }

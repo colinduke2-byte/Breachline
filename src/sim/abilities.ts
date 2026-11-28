@@ -33,7 +33,10 @@
  *                           `targets` (support drops: both).
  *  applyStatus              `status` on every unit `area` picks (same picking rules, no damage
  *                           filter; each status checks its own immunity rule).
- *  trackHazard              not implemented yet: rejected with `notImplemented`.
+ *  trackHazard              P3-02: lays a track hazard at the point (src/sim/hazards.ts has the
+ *                           rules; off the track → `invalidPlacement` / `offTrack`).
+ *  Hero abilities (P3-02) are tower abilities of the hero instance: same rules, `towerId` = the
+ *  hero's id. Support drops run the same effects with no source tower (`useSupportDrop`).
  * Areas: screen (every unit, store order); point / self (circle, store order); strongest (the N
  * units with the most RBE left in the source tower's range, ties by first, then lowest id;
  * `bossOnly`); line (from the source tower toward the point, or along its aim when the ability
@@ -56,6 +59,7 @@ export const SUPPORTED_EFFECTS: ReadonlySet<EffectKind> = new Set<EffectKind>([
   'addBehavior',
   'strike',
   'applyStatus',
+  'trackHazard', // P3-02
 ]);
 
 /** The facts about one tower a selector needs. */
@@ -64,7 +68,8 @@ export interface SelectableTower {
   readonly type: string;
   readonly x: number;
   readonly y: number;
-  readonly category: TowerCategory;
+  /** P3-02: null for heroes (they never match a `categories` filter). */
+  readonly category: TowerCategory | null;
 }
 
 /**
@@ -97,6 +102,7 @@ export function selectTowers(
     }
   }
   if (sel.towerIds && !sel.towerIds.includes(target.type)) return false;
-  if (sel.categories && !sel.categories.includes(target.category)) return false;
+  if (sel.categories && (target.category === null || !sel.categories.includes(target.category)))
+    return false;
   return true;
 }

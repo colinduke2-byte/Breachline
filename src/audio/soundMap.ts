@@ -43,10 +43,18 @@ export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
 };
 export const DEFAULT_ABILITY: PresetName = 'abilityZap';
 
-/** Towers whose credited pops are explosions (no impact event exists, see docs/requests.md). */
-export const EXPLOSIVE_TOWERS: readonly string[] = ['missile-battery'];
+/**
+ * P3-02: `projectileImpact.visual` (the projectile's visualKey) → detonation sound. Plays on every
+ * detonation (direct hit or airburst), even one that pops nothing. Unlisted keys are silent.
+ */
+export const IMPACT_SOUNDS: Readonly<Record<string, PresetName>> = {
+  'proj-missile': 'missileBoom',
+};
 
-/** Status application sounds. TODO(G2b-F2): no sim event carries a status application yet. */
+/**
+ * `statusApplied.status` → sound (P3-02 event: new or stronger applications only, never a
+ * refresh). Statuses not listed (slow, vulnerable) are silent.
+ */
 export const STATUS_SOUNDS = {
   freeze: 'freezeBlip',
   burn: 'burnBlip',

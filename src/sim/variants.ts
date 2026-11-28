@@ -17,6 +17,9 @@
  *    and any support drop, interned (src/sim/status.ts `StatusTable`).
  * 3. TIMED BUFFS: every `buffTowers` effect's Buff, interned so a timed buff in `WorldState` is a
  *    plain index; `effectMod` maps an effect object to its mod index in its tower's mods.
+ * 5. P3-02 HEROES get the same variant tables as towers, indexed by LEVEL - 1 instead of the tier
+ *    index (`heroes`), and every `trackHazard` effect (tower/hero abilities, support drops) is
+ *    interned (`hazards` / `hazardIndex`) so a live hazard in `WorldState` is a plain index.
  * 4. `pierceBound`: an upper bound of any projectile pierce after every buff in the content
  *    (G1 F4 carry-over): (largest spec pierce + Σ per stackKey of the largest pierce add) ×
  *    Π per stackKey of the largest pierce mul. Used to size the projectile hit ring.
@@ -55,6 +58,11 @@ export interface VariantTables {
   readonly towers: ReadonlyMap<string, TowerVariants>;
   /** Hero id → loadout per level (index 0 = base / level 1). Deep-frozen. */
   readonly heroLevels: ReadonlyMap<string, readonly TowerLoadout[]>;
+  /** P3-02: hero id → variants, `table[level - 1][mask]` (`table[l][0]` = `heroLevels[l]`). */
+  readonly heroes: ReadonlyMap<string, TowerVariants>;
+  /** P3-02: every `trackHazard` effect object the content can run, and its index. */
+  readonly hazards: readonly Extract<Effect, { effect: 'trackHazard' }>[];
+  readonly hazardIndex: ReadonlyMap<Effect, number>;
   readonly status: StatusTable;
   readonly buffs: readonly Buff[];
   readonly buffIndex: ReadonlyMap<Buff, number>;
@@ -146,7 +154,7 @@ export function compileVariants(
   const effectMod = new Map<Effect, number>();
   const all: TowerLoadout[] = [];
 
-  for (const [id, loadouts] of towerLoadouts) {
+  const variantsFor = (id: string, loadouts: readonly (TowerLoadout | null)[]): TowerVariants => {
     const mods: LoadoutMod[] = [];
     const keys = new Map<string, number>();
     for (const l of loadouts) {
@@ -185,15 +193,30 @@ export function compileVariants(
       }
       return row;
     });
-    towers.set(id, { mods, table });
-  }
+    return { mods, table };
+  };
+  for (const [id, loadouts] of towerLoadouts) towers.set(id, variantsFor(id, loadouts));
 
   const heroLevels = new Map<string, readonly TowerLoadout[]>();
+  const heroes = new Map<string, TowerVariants>(); // P3-02
   for (const h of content.heroes) {
     const levels = heroLevelLoadouts(h);
     heroLevels.set(h.id, levels);
-    all.push(...levels);
+    heroes.set(h.id, variantsFor(h.id, levels)); // pushes every level and variant into `all`
   }
+
+  // P3-02: track hazards (identity-interned, first-seen order)
+  const hazards: Extract<Effect, { effect: 'trackHazard' }>[] = [];
+  const hazardIndex = new Map<Effect, number>();
+  const noteHazards = (effects: readonly Effect[]): void => {
+    for (const fx of effects) {
+      if (fx.effect !== 'trackHazard' || hazardIndex.has(fx)) continue;
+      hazardIndex.set(fx, hazards.length);
+      hazards.push(fx);
+    }
+  };
+  for (const l of all) for (const a of l.abilities) noteHazards(a.effects);
+  for (const d of content.supportDrops) noteHazards(d.effects);
 
   // statuses
   const statuses: StatusApplication[] = [];
@@ -245,6 +268,9 @@ export function compileVariants(
   return {
     towers,
     heroLevels,
+    heroes,
+    hazards,
+    hazardIndex,
     status: makeStatusTable(statuses),
     buffs,
     buffIndex,

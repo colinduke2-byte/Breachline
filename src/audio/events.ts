@@ -5,8 +5,9 @@ import {
   ABILITY_SOUNDS,
   DEFAULT_ABILITY,
   DEFAULT_SHOT,
-  EXPLOSIVE_TOWERS,
+  IMPACT_SOUNDS,
   RAMP_DETUNE_CENTS,
+  STATUS_SOUNDS,
   TOWER_FX_SOUNDS,
   VISUAL_KEY_SOUNDS,
 } from './soundMap';
@@ -74,8 +75,15 @@ export function attachSimAudio(
         return;
       }
       audio.play('pop1');
-      const t = e.towerId >= 0 ? typeOf(e.towerId) : undefined;
-      if (t !== undefined && EXPLOSIVE_TOWERS.includes(t)) audio.play('missileBoom');
+    }),
+    // P3-02: real detonations (missiles) and status applications
+    events.on('projectileImpact', (e) => {
+      const name = IMPACT_SOUNDS[e.visual];
+      if (name) audio.play(name);
+    }),
+    events.on('statusApplied', (e) => {
+      const name = (STATUS_SOUNDS as Readonly<Record<string, PresetName>>)[e.status];
+      if (name) audio.play(name);
     }),
     events.on('unitLeaked', () => void audio.play('leak')),
     events.on('unitSpawned', (e) => {

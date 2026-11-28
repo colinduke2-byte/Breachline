@@ -177,6 +177,9 @@ function internSpecs(
   for (const v of variants.towers.values())
     for (const row of v.table) if (row) for (const l of row) scan(l);
   for (const levels of variants.heroLevels.values()) for (const l of levels) scan(l);
+  // P3-02: hero loadout variants (addBehavior abilities on heroes)
+  for (const v of variants.heroes.values())
+    for (const row of v.table) if (row) for (const l of row) scan(l);
   // end P2-01
   return { specs, specIndex, specVisual, keys };
 }

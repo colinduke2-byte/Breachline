@@ -186,9 +186,17 @@ describe('G2b-F2 event to sound mapping', () => {
     const { fire } = harness();
     expect(fire('towerCash', { towerId: 5 })).toEqual(['oreChime']);
     fire('towerPlaced', { towerId: 7, towerType: 'missile-battery' });
+    // P3-02: the boom follows the real detonation (`projectileImpact`), not the pops
     expect(
       fire('layerPopped', { unitType: 'swarmer', unitId: 1, towerId: 7, childType: '' }),
-    ).toEqual(['pop1', 'missileBoom']);
+    ).toEqual(['pop1']);
+    expect(fire('projectileImpact', { towerId: 7, visual: 'proj-missile', expired: true })).toEqual(
+      ['missileBoom'],
+    );
+    expect(fire('projectileImpact', { towerId: 7, visual: 'proj-pulse' })).toEqual([]);
+    expect(fire('statusApplied', { status: 'freeze' })).toEqual(['freezeBlip']);
+    expect(fire('statusApplied', { status: 'stun' })).toEqual(['stunBlip']);
+    expect(fire('statusApplied', { status: 'slow' })).toEqual([]);
     expect(fire('roundEnded', { round: 1 })).toEqual(['roundWin']);
   });
 });

@@ -10,7 +10,8 @@
  *   used by their patch and apply somewhere; per combination: unique behavior/ability ids,
  *   point-area effects only on point-targeted abilities, `addBehavior` effect ids don't collide,
  *   `signalBehavior` targets an existing behavior, self-buff `pathMods` paths exist (numeric)
- * - heroes: the same loadout checks for every cumulative level (one-path patch rules)
+ * - heroes: the same loadout checks for every cumulative level (one-path patch rules); P3-02:
+ *   level xp > 0 and strictly ascending, defaultTargeting legal, no id shared with a tower
  * - rounds: contiguous 1..N, units exist, modifier legality (fortified only on fortifiable units,
  *   no camo/regen/flying on bosses), lane legality
  * - research `towerBuff` uses scope `global` and no `pathMods`; support drops use no
@@ -259,6 +260,16 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
 
   // Heroes: cumulative level patches follow the upgrade rules as one path.
   for (const h of c.heroes) {
+    // P3-02: runtime rules (src/sim/heroes.ts)
+    if (towerIds.has(h.id)) errors.push(`heroes.${h.id}: id is also a tower id`);
+    h.levels.forEach((l, i) => {
+      const prev = i === 0 ? 0 : (h.levels[i - 1] as { xp: number }).xp;
+      if (i === 0 ? l.xp <= 0 : l.xp <= prev)
+        errors.push(`heroes.${h.id}[lvl ${i + 2}]: xp must be > 0 and ascending (got ${l.xp})`);
+    });
+    if (h.targetingModes.length > 0 && !h.targetingModes.includes(h.defaultTargeting)) {
+      errors.push(`heroes.${h.id}: defaultTargeting "${h.defaultTargeting}" not in targetingModes`);
+    }
     const trace: PatchTrace = new Map();
     let resolvedAll = true;
     for (let lvl = 0; lvl <= h.levels.length; lvl++) {
