@@ -14,6 +14,7 @@ import { MapDefSchema, type GameContentInput } from './schemas';
 import { pulseTurret } from './towers/pulse';
 // towers (Wave 2.1) imports: one line per tower, keep sorted
 import { droneBay } from './towers/drone';
+import { missileBattery } from './towers/missile';
 import { oreExtractor } from './towers/ore';
 // end towers (Wave 2.1) imports
 import { units } from './units';
@@ -33,6 +34,7 @@ export const standardContent: GameContentInput = {
   towers: [
     pulseTurret,
     // towers (Wave 2.1): one line per tower, in PLAN §1.4 order
+    missileBattery,
     droneBay,
     oreExtractor,
     // end towers (Wave 2.1)
