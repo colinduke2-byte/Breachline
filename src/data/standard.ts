@@ -6,10 +6,12 @@
  * `partial` flag in tests until every difficulty's `finalRound` has a round.
  * Same shape as `./examples/index.ts`.
  */
+import { challenges } from './challenges';
 import { difficulties } from './difficulties';
 import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
+import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
 import { rules } from './rules';
@@ -26,6 +28,10 @@ import { scatterNode } from './towers/scatter';
 import { railSniper } from './towers/sniper';
 // end towers (Wave 2.1) imports
 import { units } from './units';
+// heroes (P3-30) imports
+import { commanderRook } from './heroes/rook';
+import { vega } from './heroes/vega';
+// end heroes (P3-30) imports
 
 /** Parsed (not cast) so a malformed map JSON fails loudly at import. */
 export const dustfallMine = MapDefSchema.parse(dustfallMineJson);
@@ -52,7 +58,16 @@ export const standardContent: GameContentInput = {
     laserLance,
     // end towers (Wave 2.1)
   ],
+  // heroes (P3-30)
+  heroes: [commanderRook, vega],
+  // end heroes (P3-30)
   roundSets: [standardRounds],
   research, // P3-21
+  // support drops (P3-31)
+  supportDrops,
+  // end support drops (P3-31)
+  // challenges (P3-31)
+  challenges,
+  // end challenges (P3-31)
   maps: [dustfallMine, verdantHollow, rimeholmColony],
 };

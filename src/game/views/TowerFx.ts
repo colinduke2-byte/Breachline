@@ -23,6 +23,8 @@ import {
   lerp,
   rampThickness,
 } from './fxMath';
+import { HazardViews } from './HazardViews';
+import { SupportFx } from './SupportFx';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -108,6 +110,9 @@ export class TowerFx {
   private readonly beamGlow: ImagePool;
   private readonly rings: ImagePool;
   private readonly screen: Phaser.GameObjects.Rectangle;
+  /** P3-32: Spike Strips on the track and hero / Support Drop FX; driven by this class's lifecycle. */
+  readonly hazards: HazardViews;
+  readonly support: SupportFx;
   private flashStart = -Infinity;
   private flashMs = 1;
   private flashColor = 0xffffff;
@@ -122,6 +127,8 @@ export class TowerFx {
     private reducedEffects: boolean,
   ) {
     const d = C.depth;
+    this.hazards = new HazardViews(scene);
+    this.support = new SupportFx(scene, reducedEffects);
     this.arcs = new ImagePool(scene, 'proj-arc', d, true, true);
     this.streaks = new ImagePool(scene, 'proj-sniper', d, false, true);
     this.beams = new ImagePool(scene, 'proj-laser-beam', d + 0.2, false, true);
@@ -142,6 +149,7 @@ export class TowerFx {
 
   setReducedEffects(reduced: boolean): void {
     this.reducedEffects = reduced;
+    this.support.setReducedEffects(reduced);
   }
 
   /** Subscribe to a (new) world's events and drop running effects. */
@@ -151,6 +159,8 @@ export class TowerFx {
     this.world = world;
     this.tracerOf.clear();
     this.flashStart = this.frostStart = -Infinity;
+    this.hazards.setWorld(world);
+    this.support.setWorld(world);
     const ev = world.events;
     this.offs = [
       ev.on('towerFx', (e) => {
@@ -220,6 +230,11 @@ export class TowerFx {
       ev.on('abilityUsed', (e) => {
         const parts = C.abilities[e.abilityId];
         if (parts) for (const p of parts) this.ability(p, e.x, e.y);
+      }),
+      // P3-32: point drops reuse the strike parts (the orbital column)
+      ev.on('supportDropUsed', (e) => {
+        const parts = C.drops[e.dropId];
+        if (parts && e.hasPoint) for (const p of parts) this.ability(p, e.x, e.y);
       }),
     ];
   }
@@ -332,6 +347,8 @@ export class TowerFx {
   /** Draw every live effect. `nowMs` is the scene clock. */
   update(nowMs: number): void {
     this.now = nowMs;
+    this.hazards.update(nowMs);
+    this.support.update(nowMs);
     this.arcs.begin();
     this.streaks.begin();
     this.beams.begin();
@@ -528,5 +545,7 @@ export class TowerFx {
     this.beamGlow.destroy();
     this.rings.destroy();
     this.screen.destroy();
+    this.hazards.destroy();
+    this.support.destroy();
   }
 }

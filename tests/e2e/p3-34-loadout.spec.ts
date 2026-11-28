@@ -119,7 +119,7 @@ test('loadout: pick a hero, start, the hero card is in the shop', async ({ page 
   await shot(page, 'loadout', project);
   const idx = Math.max(
     0,
-    st.heroes.findIndex((h: { id: string }) => h.id === 'rook'),
+    st.heroes.findIndex((h: { id: string }) => h.id === 'commander-rook'),
   );
   await press(page, touch, HERO_CARD(idx + 1, st.heroes.length + 1));
   const want = st.heroes[idx].id as string;

@@ -11,6 +11,7 @@ import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
 import { towerHeadKey } from '../input/placement';
+import { heroHeadKey } from './supportFxMath';
 
 interface TowerSprite {
   id: number;
@@ -18,6 +19,8 @@ interface TowerSprite {
   head: Phaser.GameObjects.Image;
   tierA: number;
   tierB: number;
+  /** P3-32: hero level the head art was chosen for (0 = not a hero). */
+  level: number;
   angle: number;
   seen: number;
 }
@@ -63,9 +66,19 @@ export class TowerViews {
       const t = list[i]!;
       const st = t.state;
       let v = this.views.get(st.id);
-      if (!v) v = this.create(world, st.id, st.type, st.x, st.y);
+      if (!v) v = this.create(world, st.id, st.type, st.x, st.y, st.hero?.level ?? 0);
       v.seen = this.frame;
-      if (v.tierA !== st.tiers[0] || v.tierB !== st.tiers[1]) {
+      if (st.hero) {
+        // P3-32: hero head swaps at L4 / L7 / L10.
+        if (v.level !== st.hero.level) {
+          v.level = st.hero.level;
+          const hd = world.content.heroes.get(st.type);
+          if (hd) {
+            v.head.setTexture(this.tex(heroHeadKey(hd.visualKey, v.level), `${hd.visualKey}-head`));
+            v.head.setDisplaySize(FEEL.towerDisplay, FEEL.towerDisplay);
+          }
+        }
+      } else if (v.tierA !== st.tiers[0] || v.tierB !== st.tiers[1]) {
         v.tierA = st.tiers[0] as number;
         v.tierB = st.tiers[1] as number;
         const def = world.content.towers.get(st.type)?.def;
@@ -112,16 +125,38 @@ export class TowerViews {
     g.strokeCircle(x, y, FEEL.towerDisplay / 2 + 2);
   }
 
-  private create(world: World, id: number, type: string, x: number, y: number): TowerSprite {
-    const def = world.content.towers.get(type)?.def;
+  private create(
+    world: World,
+    id: number,
+    type: string,
+    x: number,
+    y: number,
+    level: number,
+  ): TowerSprite {
+    // P3-32: a hero has no tower def; its art comes from the HeroDef.
+    const def = world.content.towers.get(type)?.def ?? world.content.heroes.get(type);
     const baseKey = def ? this.tex(def.visualKey) : '__MISSING';
-    const headKey = def ? this.tex(`${def.visualKey}-head`) : '__MISSING';
+    const headKey = def
+      ? this.tex(
+          level > 0 ? heroHeadKey(def.visualKey, level) : `${def.visualKey}-head`,
+          `${def.visualKey}-head`,
+        )
+      : '__MISSING';
     const size = FEEL.towerDisplay;
     const base = this.scene.add.image(x, y, baseKey).setDisplaySize(size, size);
     base.setDepth(DEPTHS.towers);
     const head = this.scene.add.image(x, y, headKey).setDisplaySize(size, size);
     head.setDepth(DEPTHS.towers + 1);
-    const v: TowerSprite = { id, base, head, tierA: 0, tierB: 0, angle: -Math.PI / 2, seen: 0 };
+    const v: TowerSprite = {
+      id,
+      base,
+      head,
+      tierA: 0,
+      tierB: 0,
+      level,
+      angle: -Math.PI / 2,
+      seen: 0,
+    };
     head.setRotation(v.angle);
     this.views.set(id, v);
     return v;
