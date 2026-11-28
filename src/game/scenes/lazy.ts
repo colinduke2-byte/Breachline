@@ -5,10 +5,15 @@
  * the prefetch. Every other scene is registered up front in src/main.ts.
  *
  * Adding a lazy scene: add a loader below and start it with `startScene`, never `scene.start`.
+ *
+ * Failed loads (G4-fix-2 N2): Chromium keeps a failed module fetch in its module map, so a second
+ * `import()` of the same chunk URL rejects without touching the network; only a new document can
+ * load it. So a failure shows a toast with a Reload button (`LOAD_FAILED_RELOAD`). Our own promise
+ * cache is still cleared, so engines that do refetch (and the unit tests) can retry by tapping again.
  */
 import type Phaser from 'phaser';
-import { T } from '../ui/hud/theme';
-import { textStyle } from '../ui/hud/widgets';
+import { C, T } from '../ui/hud/theme';
+import { makeButton, textStyle } from '../ui/hud/widgets';
 
 type SceneClass = new () => Phaser.Scene;
 
@@ -68,13 +73,41 @@ export function startScene(from: Phaser.Scene, key: string, data?: object): void
   );
 }
 
-export const LOAD_FAILED_TEXT = "Couldn't load — check your connection";
+export const LOAD_FAILED_TEXT = "Couldn't load. Check your connection, then reload.";
+export const LOAD_FAILED_RELOAD = 'Reload';
+
+/** Replaceable for tests: what the toast's Reload button does. */
+export const lazyHooks = { reload: (): void => window.location.reload() };
+
+/** Layout of the failure toast (logical px): message above a ≥44 px Reload button. */
+const TOAST = { x: 800, textY: 772, btnW: 240, btnH: 64, btnY: 806, showMs: 6000, fadeMs: 500 };
+const toasts = new WeakMap<Phaser.Scene, Phaser.GameObjects.Container>();
 
 function showLoadFailedToast(scene: Phaser.Scene): void {
+  toasts.get(scene)?.destroy(); // one toast at a time
   const t = scene.add
-    .text(800, 840, LOAD_FAILED_TEXT, textStyle(30, T.yellow))
-    .setOrigin(0.5)
-    .setDepth(2000)
-    .setScrollFactor(0);
-  scene.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 500, onComplete: () => t.destroy() });
+    .text(TOAST.x, TOAST.textY, LOAD_FAILED_TEXT, textStyle(30, T.yellow))
+    .setOrigin(0.5);
+  const btn = makeButton(scene, {
+    x: TOAST.x - TOAST.btnW / 2,
+    y: TOAST.btnY,
+    w: TOAST.btnW,
+    h: TOAST.btnH,
+    label: LOAD_FAILED_RELOAD,
+    fill: C.cyan,
+    shade: C.cyanDark,
+    onClick: () => lazyHooks.reload(),
+  });
+  const box = scene.add.container(0, 0, [t, btn]).setDepth(2000).setScrollFactor(0);
+  toasts.set(scene, box);
+  scene.tweens.add({
+    targets: box,
+    alpha: 0,
+    delay: TOAST.showMs,
+    duration: TOAST.fadeMs,
+    onComplete: () => {
+      if (toasts.get(scene) === box) toasts.delete(scene);
+      box.destroy();
+    },
+  });
 }

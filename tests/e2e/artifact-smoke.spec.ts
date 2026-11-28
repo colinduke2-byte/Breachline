@@ -119,12 +119,146 @@ const activeScenes = (f: Frame): Promise<string> =>
       : '';
   });
 
-async function press(page: Page, f: Frame, touch: boolean, p: { x: number; y: number }) {
+/**
+ * How presses reach the game. 'native' = Playwright's real input (mouse click or touchscreen tap).
+ * 'synthetic' = touchstart/touchend dispatched on the canvas from inside the frame, used only after
+ * `pressAndProve` has shown that a native tap never reached the frame's document (a harness
+ * limit, see below); it still goes through Phaser's real TouchManager listeners.
+ */
+interface Input {
+  touch: boolean;
+  mode: 'native' | 'synthetic';
+  /** Evidence collected when the native tap was not delivered (logged and annotated). */
+  evidence?: string;
+}
+
+function logicalToPage(
+  box: { x: number; y: number; width: number; height: number },
+  p: { x: number; y: number },
+) {
+  return { x: box.x + (p.x * box.width) / 1600, y: box.y + (p.y * box.height) / 900 };
+}
+
+async function press(page: Page, f: Frame, input: Input, p: { x: number; y: number }) {
   const box = await f.locator('#game canvas').boundingBox();
   if (!box) throw new Error('no canvas');
-  const q = { x: box.x + (p.x * box.width) / 1600, y: box.y + (p.y * box.height) / 900 };
-  if (touch) await page.touchscreen.tap(q.x, q.y);
-  else await page.mouse.click(q.x, q.y);
+  const q = logicalToPage(box, p);
+  if (!input.touch) await page.mouse.click(q.x, q.y);
+  else if (input.mode === 'native') await page.touchscreen.tap(q.x, q.y);
+  else await syntheticTap(f, p);
+}
+
+/** touchstart + touchend on the canvas at logical point `p`, dispatched inside the frame. */
+const syntheticTap = (f: Frame, p: { x: number; y: number }) =>
+  f.evaluate(async ({ x, y }) => {
+    const canvas = document.querySelector('#game canvas') as HTMLCanvasElement;
+    const r = canvas.getBoundingClientRect();
+    const cx = r.left + (x * r.width) / 1600;
+    const cy = r.top + (y * r.height) / 900;
+    const touch = {
+      identifier: 7,
+      target: canvas,
+      clientX: cx,
+      clientY: cy,
+      pageX: cx + window.scrollX,
+      pageY: cy + window.scrollY,
+      screenX: cx,
+      screenY: cy,
+      radiusX: 1,
+      radiusY: 1,
+      force: 1,
+    };
+    // A plain Event with TouchList-like fields: the Touch/TouchEvent constructors are not
+    // available in every engine, and Phaser only reads changedTouches[i].{identifier,pageX,pageY}.
+    const fire = (type: string, active: boolean) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(e, {
+        changedTouches: { value: [touch] },
+        touches: { value: active ? [touch] : [] },
+        targetTouches: { value: active ? [touch] : [] },
+      });
+      canvas.dispatchEvent(e);
+    };
+    fire('touchstart', true);
+    await new Promise((ok) => setTimeout(ok, 80));
+    fire('touchend', false);
+  }, p);
+
+/** Starts counting DOM input events that reach the frame's window (capture phase). */
+const recordInput = (f: Frame) =>
+  f.evaluate(() => {
+    const w = window as unknown as { __inputSeen?: Record<string, number> };
+    w.__inputSeen = {};
+    for (const type of [
+      'touchstart',
+      'touchend',
+      'pointerdown',
+      'pointerup',
+      'mousedown',
+      'click',
+    ]) {
+      window.addEventListener(
+        type,
+        () => (w.__inputSeen![type] = (w.__inputSeen![type] ?? 0) + 1),
+        {
+          capture: true,
+          passive: true,
+        },
+      );
+    }
+  });
+
+/** What the frame saw: DOM events since `recordInput`, plus its touch feature detection. */
+const inputReport = (f: Frame) =>
+  f.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const g = (window as any).__breachline;
+    return {
+      seen: (window as unknown as { __inputSeen?: Record<string, number> }).__inputSeen ?? {},
+      ontouchstart: 'ontouchstart' in document.documentElement,
+      maxTouchPoints: navigator.maxTouchPoints,
+      phaserTouchManager: !!g?.input?.touch?.enabled,
+    };
+  });
+
+/**
+ * G4-fix-2 N1: presses `p` (which must leave `scene`) and proves where a failure lies. With touch,
+ * if the native tap does not change the scene, the frame's own capture listeners say whether any
+ * input reached its document:
+ *   - touch events arrived but the game ignored them → a real input bug: the test fails;
+ *   - nothing arrived → the tap never entered the frame (a Playwright/engine routing limit, not
+ *     something the page can handle): the rest of the run uses synthetic in-frame touches, so the
+ *     game's touch path in the opaque-origin frame is still exercised, and the evidence is logged.
+ */
+async function pressAndProve(
+  page: Page,
+  f: Frame,
+  input: Input,
+  p: { x: number; y: number },
+  scene: string,
+) {
+  if (input.touch && input.mode === 'native') await recordInput(f);
+  await press(page, f, input, p);
+  if (!input.touch || input.mode === 'synthetic') return;
+  const left = await expect
+    .poll(async () => !(await activeScenes(f)).includes(scene), { timeout: 4_000 })
+    .toBe(true)
+    .then(
+      () => true,
+      () => false,
+    );
+  if (left) return;
+  const report = await inputReport(f);
+  const evidence = JSON.stringify(report);
+  const reached = Object.keys(report.seen).length > 0;
+  expect(reached, `native tap reached the frame but the game ignored it: ${evidence}`).toBe(false);
+  input.mode = 'synthetic';
+  input.evidence = evidence;
+  console.log(
+    `[artifact] native tap not delivered into the frame; using in-frame touches: ${evidence}`,
+  );
+  test.info().annotations.push({ type: 'tap-routing', description: evidence });
+  await press(page, f, input, p);
 }
 
 /** What the frame's storage APIs do: 'ok' or the error name. */
@@ -190,17 +324,32 @@ const menuTexts = (f: Frame): Promise<string[]> =>
   });
 
 /** Menu → Play → MapSelect → Start → (Loadout → Start) → Game, then places one tower. */
-async function playToFirstTower(page: Page, f: Frame, touch: boolean): Promise<void> {
+async function playToFirstTower(
+  page: Page,
+  f: Frame,
+  input: Input,
+  opts: { checkHotkey?: boolean } = {},
+): Promise<void> {
   await expect.poll(() => activeScenes(f), { timeout: 30_000 }).toContain('Menu');
   await page.waitForTimeout(300);
-  await press(page, f, touch, PLAY);
+  await pressAndProve(page, f, input, PLAY, 'Menu');
   await expect.poll(() => activeScenes(f), { timeout: 10_000 }).toContain('MapSelect');
+  if (opts.checkHotkey) {
+    // autoFocus is off (no focus without user activation); the first click must still give the
+    // frame keyboard focus, so Esc on MapSelect goes back to the Menu.
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => activeScenes(f), { timeout: 10_000 }).toContain('Menu');
+    await page.waitForTimeout(300);
+    await press(page, f, input, PLAY);
+    await expect.poll(() => activeScenes(f), { timeout: 10_000 }).toContain('MapSelect');
+  }
   await page.waitForTimeout(300);
-  await press(page, f, touch, MAP_START);
+  await press(page, f, input, MAP_START);
   await expect.poll(() => activeScenes(f), { timeout: 10_000 }).toMatch(/Loadout|Game/);
   if ((await activeScenes(f)).includes('Loadout')) {
     await page.waitForTimeout(300);
-    await press(page, f, touch, LOADOUT_START);
+    await press(page, f, input, LOADOUT_START);
   }
   await expect.poll(() => activeScenes(f), { timeout: 20_000 }).toContain('Game');
   await expect
@@ -244,7 +393,10 @@ test('artifact build: sub-path boot, menu, match, tower; no SW error; saves pers
   await page.goto(url(`${ARTIFACT_MOUNT}index.html`));
   const f = await gameFrame(page, false);
   expect(await probeStorage(f)).toEqual({ localStorage: 'ok', indexedDB: 'ok' });
-  await playToFirstTower(page, f, touch);
+  const input: Input = { touch, mode: 'native' };
+  await playToFirstTower(page, f, input, { checkHotkey: !touch });
+  // At top level a native tap must always work (no frame boundary to route through).
+  expect(input.mode).toBe('native');
   expect(
     await page.evaluate(async () =>
       'serviceWorker' in navigator ? (await navigator.serviceWorker.getRegistrations()).length : 0,
@@ -273,7 +425,8 @@ test('artifact in <iframe sandbox="allow-scripts">: plays, saves fall back to me
   expect(storage.localStorage).not.toBe('ok');
   expect(storage.indexedDB).not.toBe('ok');
   await expect.poll(() => menuTexts(f), { timeout: 10_000 }).toContain(MEMORY_NOTICE);
-  await playToFirstTower(page, f, touch);
+  const input: Input = { touch, mode: 'native' };
+  await playToFirstTower(page, f, input, { checkHotkey: !touch });
   expect(errors).toEqual([]);
 });
 

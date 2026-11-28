@@ -3,7 +3,13 @@ import pkg from '../../package.json';
 import { CREDITS, GAME_VERSION, creditsLines } from '../../src/data/tutorial';
 import { HELP_UI } from '../../src/game/ui/help/helpConfig';
 import { HELP_TEXT } from '../../src/game/ui/help/helpContent';
-import { LOAD_FAILED_TEXT, ensureScene, startScene } from '../../src/game/scenes/lazy';
+import {
+  LOAD_FAILED_RELOAD,
+  LOAD_FAILED_TEXT,
+  ensureScene,
+  lazyHooks,
+  startScene,
+} from '../../src/game/scenes/lazy';
 
 describe('G4 F8 version', () => {
   it('is 1.0.0 from package.json and shown in Credits', () => {
@@ -24,16 +30,28 @@ describe('G4 F2/F6 help', () => {
   });
 });
 
-vi.mock('../../src/game/ui/hud/widgets', () => ({ textStyle: () => ({}) }));
-vi.mock('../../src/game/ui/hud/theme', () => ({ T: { yellow: '#ff0' } }));
-const state = vi.hoisted(() => ({ fail: true }));
+const state = vi.hoisted(() => ({
+  fail: true,
+  buttons: [] as { label?: string; h: number; onClick: () => void }[],
+}));
+vi.mock('../../src/game/ui/hud/widgets', () => ({
+  textStyle: () => ({}),
+  makeButton: (_s: unknown, o: { label?: string; h: number; onClick: () => void }) => (
+    state.buttons.push(o),
+    {}
+  ),
+}));
+vi.mock('../../src/game/ui/hud/theme', () => ({
+  T: { yellow: '#ff0' },
+  C: { cyan: 1, cyanDark: 2 },
+}));
 vi.mock('../../src/game/scenes/Research', () => {
   if (state.fail) throw new Error('chunk failed');
   return { ResearchScene: function ResearchScene() {} };
 });
 
 describe('G4 F7 lazy scene retry', () => {
-  it('a failed load is not cached, shows a toast, and a retry loads the scene', async () => {
+  it('a failed load is not cached, shows a toast with Reload, and a retry loads the scene', async () => {
     const added: string[] = [];
     const game = {
       scene: {
@@ -47,13 +65,25 @@ describe('G4 F7 lazy scene retry', () => {
     const from = {
       sys: { game, isActive: () => true },
       scene: { start: vi.fn() },
-      add: { text: (_x: number, _y: number, t: string) => (texts.push(t), o) },
+      add: {
+        text: (_x: number, _y: number, t: string) => (texts.push(t), o),
+        container: () => ({ ...o, destroy: vi.fn() }),
+      },
       tweens: { add: vi.fn() },
     };
     startScene(from as never, 'Research');
     await new Promise((r) => setTimeout(r, 100));
     expect(texts).toEqual([LOAD_FAILED_TEXT]);
+    // tests/e2e/lazy-retry.spec.ts matches on these exact strings
+    expect(LOAD_FAILED_TEXT).toBe("Couldn't load. Check your connection, then reload.");
+    expect(LOAD_FAILED_RELOAD).toBe('Reload');
     expect(from.scene.start).not.toHaveBeenCalled();
+    // Chromium caches the failed module fetch, so the toast offers a page reload (N2).
+    expect(state.buttons.map((b) => b.label)).toEqual([LOAD_FAILED_RELOAD]);
+    expect(state.buttons[0]!.h).toBeGreaterThanOrEqual(44);
+    const reload = vi.spyOn(lazyHooks, 'reload').mockImplementation(() => undefined);
+    state.buttons[0]!.onClick();
+    expect(reload).toHaveBeenCalledOnce();
     state.fail = false;
     startScene(from as never, 'Research');
     await new Promise((r) => setTimeout(r, 100));

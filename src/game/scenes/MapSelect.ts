@@ -33,8 +33,14 @@ const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
 
 /** Shown on a map card's thumbnail (G4 decision 1: the advanced map assumes a hero and research). */
 const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
-  advanced: 'Advanced: a hero and research recommended',
+  advanced: 'A hero and research recommended', // the badge already says ADVANCED
 };
+/**
+ * G4-fix-2: the hint text uses at most this fraction of the pill's width (so ≥ 15% of it is
+ * padding), measured after layout so a wider fallback font shrinks the text instead of touching
+ * the pill's edge.
+ */
+const HINT_MAX_FILL = 0.85;
 
 const MODES: readonly { id: MatchMode; label: string; blurb: string }[] = [
   { id: 'standard', label: 'Standard', blurb: 'Survive every round to win.' },
@@ -185,14 +191,16 @@ export class MapSelectScene extends Phaser.Scene {
       const hint = TIER_HINT[m.tier];
       if (hint) {
         const hy = ty + card.thumbH - 46;
+        const pillW = card.thumbW - 20;
         const pill = this.add.graphics();
-        roundedBox(pill, tx + 10, hy, card.thumbW - 20, 36, C.ink, 10);
+        roundedBox(pill, tx + 10, hy, pillW, 36, C.ink, 10);
         c.add(pill);
-        c.add(
-          this.add
-            .text(tx + card.thumbW / 2, hy + 18, hint, textStyle(FS_BODY - 4, T.yellow, false))
-            .setOrigin(0.5),
-        );
+        const text = this.add
+          .text(tx + card.thumbW / 2, hy + 18, hint, textStyle(FS_BODY - 4, T.yellow, false))
+          .setOrigin(0.5);
+        const maxW = pillW * HINT_MAX_FILL;
+        if (text.width > maxW) text.setScale(maxW / text.width);
+        c.add(text);
       }
       c.add(
         this.add
