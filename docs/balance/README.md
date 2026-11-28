@@ -92,3 +92,23 @@ Across both loadouts:
   planner's spot choice there before tuning the map.
 - Drone-heavy matches are the slowest to simulate (about 5.9 s CPU for a Hard match with under 500
   live units, against 2.9 s for the generalist), which may help the perf pass.
+
+## Shipped-content findings (2026-11-28, G4 pass, content hash in [g4-after.md](g4-after.md))
+
+The baseline section above is history. The current numbers (720 matches, 4 seeds, `none` and `default`):
+
+- `none`: Dustfall and Verdant meet every target (the generalist wins Hard 4/4 at 68% and 100% lives).
+  Rimeholm still misses Easy (4/10 bots), Medium (0 strategies) and Hard (generalist 0/4); that map is
+  meant to be the advanced one.
+- `default` Hard: drone-air now wins at most 1/4 (Dustfall 1/4, Verdant 0/4; it was 2/4 and 4/4 with
+  Drone Bay at 78-84% of damage). The levers were Spectre Swarm (4 drones to 3, speed bonus +80 to +30),
+  Gunship (interval x0.85 to x0.90), trimmed research buffs and start cash, and Vega's two abilities.
+  Drone Bay keeps its anti-air role (Interceptor AI still x2 vs flying).
+- No tower type exceeds 60% of damage in any Hard cell and there are no one-type wins in `default`.
+  Rail Sniper leads (Dustfall 51%, Verdant 38% of winning damage).
+- Still open: with a hero and research the generalist wins Dustfall and Verdant Hard at 100% lives in
+  every seed, and 4 (Dustfall) / 6 (Verdant) bots win 4/4. Verdant Hard is already won at 100% with no
+  loadout, and the research and hero numbers did not move it; the remaining levers are the round-gen
+  late ease and base tower stats (Rail Sniper), which this pass was told not to touch.
+- Rimeholm `default` Hard: generalist 2/4, as before. Cutting research start cash below +25 / +50 drops
+  it to 1/4.

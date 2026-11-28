@@ -9,7 +9,7 @@ describe('P4-22 drone tuning', () => {
 
   it('Spectre Swarm is capped at 4 drones and costs at least 8000', () => {
     const t4 = swarm[3];
-    expect(t4.patch.set?.['behaviors.main.count']).toBe(4);
+    expect(t4.patch.set?.['behaviors.main.count']).toBe(3);
     expect(t4.cost).toBeGreaterThanOrEqual(8000);
   });
 
