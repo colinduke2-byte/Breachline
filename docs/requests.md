@@ -94,3 +94,8 @@ Template:
 - **Challenge banner pixels**: the e2e asserts `port.getViewModel().challenge` (name present); the HUD banner render belongs to the HUD card (screenshot `docs/screens/p3-34-game-challenge-desktop.png` shows no banner on this branch).
 - **Content**: `standardContent.heroes / supportDrops / challenges` are still empty on this branch; the screens cope and the e2e skips until P3-30/31/32 merge.
 - Status: partly done (G3 fix): challenge mode and content wiring landed; the typed hero pick in the match save is still open (Opus, src/meta).
+
+## 2026-11-27 · P4-10 (tutorial) · follow-ups outside the owned paths
+- **Replay tutorial in Settings**: the card asks for a Settings entry, but `src/game/ui/settings/` is not owned by P4-10. Today the button is in the Credits panel (`scenes/Credits.ts`). Add a "Replay tutorial" row to `SettingsPanel` (menu context) calling `setTutorialDone(false)` from `src/game/ui/tutorial/store.ts`, then optionally drop the Credits button.
+- **`tutorialDone` storage**: neither `SettingsSchema` nor `ProfileSchema` (src/data/schemas.ts, Opus) has a free-form flags field, so the flag is its own localStorage key (`breachline.tutorial.v1`, per device, not in save codes). If it should travel with save codes, add `tutorialDone: boolean` to `ProfileSchema` (additive) and have `store.ts` read it.
+- Tutorial text/geometry in `src/data/tutorial.ts` has no zod schema (schemas.ts is frozen for this card).

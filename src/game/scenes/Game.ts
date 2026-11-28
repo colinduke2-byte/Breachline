@@ -28,6 +28,7 @@ import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
+import { isTutorialDone, setTutorialDone, shouldRunTutorial, Tutorial } from '../ui/tutorial'; // P4-10
 import { DroneViews } from '../views/DroneView';
 import { Effects } from '../views/Effects';
 import { TowerFx } from '../views/TowerFx';
@@ -60,6 +61,12 @@ export interface GameTestHook {
   matchSummary(): MatchEndSummary | null;
   /** G3 F6: the current music mode ('game' | 'boss' | ...), null when silent. */
   musicMode(): string | null;
+  /** P4-10: tutorial state (`active` false once finished or skipped). */
+  tutorial(): {
+    active: boolean;
+    step: string | null;
+    buttons: ReturnType<Tutorial['buttons']>;
+  };
 }
 
 /**
@@ -85,6 +92,7 @@ export class GameScene extends Phaser.Scene {
   private audio!: AudioManager;
   private settings!: SettingsStore;
   private settingsPanel!: SettingsPanel;
+  private tutorial: Tutorial | null = null; // P4-10
   private readonly stepper = new FixedStepper({
     stepMs: DT * 1000,
     maxFrameMs: FEEL.maxFrameMs,
@@ -289,6 +297,35 @@ export class GameScene extends Phaser.Scene {
       onMenu: () => this.leaveToMenu(),
       matchSummary: () => this.matchSummary,
     });
+    // P4-10: first-run tutorial (first Easy Dustfall game; `?tutorial=1` forces it)
+    if (
+      shouldRunTutorial({
+        hasConfig: this.matchConfig !== null,
+        resume: this.resume,
+        done: isTutorialDone(),
+        forced: params.get('tutorial') === '1',
+        ...(this.matchConfig
+          ? {
+              mapId: this.matchConfig.mapId,
+              difficultyId: this.matchConfig.difficultyId,
+              mode: this.matchConfig.mode,
+            }
+          : {}),
+      })
+    ) {
+      this.tutorial = new Tutorial(this, this.port, {
+        touch: this.touch,
+        towerPos: () => {
+          const t = this.tutorialTowers()[0];
+          return t ? { x: t.state.x, y: t.state.y } : null;
+        },
+        isBlocked: () => this.settingsPanel.isOpen,
+        onEnd: () => {
+          setTutorialDone(true);
+          this.tutorial = null;
+        },
+      });
+    }
     if (config.mode === 'sandbox') this.scene.launch('Sandbox', { port: this.port });
     this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
 
@@ -321,6 +358,11 @@ export class GameScene extends Phaser.Scene {
       },
       matchSummary: () => this.matchSummary,
       musicMode: () => this.audio.musicMode,
+      tutorial: () => ({
+        active: this.tutorial !== null,
+        step: this.tutorial?.stepId ?? null,
+        buttons: this.tutorial?.buttons() ?? null,
+      }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -347,6 +389,7 @@ export class GameScene extends Phaser.Scene {
 
     this.port.update(delta);
     this.hud.update();
+    this.tutorial?.update(time, this.tutorialTowers().length); // P4-10
 
     this.towers.draw(world, delta, this.port.selectedTowerId);
     this.units.draw(world, alpha);
@@ -362,6 +405,12 @@ export class GameScene extends Phaser.Scene {
       `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
     );
     this.overlay.update(time);
+  }
+
+  /** P4-10: the towers the tutorial teaches with (heroes have no paths or targeting). */
+  private tutorialTowers(): ReturnType<World['towerList']> {
+    const w = this.port.world;
+    return w.towerList().filter((t) => !w.content.heroes.has(t.state.type));
   }
 
   /** P3-01: a build-phase match is saved on the way out, so the menu can offer "Continue". */
@@ -519,6 +568,8 @@ export class GameScene extends Phaser.Scene {
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
     this.scene.stop('Sandbox');
+    this.tutorial?.destroy(); // P4-10
+    this.tutorial = null;
     this.hud.destroy();
     this.settingsPanel.destroy();
     this.units.destroy();

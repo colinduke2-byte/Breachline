@@ -3,10 +3,11 @@ import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
 import { sharedMeta, sharedMetaIfReady, type MetaService } from '@meta/service'; // P3-01
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
-import { C, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
-import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { C, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
+import { makeButton, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { openCreditsPanel } from './Credits';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 
 /** Menu music (G2b-F2): the shared audio plays the menu loop at the saved volume. */
@@ -172,42 +173,7 @@ export class MenuScene extends Phaser.Scene {
 
   private openCredits(): void {
     if (this.credits || this.settingsPanel?.isOpen) return;
-    const c = this.add.container(0, 0).setDepth(1400);
-    const dim = this.add.rectangle(800, 450, 1600, 900, 0x05070d, 0.75).setInteractive();
-    const g = this.add.graphics();
-    roundedBox(g, 460, 190, 680, 520, C.panelFill, 24, C.cyan);
-    c.add([dim, g]);
-    c.add(this.add.text(800, 250, 'CREDITS', titleStyle(48)).setOrigin(0.5));
-    c.add(
-      this.add
-        .text(
-          800,
-          440,
-          'Breachline\nDesign, code and art: the Breachline team\nBuilt with Phaser and TypeScript\n\nThanks for playing!',
-          {
-            fontFamily: FONT,
-            fontSize: `${FS_BODY + 2}px`,
-            color: T.white,
-            align: 'center',
-            lineSpacing: 10,
-          },
-        )
-        .setOrigin(0.5),
-    );
-    c.add(
-      makeButton(this, {
-        x: 800 - 140,
-        y: 600,
-        w: 280,
-        h: 72,
-        label: 'Close',
-        fontSize: FS_BIG,
-        fill: C.green,
-        shade: C.greenDark,
-        onClick: () => this.closeCredits(),
-      }),
-    );
-    this.credits = c;
+    this.credits = openCreditsPanel(this, () => this.closeCredits()); // P4-10: scenes/Credits.ts
   }
 
   private closeCredits(): void {

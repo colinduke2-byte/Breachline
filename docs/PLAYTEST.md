@@ -11,6 +11,9 @@ https://colinduke2-byte.github.io/Breachline/
 Every push to `main` or `wave/*` redeploys (latest push wins). Watch the "Deploy playtest
 build" run under the Actions tab; it takes about a minute.
 
+## First-run tutorial
+The first Easy Dustfall game shows five guided tips (build, start, upgrade, targeting, fast-forward). Skip it any time; replay it from Menu -> Credits -> Replay tutorial. The flag is stored in this browser only (localStorage `breachline.tutorial.v1`), so it is not part of save codes. `?tutorial=1` forces it for testing.
+
 ## Add to Home Screen (iPhone)
 1. Open the URL in **Safari**.
 2. Tap Share, then **Add to Home Screen**, then Add.
