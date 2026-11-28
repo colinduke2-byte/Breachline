@@ -49,4 +49,11 @@ Template:
 - Requester: P2-23
 - Request: two commands, valid only when `world.mode === 'sandbox'` (reject `invalidCommand` otherwise): `{ type: 'sandboxSpawn'; unitType: string; modifiers: ModifierKey[]; lane: number /* index into map lanes */ }` (spawn at the lane start, as a round would; `unitSpawned` event; same modifier validity as spawn groups) and `{ type: 'sandboxSkipToRound'; round: number }` (build phase only; sets the next round to start to `round`, recomputes freeplay scaling). Also an additive port action pair on `UiActions` or a `SandboxBackend` implementation in src/game/ui/sandbox/sandboxBackend.ts.
 - Why: the Sandbox panel (spawn any unit with camo/regen/flying/fortified on a lane, skip to round N) is built and tested but runs against a stub backend (`createStubSandboxBackend`, shows "Needs a sim command"), because `world.testing` is blocked from src/game by the D6 lint guard. Infinite cash/lives already work via `rules: {infiniteCash, infiniteLives}`.
+- Status: done (G2a-fix-opus). Commands in src/sim/commands.ts; port `SimUiPort.sandboxSpawn` / `sandboxSkipToRound`; real backend `createSimSandboxBackend(port)`, now the default in src/game/scenes/Sandbox.ts. Follow-up below.
+
+### Sandbox matches need a round generator to skip past the authored rounds
+- Date: 2026-11-27
+- Requester: G2a-fix-opus
+- Request: in `src/game/matchContent.ts` `worldConfigFor`, pass `roundGenerator: createRoundGenerator(content.units)` for `mode === 'sandbox'` too (today only Freeplay gets it). Without it `sandboxSkipToRound` past the authored set (r81+ on Medium/Hard, and the panel's stepper goes to 150) is rejected `noMoreRounds` ("No such round on this map" in the panel). Sandbox already applies freeplay HP/speed scaling past the difficulty's final round.
+- Why: outside G2a-fix-opus's owned paths.
 - Status: open

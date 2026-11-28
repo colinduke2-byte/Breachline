@@ -13,6 +13,11 @@
  *   statuses are added with `append` on `behaviors.main.statuses`.
  * - freeze rules: cryo-immune units aren't frozen unless `bypassImmunity` (B4); bosses ignore a
  *   freeze unless it has `bossSlowFactor` (then they are slowed to that factor).
+ * - G2a F2: the field freezes WHOLE splits. Children a pulse pops off get the pulse's statuses,
+ *   and a frozen unit popped by any other tower splits into frozen children (time left). So
+ *   tune Deep Freeze against "the field holds every layer of a split", not one child of it.
+ *   Keep the freeze `duration` below `interval` at every tier combination (re-application
+ *   refreshes, so longer = a permanent freeze).
  * - A3 Permafrost: `append` a slow that outlasts the freeze (frozen = speed 0 anyway; the slow
  *   shows after the thaw). Different status kinds coexist.
  * - B2 Shatter: `append` a `vulnerable` status: +1 damage from every source and the kinetic

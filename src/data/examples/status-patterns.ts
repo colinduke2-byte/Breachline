@@ -12,8 +12,10 @@
  * - B1 slow (`factor` 0.6 = 60% speed). Several slows with different keys multiply.
  * - B2 stun on bosses only (`appliesTo: 'boss'`; Stun Charge). Stun stops bosses too.
  * - B3 vulnerable (+`bonusDamage` from all sources while it lasts).
- * Statuses stay on the unit id when a layer pops (the first child keeps them); extra children
- * start clean. All status timers pause in the build phase.
+ * Statuses stay on the unit id when a layer pops (the first child keeps them). G2a F2: extra
+ * children INHERIT freeze / stun / slow / vulnerable with the time left (re-checked per child:
+ * appliesTo, boss freeze, cryo immunity), never burn; and every attack applies its post-hit
+ * statuses to the children its hit spawned. All status timers pause in the build phase.
  */
 import { defineTower } from '../schemas';
 

@@ -165,14 +165,16 @@ describe('freeplay scaling', () => {
     return w;
   }
 
-  it('layers spawn with scaled HP, move faster, and pop for half cash after r80', () => {
+  // G2a F3 (re-pinned): 1-HP layers never scale (was ceil(1.6) = 2, a doubling cliff at the
+  // first freeplay round), and half-dollar pop income is paid in whole dollars via the carry
+  it('1-HP layers keep 1 HP, units move faster, and pops pay half cash in whole dollars', () => {
     const w = freeplayWorld(90); // medium final round 60: k = 30
     exec(w, { type: 'startRound' });
     expect(w.state.round).toBe(90);
     const k = 30;
     const id = internals(w).spawn('striker', 100);
     const i = w.units.indexOf(id);
-    expect(w.units.maxHp[i]).toBe(Math.ceil(1 + rules.freeplay.hpScalePerRound * k));
+    expect(w.units.maxHp[i]).toBe(1);
     const d0 = w.units.distance[i]!;
     w.tick();
     const v = (w.units.distance[w.units.indexOf(id)]! - d0) * 60;
@@ -192,8 +194,10 @@ describe('freeplay scaling', () => {
     };
     internals(w).hit(w.units.indexOf(id), dmg, 10, -1);
     w.tick();
-    expect(pops.map((p) => p.cash)).toEqual([0.5, 0.5, 0.5]);
-    expect(w.state.cash).toBe(before + 1.5);
+    expect(pops.map((p) => p.cash)).toEqual([0, 1, 0]);
+    expect(w.state.cash).toBe(before + 1);
+    expect(w.state.popCarry).toBe(0.5);
+    expect(Number.isInteger(w.state.cash)).toBe(true);
   });
 
   it('generated rounds are used past the authored set, and a restore regenerates them', () => {

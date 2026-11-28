@@ -20,7 +20,7 @@ import type {
 import { LanePath } from './lanes';
 import { damageMask } from './masks';
 import { HIT_LIST_MAX, HIT_LIST_MIN, TICK_RATE } from './constants';
-import { compileVariants, type VariantTables } from './variants'; // P2-01
+import { compileVariants, subSpecsOf, type VariantTables } from './variants'; // P2-01
 
 export interface CompiledUnit {
   readonly index: number;
@@ -76,7 +76,8 @@ export interface CompiledContent {
   readonly supportDrops: ReadonlyMap<string, SupportDropDef>;
   /**
    * Every ProjectileSpec object the content can fire (all tower loadouts, `addBehavior` ability
-   * effects, hero bases and level `addBehavior`s), interned in a deterministic order. A pooled
+   * effects, hero bases and level `addBehavior`s, and G2a: each spec's `onImpact` / `onExpire`
+   * sub-munition specs right after it), interned in a deterministic order. A pooled
    * projectile stores the index, so snapshots stay plain numbers.
    */
   readonly projectileSpecs: readonly ProjectileSpec[];
@@ -156,6 +157,8 @@ function internSpecs(
       keys.push(spec.visualKey);
     }
     specVisual.push(k);
+    // G2a F4.2: a spec's sub-munitions are interned right after it (one level deep)
+    for (const sub of subSpecsOf(spec)) add(sub);
   };
   const scanBehaviors = (bs: readonly { kind: string; projectile?: ProjectileSpec }[]): void => {
     for (const b of bs) if (b.projectile) add(b.projectile);

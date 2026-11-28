@@ -4,10 +4,18 @@
  * src/data/schemas.ts; reference content: src/data/examples/ore-extractor.ts.
  *
  * Timeline of one round (rule 7: nothing accrues in the build phase):
- *   onRoundStart  timer = 0, paid = 0
+ *   onRoundStart  timer = 0, paid = 0, late = -1
  *   update        in round only: timer += dt × rateFactor; one payout each time it reaches
  *                 `interval`, until `payouts` were made this round
  *   onRoundEnd    the payouts still owed this round, then `roundEndBonus`, then vault interest
+ *
+ * Mid-round placement (G2a F7, orchestrator decision: pro-rata). A tower whose economy behavior
+ * first runs DURING a round (placed mid-round, or an upgrade that adds the behavior mid-round)
+ * records `late` = `ctx.roundTime` at that moment and makes no timed payouts that round. At the
+ * round end, with T = the round's length (`ctx.roundTime`), it is owed
+ *     round(payouts × (T − late) / T)   payouts   and   round(roundEndBonus × (T − late) / T)
+ * (round = half up), i.e. the fraction of the round it was standing. From the next round on it
+ * is a normal extractor. A tower placed in the build phase is never late.
  * A payout goes to the vault (if any), else to the player (`delivery: 'auto'`), else to a pickup.
  *
  * Cash to the player always goes through `ctx.grantCash` (one `cashChanged` reason 'economy'
@@ -31,6 +39,12 @@ export const SIGNAL_WITHDRAW = 'withdraw';
 export type EconomyState = {
   /** Seconds of (rate-scaled) round time since the last payout. */
   timer: number;
+  /**
+   * G2a F7: round time (s) when this behavior joined the current round mid-round; -1 = it was
+   * there from the round start (or it is the build phase); -2 = not run yet (set on the first
+   * `update`).
+   */
+  late: number;
   /** Payouts made this round. */
   paid: number;
   /** Uncollected pickups and the cash they hold. */
@@ -54,10 +68,11 @@ export const economyBehavior: BehaviorModule<'economy', EconomyState> = {
   kind: 'economy',
   signals: [SIGNAL_COLLECT, SIGNAL_WITHDRAW],
 
-  init: () => ({ timer: 0, paid: 0, pickups: 0, pickupCash: 0, stored: 0 }),
+  init: () => ({ timer: 0, late: -2, paid: 0, pickups: 0, pickupCash: 0, stored: 0 }),
 
   update(def, s, self, ctx) {
-    if (!ctx.inRound || s.paid >= def.payouts) return;
+    if (s.late === -2) s.late = ctx.inRound ? ctx.roundTime : -1; // F7: joined mid-round?
+    if (!ctx.inRound || s.late >= 0 || s.paid >= def.payouts) return;
     const f = rateFactor(self.buffs);
     if (f <= 0) return;
     s.timer += ctx.dt * f;
@@ -70,11 +85,22 @@ export const economyBehavior: BehaviorModule<'economy', EconomyState> = {
   onRoundStart(_def, s) {
     s.timer = 0;
     s.paid = 0;
+    s.late = -1;
   },
 
   onRoundEnd(def, s, self, ctx) {
-    while (s.paid < def.payouts) payout(def, s, self, ctx);
-    if (def.roundEndBonus > 0) ctx.grantCash(self, def.roundEndBonus);
+    let owed = def.payouts;
+    let bonus = def.roundEndBonus;
+    if (s.late >= 0) {
+      // F7: pro-rata for the part of the round the tower stood
+      const t = ctx.roundTime;
+      const frac = t > s.late ? (t - s.late) / t : 0;
+      owed = Math.floor(def.payouts * frac + 0.5);
+      bonus = Math.floor(def.roundEndBonus * frac + 0.5);
+    }
+    s.late = -1;
+    while (s.paid < owed) payout(def, s, self, ctx);
+    if (bonus > 0) ctx.grantCash(self, bonus);
     const v = def.vault;
     if (v && s.stored > 0) {
       s.stored = Math.min(v.capacity, s.stored + Math.floor(s.stored * v.interest));

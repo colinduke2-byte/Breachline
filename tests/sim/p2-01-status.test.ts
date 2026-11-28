@@ -12,7 +12,7 @@ import {
   type StatusApplicationInput,
 } from '@data/schemas';
 import { TICK_RATE } from '@sim/constants';
-import { STATUS_FREEZE, STATUS_SLOW, STATUS_VULNERABLE } from '@sim/status';
+import { STATUS_BURN, STATUS_FREEZE, STATUS_SLOW, STATUS_VULNERABLE } from '@sim/status';
 import { internals } from '@sim/testing';
 import { collect, placeAt, slot, spawn } from './combat-helpers';
 import { run } from './helpers';
@@ -184,8 +184,16 @@ describe('vulnerable', () => {
 });
 
 describe('ownership, phases, read API, snapshots', () => {
-  it('statuses stay on the unit id through a pop; extra children start clean', () => {
-    const { w, ids } = setup([{ status: 'freeze', duration: 2 }], [['pair', 300]]);
+  // G2a F2 (re-pinned): extra children INHERIT freeze / stun / slow / vulnerable (time left),
+  // never burn; before G2a they started clean and walked out of the freeze
+  it('statuses stay on the unit id through a pop; extra children inherit freeze, not burn', () => {
+    const { w, ids } = setup(
+      [
+        { status: 'freeze', duration: 2 },
+        { status: 'burn', duration: 5, tickInterval: 1, damage: { amount: 1, type: 'energy' } },
+      ],
+      [['pair', 300]],
+    );
     const id = ids[0]!;
     const d = DamageSpecSchema.parse({ amount: 1, type: 'kinetic' });
     const spawned = collect(w, 'unitSpawned');
@@ -193,10 +201,13 @@ describe('ownership, phases, read API, snapshots', () => {
     w.tick();
     const extra = spawned[0]!.unitId as number;
     expect(w.statusMask[slot(w, id)]! & STATUS_FREEZE).toBe(STATUS_FREEZE);
-    expect(w.statusMask[slot(w, extra)]).toBe(0);
-    const at = w.units.distance[slot(w, extra)]!;
+    expect(w.statusMask[slot(w, id)]! & STATUS_BURN).toBe(STATUS_BURN);
+    expect(w.statusMask[slot(w, extra)]).toBe(STATUS_FREEZE);
     run(w, 5);
     expect(dist(w, id)).toBe(300);
+    expect(w.units.distance[slot(w, extra)]).toBe(w.units.distance[slot(w, extra)]); // frozen
+    const at = w.units.distance[slot(w, extra)]!;
+    run(w, 2 * TICK_RATE); // the inherited freeze keeps the parent's time left, then thaws
     expect(w.units.distance[slot(w, extra)]).toBeGreaterThan(at);
   });
 

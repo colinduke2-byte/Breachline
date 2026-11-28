@@ -248,6 +248,13 @@ export interface BehaviorContext {
   // ── end P2-01 additions ────────────────────────────────────────────────────────────────────
 
   /**
+   * G2a (additive): seconds of round time of the current round (ticks since `roundStarted` ×
+   * dt). In the build phase, and inside `onRoundEnd`, it is the length of the round that just
+   * ended; 0 before the first round. Ore Extractor pro-rata (F7) reads it.
+   */
+  readonly roundTime: number;
+
+  /**
    * All targetable live units within `radius` of (x, y), written into `out` in STORE ORDER
    * (deterministic: survivors in spawn/append order, preserved by snapshot/restore). Returns how
    * many were written; when more units match than `out.length`, the first `out.length` in store

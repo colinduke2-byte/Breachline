@@ -14,13 +14,19 @@
  * `ctx.nextUnitId` read before the first hit (so the extra children of a pop are never chained,
  * the same hit-list inheritance projectiles have). Damage filters the jumps: an immune unit is
  * never a jump target. Emits one `towerFx` 'chain' per segment (tower → hit 0 → hit 1 → ...).
- * Signals: none. State: `{ cooldown }` (rule 6).
+ * Hitscan (G2a F4.4): `jumps: 0` is an instant hit on exactly the picked unit at any range (the
+ * Rail Sniper base attack; src/data/examples/rail-hitscan.ts). Pierce buffs still add jumps.
+ * G2a F4.3 `volley { shots, spacing }` (Burst Fire): `shots` chains per interval, `spacing` s
+ * apart, each re-picking the target (./volley.ts).
+ * Signals: none. State: `{ cooldown, shotsLeft, shotTimer }` (rule 6 + the volley timer).
  */
 import type { BehaviorDefOf } from '@data/schemas';
 import { buffedRange, rateFactor } from '../buffs';
+import { applyToSpawned } from './spawned';
 import { NO_UNIT, type BehaviorContext, type BehaviorModule, type TowerSelf } from './types';
+import { armVolley, volleyStep, type VolleyState } from './volley';
 
-export type ChainState = { cooldown: number };
+export type ChainState = { cooldown: number } & VolleyState;
 type Def = BehaviorDefOf<'chain'>;
 
 /** One chain starting at unit `first`. */
@@ -39,10 +45,12 @@ function zap(def: Def, self: TowerSelf, ctx: BehaviorContext, first: number): vo
     const uy = u.y[ref] as number;
     hit[k] = id;
     ctx.fx(self, def.id, 'chain', px, py, ux, uy, k, id);
+    const from = ctx.units.count; // G2a F2
     ctx.damageUnit(self, ref, def.damage, scale);
     for (let s = 0; s < def.onHit.length; s++) {
       if (ctx.isAlive(ref)) ctx.applyStatus(self, ref, def.onHit[s]!);
     }
+    applyToSpawned(ctx, self, from, def.onHit, null);
     if (k + 1 === total) return;
     px = ux;
     py = uy;
@@ -52,34 +60,43 @@ function zap(def: Def, self: TowerSelf, ctx: BehaviorContext, first: number): vo
   }
 }
 
+/** Pick the tower's target and run one chain from it. False when nothing is in range. */
+function shoot(def: Def, self: TowerSelf, ctx: BehaviorContext): boolean {
+  const range = buffedRange(def.range ?? self.loadout.range, self.buffs);
+  const t = ctx.findTarget(self, self.x, self.y, range, self.targeting, def.damage);
+  if (t === NO_UNIT) return false;
+  const dx = (ctx.units.x[t] as number) - self.x;
+  const dy = (ctx.units.y[t] as number) - self.y;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  if (len > 0) ctx.aim(self, dx / len, dy / len);
+  zap(def, self, ctx, t);
+  return true;
+}
+
 export const chainBehavior: BehaviorModule<'chain', ChainState> = {
   kind: 'chain',
 
-  init: () => ({ cooldown: 0 }),
+  init: () => ({ cooldown: 0, shotsLeft: 0, shotTimer: 0 }),
 
   update(def, state, self, ctx) {
     const f = rateFactor(self.buffs);
     if (f <= 0) return;
+    if (state.shotsLeft > 0) volleyStep(def, state, self, ctx, f, shoot); // G2a F4.3
     state.cooldown -= ctx.dt * f;
     if (state.cooldown > 0) return;
-    const range = buffedRange(def.range ?? self.loadout.range, self.buffs);
     while (state.cooldown <= 0) {
-      const t = ctx.findTarget(self, self.x, self.y, range, self.targeting, def.damage);
-      if (t === NO_UNIT) {
+      if (!shoot(def, self, ctx)) {
         state.cooldown = 0; // idle: clamp, no banked chains
         return;
       }
-      const dx = (ctx.units.x[t] as number) - self.x;
-      const dy = (ctx.units.y[t] as number) - self.y;
-      const len = Math.sqrt(dx * dx + dy * dy);
-      if (len > 0) ctx.aim(self, dx / len, dy / len);
-      zap(def, self, ctx, t);
+      armVolley(def, state);
       state.cooldown += def.interval;
     }
   },
 
   onDefChanged(_prev, next, state) {
     if (state.cooldown > next.interval) state.cooldown = next.interval;
+    if (!next.volley) state.shotsLeft = 0;
     return state;
   },
 };

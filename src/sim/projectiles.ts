@@ -208,6 +208,18 @@ export class ProjectileStore implements ProjectileView {
     this.hitCount[i] = n + 1;
   }
 
+  /**
+   * G2a F4.2: projectile `to` (just added) starts with a copy of projectile `from`'s hit list
+   * (sub-munitions never hit what their parent already hit). No allocation.
+   */
+  copyHits(from: number, to: number): void {
+    const n = this.hitCount[from] as number;
+    const cap = this.hitCap;
+    const used = n < cap ? n : cap;
+    if (used > 0) this.hits.copyWithin(to * cap, from * cap, from * cap + used);
+    this.hitCount[to] = n;
+  }
+
   /** Remove dead slots, keeping survivors in order. World-only, once per tick. No allocation. */
   compact(): void {
     if (this.deadCount === 0) return;

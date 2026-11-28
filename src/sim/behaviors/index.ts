@@ -45,4 +45,5 @@ export {
   SIGNAL_WITHDRAW,
   type EconomyState,
 } from './economy';
-export { strikeCircle, strikeLine } from './strike';
+export { strikeLine } from './strike';
+export { applyToSpawned } from './spawned'; // G2a F2

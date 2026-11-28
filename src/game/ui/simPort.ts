@@ -19,9 +19,16 @@
  */
 import { tierIndex } from '@data/patch';
 import { bossBelowTable, bossSegments } from '../views/bossBar';
-import type { AbilityDef, DamageType, TargetingMode, TowerDef, TowerLoadout } from '@data/schemas';
+import type {
+  AbilityDef,
+  DamageType,
+  ModifierKey,
+  TargetingMode,
+  TowerDef,
+  TowerLoadout,
+} from '@data/schemas';
 import { economyCollectable, hasCollectable } from '@sim/behaviors/economy'; // P2-02
-import type { CommandResult } from '@sim/commands';
+import type { Command, CommandResult } from '@sim/commands';
 import { isUndoSale, priceOf, sellValue } from '@sim/economy';
 import type { SimEventMap } from '@sim/events';
 import type { World } from '@sim/world';
@@ -422,6 +429,30 @@ export class SimUiPort implements UiPort {
     this.tap();
     this.w.enqueue({ type: 'continueFreeplay' });
     this.hard = true;
+  }
+
+  // ── G2a: sandbox commands (game-layer API for src/game/ui/sandbox; not part of UiPort) ──
+
+  /**
+   * Sandbox: spawn one unit (`sandboxSpawn`). Checked first; returns the check result. The unit
+   * appears on the next tick.
+   */
+  sandboxSpawn(unitType: string, modifiers: ModifierKey[], lane: number): CommandResult {
+    const cmd: Command = { type: 'sandboxSpawn', unitType, modifiers: [...modifiers], lane };
+    const r = this.w.check(cmd);
+    if (r.ok) this.w.enqueue(cmd);
+    return r;
+  }
+
+  /** Sandbox: make `round` the next round to start (`sandboxSkipToRound`, build phase). */
+  sandboxSkipToRound(round: number): CommandResult {
+    const cmd: Command = { type: 'sandboxSkipToRound', round };
+    const r = this.w.check(cmd);
+    if (r.ok) {
+      this.w.enqueue(cmd);
+      this.hard = true;
+    }
+    return r;
   }
 
   restart(): void {

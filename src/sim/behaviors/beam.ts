@@ -15,6 +15,7 @@
  */
 import type { BehaviorDefOf } from '@data/schemas';
 import { buffedRange, rateFactor } from '../buffs';
+import { applyToSpawned } from './spawned';
 import { NO_UNIT, type BehaviorContext, type BehaviorModule, type TowerSelf } from './types';
 
 export type BeamState = { cooldown: number };
@@ -28,10 +29,12 @@ export function fireLine(def: Def, self: TowerSelf, ctx: BehaviorContext, dx: nu
   const hits = n < cap ? n : cap;
   for (let i = 0; i < hits; i++) {
     const ref = buf[i] as number;
+    const from = ctx.units.count; // G2a F2
     ctx.damageUnit(self, ref, def.damage, 1);
     for (let s = 0; s < def.onHit.length; s++) {
       if (ctx.isAlive(ref)) ctx.applyStatus(self, ref, def.onHit[s]!);
     }
+    applyToSpawned(ctx, self, from, def.onHit, null);
   }
   const ex = self.x + dx * def.length;
   const ey = self.y + dy * def.length;

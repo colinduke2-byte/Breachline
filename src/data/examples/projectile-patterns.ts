@@ -14,6 +14,16 @@
  *   hits the children the direct hit just spawned (G1 F2).
  * - A2 `append` of an `onHit` status (applied by the Phase 2 status engine; already legal).
  * - B1/B2: `bypassImmunity`, `vsFlying` and `vsBoss` multipliers on the damage spec.
+ *   FRAGMENTATION (Missile B2, "hurts Void") is exactly this: `set`
+ *   `behaviors.main.projectile.damage.bypassImmunity: ['blast']` on the MAIN damage (and on
+ *   `splash.damage` if the splash has its own). A kinetic `splash.damage` alone is not enough:
+ *   the tower targets and collides with the main damage, so it would never land on a Void.
+ * G2a additions, each with its own reference example:
+ * - `splash.onHit` (Shockwave), `onImpact` sub-munitions (Cluster Payload):
+ *   ./missile-battery.ts
+ * - `onExpire` airburst and `volley` (Burst Fire) on a projectile: ./volley-patterns.ts
+ * - HITSCAN (an instant hit on the chosen unit at any range) is NOT a fast projectile: use a
+ *   `chain` with `jumps: 0` (./rail-hitscan.ts).
  * Damage and pierce buffs are applied by the world when a shot is fired; never pre-multiply.
  * Projectiles ignore camo when colliding (camo only stops a tower from TARGETING a unit), and pass
  * through units they can't damage or can't reach (ground-only shots fly over flying units).

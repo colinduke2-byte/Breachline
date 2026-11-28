@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { SandboxPanel, createStubSandboxBackend, type SandboxBackend } from '../ui/sandbox';
+import { SandboxPanel, createSimSandboxBackend, type SandboxBackend } from '../ui/sandbox';
 import type { SimUiPort } from '../ui/simPort';
 
 export interface SandboxSceneData {
   port: SimUiPort;
-  /** Defaults to the stub until the sim has sandbox commands (docs/requests.md). */
+  /** Defaults to the real backend over the port's sandbox commands (G2a). */
   backend?: SandboxBackend;
 }
 
@@ -21,7 +21,7 @@ export class SandboxScene extends Phaser.Scene {
 
   create(data: SandboxSceneData): void {
     const { port } = data;
-    const backend = data.backend ?? createStubSandboxBackend();
+    const backend = data.backend ?? createSimSandboxBackend(port);
     this.panel = new SandboxPanel(this, {
       backend,
       getInfo: () => {

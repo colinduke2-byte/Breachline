@@ -20,3 +20,30 @@ Fix per docs/reviews/G2a.md:
 - **Sandbox commands** (docs/requests.md "Sandbox sim commands"): `sandboxSpawn { unitType, modifiers, lane }` and `sandboxSkipToRound { round }`, valid only when mode is sandbox (reject otherwise). Replace the stub backend in `src/game/ui/sandbox/sandboxBackend.ts` with a real one via the port.
 
 `npm run check` and `npm run build` green; perf unchanged. Changelog with an F#→change→test mapping and an "examples added" list. Commit on `g2a/opus`.
+
+## Contracts touched (all additive; flag for the G2a delta review)
+- **schemas.ts**
+  - `ProjectileSpec.splash.onHit` (statuses, default `[]`).
+  - `ProjectileSpec.onImpact` / `onExpire`: a `Submunition` `{ count, spreadDeg = 360, projectile: SubProjectileSpec }`. New exported `SubProjectileSpecSchema`, `SubmunitionSchema`, `VolleySchema`, and types `SubProjectileSpec`, `Submunition`, `Volley`. A sub-munition is every projectile field except `onImpact`/`onExpire` (one level deep).
+  - `volley { shots ≥ 2, spacing }` (optional) on the `projectile` and `chain` behaviors. `validateAll` (src/data/validate.ts `checkLoadout`, 9 lines) rejects (shots − 1) × spacing ≥ interval at any tier.
+  - Doc-only: hitscan (`chain` jumps 0), Fragmentation, `rules.freeplay` scaling (F3), economy mid-round (F7).
+- **commands.ts**: `sandboxSpawn { unitType, modifiers, lane }` and `sandboxSkipToRound { round }`. No new `RejectReason`: they use `invalidCommand`, `roundInProgress` and `noMoreRounds`.
+- **behaviors/types.ts**: `BehaviorContext.roundTime` (readonly, seconds). `BehaviorModule` is unchanged.
+- **Events**: none added and no fields changed. Sub-munitions emit no `projectileFired`.
+- **World state / snapshot**
+  - `WorldState.popCarry` (F3).
+  - Unit column `regrown` on `UnitView` / `UnitStoreSnapshot` (F6).
+  - Behavior state fields: projectile/chain `shotsLeft` / `shotTimer`, drone `idle[]`, economy `late`.
+  - **SNAPSHOT_VERSION 4 → 5** (no saves ship before Phase 3; note it for the src/meta migration).
+- **Behavior helpers (src/sim/behaviors)**
+  - New: `applyToSpawned` (spawned.ts), `armVolley` / `volleyStep` (volley.ts).
+  - **Removed `strikeCircle`** (it had no caller in src; F5 "delete the dead one").
+- **StatusStore**: new `inherit(from, to, accept)` method.
+- **Port**: `SimUiPort.sandboxSpawn` / `sandboxSkipToRound` (game-layer API, not `UiPort`), and `createSimSandboxBackend` + the `SandboxCommandPort` type.
+- **Behavior changes, decided per the card (not shape changes)**
+  - F2: extra children inherit freeze/stun/slow/vulnerable. Post-hit statuses reach a hit's spawned children in burst, chain, beam, rampBeam, projectile `onHit` and `splash.onHit`.
+  - F3: 1-HP layers never scale with freeplay HP; pop cash is paid in whole dollars.
+  - F6: regrown layers pay $0.
+  - F7: an economy behavior that joins mid-round is paid pro-rata.
+  - F8: the drone hunt lock uses `isTargetable`; the reload stagger restarts after idle.
+  - Sandbox mode scales like freeplay past the final round.

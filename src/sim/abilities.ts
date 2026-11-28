@@ -39,6 +39,11 @@
  * `bossOnly`); line (from the source tower toward the point, or along its aim when the ability
  * is not point-targeted; ordered along the line). Support drops can't use self / strongest /
  * line (no source tower): those pick nothing.
+ * Geometry (G2a F5, one rule sim-wide): a unit is inside an area when its HITBOX touches it
+ * (radius + unit size for circles, half-width + unit size for lines). Circles pick in store
+ * order, lines in order along the line, exactly like `ctx.queryRadius` / `ctx.queryLine`. The
+ * `line` area and the behavior-side `strikeLine` (src/sim/behaviors/strike.ts, Strafing Run)
+ * run the same world `lineQuery`.
  */
 import type { EffectKind, TowerCategory, TowerSelector } from '@data/schemas';
 

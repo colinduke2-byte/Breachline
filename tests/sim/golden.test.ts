@@ -105,7 +105,10 @@ function play(seed: number): Result {
 const GOLDEN = {
   // P2-01 on top: the snapshot gained `state.timed` and `statuses` (both empty here); with
   // those stripped the hash equals P2-02's 'e92568a4'. Every number is unchanged.
-  hash: '95e17799',
+  // G2a: 95e17799 → 6050b4e6, shape only: SNAPSHOT_VERSION 5, `state.popCarry` (0), the unit
+  // column `regrown` (empty), projectile behavior states `shotsLeft` / `shotTimer` (0). With
+  // those stripped (and v = 4) the hash is exactly '95e17799'. Every number is unchanged.
+  hash: '6050b4e6',
   cash: 468,
   lives: 136,
   pops: 153,

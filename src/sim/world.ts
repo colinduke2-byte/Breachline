@@ -83,6 +83,7 @@ import {
   RoundDefSchema,
   type RoundDef,
   type StatusApplication,
+  type Submunition,
   type TargetingMode,
   type TowerCategory,
   type TowerLoadout,
@@ -140,6 +141,7 @@ import {
   type ProjectileView,
 } from './projectiles';
 import { Rng, type RngState } from './rng';
+import { cosDeg, sinDeg } from './trig'; // G2a F4.2
 import {
   groundLaneFor,
   neutralScaling,
@@ -295,6 +297,12 @@ export interface WorldState {
   heroPlaced: boolean;
   /** P2-01: timed buffs / added behaviors in application order. Absent in old snapshots = []. */
   timed: TimedEntry[];
+  /**
+   * G2a F3: fractional pop income not yet paid (freeplay `popIncomeMul` 0.5 = half a dollar per
+   * pop). Pop cash accumulates here and only whole dollars reach `cash`, so cash stays integral.
+   * Always in [0, 1).
+   */
+  popCarry: number;
 }
 
 export interface QueuedCommand {
@@ -452,6 +460,17 @@ export class World {
   /** Units picked by an ability area (command time). */
   private areaBuf = new Int32Array(256);
   // end P2-01
+  /** G2a F4.2: buffs for sub-munitions of a sold tower. */
+  private readonly noBuffs: TowerBuffs = neutralBuffs();
+  // G2a F2: status inheritance (one filter function, created once; reads the two fields)
+  private inheritChild = 0;
+  private inheritRemoved = 0;
+  private readonly inheritAccept = (si: number): boolean => {
+    const spec = this.content.variants.status.specs[si] as StatusApplication;
+    return (
+      spec.status !== 'burn' && this.statusApplies(spec, this.inheritChild, this.inheritRemoved)
+    );
+  };
   // ── P2-02 ──
   /** Freeplay scaling of the current round (derived from state; recomputed on round start/restore). */
   private readonly scaling: RoundScaling;
@@ -533,6 +552,7 @@ export class World {
       allowedTowers: this.pickAllowedTowers(),
       heroPlaced: false,
       timed: [],
+      popCarry: 0, // G2a F3
     };
   }
 
@@ -658,7 +678,9 @@ export class World {
     }
     if (this.store.deadCount > 0) this.status.compact(this.store.alive, this.store.count); // P2-01
     this.store.compact(); // 8
-    this.status.sync(this.store.count); // P2-01: slots appended this tick start clean
+    // P2-01: slots appended this tick start clean (G2a F2: inherited entries were written at
+    // the pop, which synced those slots already)
+    this.status.sync(this.store.count);
     this.proj.compact();
     this.grid.invalidate();
     if (s.phase === 'round') this.checkRoundEnd(); // 9
@@ -706,6 +728,7 @@ export class World {
     }
     this.s = clone(snap.state);
     this.s.timed ??= []; // P2-01: older snapshots
+    this.s.popCarry ??= 0; // G2a F3
     this.#rng.setState(snap.rng);
     this.store.restore(snap.units);
     this.status.restore(snap.statuses ?? [], this.store.count, (id) => this.store.indexOf(id));
@@ -721,6 +744,11 @@ export class World {
     });
     this.roundDef = this.s.round > 0 ? this.roundFor(this.s.round) : null;
     this.updateScaling(); // P2-02
+    // G2a F1: `TowerRuntime.buffs` is derived state (tick step 4), but the snapshot's pending
+    // commands run in step 1 of the next tick, BEFORE step 4. Rebuild the buffs now so a queued
+    // ability (strike damage, `strongest` range, grantCamo, burn amounts) sees the same buffs as
+    // in the continuous world. Idempotent; the variant mask is serialized, so no loadout swaps.
+    this.stepBuffs();
     this.refreshDrones(); // P2-02
   }
 
@@ -876,6 +904,20 @@ export class World {
         const any = t.loadout.behaviors.some((b) => this.handles(b.kind, SIGNAL_COLLECT));
         return any ? OK : reject('notInteractive');
       }
+      // G2a: sandbox commands
+      case 'sandboxSpawn':
+        if (this.mode !== 'sandbox') return reject('invalidCommand');
+        return this.sandboxSpawnValid(cmd.unitType, cmd.modifiers, cmd.lane)
+          ? OK
+          : reject('invalidCommand');
+      case 'sandboxSkipToRound': {
+        if (this.mode !== 'sandbox') return reject('invalidCommand');
+        const r = cmd.round;
+        if (typeof r !== 'number' || !Number.isInteger(r) || r < 1) return reject('invalidCommand');
+        if (this.s.phase !== 'build') return reject('roundInProgress');
+        if (r > this.content.rounds.length && !this.roundGenerator) return reject('noMoreRounds');
+        return OK;
+      }
       default:
         return reject('invalidCommand');
     }
@@ -1012,6 +1054,21 @@ export class World {
         for (let b = 0; b < t.loadout.behaviors.length; b++) this.signal(t, b, SIGNAL_COLLECT, 0);
         return;
       }
+      // G2a: sandbox commands (validated above)
+      case 'sandboxSpawn': {
+        const c = this.content;
+        const type = c.unitIndex.get(cmd.unitType) as number;
+        let mods = modifierMask(cmd.modifiers);
+        const boss = (c.units[type] as (typeof c.units)[number]).def.boss;
+        if (boss && this.ruleMods.forceFortifiedBosses) mods |= MOD_FORTIFIED;
+        const i = this.spawnUnit(type, type, cmd.lane, 0, this.layerHp(type, mods), mods, -1, 0);
+        this.createdId = this.store.id[i] as number;
+        return;
+      }
+      case 'sandboxSkipToRound':
+        s.round = cmd.round - 1;
+        this.updateScaling();
+        return;
       case 'continueFreeplay': {
         s.freeplay = true;
         s.phase = 'build';
@@ -1023,6 +1080,23 @@ export class World {
         return;
       }
     }
+  }
+
+  /** G2a: `sandboxSpawn` legality (the spawn-group rules of validateAll, for one unit). */
+  private sandboxSpawnValid(unitType: unknown, modifiers: unknown, lane: unknown): boolean {
+    const c = this.content;
+    const type = typeof unitType === 'string' ? c.unitIndex.get(unitType) : undefined;
+    if (type === undefined || !Array.isArray(modifiers)) return false;
+    if (typeof lane !== 'number' || !Number.isInteger(lane) || lane < 0 || lane >= c.lanes.length)
+      return false;
+    const def = (c.units[type] as (typeof c.units)[number]).def;
+    let flying = false;
+    for (const m of modifiers as unknown[]) {
+      if (m !== 'camo' && m !== 'regen' && m !== 'flying' && m !== 'fortified') return false;
+      if (m === 'fortified' ? !def.fortifiable : def.boss) return false;
+      if (m === 'flying') flying = true;
+    }
+    return flying === ((c.lanes[lane] as (typeof c.lanes)[number]).kind === 'air');
   }
 
   /** True if the module for `kind` declares `signal` in its `signals` list (D4). */
@@ -1164,6 +1238,24 @@ export class World {
   private creditPop(amount: number): void {
     this.s.cash += amount;
     this.popCash += amount;
+  }
+
+  /**
+   * G2a F3: pay one layer pop at the round's `popCash` rate through the carry. Returns the whole
+   * dollars paid now (0 or more), which is what `layerPopped.cash` reports. With popCash 0.5
+   * every second pop pays $1, deterministically.
+   */
+  private payPop(): number {
+    const rate = this.scaling.popCash;
+    if (rate === Math.floor(rate)) {
+      this.creditPop(rate);
+      return rate;
+    }
+    const carry = this.s.popCarry + rate;
+    const whole = Math.floor(carry + 1e-9);
+    this.s.popCarry = whole > carry ? 0 : carry - whole;
+    if (whole > 0) this.creditPop(whole);
+    return whole;
   }
 
   private flushPopCash(): void {
@@ -1340,15 +1432,22 @@ export class World {
   }
 
   /**
-   * Full HP of one layer of `type` with modifiers `mods`: authored hp × 2 if fortified × rules
-   * `unitHpMul` × the freeplay HP scale of the current round (P2-02, src/sim/rounds.ts), rounded
-   * up. The single place layer HP is computed (round spawns, pops, regen growth).
+   * Full HP of one layer of `type` with modifiers `mods`. The single place layer HP is computed
+   * (round spawns, pops, regen growth, sandbox spawns).
+   *   base = ceil(authored hp × 2 if fortified × rules `unitHpMul`)
+   *   hp   = base                                    if base <= 1
+   *          max(base, round(base × freeplay hpMul))  otherwise (G2a F3)
+   * Freeplay HP scaling (src/sim/rounds.ts) only applies to layers with more than 1 HP (shells
+   * and bosses), the BTD5 model: a 1-HP basic layer stays 1 HP at every round, so the swarm
+   * never doubles in one step; multi-HP layers grow smoothly (Bulwark 10 → 11 at k = 3, a
+   * 200-HP boss → 204 at k = 1). Rounding is half up and never below the authored base.
    */
   private layerHp(type: number, mods: number): number {
     const def = (this.content.units[type] as (typeof this.content.units)[number]).def;
-    return Math.ceil(
-      def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul * this.scaling.hpMul,
-    );
+    const base = Math.ceil(def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul);
+    if (base <= 1 || this.scaling.hpMul === 1) return base;
+    const scaled = Math.round(base * this.scaling.hpMul);
+    return scaled > base ? scaled : base;
   }
 
   /** Append a unit at full HP (`hp` includes every multiplier; it is also the layer's maxHp). */
@@ -1906,8 +2005,9 @@ export class World {
       popped++;
       u.hp[i] = 0;
       if (cu.def.boss) this.emitBossDamaged(i);
-      const cash = this.scaling.popCash; // P2-02: freeplay pop income
-      this.creditPop(cash);
+      // G2a F6: a regrown layer (or any layer of a unit made by popping one) pays nothing
+      const rg = u.regrown[i] as number;
+      const cash = rg === 0 ? this.payPop() : 0; // F3: whole dollars via the carry
       if (credit) credit.state.pops++;
       const kids = cu.children;
       const first = kids[0];
@@ -1930,6 +2030,13 @@ export class World {
       const extraFrom = u.count;
       this.spawnExtraChildren(i, kids, childMods);
       const extraTo = u.count;
+      // G2a F6: extra children of a regrown layer are new RBE (pay nothing); the in-place child
+      // keeps the rest of the watermark
+      if (rg !== 0) for (let e = extraFrom; e < extraTo; e++) u.regrown[e] = -1;
+      u.regrown[i] = rg > 0 ? rg - 1 : rg;
+      // G2a F2: extra children inherit the parent's movement statuses and vulnerable
+      if (extraTo > extraFrom && this.status.active > 0)
+        this.inheritStatuses(i, extraFrom, extraTo);
       // the first child replaces the parent in place: same id, index and distance
       u.type[i] = first.type;
       const chp = this.layerHp(first.type, childMods);
@@ -2013,24 +2120,48 @@ export class World {
       throw new Error('applyStatus: the status is not from the content (pass the def object)');
     }
     if (!this.store.isAlive(ref)) return;
+    if (!this.statusApplies(status, ref, this.removedImmunities(ref))) return;
+    let amount = 0;
+    if (status.status === 'burn') {
+      amount = credit ? buffedDamage(status.damage.amount, credit.buffs) : status.damage.amount;
+    }
+    this.status.apply(ref, si, credit ? credit.state.id : -1, amount);
+  }
+
+  /**
+   * The applicability rules of a status on unit slot `ref` (src/sim/status.ts header):
+   * appliesTo, boss freeze (needs `bossSlowFactor`), cryo immunity for freeze, damage immunity
+   * for burn. `removed` = immunities removed by vulnerable statuses (the unit's own, or the
+   * parent's for an inherited status).
+   */
+  private statusApplies(status: StatusApplication, ref: number, removed: number): boolean {
     const cu = this.content.units[
       this.store.type[ref] as number
     ] as (typeof this.content.units)[number];
     const boss = cu.def.boss;
-    if ((status.appliesTo === 'boss' && !boss) || (status.appliesTo === 'nonBoss' && boss)) return;
-    let amount = 0;
+    if ((status.appliesTo === 'boss' && !boss) || (status.appliesTo === 'nonBoss' && boss))
+      return false;
     if (status.status === 'freeze') {
-      if (boss && status.bossSlowFactor === undefined) return;
-      const cryo = DAMAGE_BIT.cryo;
-      if (cu.immunityMask & cryo & ~this.removedImmunities(ref) && !status.bypassImmunity) return;
+      if (boss && status.bossSlowFactor === undefined) return false;
+      if (cu.immunityMask & DAMAGE_BIT.cryo & ~removed && !status.bypassImmunity) return false;
     } else if (status.status === 'burn') {
       const d = status.damage;
-      const bit = DAMAGE_BIT[d.type];
-      if (cu.immunityMask & bit & ~damageMask(d.bypassImmunity) & ~this.removedImmunities(ref))
-        return;
-      amount = credit ? buffedDamage(d.amount, credit.buffs) : d.amount;
+      if (cu.immunityMask & DAMAGE_BIT[d.type] & ~damageMask(d.bypassImmunity) & ~removed)
+        return false;
     }
-    this.status.apply(ref, si, credit ? credit.state.id : -1, amount);
+    return true;
+  }
+
+  /**
+   * G2a F2: extra children [from, to) of the unit at slot `parent` (just appended by a pop)
+   * inherit its freeze / stun / slow / vulnerable entries (not burn), re-checked per child.
+   */
+  private inheritStatuses(parent: number, from: number, to: number): void {
+    this.inheritRemoved = this.removedImmunities(parent);
+    for (let e = from; e < to; e++) {
+      this.inheritChild = e;
+      this.status.inherit(parent, e, this.inheritAccept);
+    }
   }
 
   // ── projectiles (tick step 6) ────────────────────────────────────────────────────────────
@@ -2082,7 +2213,12 @@ export class World {
       const life = (p.life[i] as number) - DT;
       p.life[i] = life;
       const m = this.content.maxUnitSize + spec.radius;
-      if (life <= 1e-9 || x1 < -m || y1 < -m || x1 > w + m || y1 > h + m) p.kill(i);
+      const out = x1 < -m || y1 < -m || x1 > w + m || y1 > h + m;
+      if (life <= 1e-9 || out) {
+        p.kill(i);
+        // G2a F4.2: airburst where the lifetime ran out (not off the map)
+        if (!out && life <= 1e-9 && spec.onExpire) this.spawnSubmunitions(i, spec.onExpire, x1, y1);
+      }
     }
   }
 
@@ -2180,11 +2316,17 @@ export class World {
       if ((p.homing[i] as number) === hitId) p.homing[i] = -1;
       // F2: every unit spawned from here on is a child of this hit; splash must skip them
       const firstNewId = this.s.nextUnitId;
+      const from = u.count; // G2a F2: slots of the children this hit spawns
       this.hitUnit(k, p.damage[i] as number, spec.damage, towerId, credit, i);
-      for (let s = 0; s < spec.onHit.length; s++) {
-        if (u.alive[k] === 1) this.applyStatusTo(credit, k, spec.onHit[s] as StatusApplication);
+      if (spec.onHit.length > 0) {
+        for (let s = 0; s < spec.onHit.length; s++) {
+          if (u.alive[k] === 1) this.applyStatusTo(credit, k, spec.onHit[s] as StatusApplication);
+        }
+        this.statusesToSpawned(credit, from, spec.onHit);
       }
       if (spec.splash) this.splash(i, spec, hx, hy, hitId, firstNewId, towerId, credit);
+      // G2a F4.2: cluster sub-munitions at the impact point, after damage/statuses/splash
+      if (spec.onImpact) this.spawnSubmunitions(i, spec.onImpact, hx, hy);
     }
     if ((p.pierce[i] as number) <= 0) p.kill(i);
   }
@@ -2239,9 +2381,64 @@ export class World {
     }
     sortIndices(near, m);
     const hits = m < limit ? m : limit;
-    // `near` is reused by nobody inside hitUnit (no queries), so it is safe to read while hitting
-    for (let q = 0; q < hits; q++)
-      this.hitUnit(near[q] as number, amount, dmg, towerId, credit, -1);
+    const onHit = sp.onHit; // G2a F4.1
+    // `near` is reused by nobody inside hitUnit / applyStatusTo (no queries), so it is safe to
+    // read while hitting
+    for (let q = 0; q < hits; q++) {
+      const k = near[q] as number;
+      const from = u.count;
+      this.hitUnit(k, amount, dmg, towerId, credit, -1);
+      if (onHit.length === 0) continue;
+      for (let s = 0; s < onHit.length; s++) {
+        if (u.alive[k] === 1) this.applyStatusTo(credit, k, onHit[s] as StatusApplication);
+      }
+      this.statusesToSpawned(credit, from, onHit);
+    }
+  }
+
+  /** G2a F2: apply `statuses` to every live unit appended since slot `from` (a hit's children). */
+  private statusesToSpawned(
+    credit: TowerRuntime | null,
+    from: number,
+    statuses: readonly StatusApplication[],
+  ): void {
+    const u = this.store;
+    for (let r = from; r < u.count; r++) {
+      for (let s = 0; s < statuses.length; s++) {
+        if (u.alive[r] === 1) this.applyStatusTo(credit, r, statuses[s] as StatusApplication);
+      }
+    }
+  }
+
+  /**
+   * G2a F4.2: spawn `sub.count` sub-munitions of projectile i at (x, y), fanned over
+   * `sub.spreadDeg` around i's direction (360 = ring, first straight ahead), as projectiles of
+   * the same tower (current buffs, neutral if sold), same domain, each starting with a copy of
+   * i's hit list. Appended to the pool, so they move and collide later in this same tick step.
+   * No `projectileFired` (no muzzle): the renderer sees them in `world.projectiles`.
+   */
+  private spawnSubmunitions(i: number, sub: Submunition, x: number, y: number): void {
+    const p = this.proj;
+    const spec = sub.projectile as ProjectileSpec;
+    const si = this.content.specIndex.get(spec) as number;
+    const towerId = p.tower[i] as number;
+    const t = this.towerById(towerId);
+    const b = t ? t.buffs : this.noBuffs;
+    const dx = p.dirX[i] as number;
+    const dy = p.dirY[i] as number;
+    const targets = p.targets[i] as number;
+    const n = sub.count;
+    const full = sub.spreadDeg >= 360;
+    const step = n === 1 ? 0 : full ? 360 / n : sub.spreadDeg / (n - 1);
+    const first = n === 1 || full ? 0 : -sub.spreadDeg / 2;
+    for (let k = 0; k < n; k++) {
+      const a = first + step * k;
+      const c = a === 0 ? 1 : cosDeg(a);
+      const s = a === 0 ? 0 : sinDeg(a);
+      const j = p.add(this.s.nextProjectileId++);
+      this.initProjectile(j, towerId, si, spec, x, y, dx * c - dy * s, dx * s + dy * c, b, targets);
+      p.copyHits(i, j);
+    }
   }
 
   // ── P2-02: modifiers, freeplay scaling, drones ──────────────────────────────────────────
@@ -2272,6 +2469,8 @@ export class World {
       u.hp[i] = hp;
       u.maxHp[i] = hp;
       u.regen[i] = interval;
+      const rg = u.regrown[i] as number; // G2a F6: the grown layer pays no pop cash
+      if (rg >= 0) u.regrown[i] = rg + 1;
       const e = this.events.push('unitRegrew');
       e.unitId = u.id[i] as number;
       e.unitType = (c.units[up] as (typeof c.units)[number]).def.id;
@@ -2283,7 +2482,9 @@ export class World {
     const s = this.s;
     const c = this.content;
     const before = this.scaling.hpMul;
-    roundScaling(c.rules, s.round, c.difficulty.finalRound, s.freeplay, this.scaling);
+    // G2a: sandbox scales like freeplay past the final round (sandboxSkipToRound)
+    const fp = s.freeplay || this.mode === 'sandbox';
+    roundScaling(c.rules, s.round, c.difficulty.finalRound, fp, this.scaling);
     if (this.scaling.hpMul !== before) this.bossBelow = this.computeBossBelow();
   }
 
@@ -2373,6 +2574,9 @@ export class World {
       },
       get inRound() {
         return world.s.phase === 'round';
+      },
+      get roundTime() {
+        return world.s.round > 0 ? world.s.roundTick * DT : 0; // G2a
       },
       dt: DT,
       rng: world.#rng,
@@ -2559,6 +2763,45 @@ export class World {
     return b;
   }
 
+  /**
+   * Fill pool slot i (just `add`ed) for `spec` = interned index `si`, sampling buffs `b` now
+   * (D1). Homing is left at -1 (`add`); the caller sets it.
+   */
+  private initProjectile(
+    i: number,
+    towerId: number,
+    si: number,
+    spec: ProjectileSpec,
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    b: Readonly<TowerBuffs>,
+    targets: number,
+  ): void {
+    const p = this.proj;
+    p.tower[i] = towerId;
+    p.spec[i] = si;
+    p.visual[i] = this.content.specVisual[si] as number;
+    p.x[i] = x;
+    p.y[i] = y;
+    p.prevX[i] = x;
+    p.prevY[i] = y;
+    p.dirX[i] = dirX;
+    p.dirY[i] = dirY;
+    p.life[i] = spec.lifetime;
+    p.pierce[i] = buffedPierce(spec.pierce, b);
+    p.damage[i] = buffedDamage(spec.damage.amount, b);
+    if (spec.splash) {
+      p.splashDamage[i] = buffedDamage((spec.splash.damage ?? spec.damage).amount, b);
+      p.splashPierce[i] = buffedPierce(spec.splash.pierce, b);
+    } else {
+      p.splashDamage[i] = 0;
+      p.splashPierce[i] = 0;
+    }
+    p.targets[i] = targets;
+  }
+
   /** `ctx.fireProjectile`: buffs are sampled here, at fire time (D1). */
   private fire(
     t: TowerRuntime,
@@ -2581,29 +2824,10 @@ export class World {
     const p = this.proj;
     const id = this.s.nextProjectileId++;
     const i = p.add(id);
-    const b = t.buffs;
-    p.tower[i] = t.state.id;
-    p.spec[i] = si;
-    p.visual[i] = this.content.specVisual[si] as number;
-    p.x[i] = x;
-    p.y[i] = y;
-    p.prevX[i] = x;
-    p.prevY[i] = y;
-    p.dirX[i] = dirX;
-    p.dirY[i] = dirY;
-    p.life[i] = spec.lifetime;
-    p.pierce[i] = buffedPierce(spec.pierce, b);
-    p.damage[i] = buffedDamage(spec.damage.amount, b);
-    if (spec.splash) {
-      p.splashDamage[i] = buffedDamage((spec.splash.damage ?? spec.damage).amount, b);
-      p.splashPierce[i] = buffedPierce(spec.splash.pierce, b);
-    } else {
-      p.splashDamage[i] = 0;
-      p.splashPierce[i] = 0;
-    }
-    p.homing[i] = spec.homing ? homingUnitId : -1;
     const tg = t.loadout.targets;
-    p.targets[i] = tg === 'both' ? HIT_GROUND | HIT_AIR : tg === 'air' ? HIT_AIR : HIT_GROUND;
+    const targets = tg === 'both' ? HIT_GROUND | HIT_AIR : tg === 'air' ? HIT_AIR : HIT_GROUND;
+    this.initProjectile(i, t.state.id, si, spec, x, y, dirX, dirY, t.buffs, targets);
+    p.homing[i] = spec.homing ? homingUnitId : -1;
     const e = this.events.push('projectileFired');
     e.towerId = t.state.id;
     e.behaviorId = behaviorId;
