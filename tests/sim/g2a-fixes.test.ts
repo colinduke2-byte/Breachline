@@ -192,39 +192,37 @@ describe('F2: split children keep freeze / stun / slow / vulnerable', () => {
 
 // ── F6 ──────────────────────────────────────────────────────────────────────────────────────
 describe('F6: regrown layers pay no pop cash', () => {
-  it('a regen pair popped, regrown and popped again pays its RBE once (3), not 7', () => {
+  // P4-03: regen no longer grows back past a split (a regen pair's sparks stay sparks), so these
+  // use the single-child chain striker → drone → spark. A regrown layer can no longer split, so
+  // the -1 marking for extras of a regrown pop is now unreachable in practice (kept, harmless).
+  it('a regen striker popped to a spark, regrown and destroyed pays its RBE once (3), not 5', () => {
     const w = p2Arena([]);
-    const a = spawn(w, 'pair', 100, ['regen']);
+    const a = spawn(w, 'striker', 100, ['regen']);
     roundPhase(w);
     const pops = collect(w, 'layerPopped');
     const regrew = collect(w, 'unitRegrew');
     const before = w.state.cash;
-    internals(w).hit(slot(w, a), KINETIC, 1, -1); // pair → spark + extra spark (pays 1)
-    run(w, Math.ceil(w.content.rules.regenInterval * TICK_RATE) + 2);
-    expect(regrew.length).toBe(2); // both sparks grew back into pairs
-    for (let i = 0; i < w.units.count; i++) expect(w.units.regrown[i]).toBe(1);
-    // destroy everything: each regrown pair splits again; only the original spark layers pay
-    let guard = 0;
-    while (w.units.count > 0 && guard++ < 20) {
-      for (let i = 0; i < w.units.count; i++)
-        if (w.units.alive[i]) internals(w).hit(i, KINETIC, 10, -1);
-      w.tick();
-    }
+    internals(w).hit(slot(w, a), KINETIC, 2, -1); // striker → drone → spark (pays 2)
+    run(w, 2 * Math.ceil(w.content.rules.regenInterval * TICK_RATE) + 2);
+    expect(regrew.length).toBe(2); // spark → drone → striker
+    expect(w.units.regrown[slot(w, a)]).toBe(2);
+    internals(w).hit(slot(w, a), KINETIC, 10, -1); // the two regrown layers pay $0, the spark $1
+    w.tick();
     expect(w.units.count).toBe(0);
     expect(w.state.cash - before).toBe(3);
     expect(pops.reduce((s, p) => s + (p.cash as number), 0)).toBe(3);
-    expect(pops.length).toBe(1 + 2 * 3); // 7 pops, only 3 paid
+    expect(pops.length).toBe(2 + 3); // 5 pops, only 3 paid
   });
 
   it('the watermark survives a snapshot (unit column `regrown`, SNAPSHOT_VERSION 5)', () => {
     const w = p2Arena([]);
-    const a = spawn(w, 'pair', 100, ['regen']);
+    const a = spawn(w, 'striker', 100, ['regen']);
     roundPhase(w);
-    internals(w).hit(slot(w, a), KINETIC, 1, -1);
-    run(w, Math.ceil(w.content.rules.regenInterval * TICK_RATE) + 2);
+    internals(w).hit(slot(w, a), KINETIC, 2, -1);
+    run(w, 2 * Math.ceil(w.content.rules.regenInterval * TICK_RATE) + 2);
     const snap = w.snapshot();
     expect(snap.v).toBe(5);
-    expect(snap.units.regrown).toEqual([1, 1]);
+    expect(snap.units.regrown).toEqual([2]);
     const b = p2Arena([]);
     b.restore(JSON.parse(JSON.stringify(snap)));
     expect(snapJson(b)).toBe(snapJson(w));

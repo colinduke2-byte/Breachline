@@ -530,6 +530,8 @@ export class World {
   private readonly research: { selector: TowerSelector; buff: Buff }[] = [];
   // P3-02: summed research effects
   private researchLivesPerRound = 0;
+  /** P4-03: lives regen (`livesPerRound`) never lifts lives above this (`rules.livesRegenCap`). */
+  private livesRegenCeiling = Infinity;
   private researchRoundBonus = 0;
   /** Hero ids `placeHero` accepts this match (before `heroPlaced`, unlocks and rules). */
   private readonly heroPick: readonly string[];
@@ -650,6 +652,10 @@ export class World {
     this.internDroneKeys();
 
     const d = this.content.difficulty;
+    // P4-03: regen ceiling = the match's starting lives (same expression as `lives` below)
+    if (this.content.rules.livesRegenCap === 'startLives')
+      this.livesRegenCeiling = this.ruleMods.livesOverride ?? d.lives + researchLives;
+    // end P4-03
     this.s = {
       tick: 0,
       phase: 'build',
@@ -1765,7 +1771,13 @@ export class World {
     e.bonus = bonus;
     this.forEachBehavior('onRoundEnd');
     // P3-02: research Core regen and hero XP for the round survived
-    this.changeLives(this.researchLivesPerRound, 'research');
+    // P4-03: Core regen stops at `livesRegenCeiling`; never takes lives away above it
+    const regenRoom = this.livesRegenCeiling - s.lives;
+    this.changeLives(
+      regenRoom <= 0 ? 0 : Math.min(this.researchLivesPerRound, regenRoom),
+      'research',
+    );
+    // end P4-03
     if (this.isOver) return;
     const hero = this.heroRuntime();
     if (hero) this.grantHeroXp(hero, heroXpForRound(this.content.rules, s.round));
@@ -2478,6 +2490,11 @@ export class World {
       // keeps the rest of the watermark
       if (rg !== 0) for (let e = extraFrom; e < extraTo; e++) u.regrown[e] = -1;
       u.regrown[i] = rg > 0 ? rg - 1 : rg;
+      // P4-03: regen never undoes a split. The in-place child's regen ceiling drops to its own
+      // type (the extras got theirs in spawnExtraChildren), so a spawn tree never holds more RBE
+      // than its round spawn (src/sim/modifiers.ts header).
+      if (extraTo > extraFrom && childMods & MOD_REGEN) u.origin[i] = first.type;
+      // end P4-03
       // G2a F2: extra children inherit the parent's movement statuses and vulnerable
       if (extraTo > extraFrom && this.status.active > 0)
         this.inheritStatuses(i, extraFrom, extraTo);
@@ -2530,7 +2547,7 @@ export class World {
         d = d < 0 ? 0 : d > lane.length ? lane.length : d;
         this.spawnUnit(
           kid.type,
-          origin,
+          childMods & MOD_REGEN ? kid.type : origin, // P4-03: an extra's regen ceiling is its own type
           laneIdx,
           d,
           this.layerHp(kid.type, childMods),
