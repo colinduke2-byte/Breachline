@@ -23,6 +23,7 @@ import {
 } from '../ui/loadout/model';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, makeIcon, roundedBox, textStyle } from '../ui/hud/widgets';
+import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 
@@ -67,6 +68,7 @@ export class LoadoutScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.confirm = null;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
@@ -76,7 +78,9 @@ export class LoadoutScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
     this.ui = this.add.container(0, 0).setDepth(10);
-    this.input.keyboard?.on('keydown-ESC', () => this.back());
+    this.input.keyboard?.on('keydown-ESC', () =>
+      this.confirm ? this.closeConfirm() : this.back(),
+    );
     this.refresh();
     const token = ++this.token;
     if (!sharedMetaIfReady())
@@ -86,8 +90,20 @@ export class LoadoutScene extends Phaser.Scene {
   }
 
   /** Test / debug view of what is on screen. */
-  debugState(): { heroes: HeroOption[]; drops: DropOption[]; pick: Loadout; config: MatchConfig } {
-    return { heroes: this.heroes, drops: this.drops, pick: this.pick, config: this.cfg };
+  debugState(): {
+    heroes: HeroOption[];
+    drops: DropOption[];
+    pick: Loadout;
+    config: MatchConfig;
+    confirmOpen: boolean;
+  } {
+    return {
+      heroes: this.heroes,
+      drops: this.drops,
+      pick: this.pick,
+      config: this.cfg,
+      confirmOpen: this.confirm !== null,
+    };
   }
 
   /** Rebuild options from the profile (also after it finishes loading) and redraw. */
@@ -113,9 +129,29 @@ export class LoadoutScene extends Phaser.Scene {
   }
 
   private start(): void {
-    remembered = this.pick;
-    this.scene.start('Game', { config: withLoadout(this.cfg, this.pick) });
+    const go = () => {
+      remembered = this.pick;
+      this.scene.start('Game', { config: withLoadout(this.cfg, this.pick) });
+    };
+    // P4-11: starting replaces a saved match (Game calls `beginNewMatch`); ask first.
+    const save = sharedMetaIfReady()?.matchSave ?? null;
+    if (!save) return go();
+    if (this.confirm) return;
+    this.confirm = openReplaceConfirm(
+      this,
+      save.label,
+      () => (this.closeConfirm(), go()),
+      () => this.closeConfirm(),
+    );
   }
+
+  private closeConfirm(): void {
+    this.confirm?.destroy();
+    this.confirm = null;
+  }
+
+  /** P4-11: the open "Replace your saved match?" overlay (also read by e2e). */
+  private confirm: Phaser.GameObjects.Container | null = null;
 
   private setPick(next: Loadout): void {
     this.pick = next;

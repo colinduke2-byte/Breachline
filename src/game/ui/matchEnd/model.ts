@@ -68,8 +68,10 @@ export function tierLines(sum: MatchEndSummary): TierLine[] {
 }
 
 export interface MatchEndRows {
-  /** False for Sandbox: only `notice` is shown. */
+  /** False for Sandbox and for already-paid replays: only `notice` is shown. */
   awarded: boolean;
+  /** P4-11: the final round was replayed from a save that outlived its award. */
+  alreadyPaid: boolean;
   notice: string | null;
   xpGained: string;
   levelUp: string | null;
@@ -80,11 +82,14 @@ export interface MatchEndRows {
   tiers: TierLine[];
 }
 
+export const ALREADY_PAID_NOTICE = 'Rewards already received';
+
 export function matchEndRows(sum: MatchEndSummary): MatchEndRows {
   if (!sum.awarded) {
     return {
       awarded: false,
-      notice: 'Sandbox: no rewards',
+      alreadyPaid: sum.alreadyPaid === true,
+      notice: sum.alreadyPaid === true ? ALREADY_PAID_NOTICE : 'Sandbox: no rewards',
       xpGained: '',
       levelUp: null,
       research: null,
@@ -97,6 +102,7 @@ export function matchEndRows(sum: MatchEndSummary): MatchEndRows {
   const last = sum.levelUps[sum.levelUps.length - 1];
   return {
     awarded: true,
+    alreadyPaid: false,
     notice: null,
     xpGained: `+${sum.xp.gained} XP`,
     levelUp: last === undefined ? null : `LEVEL UP! Level ${last}`,
@@ -144,3 +150,19 @@ export const MATCH_END_LAYOUT = {
   animBaseMs: 1100,
   animPerLevelMs: 500,
 } as const;
+
+/** P4-11: the "Replace your saved match?" dialog (pure text and sizes; drawn by ReplaceConfirm). */
+export const REPLACE_CONFIRM = {
+  title: 'Replace your saved match?',
+  replace: 'Replace',
+  cancel: 'Cancel',
+  panelW: 760,
+  panelH: 340,
+  buttonW: 300,
+  buttonH: 76,
+} as const;
+
+/** "Dustfall Mine, Round 7" from the save's label. */
+export function replaceConfirmText(label: { mapName: string; round: number }): string {
+  return `${label.mapName}, Round ${label.round}`;
+}
