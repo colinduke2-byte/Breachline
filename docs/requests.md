@@ -74,3 +74,10 @@ Template:
 - Requester: P3-00 (sonnet-builder)
 - Request: none required. `AudioManager.setMusicMode('game')` now schedules the boss loop render after the first frame (`prerender('boss')`), which covers `Game.ts:156` unchanged. If Game wants to control the timing itself it can call `sharedAudio().prerender('boss')` from its first `update`.
 - Status: informational
+## 2026-11-27 · P3-01 (meta) · follow-ups outside src/meta
+- **Move the meta zod schemas into `src/data/schemas.ts`** (golden rule 2): `ProgressionSchema` (validates `src/data/progression.ts`) and `ProfileSchema` live in `src/meta/schema.ts` this wave because P3-02 owns schemas.ts. Move them after the wave merge (Opus, additive); keep the re-export from `src/meta/schema.ts`.
+- **Port field for the match-end screen** (P3-02 owns `src/game/ui/port.ts`): additive `UiViewModel.result.meta?: MatchEndSummary` (src/meta/progression.ts). Today `GameScene` holds it (`matchSummary`, also on `window.__breachlineTest.matchSummary()`); the Sonnet match-end card can wire it through the port or read it from the scene.
+- **Challenges in the menus**: `MatchMode` / `MatchConfig` (src/game/matchContent.ts) have no `'challenge'` / `challengeId` yet. When P3-02's `ChallengeDef` lands, thread `challengeId` into `MatchSession`'s config in Game.ts; meta already pays challenge XP (×1.5), the challenge first-win bonus and the `challenge` medal (`medalKey` = `map/challenge/<id>`).
+- **`src/game/config.ts` `MATCH.unlockAll`** is now unused (Game.ts takes unlocks from the profile and the "Unlock all" setting). Remove it and its stale "Phase 1 has no meta layer" comment.
+- **"Unlock all" mid-match**: the world's unlocks are fixed at creation, so toggling it in the pause panel applies from the next match or Restart. The settings UI card should say so.
+- Status: open

@@ -1,0 +1,65 @@
+/**
+ * Meta progression tuning (PLAN §1.7). NUMBERS ONLY: the math is in `src/meta/progression.ts`,
+ * the zod schema is `ProgressionSchema` in `src/meta/schema.ts` (validated in
+ * tests/meta/progression.test.ts). First-pass values; the Phase 4 balance runner owns the final ones.
+ *
+ * What is NOT here (single source of truth elsewhere):
+ * - Tower / hero unlock levels: `TowerDef.unlockLevel` / `HeroDef.unlockLevel` (src/data/towers/*).
+ * - T3/T4 tower-XP gates: `UpgradeDef.xpRequired` (300 / 900 on every tower).
+ * - Difficulty shard multiplier: `DifficultyDef.shardMultiplier` (src/data/difficulties.ts).
+ * - Support Drop prices: `SupportDropDef.shardCost`.
+ *
+ * Calibration targets (pinned by tests/meta/progression.test.ts):
+ * - Every PLAN §1.7 unlock (Laser Lance at level 7) within about 10 typical games.
+ * - Tower XP gates: T3 (300) after 2 games of real use, T4 (900) after 4 (`towerXp.maxPerMatch`).
+ */
+export const progression = {
+  maxLevel: 10,
+  /**
+   * Total XP needed to REACH each level from 2 up to `maxLevel` (index 0 = level 2). Strictly
+   * increasing, length `maxLevel - 1`.
+   */
+  levelXp: [300, 750, 1300, 2000, 2800, 3800, 5000, 6500, 8500],
+  /** Research points granted per player level (level 1 already has one). */
+  researchPointsPerLevel: 1,
+  matchXp: {
+    /** XP per round survived (a loss on round r survived r - 1 rounds). */
+    perRound: 10,
+    /** Extra XP for a win. */
+    winBonus: 200,
+    /** XP multiplier by difficulty id (missing id = 1). */
+    difficultyMul: { easy: 1, medium: 1.25, hard: 1.5 } as Record<string, number>,
+    /** Extra multiplier in Challenge mode. */
+    challengeMul: 1.5,
+    /** XP per Freeplay round survived past the final round (paid when the run ends). */
+    freeplayPerRound: 5,
+  },
+  shards: {
+    /** Base shards per round survived, before `DifficultyDef.shardMultiplier`. */
+    perRound: 1,
+    /** Base shards for a win, before the multiplier. */
+    winBonus: 30,
+    /** Flat bonus for the FIRST win of a map × difficulty (Standard), by difficulty id. */
+    firstWin: { easy: 40, medium: 60, hard: 100 } as Record<string, number>,
+    /** Flat bonus for the first win of a map × challenge. */
+    challengeFirstWin: 120,
+    /** Shards per Freeplay round survived past the final round, before the multiplier. */
+    freeplayPerRound: 1,
+  },
+  towerXp: {
+    /** Tower XP per layer popped by a tower of that type. */
+    perPop: 0.2,
+    /** Tower XP per $ an economy tower of that type paid out (Ore Extractor never pops). */
+    perCash: 0.1,
+    /** Cap per tower type per match (so 300 = 2 games, 900 = 4 games of real use). */
+    maxPerMatch: 250,
+  },
+  /** Medal kind per Standard difficulty id; Challenge wins give `challenge`. Art: medal-<kind>. */
+  medals: { easy: 'bronze', medium: 'silver', hard: 'gold' } as Record<string, string>,
+  /** Challenges on a map need a Standard win on this difficulty there (PLAN §1.8). */
+  challengeUnlockDifficulty: 'medium',
+  /** Most of one Support Drop a profile can hold. */
+  supportDropMaxOwned: 99,
+};
+
+export type ProgressionTable = typeof progression;
