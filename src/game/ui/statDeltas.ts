@@ -7,6 +7,8 @@
  * Covered: range, and for each projectile behavior present in both loadouts: fire interval,
  * shots per volley, pierce, damage. Unchanged stats are omitted. With more than one projectile
  * behavior, labels are prefixed with the behavior id.
+ * P2-02: `drone` behaviors (drones, fire interval, pierce, damage, drone range) and `economy`
+ * behaviors (income per round in $, round bonus in $, vault capacity in $, interest in %).
  */
 import type { BehaviorDef, TowerLoadout } from '@data/schemas';
 import type { StatDeltaVM } from './port';
@@ -52,6 +54,24 @@ export function statDeltas(cur: TowerLoadout, next: TowerLoadout): StatDeltaVM[]
       '',
       true,
     );
+  }
+  // P2-02: drones and economy (matched by behavior id and kind)
+  for (const nb of next.behaviors) {
+    const cb = cur.behaviors.find((b) => b.id === nb.id && b.kind === nb.kind);
+    if (!cb) continue;
+    if (nb.kind === 'drone' && cb.kind === 'drone') {
+      push('Drones', cb.count, nb.count, '', true);
+      push('Drone fire interval', cb.interval, nb.interval, 's', false);
+      push('Drone range', cb.range, nb.range, 'px', true);
+      push('Pierce', cb.projectile.pierce, nb.projectile.pierce, '', true);
+      push('Damage', cb.projectile.damage.amount, nb.projectile.damage.amount, '', true);
+    } else if (nb.kind === 'economy' && cb.kind === 'economy') {
+      push('Income per round', cb.amount * cb.payouts, nb.amount * nb.payouts, '$', true);
+      push('Round bonus', cb.roundEndBonus, nb.roundEndBonus, '$', true);
+      push('Vault size', cb.vault?.capacity ?? 0, nb.vault?.capacity ?? 0, '$', true);
+      const pct = (v: number | undefined): number => Math.round((v ?? 0) * 1000) / 10;
+      push('Interest', pct(cb.vault?.interest), pct(nb.vault?.interest), '%', true);
+    }
   }
   return out;
 }

@@ -96,9 +96,14 @@ function play(seed: number): Result {
   };
 }
 
-/** Pinned. See the header before changing. */
+/**
+ * Pinned. See the header before changing.
+ * P2-02: hash 0edb730b → e92568a4 with every number unchanged: the snapshot gained the unit
+ * `regen` column (SNAPSHOT_VERSION 4) and the content hash changed (example units, map and round
+ * set added, `rules.roundgen`). Same pops, leaks, cash and ticks, so no behavior changed.
+ */
 const GOLDEN = {
-  hash: '0edb730b',
+  hash: 'e92568a4',
   cash: 468,
   lives: 136,
   pops: 153,

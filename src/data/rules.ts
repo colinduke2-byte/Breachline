@@ -19,4 +19,21 @@ export const rules: GameRules = {
     hpScalePerRound: 0.02,
     speedScalePerRound: 0.01,
   },
+  // P2-02: freeplay generator (src/data/roundgen.ts). r81 ≈ 24k RBE, r100 ≈ 36k, r150 ≈ 76k.
+  roundgen: {
+    rbeBase: 500,
+    rbePerRound: 50,
+    rbePerRound2: 3,
+    groupsMin: 3,
+    groupsMax: 5,
+    choices: 3,
+    maxCount: 60,
+    durationBase: 20,
+    durationPerRound: 0.5,
+    durationMax: 75,
+    camoChance: 0.3,
+    regenChance: 0.3,
+    flyingChance: 0.2,
+    fortifiedChance: 0.5,
+  },
 };
