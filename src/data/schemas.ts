@@ -1172,6 +1172,25 @@ export const DifficultyDefSchema = z.object({
   finalRound: Int.min(1),
   shardMultiplier: Multiplier,
   roundSet: IdSchema,
+  /**
+   * G4-fix-balance-2. Optional late-round scaling for this difficulty, in every mode: for
+   * rounds past `fromRound`, with k = min(round, finalRound) − fromRound,
+   *   layer HP × (1 + hpPerRound × k)   (multi-HP layers only, like freeplay HP scaling)
+   *   unit speed × (1 + speedPerRound × k)
+   *   pop cash × popCashMul (default 1) for every round past `fromRound` (like the late income
+   *   drop of the genre; freeplay's `popIncomeMul` multiplies on top past its drop round)
+   * HP and speed add pressure without adding income (raising a round's RBE pays for itself).
+   * k stops growing at `finalRound`; freeplay scaling adds on top of it
+   * (src/sim/rounds.ts `roundScaling`). Absent = no late scaling (pre-G4 content).
+   */
+  lateScaling: z
+    .object({
+      fromRound: Int.min(1),
+      hpPerRound: z.number().min(0),
+      speedPerRound: z.number().min(0),
+      popCashMul: z.number().positive().max(1).optional(),
+    })
+    .optional(),
 });
 export type DifficultyDef = z.infer<typeof DifficultyDefSchema>;
 
