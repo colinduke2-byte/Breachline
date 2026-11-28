@@ -7,8 +7,14 @@
  *   every lane runs spawn → Core. Lanes may share the Core (here both end at x = 1280, y = 450).
  * - `laneAlternation: 'group'`: with `lane: 'auto'`, each spawn GROUP picks one ground lane, and
  *   groups alternate: group g of round r uses ground lane (r - 1 + g) mod 2. The default,
- *   `'unit'`, alternates every single spawn instead (A, B, A, B, ...). Rounds can still pin a
- *   group with `lane: 'ground-0'` / `'ground-1'`; flying groups always use the air lane.
+ *   `'unit'`, alternates every single spawn instead (A, B, A, B, ...), and the lane that leads
+ *   rotates per group, round and match seed (P4-04), so neither lane is always one spacing ahead.
+ *   Rounds can still pin a group with `lane: 'ground-0'` / `'ground-1'`; flying groups always use
+ *   the air lane.
+ * - `roundPressure` (P4-04, optional): per-difficulty multiplier on every group's spawn count for
+ *   THIS map only (max(1, round(count × p))). Use it to ease or harden a map without touching
+ *   the shared rounds. Missing key = 1. Not set here (it would move the golden
+ *   content hash); see `"roundPressure"` in src/data/maps/rimeholm-colony.json.
  * - Leaks report their lane (`unitLeaked.lane`, `x`/`y` = that lane's exit).
  */
 import { defineMap } from '../schemas';

@@ -66,5 +66,10 @@
       [70, 550]
     ]
   ],
-  "laneAlternation": "unit"
+  "laneAlternation": "unit",
+  "roundPressure": {
+    "easy": 0.85,
+    "medium": 0.92,
+    "hard": 1
+  }
 }

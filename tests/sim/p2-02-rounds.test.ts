@@ -42,7 +42,8 @@ describe('lanes', () => {
       [{ round: 1, groups: [{ unit: 'spark', count: 5, spacing: 0.1 }] }],
       'unit',
     );
-    expect(lanesOf(w)).toEqual(['ground-0', 'ground-1', 'ground-0', 'ground-1', 'ground-0']);
+    // P4-04: the leading lane is (seed mod 2 + round - 1 + group) mod 2; seed 7 → ground-1 leads
+    expect(lanesOf(w)).toEqual(['ground-1', 'ground-0', 'ground-1', 'ground-0', 'ground-1']);
   });
 
   it("'group' alternation: a group keeps one lane; groups alternate and the pattern shifts per round", () => {
@@ -117,8 +118,8 @@ describe('lanes', () => {
     exec(w, { type: 'startRound' });
     run(w, 600);
     expect(leaks.map((l) => [l.lane, l.x, l.y])).toEqual([
+      ['ground-1', 1280, 450], // P4-04: seed 7 → ground-1 leads
       ['ground-0', 1280, 450],
-      ['ground-1', 1280, 450],
     ]);
   });
 

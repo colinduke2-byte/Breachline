@@ -995,12 +995,22 @@ export const MapDefSchema = z.object({
   /**
    * P2-02. How `lane: 'auto'` ground spawns alternate on a map with several ground lanes
    * (src/sim/rounds.ts `groundLaneFor`):
-   *   unit   every auto ground spawn takes the next ground lane (a match-wide round-robin)
+   *   unit   units alternate within a group (A, B, A, B, …); the lane that leads rotates per
+   *          group and round, phase-shifted per match by seed mod n (P4-04: unit j of group g in
+   *          round r takes ground lane (seed + r - 1 + g + j) mod n, so neither lane always leads)
    *   group  every unit of a group takes the same lane; group g of round r takes ground lane
    *          (r - 1 + g) mod n, so groups alternate within a round and the pattern shifts each round
    * Irrelevant with one ground lane. Flying units always take the air lane.
    */
   laneAlternation: z.enum(['unit', 'group']).default('unit'),
+  /**
+   * P4-04. Optional per-difficulty round pressure for this map: every round group's spawn count
+   * becomes max(1, round(count × pressure)) (src/sim/rounds.ts `pressuredCount`), authored and
+   * generated rounds alike. Keys are difficulty ids (validateAll checks them); a missing key or
+   * a missing field means 1 (unchanged). Lets a map be eased or hardened per difficulty without
+   * touching the shared round set. E.g. `{ "easy": 0.85, "medium": 0.92 }`.
+   */
+  roundPressure: z.record(z.string(), z.number().positive().max(4)).optional(),
 });
 export type MapDef = z.infer<typeof MapDefSchema>;
 export type MapDefInput = z.input<typeof MapDefSchema>;
