@@ -498,3 +498,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **Drone Bay (numbers only):** Gunship interval x0.5 -> x0.85; Spectre Swarm 6000 -> 8000, 6 -> 4 drones, +80 speed; Strafing Run damage 3 -> 2, cooldown 45; Orbital cooldown 60; research ordnance-3 rate x1.03. Heroes unchanged (Rook 2%, Vega 15-17% of damage).
 - **Result (Hard, default loadout, 4 seeds):** drone-air went from 3/4 (Dustfall) and 4/4 (Verdant) wins with Drone 83% to 1/4 on both; pooled Drone share in winning runs 60% -> 36%. Still wins Medium 4/4 on both maps. Generalist unchanged. Report: docs/balance/p4-22-drone.md. Test: tests/sim/p2-20-drone-p4-tuning.test.ts.
 - **TODO/caveat:** the lone remaining drone-air win per map is still ~82% Drone; Dustfall seed 4 now dies r23. Not further nerfed to avoid breaking early game.
+
+## P4-25 · How to play help panel + Replay tutorial (sonnet-builder)
+- New `src/game/ui/help/`: paginated "How to play" modal (7 pages: controls PC/phone, damage types + immunity icon table, counters, camo, flying, regen/bosses, modes). Camo detectors/auras, ground-only vs anti-air, immunity counters, bosses and challenges are generated from the content data (`threatGuide.ts`, `helpPages.ts`), so tuning keeps it correct.
+- Hooks: round "?" button on the main menu (Menu.ts), "How to play" row in the shared SettingsPanel (so also the pause panel), and a menu-only "Replay tutorial" row (`setTutorialDone(false)`). Settings panel grew to 800 px, rows to 64 px.
+- Tests: tests/ui/p4-25-help.test.ts, tests/e2e/p4-25-help.spec.ts (also asserts each page fits); screenshots docs/screens/p4-25-*.png.
+- Notes: Phaser 4 has no `setMask`, so no scrolling; every page is sized to fit instead. TODO: none; Credits "Replay tutorial" button left in place.
