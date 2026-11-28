@@ -514,3 +514,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - NOT wired (blocked, see docs/requests.md): `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance`. Any new `proj-*` key in tower data must be in `src/audio/soundMap.ts` (tests/audio/g2b-audio.test.ts) and the p2-27 test pins the bomblet key; both outside my ownership.
 - Test: tests/assets/p4-23-art.test.ts. Contact sheet: docs/art/p4-23-preview.png (docs/art/p4-23-preview.html is an unused browser variant; the PNG was composed with sharp since Playwright's chromium was missing).
 - TODO: the four keys above. Renderer must scale `fx-cryo-pulse` (96px) to the burst radius if it does not already.
+
+## P4-24: Challenge balance via the runner (sonnet-builder)
+- `npm run balance -- --challenge <id|all>` plays Challenges (reports group by challenge id); bots skip towers the rules forbid (Restricted Arsenal, Austerity) with a generic fallback repeat block; Nonstop is played (buys on a timer + each round change); new `bulwark` bot (air-capable towers, built for Zero Tolerance). Tests: tests/balance/challenges.test.ts.
+- Dustfall, default loadout, 4 seeds, 10 bots, no rule changes (naive never wins any): Restricted Arsenal and Double Plating beatable but hard; Zero Tolerance won 4/4 by generalist and bulwark; **Nonstop and Austerity are trivial (7 bots win)**. Moving them to `hard` cut that to 2 and 4 reliable winners but broke tests I do not own (p3-31-drops-challenges, g3-nonstop-resume), so it was reverted. Report: docs/balance/p4-24-challenges.md.
+- Finding: `unitHpMul` in (1, 2] all behave like 2 because of `ceil` on 1-HP units, filed in docs/requests.md. TODO: tighten Nonstop/Austerity (Hard + test updates, or a new rule); Verdant/Rimeholm not run.
