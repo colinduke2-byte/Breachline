@@ -10,6 +10,7 @@ import { laserBoss } from './laser-boss';
 import { missileSniper } from './missile-sniper';
 import { naive } from './naive';
 import { pulseSpam } from './pulse-spam';
+import { scatter } from './scatter';
 
 export const BOTS: readonly BotDef[] = [
   generalist,
@@ -20,6 +21,7 @@ export const BOTS: readonly BotDef[] = [
   laserBoss,
   droneAir,
   naive,
+  scatter,
 ];
 
 export function botById(id: string): BotDef {
