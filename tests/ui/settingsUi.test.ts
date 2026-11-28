@@ -4,7 +4,11 @@ import {
   sliderValueFromX,
   sliderXFromValue,
 } from '../../src/game/ui/settings/sliderMath';
-import { SETTINGS_UI } from '../../src/game/ui/settings/settingsConfig';
+import {
+  SETTINGS_UI,
+  rectCentre,
+  settingsButtonRects,
+} from '../../src/game/ui/settings/settingsConfig';
 import { MIN_TOUCH_TARGET } from '../../src/game/layout';
 import { damageTypeLabel, spreadBadgeGap } from '../../src/game/ui/hud/format';
 
@@ -51,5 +55,15 @@ describe('HUD tower view helpers', () => {
     expect(damageTypeLabel('kinetic')).toBe('Kinetic');
     expect(damageTypeLabel('cryo')).toBe('Cryo');
     expect(damageTypeLabel('none')).toBe('Support');
+  });
+});
+
+describe('P4-30 settings button rects', () => {
+  it('pause Quit sits in the Restart row, above Quit without saving, inside the panel', () => {
+    const r = settingsButtonRects('pause');
+    expect(r.quit.y).toBe(r.restart.y);
+    expect(r.quitNoSave.y).toBeGreaterThan(r.quit.y + r.quit.h);
+    expect(rectCentre(r.quit)).toEqual({ x: 783, y: 644 });
+    expect(r.quitNoSave.y + r.quitNoSave.h).toBeLessThan(450 + 400);
   });
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
 
 /**
  * P4-10: the tutorial appears on a fresh profile's first Easy Dustfall game, can be completed
@@ -8,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
  * --project=desktop-chromium --project=pixel-7-landscape`.
  */
 
+const QUIT = rectCentre(settingsButtonRects('pause').quit);
 const PLAY = { x: 800, y: 435 };
 const START = { x: 1355, y: 834 };
 const DUSTFALL = { x: 280, y: 316 };
@@ -187,7 +189,7 @@ test('tutorial: skip, then Credits replays it', async ({ page }, info) => {
   // Back to the menu, open Credits, replay.
   await page.keyboard.press('p');
   await page.waitForTimeout(300);
-  await press(page, touch, 783, 675); // Quit to menu (settings panel)
+  await press(page, touch, QUIT.x, QUIT.y); // Quit to menu (P4-30: derived layout)
   await waitScene(page, 'Menu');
   await page.waitForTimeout(300);
   await press(page, touch, CREDITS_BTN.x, CREDITS_BTN.y);

@@ -9,7 +9,7 @@ import type Phaser from 'phaser';
 import { C, FONT, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
 import type { Settings, SettingsStore } from '../../../meta/settings';
-import { SETTINGS_UI as U } from './settingsConfig';
+import { SETTINGS_UI as U, settingsButtonRects } from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
 import type { SaveCodeMeta } from './saveCodeFlow';
 import { closeDialogs } from './saveCodeDialog';
@@ -176,7 +176,6 @@ export class SettingsPanel {
       if (this.help?.isOpen) return;
       this.help = openHelpPanel(this.scene, { onClose: () => (this.help = null) });
     });
-    let rows = 6;
     if (this.opts.context === 'menu') {
       const note = s.add
         .text(x0 + U.padX, rowY(6) + U.minTouch + 2, '', textStyle(FS_BODY - 4, T.green, false))
@@ -186,10 +185,9 @@ export class SettingsPanel {
         setTutorialDone(false);
         note.setText('The tutorial will show on your next Easy Dustfall game.');
       });
-      rows = 7;
     }
 
-    const by = y0 + U.firstRowY + rows * U.rowH + 14 + (this.opts.context === 'menu' ? 14 : 0);
+    const by = settingsButtonRects(this.opts.context === 'menu' ? 'menu' : 'pause').primary.y; // P4-30
     const bw = w - U.padX * 2;
     root.add(
       makeButton(s, {
