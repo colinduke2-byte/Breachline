@@ -31,7 +31,15 @@ const game = new Phaser.Game({
     ? [HudPreviewScene]
     : viewPreview
       ? [ViewPreviewScene]
-      : [BootScene, MenuScene, MapSelectScene, GameScene, SandboxScene, ResearchScene, ProfileScene],
+      : [
+          BootScene,
+          MenuScene,
+          MapSelectScene,
+          GameScene,
+          SandboxScene,
+          ResearchScene,
+          ProfileScene,
+        ],
 });
 
 // Exposed for e2e smoke tests and debugging.
