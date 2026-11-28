@@ -3,10 +3,14 @@
  *
  * Run: `npx tsx tools/round-gen.ts` (or `node tools/round-gen.ts` on Node >= 22.18).
  * Deterministic (no RNG). Rounds come from an RBE budget curve split across "slots" (unit +
- * modifiers + active round range + budget share), plus hand-placed boss rounds. The output file
- * is committed and is the source of truth; hand-tune milestone rounds by editing the tables
- * below and regenerating (or edit the output directly and stop using the generator).
- * Rounds 1-10 are hand-authored in src/data/rounds/standard.ts and are not touched here.
+ * modifiers + active round range + budget share), plus hand-placed boss rounds. G2b-F3: each
+ * round gets a THEME (rush / normal / spread / mixed / air / camo / regen) that sets the density
+ * of every group (0.12 s packs to 2.4 s files) and how groups are staggered; milestone, boss and
+ * "signature" rounds are hand-authored in HAND below and override the generator. The round after
+ * a boss round is a breather (spread, 80% budget). The output file is committed and is the source
+ * of truth; edit the tables below and regenerate.
+ * Rounds 1-10 are hand-authored in src/data/rounds/standard.ts; rounds 11-14 are FROZEN below
+ * (byte-identical to the original output).
  */
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -54,7 +58,10 @@ function windowSeconds(round: number): number {
   return WINDOWS[WINDOWS.length - 1]![1];
 }
 const MIN_SPACING = 0.1;
-const MAX_SPACING = 1.6;
+/** Upper bound for a spread-out group; density (not the window) decides where in the range. */
+const MAX_SPACING = 2.4;
+/** Share of the spawn window a group may occupy before its spacing is tightened to fit. */
+const WINDOW_FILL = 0.88;
 
 // ── Slots ────────────────────────────────────────────────────────────────────────────────
 interface Slot {
@@ -136,7 +143,29 @@ const BOSSES: Readonly<Record<number, BossGroup[]>> = {
   80: [{ unit: 'titan', count: 1, spacing: 1, delay: 8 }],
 };
 
-// ── Composition ──────────────────────────────────────────────────────────────────────────
+// ── Themes and density ───────────────────────────────────────────────────────────────────
+type Theme = 'rush' | 'normal' | 'spread' | 'mixed' | 'air' | 'camo' | 'regen';
+/** Generated-round theme by round % 10 (hand-authored rounds ignore it). */
+const THEME_BY_DIGIT: readonly Theme[] = [
+  'mixed', // 0
+  'rush', // 1
+  'camo', // 2
+  'regen', // 3
+  'air', // 4
+  'mixed', // 5
+  'camo', // 6
+  'rush', // 7
+  'spread', // 8
+  'normal', // 9
+];
+/** Units that are slow/tanky: they get spread files (or, in mixed rounds, one tight pack). */
+const TANKY = new Set(['void', 'cryo', 'hybrid', 'plated', 'prism', 'bulwark']);
+/** Budget multiplier for the round after a boss round. */
+const BREATHER_BUDGET = 0.8;
+/** Share multiplier for the slots a themed round is about. */
+const THEME_BOOST = 6;
+const THEME_DAMP = 0.4;
+
 interface OutGroup {
   unit: string;
   count: number;
@@ -147,26 +176,320 @@ interface OutGroup {
 }
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
+const h = (
+  unit: string,
+  count: number,
+  spacing: number,
+  delay: number,
+  mods: ModifierKey[] = [],
+  lane: 'auto' | 'air' = 'auto',
+): OutGroup => ({ unit, count, spacing, delay, modifiers: mods, lane });
+
+// ── Frozen rounds 11-14 (must stay byte-identical) ───────────────────────────────────────
+const FROZEN: Readonly<Record<number, OutGroup[]>> = {
+  11: [
+    h('spark', 7, 1.6, 0),
+    h('drone', 11, 1.49, 1.47),
+    h('striker', 15, 1, 2.95),
+    h('racer', 11, 1.23, 4.42),
+  ],
+  12: [
+    h('spark', 8, 1.6, 0),
+    h('drone', 12, 1.44, 1.55),
+    h('striker', 16, 0.98, 3.1),
+    h('racer', 12, 1.18, 4.65),
+  ],
+  13: [
+    h('spark', 6, 1.6, 0),
+    h('drone', 9, 1.6, 1.62),
+    h('striker', 12, 1.37, 3.25),
+    h('racer', 9, 1.6, 4.87),
+    h('swarmer', 7, 1.6, 6.5),
+  ],
+  14: [
+    h('spark', 7, 1.6, 0),
+    h('drone', 10, 1.6, 1.7),
+    h('striker', 13, 1.33, 3.4),
+    h('racer', 10, 1.55, 5.1),
+    h('swarmer', 8, 1.6, 6.79),
+  ],
+};
+
+// ── Hand-authored rounds: milestones (15 22 24 25 28 40 60 80) + signature rounds ────────
+const FLY: ModifierKey[] = ['flying'];
+const CAMO: ModifierKey[] = ['camo'];
+const REGEN: ModifierKey[] = ['regen'];
+const FORT: ModifierKey[] = ['fortified'];
+const HAND: Readonly<Record<number, OutGroup[]>> = {
+  // r15 flying debut: ground drip plus a mixed-lane air file.
+  15: [
+    h('drone', 8, 0.25, 0),
+    h('striker', 10, 1, 2, FLY, 'air'),
+    h('striker', 12, 0.6, 3),
+    h('racer', 8, 1, 8),
+    h('swarmer', 6, 1.4, 10),
+  ],
+  // r17 signature: air swarm, almost all flying, two lanes at once.
+  17: [
+    h('striker', 14, 0.3, 0, FLY, 'air'),
+    h('racer', 12, 0.5, 6, FLY, 'air'),
+    h('striker', 10, 0.2, 14),
+    h('drone', 14, 0.9, 4),
+    h('swarmer', 6, 1.2, 18),
+  ],
+  // r19 signature: swarmer rush, one tight pack of fast units (splash/chain bait).
+  19: [
+    h('swarmer', 14, 0.12, 0),
+    h('racer', 12, 0.15, 12),
+    h('striker', 12, 0.8, 4),
+    h('drone', 22, 0.2, 24),
+  ],
+  // r22 camo debut.
+  22: [
+    h('striker', 10, 0.9, 0, CAMO),
+    h('striker', 14, 0.2, 3),
+    h('racer', 12, 0.5, 6),
+    h('swarmer', 4, 1.5, 9, CAMO),
+    h('racer', 8, 0.8, 3, FLY, 'air'),
+    h('swarmer', 8, 1.2, 4),
+    h('drone', 20, 0.15, 12),
+  ],
+  // r24 void debut: a slow Void file among fast rushes.
+  24: [
+    h('void', 6, 1.8, 0),
+    h('swarmer', 20, 0.2, 4),
+    h('racer', 15, 0.6, 8),
+    h('striker', 8, 0.8, 10, CAMO),
+    h('racer', 8, 0.7, 5, FLY, 'air'),
+    h('drone', 10, 0.15, 14),
+  ],
+  // r25 regen debut.
+  25: [
+    h('swarmer', 12, 0.9, 0, REGEN),
+    h('void', 4, 2, 3),
+    h('striker', 30, 0.12, 6),
+    h('racer', 14, 0.5, 9),
+    h('swarmer', 10, 0.18, 14),
+    h('striker', 8, 1, 2, FLY, 'air'),
+  ],
+  // r27 cryo debut (signature): Cryo in a tight pack, freeze-immune.
+  27: [
+    h('cryo', 8, 0.3, 0),
+    h('swarmer', 20, 0.15, 10),
+    h('racer', 16, 0.9, 3),
+    h('void', 4, 1.6, 6),
+    h('striker', 12, 1, 4, FLY, 'air'),
+    h('striker', 24, 0.5, 16, CAMO),
+  ],
+  // r28 plated debut: kinetic-immune hulks, spread.
+  28: [
+    h('plated', 4, 2.5, 0),
+    h('void', 6, 1.5, 6),
+    h('swarmer', 24, 0.15, 10),
+    h('racer', 20, 0.4, 4),
+    h('cryo', 4, 1.6, 14),
+    h('racer', 8, 0.8, 12, CAMO),
+  ],
+  // r31 hybrid debut (signature): the first Hybrids come in one spread file.
+  31: [
+    h('hybrid', 6, 2, 0),
+    h('swarmer', 28, 0.14, 8),
+    h('void', 8, 1.2, 4),
+    h('racer', 14, 0.6, 14),
+    h('racer', 10, 0.5, 6, FLY, 'air'),
+    h('swarmer', 8, 0.9, 20, REGEN),
+  ],
+  // r34 signature: camo and regen theme, thin and sneaky.
+  34: [
+    h('swarmer', 14, 0.7, 0, CAMO),
+    h('racer', 14, 0.45, 5, REGEN),
+    h('striker', 18, 0.9, 10, CAMO),
+    h('plated', 5, 2.2, 6),
+    h('swarmer', 20, 0.2, 22, REGEN),
+    h('hybrid', 6, 1.8, 14),
+  ],
+  // r36 prism debut (signature): few, very tanky, spaced.
+  36: [
+    h('prism', 3, 2.4, 0),
+    h('hybrid', 7, 1.4, 6),
+    h('void', 8, 1, 3),
+    h('swarmer', 30, 0.13, 16),
+    h('plated', 4, 2, 12),
+    h('racer', 12, 0.6, 20, FLY, 'air'),
+  ],
+  // r38 bulwark debut (signature): armored shells with a prism escort.
+  38: [
+    h('bulwark', 3, 2.4, 0),
+    h('prism', 3, 1.8, 8),
+    h('hybrid', 6, 0.8, 4),
+    h('void', 10, 0.25, 18),
+    h('swarmer', 24, 0.3, 10, CAMO),
+    h('racer', 14, 0.7, 14, FLY, 'air'),
+  ],
+  // r40 Carrier.
+  40: [
+    h('prism', 4, 1.4, 2),
+    h('hybrid', 6, 0.9, 8),
+    h('swarmer', 30, 0.15, 14),
+    h('void', 6, 1.2, 12),
+    h('carrier', 1, 1, 4),
+  ],
+  // r45 signature: breather after the r44 boss, camo-heavy but light.
+  45: [
+    h('swarmer', 20, 0.9, 0, CAMO),
+    h('hybrid', 12, 1.6, 4),
+    h('racer', 25, 1.2, 8, FLY, 'air'),
+    h('plated', 8, 2.2, 10),
+    h('void', 12, 1.5, 14, REGEN),
+  ],
+  // r50 signature: half-century rush, three tight packs.
+  50: [
+    h('swarmer', 60, 0.12, 0),
+    h('prism', 6, 0.35, 12),
+    h('hybrid', 14, 0.25, 22),
+    h('racer', 24, 0.5, 8, FLY, 'air'),
+    h('bulwark', 3, 2, 4),
+    h('void', 12, 0.3, 30, REGEN),
+  ],
+  // r56 signature: flying Hybrid/Prism wave across both lanes.
+  56: [
+    h('hybrid', 18, 0.35, 0, FLY, 'air'),
+    h('prism', 6, 1.6, 10, FLY, 'air'),
+    h('swarmer', 50, 0.15, 6),
+    h('bulwark', 4, 2.2, 14),
+    h('plated', 10, 1.4, 4, REGEN),
+    h('racer', 30, 0.4, 22, CAMO),
+  ],
+  // r60 Dreadnought.
+  60: [
+    h('bulwark', 4, 2, 3),
+    h('prism', 10, 0.8, 10),
+    h('hybrid', 14, 0.2, 20),
+    h('plated', 6, 1.5, 15),
+    h('swarmer', 20, 0.12, 30),
+    h('dreadnought', 1, 1, 6),
+  ],
+  // r66 signature: breather after the r65 boss, regen theme, tanky and spaced.
+  66: [
+    h('plated', 14, 1.6, 0, REGEN),
+    h('prism', 16, 1.8, 6, REGEN),
+    h('bulwark', 8, 2.4, 12),
+    h('hybrid', 20, 0.9, 18, CAMO),
+    h('swarmer', 70, 0.4, 4, FLY, 'air'),
+  ],
+  // r72 signature: fortified Bulwark wall plus a dense camo rush.
+  72: [
+    h('bulwark', 10, 2.2, 0, FORT),
+    h('prism', 30, 0.3, 14, CAMO),
+    h('hybrid', 50, 0.2, 24),
+    h('swarmer', 80, 0.12, 8),
+    h('prism', 20, 0.6, 20, FLY, 'air'),
+  ],
+  // r80 Titan.
+  80: [
+    h('bulwark', 16, 1.2, 2),
+    h('prism', 30, 0.3, 10),
+    h('hybrid', 30, 0.2, 20),
+    h('plated', 14, 1, 12),
+    h('prism', 10, 0.8, 30, CAMO),
+    h('hybrid', 20, 0.5, 25, FLY, 'air'),
+    h('plated', 8, 1.2, 14, REGEN),
+    h('titan', 1, 1, 8),
+  ],
+};
+
+// ── Generated composition ────────────────────────────────────────────────────────────────
+const bossRounds = (): Set<number> =>
+  new Set(
+    [
+      ...Object.keys(BOSSES),
+      ...Object.keys(HAND).filter((r) =>
+        HAND[Number(r)]!.some((g) => ['carrier', 'dreadnought', 'titan'].includes(g.unit)),
+      ),
+    ].map(Number),
+  );
+
+function themeOf(round: number): Theme {
+  if (bossRounds().has(round)) return 'mixed';
+  if (bossRounds().has(round - 1)) return 'spread'; // breather
+  return THEME_BY_DIGIT[round % 10]!;
+}
+
+/** Density (seconds between units) for slot k under a theme: the point of the whole rework. */
+function densityOf(theme: Theme, s: Slot, k: number): number {
+  const tanky = TANKY.has(s.unit) || (s.mods?.includes('fortified') ?? false);
+  const flying = s.mods?.includes('flying') ?? false;
+  switch (theme) {
+    case 'rush':
+      return tanky ? 0.5 + 0.1 * (k % 5) : 0.12 + 0.04 * (k % 4);
+    case 'spread':
+      return tanky ? 1.8 + 0.2 * (k % 3) : 1 + 0.15 * (k % 3);
+    case 'mixed':
+      if (k % 2 === 0) return tanky ? 0.35 : 0.2;
+      return tanky ? 1.7 : 0.9;
+    case 'air':
+      return flying ? 0.2 + 0.05 * (k % 3) : tanky ? 1.2 : 0.6;
+    case 'camo':
+    case 'regen':
+      return tanky ? 1.3 : 0.4 + 0.1 * (k % 4);
+    case 'normal':
+      return tanky ? 1.1 : 0.5 + 0.1 * (k % 4);
+  }
+}
+
+function shareMultiplier(theme: Theme, s: Slot): number {
+  const flying = s.mods?.includes('flying') ?? false;
+  const camoMod = s.mods?.includes('camo') ?? false;
+  const regenMod = s.mods?.includes('regen') ?? false;
+  if (theme === 'air') return flying ? THEME_BOOST : THEME_DAMP;
+  if (theme === 'camo') return camoMod ? THEME_BOOST : THEME_DAMP;
+  if (theme === 'regen') return regenMod ? THEME_BOOST : THEME_DAMP;
+  return 1;
+}
+
 function composeRound(round: number): OutGroup[] {
+  const frozen = FROZEN[round];
+  if (frozen) return frozen.map((g) => ({ ...g, modifiers: [...g.modifiers] }));
+  const hand = HAND[round];
+  if (hand) return [...hand].sort((a, b) => a.delay - b.delay);
+
   const boss = BOSSES[round];
+  const theme = themeOf(round);
   let total = budget(round);
   if (boss) total *= BOSS_ESCORT_SHARE;
+  else if (bossRounds().has(round - 1)) total *= BREATHER_BUDGET;
   const active = SLOTS.filter((s) => round >= s.from && round <= s.to);
-  const shareSum = active.reduce((a, s) => a + s.share, 0);
+  const mult = active.map((s) => shareMultiplier(theme, s));
+  // A theme with no matching slot active degrades to a plain mixed round.
+  const boosted = mult.some((m) => m === THEME_BOOST);
+  const eff = boosted ? mult : active.map(() => 1);
+  const shareSum = active.reduce((a, s, k) => a + s.share * eff[k]!, 0);
   const win = windowSeconds(round);
+  const n = active.length;
   const out: OutGroup[] = [];
   active.forEach((s, k) => {
     const fortified = s.mods?.includes('fortified') ?? false;
     const per = rbeOf(s.unit, fortified);
-    let count = Math.max(1, Math.round((total * s.share) / shareSum / per));
+    let count = Math.max(1, Math.round((total * s.share * eff[k]!) / shareSum / per));
     if (round === s.from && s.introMin) count = Math.max(count, s.introMin);
-    const delay = r2(Math.min(k * 0.07, 0.45) * win);
-    const spacing = r2(Math.min(MAX_SPACING, Math.max(MIN_SPACING, (win * 0.85 - delay) / count)));
+    // Density decides the spacing; the window only ever tightens it (never stretches it).
+    let spacing = Math.min(MAX_SPACING, Math.max(MIN_SPACING, densityOf(theme, s, k)));
+    if (count > 1)
+      spacing = Math.max(MIN_SPACING, Math.min(spacing, (win * WINDOW_FILL) / (count - 1)));
+    const dur = (count - 1) * spacing;
+    let delay: number;
+    if (theme === 'rush') {
+      // Two bursts: first half of the slots together at the start, the rest 55% into the window.
+      const wave2 = k >= Math.ceil(n / 2);
+      delay = wave2 ? win * 0.55 + (k - Math.ceil(n / 2)) * 0.8 : k * 0.8;
+    } else {
+      delay = n > 1 ? (k / (n - 1)) * Math.max(0, win * WINDOW_FILL - dur) : 0;
+    }
     out.push({
       unit: s.unit,
       count,
-      spacing,
-      delay,
+      spacing: r2(spacing),
+      delay: r2(delay),
       modifiers: s.mods ? [...s.mods] : [],
       lane: s.lane ?? 'auto',
     });
