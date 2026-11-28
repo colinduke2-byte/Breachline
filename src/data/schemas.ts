@@ -716,7 +716,18 @@ export const EffectSchema = z.discriminatedUnion('effect', [
     area: AreaSelectorSchema,
     status: StatusApplicationSchema,
   }),
-  /** Spike Strip: a hazard on the track at the chosen point that pops `pops` layers. */
+  /**
+   * Spike Strip: a hazard on the track at the chosen point that pops `pops` layers. Needs
+   * `targeting: 'point'`. Runtime (P3-02, src/sim/hazards.ts): the point snaps to the nearest
+   * GROUND lane centre line and must lie within that lane's `halfWidth` (else the command is
+   * rejected `invalidPlacement` / `offTrack`). Every ground unit that CROSSES the hazard's spot
+   * while moving takes one hit of `damage` (full damage pipeline, overkill into children; pops
+   * credited to the source tower, -1 for a support drop; tower buffs do NOT apply). Each hit
+   * subtracts the layers it popped from `pops`; at 0 the hazard is gone (the last hit may pop a
+   * few more than what was left). `duration` = seconds of ROUND time before it expires (paused in
+   * the build phase); omit it to keep the hazard until its pops are used. Flying units never
+   * touch it. A child that spawns BEHIND the hazard crosses it again (each crossing is a hit).
+   */
   z.object({
     effect: z.literal('trackHazard'),
     pops: NonNegInt.min(1),
@@ -995,14 +1006,27 @@ export type MapDef = z.infer<typeof MapDefSchema>;
 export type MapDefInput = z.input<typeof MapDefSchema>;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Heroes (stub: framework is Phase 3, shape frozen now)
+// Heroes (P3-02 runtime: src/sim/heroes.ts; reference content: src/data/examples/hero-patterns.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * A hero is a tower-like unit with levels instead of upgrade paths. Level patches are cumulative
  * and follow the upgrade patch rules as ONE path (levels in order: a later `set` discards earlier
  * levels' `add`/`mul` on that stat). Heroes are buff targets (see `BuffSchema`).
+ * Runtime (P3-02): placed with `placeHero` like a tower (same placement rules, never on pad
+ * zones), at most ONE hero per match (a sold hero can't be placed again), the match's pick comes
+ * from `WorldConfig.hero`. Levels 1..(1 + levels.length) from XP (`GameRules.hero`): rounds
+ * survived + cash spent on towers/upgrades + XP bought with `buyHeroXp`. Abilities unlock with
+ * `addAbility` in a level patch. A hero has no category (never matches a `categories` filter),
+ * can't be upgraded, and sells for `sellValue` of its placement price (XP purchases are not
+ * refunded) unless `sellable` is false. The world id is a tower id (`towerList()` includes it).
  */
+export const HeroLevelSchema = z.object({
+  /** Total XP at which this level is reached. Strictly ascending across `levels`. */
+  xp: NonNegInt,
+  description: z.string().min(1),
+  patch: UpgradePatchSchema,
+});
 export const HeroDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
@@ -1011,19 +1035,32 @@ export const HeroDefSchema = z.object({
   footprint: z.number().min(18).max(32),
   unlockLevel: Int.min(1).default(1),
   targetingModes: z.array(TargetingModeSchema).default([...TARGETING_MODES]),
+  /** P3-02 (additive): must be in `targetingModes` when that is non-empty. */
+  defaultTargeting: TargetingModeSchema.default('first'),
   base: TowerLoadoutSchema,
   /** levels[i] is reached at `xp` total; levels[0] is level 2. Uses the upgrade patch format. */
-  levels: z
-    .array(z.object({ xp: NonNegInt, description: z.string().min(1), patch: UpgradePatchSchema }))
-    .max(9),
+  levels: z.array(HeroLevelSchema).max(9),
   visualKey: z.string().min(1),
+  /** P3-02 (additive): shop card / loadout portrait. Omit = `visualKey`. */
+  portraitKey: z.string().min(1).optional(),
+  /** P3-02 (additive): false = `sellTower` on this hero is rejected `sellingDisabled`. */
+  sellable: z.boolean().default(true),
 });
 export type HeroDef = z.infer<typeof HeroDefSchema>;
+export type HeroDefInput = z.input<typeof HeroDefSchema>;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Support drops, research, challenges, difficulty, rules
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A consumable bought with Shards (P3-02 runtime: the `useSupportDrop` command). The match gets
+ * the player's inventory from `WorldConfig.supportDropInventory`; uses per match are
+ * min(`maxPerMatch`, owned). Effects run like a tower ability WITHOUT a source tower: pops are
+ * credited to no tower (-1), strikes hit both domains and camo, `buffTowers` must be `global`.
+ * `allowedInChallenges: false` (Cash Crate) is rejected in mode 'challenge'. Reference content:
+ * src/data/examples/support-drops.ts.
+ */
 export const SupportDropDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
@@ -1036,6 +1073,7 @@ export const SupportDropDefSchema = z.object({
   iconKey: z.string().min(1),
 });
 export type SupportDropDef = z.infer<typeof SupportDropDefSchema>;
+export type SupportDropDefInput = z.input<typeof SupportDropDefSchema>;
 
 /** Rule modifiers layered over a difficulty (Challenges, Sandbox, Freeplay). All optional. */
 export const RuleModifiersSchema = z.object({
@@ -1051,10 +1089,27 @@ export const RuleModifiersSchema = z.object({
   forceAutoStart: z.boolean().default(false),
   infiniteCash: z.boolean().default(false),
   infiniteLives: z.boolean().default(false),
+  /**
+   * P3-02 (Nonstop): the next round starts the moment the current one has SPAWNED all its units
+   * (its bonus is paid then); units still alive keep going. No build phase until the final round.
+   */
+  nonstop: z.boolean().default(false),
+  /**
+   * P3-02 (Zero Tolerance): lives never go up (research `livesPerRound` / `startLives` and
+   * `grantLives` do nothing; a support drop with a `grantLives` effect is unavailable).
+   */
+  noLifeGain: z.boolean().default(false),
+  /** P3-02: no hero this match (`placeHero` is rejected `towerLocked`). */
+  heroesDisabled: z.boolean().default(false),
 });
 export type RuleModifiers = z.infer<typeof RuleModifiersSchema>;
 export type RuleModifiersInput = z.input<typeof RuleModifiersSchema>;
 
+/**
+ * A Challenge = a difficulty + rule modifiers (PLAN §1.8). P3-02: applied by passing its id as
+ * `WorldConfig.challenge` (mode 'challenge', `difficultyId` must equal `difficulty`); its
+ * `rules` are layered under `WorldConfig.rules`. Reference content: src/data/examples/challenges.ts.
+ */
 export const ChallengeDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
@@ -1062,15 +1117,30 @@ export const ChallengeDefSchema = z.object({
   /** Difficulty the challenge is played on. */
   difficulty: IdSchema,
   rules: RuleModifiersSchema,
+  /** P3-02 (additive): banner / map-select icon. */
+  iconKey: z.string().min(1).optional(),
 });
 export type ChallengeDef = z.infer<typeof ChallengeDefSchema>;
+export type ChallengeDefInput = z.input<typeof ChallengeDefSchema>;
 
-/** Permanent effects of a research node (applied at match start). `towerBuff` must use scope `global`, no `pathMods`. */
+/**
+ * Permanent effects of a research node, for the whole match (P3-02 runtime; reference content:
+ * src/data/examples/research-patterns.ts). Effects of all owned nodes add up.
+ *   towerBuff      a permanent buff (source -1) on every tower the selector picks. Scope must be
+ *                  `global`, no `pathMods`; filter with `towerIds` / `categories` (tower families)
+ *   startCash      + cash at match start
+ *   startLives     + lives at match start (P3-02; ignored with `livesOverride` / `noLifeGain`)
+ *   livesPerRound  + lives at every round end (Core regen; reason 'research')
+ *   roundBonus     + cash on every end-of-round bonus (P3-02)
+ */
 export const ResearchEffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('towerBuff'), selector: TowerSelectorSchema, buff: BuffSchema }),
   z.object({ effect: z.literal('startCash'), add: Int }),
   z.object({ effect: z.literal('livesPerRound'), add: NonNegInt }),
+  z.object({ effect: z.literal('startLives'), add: NonNegInt }), // P3-02
+  z.object({ effect: z.literal('roundBonus'), add: NonNegInt }), // P3-02
 ]);
+export type ResearchEffect = z.infer<typeof ResearchEffectSchema>;
 export const ResearchNodeDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
@@ -1081,6 +1151,7 @@ export const ResearchNodeDefSchema = z.object({
   effects: z.array(ResearchEffectSchema).min(1),
 });
 export type ResearchNodeDef = z.infer<typeof ResearchNodeDefSchema>;
+export type ResearchNodeDefInput = z.input<typeof ResearchNodeDefSchema>;
 
 export const DifficultyDefSchema = z.object({
   id: IdSchema,
@@ -1134,6 +1205,21 @@ export const GameRulesSchema = z.object({
     hpScalePerRound: z.number().nonnegative(),
     speedScalePerRound: z.number().nonnegative(),
   }),
+  /**
+   * P3-02. Hero XP (src/sim/heroes.ts). Omitted = heroes never gain XP and `buyHeroXp` is
+   * rejected. XP for surviving round r = xpPerRoundBase + xpPerRound × r (at its round end);
+   * every $1 spent on towers and upgrades while the hero is on the map gives `xpPerCashSpent`
+   * XP; bought XP costs `cashPerXp` per XP point (× the difficulty price multiplier, rounded like
+   * prices, at least `priceRounding`). `buyHeroXp` always buys exactly up to the next level.
+   */
+  hero: z
+    .object({
+      xpPerRoundBase: z.number().nonnegative(),
+      xpPerRound: z.number().nonnegative(),
+      xpPerCashSpent: z.number().nonnegative(),
+      cashPerXp: z.number().positive(),
+    })
+    .optional(),
   /** P2-02. Freeplay round generator (src/data/roundgen.ts). Required by `createRoundGenerator`. */
   roundgen: z
     .object({
@@ -1184,6 +1270,128 @@ export type GameContent = z.infer<typeof GameContentSchema>;
 export type GameContentInput = z.input<typeof GameContentSchema>;
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Meta: progression table, player settings, saved profile (P3-01; moved here in G3 F6).
+// src/meta/schema.ts and src/meta/settings.ts re-export these for compatibility.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The progression table (`src/data/progression.ts`; the math is src/meta/progression.ts). */
+export const ProgressionSchema = z
+  .object({
+    maxLevel: z.number().int().min(2),
+    levelXp: z.array(z.number().int().positive()),
+    researchPointsPerLevel: NonNegInt,
+    matchXp: z.object({
+      perRound: z.number().nonnegative(),
+      winBonus: z.number().nonnegative(),
+      difficultyMul: z.record(z.string(), z.number().positive()),
+      challengeMul: z.number().positive(),
+      freeplayPerRound: z.number().nonnegative(),
+    }),
+    shards: z.object({
+      perRound: z.number().nonnegative(),
+      winBonus: z.number().nonnegative(),
+      firstWin: z.record(z.string(), NonNegInt),
+      challengeFirstWin: NonNegInt,
+      freeplayPerRound: z.number().nonnegative(),
+    }),
+    towerXp: z.object({
+      perPop: z.number().nonnegative(),
+      perCash: z.number().nonnegative(),
+      maxPerMatch: z.number().int().positive(),
+    }),
+    medals: z.record(z.string(), z.string().min(1)),
+    challengeUnlockDifficulty: z.string().min(1),
+    supportDropMaxOwned: z.number().int().positive(),
+  })
+  .refine((p) => p.levelXp.length === p.maxLevel - 1, 'levelXp needs maxLevel - 1 entries')
+  .refine(
+    (p) => p.levelXp.every((v, i) => i === 0 || v > (p.levelXp[i - 1] ?? 0)),
+    'levelXp must be strictly increasing',
+  );
+export type Progression = z.infer<typeof ProgressionSchema>;
+
+const volume = (fallback: number) =>
+  z
+    .number()
+    .catch(fallback)
+    .transform((v) => (v < 0 ? 0 : v > 1 ? 1 : v));
+
+/**
+ * Player settings (PLAN §1.12). Never fails: anything (garbage, a missing field, a non-object)
+ * parses to valid settings, each bad field falling back to its default (the defaults ARE this
+ * schema: `SettingsSchema.parse({})`). Volumes are clamped to 0..1; unknown keys are dropped.
+ */
+export const SettingsSchema = z.preprocess(
+  (v) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : {}),
+  z.object({
+    musicVolume: volume(0.5),
+    sfxVolume: volume(0.8),
+    graphics: z.enum(['low', 'high']).catch('high'),
+    autoStart: z.boolean().catch(false),
+    unlockAll: z.boolean().catch(false),
+  }),
+);
+export type SettingsData = z.output<typeof SettingsSchema>;
+
+/** Current profile format. Bump it with a migration in `src/meta/profile.ts`. */
+export const PROFILE_VERSION = 1;
+
+const MetaCount = z.record(z.string(), NonNegInt);
+
+/** Best result per medal key (`medalKey()`): a medal is earned once `wins > 0`. */
+export const MedalRecordSchema = z.object({
+  wins: NonNegInt,
+  /** Highest round reached (wins and losses). */
+  bestRound: NonNegInt,
+});
+export type MedalRecord = z.infer<typeof MedalRecordSchema>;
+
+export const ProfileStatsSchema = z.object({
+  matches: NonNegInt.default(0),
+  wins: NonNegInt.default(0),
+  losses: NonNegInt.default(0),
+  roundsSurvived: NonNegInt.default(0),
+  pops: NonNegInt.default(0),
+  xpEarned: NonNegInt.default(0),
+  shardsEarned: NonNegInt.default(0),
+  bestRound: NonNegInt.default(0),
+});
+export type ProfileStats = z.infer<typeof ProfileStatsSchema>;
+
+/**
+ * The persisted player profile (PLAN §1.7, §2.6). JSON-safe. `level` is stored for display but
+ * always re-derived from `xp` on load (`normalizeProfile` in src/meta/profile.ts), so it can't
+ * drift.
+ */
+export const ProfileSchema = z.object({
+  version: z.literal(PROFILE_VERSION),
+  /** ms since epoch of the last change (meta layer only; never read by the sim). */
+  updatedAt: z.number().nonnegative(),
+  /** Total player XP ever earned. */
+  xp: NonNegInt,
+  level: z.number().int().min(1),
+  shards: NonNegInt,
+  /** Tower XP per tower type id (gates T3/T4 via `UpgradeDef.xpRequired`). */
+  towerXp: MetaCount,
+  /** Tower / hero ids granted by level-ups so far (for "new!" badges; the sim gates by level). */
+  unlocks: z.array(z.string()),
+  /** Owned research node ids, in purchase order. */
+  research: z.array(z.string()),
+  medals: z.record(z.string(), MedalRecordSchema),
+  /** Support Drop inventory (bought with Shards), per drop id. */
+  supportDrops: MetaCount,
+  /** Mirror of the settings store (exported with the code; localStorage stays the source). */
+  settings: SettingsSchema,
+  stats: ProfileStatsSchema,
+  /**
+   * G3 F4: idempotency tokens of the last match awards paid (`awardToken` in src/meta/session.ts,
+   * newest last, capped). Optional: profiles written before G3 have none.
+   */
+  paidAwards: z.array(z.string()).optional(),
+});
+export type Profile = z.infer<typeof ProfileSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Authoring helpers (identity functions that give autocomplete on the INPUT type)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1191,3 +1399,8 @@ export const defineTower = (def: TowerDefInput): TowerDefInput => def;
 export const defineUnits = (defs: UnitDefInput[]): UnitDefInput[] => defs;
 export const defineRoundSet = (def: RoundSetInput): RoundSetInput => def;
 export const defineMap = (def: MapDefInput): MapDefInput => def;
+// P3-02
+export const defineHero = (def: HeroDefInput): HeroDefInput => def;
+export const defineResearch = (defs: ResearchNodeDefInput[]): ResearchNodeDefInput[] => defs;
+export const defineSupportDrops = (defs: SupportDropDefInput[]): SupportDropDefInput[] => defs;
+export const defineChallenges = (defs: ChallengeDefInput[]): ChallengeDefInput[] => defs;

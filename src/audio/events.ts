@@ -5,8 +5,9 @@ import {
   ABILITY_SOUNDS,
   DEFAULT_ABILITY,
   DEFAULT_SHOT,
-  EXPLOSIVE_TOWERS,
+  IMPACT_SOUNDS,
   RAMP_DETUNE_CENTS,
+  STATUS_SOUNDS,
   TOWER_FX_SOUNDS,
   VISUAL_KEY_SOUNDS,
 } from './soundMap';
@@ -14,7 +15,22 @@ import {
 /** The slice of AudioManager this module needs. */
 export interface SfxPlayer {
   play(name: PresetName, options?: { volume?: number; detune?: number }): boolean;
+  /** Optional allocation-free throttle pre-check (hot handlers skip building options if false). */
+  canPlay?(name: PresetName): boolean;
 }
+
+/** `TOWER_FX_SOUNDS` split once into tower type -> fx -> preset (no string building per event). */
+const FX_BY_TYPE: ReadonlyMap<string, ReadonlyMap<string, PresetName>> = (() => {
+  const m = new Map<string, Map<string, PresetName>>();
+  for (const [key, name] of Object.entries(TOWER_FX_SOUNDS)) {
+    const [type, fx] = key.split(':') as [string, string];
+    let inner = m.get(type);
+    if (!inner) m.set(type, (inner = new Map()));
+    inner.set(fx, name);
+  }
+  return m;
+})();
+const FX_ANY = FX_BY_TYPE.get('*');
 
 /** The slice of EventQueue this module needs. */
 export interface SimEventSource {
@@ -59,8 +75,15 @@ export function attachSimAudio(
         return;
       }
       audio.play('pop1');
-      const t = e.towerId >= 0 ? typeOf(e.towerId) : undefined;
-      if (t !== undefined && EXPLOSIVE_TOWERS.includes(t)) audio.play('missileBoom');
+    }),
+    // P3-02: real detonations (missiles) and status applications
+    events.on('projectileImpact', (e) => {
+      const name = IMPACT_SOUNDS[e.visual];
+      if (name) audio.play(name);
+    }),
+    events.on('statusApplied', (e) => {
+      const name = (STATUS_SOUNDS as Readonly<Record<string, PresetName>>)[e.status];
+      if (name) audio.play(name);
     }),
     events.on('unitLeaked', () => void audio.play('leak')),
     events.on('unitSpawned', (e) => {
@@ -89,9 +112,10 @@ export function attachSimAudio(
     events.on('towerFx', (e) => {
       const t = typeOf(e.towerId);
       const name =
-        (t !== undefined ? TOWER_FX_SOUNDS[`${t}:${e.fx}`] : undefined) ??
-        TOWER_FX_SOUNDS[`*:${e.fx}`];
-      if (!name) return;
+        (t !== undefined ? FX_BY_TYPE.get(t)?.get(e.fx) : undefined) ?? FX_ANY?.get(e.fx);
+      if (name === undefined) return;
+      // Throttle first: ramp events fire per beam per tick, so allocate only for accepted plays.
+      if (audio.canPlay !== undefined && !audio.canPlay(name)) return;
       if (e.fx === 'ramp') audio.play(name, { detune: e.value * RAMP_DETUNE_CENTS });
       else audio.play(name);
     }),

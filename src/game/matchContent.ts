@@ -12,15 +12,82 @@
 import { createRoundGenerator } from '@data/roundgen';
 import type { GameContent, GameContentInput, RoundDef } from '@data/schemas';
 import { loadContent } from '@data/validate';
+import type { MatchSaveConfig } from '@meta/matchSave';
+import type { MetaWorldInputs } from '@meta/worldInputs';
 import type { GameMode, WorldConfig } from '@sim/world';
 
-/** What the menus hand to the Game scene (P2-23). Challenges arrive in Phase 3. */
-export type MatchMode = Extract<GameMode, 'standard' | 'sandbox'>;
+/** What the menus hand to the Game scene (P2-23); P3-34 adds Challenges. */
+export type MatchMode = GameMode;
 
 export interface MatchConfig {
   mapId: string;
   difficultyId: string;
   mode: MatchMode;
+  /** P3-34: the Challenge being played (mode 'challenge'; `difficultyId` is its difficulty). */
+  challengeId?: string;
+  /** P3-34 Loadout pick: a hero id, null = No hero, absent = any hero (dev / direct start). */
+  heroId?: string | null;
+  /** P3-34 Loadout pick: Support Drops brought, id -> count. Absent = everything owned. */
+  drops?: Record<string, number>;
+}
+
+/**
+ * Applies the Loadout to the profile's world inputs: the Support Drops brought (never more than
+ * owned) and the hero pick (`MetaWorldInputs.hero`, stored in the match save). Sandbox inputs
+ * stay `{}`.
+ */
+export function withLoadoutInputs(
+  inputs: Readonly<MetaWorldInputs>,
+  cfg: Readonly<MatchConfig>,
+): MetaWorldInputs {
+  if (cfg.mode === 'sandbox') return { ...inputs };
+  const out: MetaWorldInputs = { ...inputs };
+  if (cfg.drops && inputs.supportDropInventory) {
+    const inv: Record<string, number> = {};
+    for (const [id, owned] of Object.entries(inputs.supportDropInventory)) {
+      const n = Math.min(owned, Math.floor(cfg.drops[id] ?? 0));
+      if (n > 0) inv[id] = n;
+    }
+    out.supportDropInventory = inv;
+  }
+  // No pick (direct start, `?scene=game`) = no hero: omitting `hero` would offer every hero card.
+  out.hero = cfg.heroId ?? null;
+  return out;
+}
+
+/**
+ * A saved match's config back into a `MatchConfig`, Loadout included (G3 F3), so Restart after
+ * Continue starts the same hero and drops. Saves written before G3 have no `heroId` / `drops` in
+ * the config: the hero falls back to the saved `inputs.hero` (none = No hero) and the drops to the
+ * saved inventory (which is exactly what was brought).
+ */
+export function matchConfigFromSave(
+  c: MatchSaveConfig,
+  inputs: Readonly<MetaWorldInputs> = {},
+): MatchConfig {
+  const drops = c.drops ?? inputs.supportDropInventory;
+  return {
+    mapId: c.mapId,
+    difficultyId: c.difficultyId,
+    mode: c.mode,
+    ...(c.challengeId !== undefined ? { challengeId: c.challengeId } : {}),
+    ...(c.mode !== 'sandbox'
+      ? { heroId: c.heroId !== undefined ? c.heroId : (inputs.hero ?? null) }
+      : {}),
+    ...(c.mode !== 'sandbox' && drops ? { drops: { ...drops } } : {}),
+  };
+}
+
+/** The part of a `MatchConfig` stored in a match save (`MatchSaveConfig`). JSON-safe. */
+export function saveConfigOf(cfg: Readonly<MatchConfig>): MatchSaveConfig {
+  return {
+    mapId: cfg.mapId,
+    difficultyId: cfg.difficultyId,
+    mode: cfg.mode,
+    ...(cfg.challengeId !== undefined ? { challengeId: cfg.challengeId } : {}),
+    ...(cfg.heroId !== undefined ? { heroId: cfg.heroId } : {}),
+    ...(cfg.drops !== undefined ? { drops: { ...cfg.drops } } : {}),
+  };
 }
 
 export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
@@ -31,28 +98,59 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
 
 /**
  * Query flags that skip the menus and start a match directly (dev tools, e2e, deep links):
- * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`.
+ * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`, `challenge`, `hero` (dev: a hero id).
  */
-const DIRECT_FLAGS = ['seed', 'stress', 'debug', 'touch', 'map', 'difficulty', 'mode'];
+const DIRECT_FLAGS = [
+  'seed',
+  'stress',
+  'debug',
+  'touch',
+  'map',
+  'difficulty',
+  'mode',
+  'challenge',
+  'hero',
+];
 
 export function startsDirectly(params: URLSearchParams): boolean {
   return params.get('scene') === 'game' || DIRECT_FLAGS.some((k) => params.has(k));
 }
 
-/** `?map=&difficulty=&mode=` (dev switches / deep links). Unknown values fall back to `base`. */
+/**
+ * `?map=&difficulty=&mode=&challenge=` (dev switches / deep links). Unknown values fall back to
+ * `base`. A known `challenge` id wins: mode 'challenge' on that challenge's difficulty.
+ */
 export function matchConfigFromParams(
   params: URLSearchParams,
-  content: Pick<GameContentInput, 'maps' | 'difficulties'>,
+  content: Pick<GameContentInput, 'maps' | 'difficulties' | 'challenges' | 'heroes'>,
   base: Readonly<MatchConfig> = DEFAULT_MATCH_CONFIG,
 ): MatchConfig {
   const map = params.get('map');
   const diff = params.get('difficulty');
   const mode = params.get('mode');
+  const challenge = (content.challenges ?? []).find((c) => c.id === params.get('challenge'));
+  const heroParam = params.get('hero');
+  const heroId = (content.heroes ?? []).find((h) => h.id === heroParam)?.id;
+  const mapId = map && (content.maps ?? []).some((m) => m.id === map) ? map : base.mapId;
+  if (challenge)
+    return {
+      mapId,
+      difficultyId: challenge.difficulty,
+      mode: 'challenge',
+      challengeId: challenge.id,
+      ...(heroId ? { heroId } : {}),
+    };
   return {
-    mapId: map && (content.maps ?? []).some((m) => m.id === map) ? map : base.mapId,
+    mapId,
+    ...(heroId ? { heroId } : {}),
     difficultyId:
       diff && (content.difficulties ?? []).some((d) => d.id === diff) ? diff : base.difficultyId,
-    mode: mode === 'sandbox' || mode === 'standard' ? mode : base.mode,
+    mode:
+      mode === 'sandbox' || mode === 'standard'
+        ? mode
+        : base.mode === 'challenge'
+          ? 'standard'
+          : base.mode,
   };
 }
 
@@ -61,6 +159,10 @@ export function matchConfigFromParams(
  * it only for rounds past the authored set, so Standard reaches its real final round and
  * Freeplay continues past it) and, in Sandbox, infinite cash and lives via the world's rule
  * modifiers (no sim change needed).
+ *
+ * P3-01: `extra` carries the meta inputs, `worldInputsFor(profile, content, mode, settings)`
+ * from src/meta/worldInputs.ts (unlocks + tower XP, research, Support Drop inventory). Omitted =
+ * the sim default (everything unlocked), which tests and dev tools rely on.
  */
 export function worldConfigFor(
   content: GameContent,
@@ -72,6 +174,7 @@ export function worldConfigFor(
     mapId: cfg.mapId,
     difficultyId: cfg.difficultyId,
     mode: cfg.mode,
+    ...(cfg.challengeId !== undefined ? { challenge: cfg.challengeId } : {}),
     roundGenerator: createRoundGenerator(content.units),
     ...(cfg.mode === 'sandbox' ? { rules: { infiniteCash: true, infiniteLives: true } } : {}),
     ...extra,

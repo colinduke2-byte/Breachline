@@ -45,3 +45,8 @@ export const OUTLINE_W = 3;
 
 /** Depths: the HUD sits above the play area. */
 export const DEPTH = { panel: 1000, overlay: 1100, toast: 1200, result: 1300 } as const;
+
+/** P3-33: how long the challenge banner stays big before it shrinks to a pill (ms). */
+export const BANNER_MS = 4500;
+/** P3-33: Support Drop button size (logical px; the abilities row is 76). */
+export const DROP_SIZE = 64;

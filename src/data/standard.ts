@@ -1,15 +1,19 @@
 /**
  * The standard content bundle (Phase 2): rules + difficulties + units + all 9 towers + rounds +
  * 3 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
- * Rounds 1-14 are hand-authored; rounds 15+ come from the Phase 2 round builders. Keep the
+ * Rounds 1-10 are hand-authored (rounds/standard.ts); rounds 11-80 are the committed output of
+ * tools/round-gen.ts (11-14 frozen, milestone/boss rounds hand-placed inside the generator). Keep the
  * `partial` flag in tests until every difficulty's `finalRound` has a round.
  * Same shape as `./examples/index.ts`.
  */
+import { challenges } from './challenges';
 import { difficulties } from './difficulties';
 import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
+import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
+import { research } from './research';
 import { rules } from './rules';
 import { MapDefSchema, type GameContentInput } from './schemas';
 import { pulseTurret } from './towers/pulse';
@@ -24,6 +28,10 @@ import { scatterNode } from './towers/scatter';
 import { railSniper } from './towers/sniper';
 // end towers (Wave 2.1) imports
 import { units } from './units';
+// heroes (P3-30) imports
+import { commanderRook } from './heroes/rook';
+import { vega } from './heroes/vega';
+// end heroes (P3-30) imports
 
 /** Parsed (not cast) so a malformed map JSON fails loudly at import. */
 export const dustfallMine = MapDefSchema.parse(dustfallMineJson);
@@ -50,6 +58,16 @@ export const standardContent: GameContentInput = {
     laserLance,
     // end towers (Wave 2.1)
   ],
+  // heroes (P3-30)
+  heroes: [commanderRook, vega],
+  // end heroes (P3-30)
   roundSets: [standardRounds],
+  research, // P3-21
+  // support drops (P3-31)
+  supportDrops,
+  // end support drops (P3-31)
+  // challenges (P3-31)
+  challenges,
+  // end challenges (P3-31)
   maps: [dustfallMine, verdantHollow, rimeholmColony],
 };

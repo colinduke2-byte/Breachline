@@ -19,6 +19,14 @@ export const rules: GameRules = {
     hpScalePerRound: 0.02,
     speedScalePerRound: 0.01,
   },
+  // P3-02: hero XP (src/sim/heroes.ts). Surviving r20 gives 20 + 4 × 20 = 100 XP; a $1,000
+  // upgrade gives 100 XP; buying 100 XP costs about $150 on Medium. First pass, Phase 4 tunes it.
+  hero: {
+    xpPerRoundBase: 20,
+    xpPerRound: 4,
+    xpPerCashSpent: 0.1,
+    cashPerXp: 1.5,
+  },
   // P2-02: freeplay generator (src/data/roundgen.ts). r81 ≈ 24k RBE, r100 ≈ 36k, r150 ≈ 76k.
   roundgen: {
     rbeBase: 500,

@@ -1,7 +1,10 @@
 /** G2b-F3: rounds 15-80 must vary in density and composition (not one 1.6 s template). */
 import { describe, expect, it } from 'vitest';
 import { RoundSetSchema, type RoundDef } from '@data/schemas';
+import { computeRbe } from '@data/rbe';
+import { UnitDefSchema } from '@data/schemas';
 import { standardRounds } from '@data/standard';
+import { units } from '@data/units';
 
 const rounds: RoundDef[] = RoundSetSchema.parse(standardRounds).rounds;
 type G = RoundDef['groups'][number];
@@ -9,6 +12,17 @@ const late = rounds.filter((r) => r.round >= 15);
 /** Only groups of 4+ units say anything about density. */
 const packs = (r: RoundDef): G[] => r.groups.filter((g) => g.count >= 4);
 const allPacks = late.flatMap(packs);
+const rbeTable = computeRbe(units.map((u) => UnitDefSchema.parse(u)));
+const hpOf = (id: string): number => UnitDefSchema.parse(units.find((u) => u.id === id)!).hp;
+/** Real RBE of a group (a fortified unit adds its own hp as an extra layer). */
+const groupRbe = (g: G): number =>
+  g.count * (rbeTable.get(g.unit)! + (g.modifiers.includes('fortified') ? hpOf(g.unit) : 0));
+const unitRbe = (r: RoundDef): number => r.groups.reduce((a, g) => a + groupRbe(g), 0);
+const BOSS_UNITS = new Set(['carrier', 'dreadnought', 'titan']);
+const isBossRound = (r: RoundDef): boolean => r.groups.some((g) => BOSS_UNITS.has(g.unit));
+const camoShare = (r: RoundDef): number =>
+  r.groups.filter((g) => g.modifiers.includes('camo')).reduce((a, g) => a + groupRbe(g), 0) /
+  unitRbe(r);
 const end = (r: RoundDef): number =>
   Math.max(...r.groups.map((g) => g.delay + (g.count - 1) * g.spacing));
 
@@ -70,46 +84,71 @@ describe('G2b-F3 round variety (15-80)', () => {
     expect(mixed.length).toBeGreaterThanOrEqual(12);
   });
 
-  it('theme rounds exist: camo-heavy and regen-heavy rounds (45%+ of units) after their debut', () => {
-    const share = (r: RoundDef, m: 'camo' | 'regen'): number => {
-      const total = r.groups.reduce((a, g) => a + g.count, 0);
-      const with_ = r.groups
-        .filter((g) => g.modifiers.includes(m))
-        .reduce((a, g) => a + g.count, 0);
-      return with_ / total;
-    };
-    expect(
-      late.filter((r) => r.round > 25 && share(r, 'camo') >= 0.45).length,
-    ).toBeGreaterThanOrEqual(3);
-    expect(
-      late.filter((r) => r.round > 25 && share(r, 'regen') >= 0.45).length,
-    ).toBeGreaterThanOrEqual(3);
-  });
-
-  it('breather: the round after each boss round has less total spawn time than the boss round or lower RBE', () => {
-    const boss = new Set(['carrier', 'dreadnought', 'titan']);
+  it('camo share (of RBE) is capped: <= 35% before r40, <= 50% from r40 (G2b delta N1)', () => {
     for (const r of late) {
-      if (!r.groups.some((g) => boss.has(g.unit))) continue;
-      const next = rounds[r.round]; // index r.round is round r.round + 1
-      if (!next || next.groups.some((g) => boss.has(g.unit))) continue;
-      const rbeNext = next.groups.reduce((a, g) => a + g.count, 0);
-      const rbeBoss = r.groups.reduce((a, g) => a + g.count, 0);
-      expect(rbeNext, `r${next.round} after boss r${r.round}`).toBeGreaterThan(0);
-      expect(end(next)).toBeLessThanOrEqual(95);
-      expect(rbeBoss).toBeGreaterThan(0);
+      const cap = r.round < 40 ? 0.35 : 0.5;
+      expect(camoShare(r), `r${r.round}`).toBeLessThanOrEqual(cap);
     }
   });
 
-  it('pacing: late-round spawn windows stay inside PLAN 1.10 (40-60 about 38-57 s plus travel)', () => {
+  it('camo ramps in: a camo round never has more than 2x the share of any earlier camo round (before r40)', () => {
+    let peak = 0;
+    for (const r of late.filter((x) => x.round < 40)) {
+      const sh = camoShare(r);
+      if (sh === 0) continue;
+      if (peak > 0) expect(sh, `r${r.round}`).toBeLessThanOrEqual(peak * 2);
+      peak = Math.max(peak, sh);
+    }
+    expect(peak).toBeGreaterThan(0);
+  });
+
+  it('theme rounds still exist: camo rounds with 25%+ of RBE, regen rounds with 45%+ of units', () => {
+    const regenShare = (r: RoundDef): number => {
+      const total = r.groups.reduce((a, g) => a + g.count, 0);
+      return (
+        r.groups.filter((g) => g.modifiers.includes('regen')).reduce((a, g) => a + g.count, 0) /
+        total
+      );
+    };
+    expect(late.filter((r) => r.round > 25 && camoShare(r) >= 0.25).length).toBeGreaterThanOrEqual(
+      3,
+    );
+    expect(late.filter((r) => r.round > 25 && regenShare(r) >= 0.45).length).toBeGreaterThanOrEqual(
+      3,
+    );
+  });
+
+  it('breather: the round after a boss round (not itself a boss round) has less RBE than the boss round', () => {
+    let checked = 0;
     for (const r of late) {
-      if (r.groups.some((g) => ['carrier', 'dreadnought', 'titan'].includes(g.unit))) continue;
-      expect(end(r), `r${r.round}`).toBeGreaterThanOrEqual(10);
+      if (!isBossRound(r)) continue;
+      const next = rounds[r.round]; // index r.round is round r.round + 1
+      if (!next || isBossRound(next)) continue;
+      checked++;
+      expect(unitRbe(next), `r${next.round} after boss r${r.round}`).toBeLessThan(unitRbe(r));
+      expect(end(next)).toBeLessThanOrEqual(95);
+    }
+    expect(checked).toBeGreaterThanOrEqual(8);
+  });
+
+  it('pacing: spawn windows stay inside PLAN 1.10, boss rounds not exempt (N2)', () => {
+    for (const r of late) {
+      expect(end(r), `r${r.round}`).toBeGreaterThanOrEqual(r.round <= 14 ? 10 : 15);
       expect(end(r), `r${r.round}`).toBeLessThanOrEqual(75);
     }
-    for (const r of late.filter((x) => x.round >= 40 && x.round <= 60)) {
-      if (r.groups.some((g) => ['carrier', 'dreadnought'].includes(g.unit))) continue;
-      expect(end(r), `r${r.round}`).toBeGreaterThanOrEqual(20);
-    }
+    for (const r of late.filter((x) => x.round >= 40 && x.round <= 60))
+      expect(end(r), `r${r.round}`).toBeGreaterThanOrEqual(35);
+    for (const n of [40, 50, 56, 60, 72, 80])
+      expect(end(rounds[n - 1]!), `milestone r${n}`).toBeGreaterThanOrEqual(45);
+    for (const n of [22, 24, 25, 28])
+      expect(end(rounds[n - 1]!), `debut r${n}`).toBeGreaterThanOrEqual(22);
+  });
+
+  it('r25 (regen debut) does not open with a 30-unit rush at 0.12 s', () => {
+    const r25 = rounds[24]!;
+    expect(
+      Math.max(...r25.groups.filter((g) => g.spacing < 0.2).map((g) => g.count)),
+    ).toBeLessThanOrEqual(15);
   });
 
   it('hand-authored milestone rounds keep their anchors', () => {

@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Smoke tests only (`npm run test:e2e`). NOT part of `npm run check`.
  * Browsers must be installed first: `npx playwright install --with-deps`.
  */
-const PORT = 4173;
+const PORT = Number(process.env.PW_PORT ?? 4173);
 /** Optional: `PW_CHANNEL=chrome` runs the Chromium projects on an installed Google Chrome. */
 const channel = process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {};
 

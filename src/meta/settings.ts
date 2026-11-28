@@ -3,6 +3,7 @@
  * try/catch (private mode, quota, disabled storage): a failure just means "not persisted".
  * Pure TypeScript: the storage object is injected so tests do not need a DOM.
  */
+import { SettingsSchema, type SettingsData } from '@data/schemas';
 export type GraphicsQuality = 'low' | 'high';
 
 export interface Settings {
@@ -18,13 +19,13 @@ export interface Settings {
   unlockAll: boolean;
 }
 
-export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  musicVolume: 0.5,
-  sfxVolume: 0.8,
-  graphics: 'high',
-  autoStart: false,
-  unlockAll: false,
-};
+// The interface above documents the fields; the schema must produce exactly this shape.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const settingsShapeMatches: Same<Settings, SettingsData> = true;
+void settingsShapeMatches;
+
+/** The defaults are `SettingsSchema`'s fallbacks (src/data/schemas.ts). */
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze(SettingsSchema.parse({}));
 
 export const SETTINGS_KEY = 'breachline.settings.v1';
 
@@ -38,23 +39,12 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
-
-function num(v: unknown, fallback: number): number {
-  return typeof v === 'number' && Number.isFinite(v) ? clamp01(v) : fallback;
-}
-
-/** Coerce anything (parsed JSON, garbage) into a valid Settings object; unknown keys are dropped. */
+/**
+ * Coerce anything (parsed JSON, garbage) into a valid Settings object; unknown keys are dropped.
+ * `SettingsSchema` (src/data/schemas.ts) is the single definition.
+ */
 export function sanitizeSettings(raw: unknown): Settings {
-  const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-  const d = DEFAULT_SETTINGS;
-  return {
-    musicVolume: num(o.musicVolume, d.musicVolume),
-    sfxVolume: num(o.sfxVolume, d.sfxVolume),
-    graphics: o.graphics === 'low' || o.graphics === 'high' ? o.graphics : d.graphics,
-    autoStart: typeof o.autoStart === 'boolean' ? o.autoStart : d.autoStart,
-    unlockAll: typeof o.unlockAll === 'boolean' ? o.unlockAll : d.unlockAll,
-  };
+  return SettingsSchema.parse(raw);
 }
 
 function defaultStorage(): StorageLike | null {

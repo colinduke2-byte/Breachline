@@ -31,6 +31,11 @@ import { exampleModifierUnits } from './units-modifiers';
 import { exampleMissileBattery } from './missile-battery';
 import { exampleRailHitscan } from './rail-hitscan';
 import { exampleVolleyPatterns } from './volley-patterns';
+// P3-02
+import { exampleChallenges } from './challenges';
+import { exampleDamageHero, exampleHeroes, exampleSupportHero } from './hero-patterns';
+import { exampleResearch } from './research-patterns';
+import { exampleSupportDrops } from './support-drops';
 
 export {
   exampleMap,
@@ -60,6 +65,13 @@ export {
   exampleMissileBattery,
   exampleRailHitscan,
   exampleVolleyPatterns,
+  // P3-02
+  exampleChallenges,
+  exampleDamageHero,
+  exampleHeroes,
+  exampleResearch,
+  exampleSupportDrops,
+  exampleSupportHero,
 };
 
 export const exampleContent: GameContentInput = {
@@ -117,3 +129,18 @@ export const exampleContentG2a: GameContentInput = {
   towers: [...(exampleContentP2.towers ?? []), ...exampleTowersG2a],
 };
 // end G2a
+
+// P3-02
+/**
+ * `exampleContentG2a` plus the Phase 3 systems examples: two heroes (support + damage), the
+ * research node patterns, the four Support Drops and the five Challenges. Needs the default
+ * registry (the damage hero gains a `beam`). Validated and exercised in tests/sim/p3-02-*.test.ts.
+ */
+export const exampleContentP3: GameContentInput = {
+  ...exampleContentG2a,
+  heroes: exampleHeroes,
+  research: exampleResearch,
+  supportDrops: exampleSupportDrops,
+  challenges: exampleChallenges,
+};
+// end P3-02

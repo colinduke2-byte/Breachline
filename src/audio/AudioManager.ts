@@ -16,7 +16,13 @@ import {
 import { renderSfx, SAMPLE_RATE } from './sfxr';
 import { MUSIC_SAMPLE_RATE, renderTrack } from './music';
 import type { MusicMode } from './musicTracks';
-import { createThrottleState, nextRotation, tryPlay, type ThrottleConfig } from './throttle';
+import {
+  createThrottleState,
+  nextRotation,
+  tryPlay,
+  wouldPlay,
+  type ThrottleConfig,
+} from './throttle';
 
 export interface PlayOptions {
   /** 0..1 multiplier. */
@@ -29,6 +35,8 @@ export interface AudioManagerOptions {
   /** Injectable for tests. */
   createContext?: () => AudioContext;
   now?: () => number;
+  /** Runs a low-priority job after the current frame (default: requestIdleCallback / timeout). */
+  defer?: (job: () => void) => void;
   /** Unlock listener target (default: window, when present). */
   target?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null;
 }
@@ -54,6 +62,7 @@ export class AudioManager {
   /** Wanted track; applied now if unlocked, else on unlock. */
   private wantedMode: MusicMode | null = null;
   private wantedFade = 1;
+  private readonly warming = new Set<MusicMode>();
   private readonly opts: AudioManagerOptions;
   private unlockHandler: (() => void) | null = null;
 
@@ -136,6 +145,18 @@ export class AudioManager {
     if (this.musicGain) this.musicGain.gain.value = this.musicVolume;
   }
 
+  /**
+   * Allocation-free pre-check for hot event handlers: would `play(name)` pass the throttle now?
+   * (False when locked.) Callers build option objects only after this returns true.
+   */
+  canPlay(name: PresetName): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxGain || ctx.state !== 'running') return false;
+    const group = THROTTLE_GROUPS[name] ?? name;
+    const nowMs = (this.opts.now ?? ((): number => ctx.currentTime * 1000))();
+    return wouldPlay(this.throttle, THROTTLE, group, nowMs);
+  }
+
   /** Play a preset. Returns false if locked, unknown, or throttled. Pop names rotate in-group. */
   play(name: PresetName, options: PlayOptions = {}): boolean {
     const ctx = this.ctx;
@@ -197,13 +218,7 @@ export class AudioManager {
     }
     this.music = null;
     if (!mode) return;
-    let buffer = this.musicBuffers.get(mode);
-    if (!buffer) {
-      const data = renderTrack(mode, MUSIC_SAMPLE_RATE);
-      buffer = ctx.createBuffer(1, data.length, MUSIC_SAMPLE_RATE);
-      buffer.getChannelData(0).set(data);
-      this.musicBuffers.set(mode, buffer);
-    }
+    const buffer = this.musicBuffer(ctx, mode);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
@@ -214,7 +229,45 @@ export class AudioManager {
     gain.connect(this.musicGain);
     src.start();
     this.music = { src, gain, mode };
+    // G2b delta N3: the boss loop is rendered while the game loop plays, never mid-round.
+    if (mode === 'game') this.prerender('boss');
   }
+
+  private musicBuffer(ctx: AudioContext, mode: MusicMode): AudioBuffer {
+    let buffer = this.musicBuffers.get(mode);
+    if (!buffer) {
+      const data = renderTrack(mode, MUSIC_SAMPLE_RATE);
+      buffer = ctx.createBuffer(1, data.length, MUSIC_SAMPLE_RATE);
+      buffer.getChannelData(0).set(data);
+      this.musicBuffers.set(mode, buffer);
+    }
+    return buffer;
+  }
+
+  /** Render a music track later (after the current frame) so its first use costs nothing. */
+  prerender(mode: MusicMode): void {
+    if (this.musicBuffers.has(mode) || this.warming.has(mode)) return;
+    this.warming.add(mode);
+    const run = (): void => {
+      this.warming.delete(mode);
+      if (this.ctx) this.musicBuffer(this.ctx, mode);
+    };
+    const defer = this.opts.defer ?? defaultDefer;
+    defer(run);
+  }
+
+  /** Is this track already rendered? (tests / diagnostics) */
+  hasMusicBuffer(mode: MusicMode): boolean {
+    return this.musicBuffers.has(mode);
+  }
+}
+
+function defaultDefer(job: () => void): void {
+  const ric = (
+    globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
+  ).requestIdleCallback;
+  if (ric) ric(job, { timeout: 3000 });
+  else setTimeout(job, 400);
 }
 
 function clamp01(v: number): number {

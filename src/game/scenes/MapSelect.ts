@@ -2,15 +2,26 @@ import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { difficulties } from '@data/difficulties';
 import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
+import { PROGRESSION, medalEarned } from '@meta/progression';
+import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import type { MapDef } from '@data/schemas';
+import type { Profile } from '@meta/schema';
 import { GAME_WIDTH } from '../layout';
 import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { drawChallengeList } from '../ui/loadout/ChallengeList';
+import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
+import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { defaultLoadoutContent } from './Loadout';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 
-/** Map cards, difficulty and mode picks, then Start (P2-23). Everything is unlocked until Phase 3. */
+/**
+ * Map cards, difficulty and mode picks, then Start (P2-23). Start opens the Loadout (P3-34), Sandbox
+ * goes straight to the match. The Challenges button opens the challenge list once the map's
+ * Challenges are unlocked; picking one goes to the Loadout with that challenge applied.
+ */
 const MAPS: readonly MapDef[] = [dustfallMine, verdantHollow, rimeholmColony];
 
 const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
@@ -39,6 +50,12 @@ let remembered: MatchConfig = { ...DEFAULT_MATCH_CONFIG };
 export class MapSelectScene extends Phaser.Scene {
   private cfg: MatchConfig = { ...remembered };
   private ui!: Phaser.GameObjects.Container;
+  /** P3-22: the Challenges line shown after pressing the Challenges button. */
+  private challengeNote: string | null = null;
+  private token = 0;
+  /** P3-34: the Challenge list is open. */
+  private challengesOpen = false;
+  private content: LoadoutContent = defaultLoadoutContent();
 
   constructor() {
     super('MapSelect');
@@ -46,6 +63,7 @@ export class MapSelectScene extends Phaser.Scene {
 
   create(): void {
     this.cfg = { ...remembered };
+    this.challengesOpen = false;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
@@ -57,6 +75,17 @@ export class MapSelectScene extends Phaser.Scene {
     this.ui = this.add.container(0, 0).setDepth(10);
     this.render();
     this.input.keyboard?.on('keydown-ESC', () => this.back());
+    // P3-22: medals need the profile; redraw once it has loaded (usually already has).
+    const token = ++this.token;
+    if (!sharedMetaIfReady())
+      void sharedMeta().then(() => {
+        if (token === this.token && this.sys.isActive()) this.render();
+      });
+  }
+
+  /** A medal texture (or nothing when the art is missing) centred on (x, y). */
+  private medal(c: Phaser.GameObjects.Container, key: string, x: number, y: number, size: number) {
+    if (this.textures.exists(key)) c.add(this.add.image(x, y, key).setDisplaySize(size, size));
   }
 
   private back(): void {
@@ -65,12 +94,16 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   private start(): void {
+    // TODO(G3-F6): ask "Replace your saved match?" here once `meta.hasSavedMatch()` exists (Opus card).
     remembered = { ...this.cfg };
-    this.scene.start('Game', { config: { ...this.cfg } });
+    // Sandbox has no loadout (infinite everything, no meta inputs).
+    if (this.cfg.mode === 'sandbox') this.scene.start('Game', { config: { ...this.cfg } });
+    else this.scene.start('Loadout', { config: { ...this.cfg }, content: this.content });
   }
 
   private set(patch: Partial<MatchConfig>): void {
     this.cfg = { ...this.cfg, ...patch };
+    this.challengeNote = null;
     remembered = { ...this.cfg };
     this.render();
   }
@@ -80,6 +113,7 @@ export class MapSelectScene extends Phaser.Scene {
     const c = this.ui;
     const { card } = L;
     const left = (GAME_WIDTH - (card.w * 3 + card.gap * 2)) / 2;
+    const profile = sharedMetaIfReady()?.profile ?? null;
 
     MAPS.forEach((m, i) => {
       const x = left + i * (card.w + card.gap);
@@ -124,6 +158,23 @@ export class MapSelectScene extends Phaser.Scene {
           .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))
           .setOrigin(0, 0),
       );
+      // P3-22: bronze / silver / gold slots for this map (Standard mode)
+      const slots = profile
+        ? medalSlots(
+            profile,
+            m.id,
+            difficulties.map((d) => d.id),
+          )
+        : [];
+      slots.forEach((slot, k) =>
+        this.medal(
+          c,
+          slot.textureKey,
+          x + card.w - 20 - (slots.length - k) * 44 + 22,
+          ty + card.thumbH + 30,
+          40,
+        ),
+      );
       c.add(
         this.add
           .text(x + 20, ty + card.thumbH + 56, m.flavor, {
@@ -162,6 +213,10 @@ export class MapSelectScene extends Phaser.Scene {
       c.add(
         this.add.text(x + dw / 2, L.diffY + 28, d.name, textStyle(FS_BIG, T.white)).setOrigin(0.5),
       );
+      if (profile) {
+        const slot = medalSlots(profile, this.cfg.mapId, [d.id])[0];
+        if (slot) this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44);
+      }
       c.add(
         this.add
           .text(
@@ -193,14 +248,51 @@ export class MapSelectScene extends Phaser.Scene {
         }),
       );
     });
+    // P3-22: Challenges entry. Locked until a Medium win on the map; the list itself is P3-23.
+    const map = MAPS.find((m) => m.id === this.cfg.mapId) ?? MAPS[0];
+    const diffName = difficulties.find((d) => d.id === PROGRESSION.challengeUnlockDifficulty)?.name;
+    const available = this.content.challenges.length;
+    const entry = profile
+      ? challengeEntry(profile, map?.id ?? '', map?.name ?? '', diffName ?? 'Medium', available)
+      : null;
+    const locked = !entry?.unlocked;
+    const challengeOn = this.challengeNote !== null;
+    c.add(
+      makeButton(this, {
+        x: dleft + (mw + 20) * 2,
+        y: L.modeY,
+        w: mw,
+        h: L.modeH,
+        label: locked ? 'Challenges  (locked)' : 'Challenges',
+        fontSize: locked ? FS_BODY + 2 : FS_BIG - 4,
+        fill: challengeOn ? C.orange : C.panelDeep,
+        shade: challengeOn ? C.orangeDark : C.ink,
+        dim: locked,
+        onClick: () => {
+          if (profile && entry?.unlocked && available > 0) {
+            this.challengesOpen = true;
+          } else {
+            this.challengeNote = entry?.text ?? 'Loading your profile...';
+          }
+          this.render();
+        },
+      }),
+    );
     const cur = MODES.find((m) => m.id === this.cfg.mode);
     c.add(
       this.add
         .text(
-          dleft + mw * 2 + 60,
+          dleft + (mw + 20) * 3 + 10,
           L.modeY + L.modeH / 2,
-          cur?.blurb ?? '',
-          textStyle(FS_BODY + 2, T.white, false),
+          this.challengeNote ?? cur?.blurb ?? '',
+          {
+            ...textStyle(
+              FS_BODY,
+              this.challengeNote !== null && locked ? T.orange : T.white,
+              false,
+            ),
+            wordWrap: { width: 440 },
+          },
         )
         .setOrigin(0, 0.5),
     );
@@ -232,5 +324,35 @@ export class MapSelectScene extends Phaser.Scene {
         onClick: () => this.start(),
       }),
     );
+    if (this.challengesOpen && profile) this.challengeList(profile, map);
+  }
+
+  /** P3-34: the Challenge list over the screen. */
+  private challengeList(profile: Pick<Profile, 'medals'>, map: MapDef | undefined): void {
+    const mapId = map?.id ?? '';
+    const diffName = (id: string): string => difficulties.find((d) => d.id === id)?.name ?? id;
+    drawChallengeList(this, this.ui, {
+      mapName: map?.name ?? '',
+      rows: challengeRows(this.content.challenges, diffName),
+      won: (challengeId) =>
+        medalEarned(profile, {
+          mapId,
+          difficultyId: '',
+          mode: 'challenge',
+          challengeId,
+        }) !== null,
+      onPick: (row) => {
+        remembered = { ...this.cfg };
+        this.challengesOpen = false;
+        this.scene.start('Loadout', {
+          config: challengeConfig(mapId, row.challenge),
+          content: this.content,
+        });
+      },
+      onClose: () => {
+        this.challengesOpen = false;
+        this.render();
+      },
+    });
   }
 }

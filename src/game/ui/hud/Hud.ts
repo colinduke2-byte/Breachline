@@ -7,12 +7,27 @@
  * are picked up automatically when art lands.
  */
 import type Phaser from 'phaser';
+import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
-import type { SelectedTowerVM, TargetingModeVM, UiPort, UiViewModel, UpgradeSlotVM } from '../port';
+import { MatchEndPanel } from '../matchEnd';
+import type {
+  HeroPanelVM,
+  SelectedTowerVM,
+  TargetingModeVM,
+  UiPort,
+  UiViewModel,
+  UpgradeSlotVM,
+} from '../port';
 import { SectionTracker, type SectionKey } from './diff';
 import {
   TONE_COLORS,
+  bannerExpanded,
   damageTypeLabel,
+  dropCountLabel,
+  heroXpText,
+  shopCardRects,
+  shopDisplayOrder,
+  type ShopRect,
   spreadBadgeGap,
   deltaTone,
   formatCash,
@@ -25,9 +40,10 @@ import {
   speedGlyph,
 } from './format';
 import {
+  BANNER_MS,
   C,
   DEPTH,
-  FONT,
+  DROP_SIZE,
   FS_BIG,
   FS_BODY,
   FS_TITLE,
@@ -57,6 +73,8 @@ export interface HudOptions {
   isBlocked?: () => boolean;
   /** P2-23: "Menu" button on the result overlay (the scene quits to the main menu). */
   onMenu?: () => void;
+  /** P3-20: the latest match-end summary (null until the session paid out). */
+  matchSummary?: () => MatchEndSummary | null;
 }
 
 const TARGET_LABEL: Record<TargetingModeVM, string> = {
@@ -75,6 +93,8 @@ const BOTTOM_Y = 770;
 const CARD_W = 93;
 const CARD_H = 180;
 const CARD_GAP = 8;
+const HERO_ROW_H = 96; // F5: the hero card is a full-width row above the 3-column grid
+const CARD_WIDE_MIN = 150;
 const CONFIRM_SIZE = 56;
 
 type Container = Phaser.GameObjects.Container;
@@ -89,13 +109,22 @@ export class Hud {
   private readonly midC: Container;
   private readonly bottomC: Container;
   private readonly abilitiesC: Container;
+  private readonly dropsC: Container;
+  private readonly challengeC: Container;
   private readonly bossC: Container;
   private readonly toastsC: Container;
   private readonly confirmC: Container;
   private readonly resultC: Container;
   private readonly bg: Phaser.GameObjects.Graphics;
 
+  /** P3-33: challenge banner state (big for BANNER_MS after it first shows, then a pill). */
+  private bannerId: string | null = null;
+  private bannerShownAt = 0;
+  private bannerBig = false;
+  private bannerForce = true;
   private confirmOk: Container | null = null;
+  private matchEnd: MatchEndPanel | null = null;
+  private shownSummary: MatchEndSummary | null = null;
   private readonly keyHandler = (ev: KeyboardEvent): void => this.onKey(ev);
 
   constructor(
@@ -111,6 +140,8 @@ export class Hud {
     this.midC = mk(PANEL.x, DEPTH.panel);
     this.bottomC = mk(PANEL.x, DEPTH.panel);
     this.abilitiesC = mk(0, DEPTH.overlay);
+    this.dropsC = mk(0, DEPTH.overlay);
+    this.challengeC = mk(0, DEPTH.overlay);
     this.bossC = mk(0, DEPTH.overlay);
     this.confirmC = mk(0, DEPTH.overlay);
     this.toastsC = mk(0, DEPTH.toast);
@@ -121,6 +152,8 @@ export class Hud {
       this.midC,
       this.bottomC,
       this.abilitiesC,
+      this.dropsC,
+      this.challengeC,
       this.bossC,
       this.confirmC,
       this.toastsC,
@@ -143,10 +176,15 @@ export class Hud {
       this.vm = this.port.getViewModel();
       this.apply(this.tracker.update(this.vm));
     }
+    this.syncChallenge();
+    // P3-20: the session pays out right after the result appears; redraw once with the summary.
+    if (this.vm.result && (this.opts.matchSummary?.() ?? null) !== this.shownSummary)
+      this.renderResult(this.vm);
     this.positionConfirm();
   }
 
   destroy(): void {
+    this.matchEnd?.destroy();
     this.unsubscribe();
     this.scene.input.keyboard?.off('keydown', this.keyHandler);
     for (const c of [
@@ -154,6 +192,8 @@ export class Hud {
       this.midC,
       this.bottomC,
       this.abilitiesC,
+      this.dropsC,
+      this.challengeC,
       this.bossC,
       this.toastsC,
       this.confirmC,
@@ -173,7 +213,12 @@ export class Hud {
     if (has('shop') || has('tower') || has('placing')) this.renderMid(vm);
     if (has('bottom')) this.renderBottom(vm);
     if (has('abilities')) this.renderAbilities(vm);
-    if (has('boss')) this.renderBoss(vm);
+    if (has('drops')) this.renderDrops(vm);
+    if (has('challenge')) this.bannerForce = true;
+    if (has('boss')) {
+      this.renderBoss(vm);
+      this.bannerForce = true; // the banner sits below the boss bar
+    }
     if (has('toasts')) this.renderToasts(vm);
     if (has('result')) this.renderResult(vm);
     if (has('placing')) this.renderConfirm(vm);
@@ -256,59 +301,78 @@ export class Hud {
   private renderShop(vm: Readonly<UiViewModel>): void {
     const c = this.midC;
     const s = this.scene;
-    vm.shop.forEach((item, i) => {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const x = PAD + col * (CARD_W + CARD_GAP);
-      const y = MID_Y + row * (CARD_H + CARD_GAP);
+    const order = shopDisplayOrder(vm.shop);
+    const rects = shopCardRects(order, {
+      x: PAD,
+      y: MID_Y,
+      innerW: INNER_W,
+      midBottom: MID_BOTTOM,
+      cardW: CARD_W,
+      cardH: CARD_H,
+      gap: CARD_GAP,
+      heroH: HERO_ROW_H,
+    });
+    order.forEach((item, i) => {
+      const r = rects[i] as ShopRect;
+      const { x, y, w: cw, h: ch } = r;
       const card = s.add.container(x, y);
       const g = s.add.graphics();
       const active = vm.placing === item.defId;
-      roundedBox(g, 0, 0, CARD_W, CARD_H, C.panelFill, 14, active ? C.orange : C.ink);
+      roundedBox(g, 0, 0, cw, ch, C.panelFill, 14, active ? C.orange : C.ink);
       if (active) {
         g.lineStyle(OUTLINE_W + 1, C.orange, 1);
-        g.strokeRoundedRect(1, 1, CARD_W - 2, CARD_H - 2, 14);
+        g.strokeRoundedRect(1, 1, cw - 2, ch - 2, 14);
       } else if (!item.locked && item.affordable) {
         g.lineStyle(2, C.cyan, 1);
-        g.strokeRoundedRect(3, 3, CARD_W - 6, CARD_H - 6, 12);
+        g.strokeRoundedRect(3, 3, cw - 6, ch - 6, 12);
       }
       card.add(g);
-      const icon = makeIcon(s, item.iconKey, 52, item.locked || !item.affordable);
-      icon.setPosition(CARD_W / 2 + 6, 46);
+      const hero = item.isHero === true;
+      if (hero && !active) {
+        g.lineStyle(OUTLINE_W, C.yellow, 1); // P3-33: gold frame marks the hero card
+        g.strokeRoundedRect(1.5, 1.5, cw - 3, ch - 3, 13);
+      }
+      const wide = hero && cw > CARD_WIDE_MIN;
+      const icon = makeIcon(s, item.iconKey, hero ? 60 : 52, item.locked || !item.affordable);
+      icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : hero ? 58 : 46);
       card.add(icon);
+      // Hero: full-width row, icon left, name (wrapped, never clipped) and cost on the right.
+      if (hero) card.add(this.heroTag(wide ? 50 : cw / 2, 4));
+      const nameX = wide ? 100 + (cw - 100) / 2 : cw / 2;
+      const nameW = wide ? cw - 100 - 8 : cw - 6;
       const name = s.add
-        .text(CARD_W / 2, 78, item.name, {
+        .text(nameX, wide ? 6 : hero ? 90 : 78, item.name, {
           ...textStyle(FS_BODY, T.white),
           align: 'center',
-          wordWrap: { width: CARD_W - 6 },
+          wordWrap: { width: nameW },
         })
         .setOrigin(0.5, 0)
         .setMaxLines(2);
       card.add(name);
       if (item.locked) {
-        card.add(this.padlock(CARD_W - 20, 20));
+        card.add(this.padlock(cw - 20, 20));
         card.add(
           s.add
-            .text(CARD_W / 2, CARD_H - 18, item.lockLabel ?? 'Locked', textStyle(FS_BODY, T.orange))
+            .text(nameX, ch - 18, item.lockLabel ?? 'Locked', textStyle(FS_BODY, T.orange))
             .setOrigin(0.5),
         );
       } else {
         card.add(
           s.add
             .text(
-              CARD_W / 2,
-              CARD_H - 18,
+              nameX,
+              ch - 18,
               formatCash(item.cost),
               textStyle(FS_BODY, item.affordable ? T.yellow : T.red),
             )
             .setOrigin(0.5),
         );
-        if (!this.opts.touch && item.hotkey) {
+        if (!this.opts.touch && item.hotkey && !hero) {
           card.add(s.add.text(8, 4, item.hotkey, textStyle(FS_BODY, T.grey)));
         }
       }
       if (item.locked || !item.affordable) card.setAlpha(0.6);
-      const hit = s.add.rectangle(CARD_W / 2, CARD_H / 2, CARD_W, CARD_H, 0xffffff, 0.001);
+      const hit = s.add.rectangle(cw / 2, ch / 2, cw, ch, 0xffffff, 0.001);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () =>
         active ? this.port.cancelPlacement() : this.port.beginPlacement(item.defId),
@@ -324,6 +388,22 @@ export class Hud {
           .setOrigin(0.5, 1),
       );
     }
+  }
+
+  /** Small "Hero" pill, top-centre of a card (x = centre). */
+  private heroTag(cx: number, y: number): Container {
+    const s = this.scene;
+    const t = s.add.text(0, 0, 'Hero', textStyle(FS_BODY - 2, T.ink)).setOrigin(0.5);
+    t.setStroke('#ffffff', 0);
+    const w = Math.ceil(t.width) + 18;
+    const h = 28;
+    const c = s.add.container(cx, y);
+    const g = s.add.graphics();
+    roundedBox(g, -w / 2, 0, w, h, C.yellow, h / 2);
+    c.add(g);
+    t.setPosition(0, h / 2);
+    c.add(t);
+    return c;
   }
 
   private padlock(cx: number, cy: number): Phaser.GameObjects.Graphics {
@@ -342,6 +422,10 @@ export class Hud {
   // ---------------------------------------------------------------- tower view
 
   private renderTower(sel: SelectedTowerVM): void {
+    if (sel.hero) {
+      this.renderHero(sel, sel.hero);
+      return;
+    }
     const c = this.midC;
     const s = this.scene;
 
@@ -472,6 +556,196 @@ export class Hud {
         onClick: () => this.port.sell(sel.towerId),
       }),
     );
+  }
+
+  // ---------------------------------------------------------------- hero panel (P3-33)
+
+  /**
+   * The selection panel of a hero: title, level badge + XP bar, what the next level gives,
+   * Buy XP, the hero's abilities and Sell. (Heroes have no upgrade paths.)
+   */
+  private renderHero(sel: SelectedTowerVM, hero: HeroPanelVM): void {
+    const c = this.midC;
+    const s = this.scene;
+    const title = s.add.text(PAD + 2, MID_Y + 2, sel.name, {
+      ...textStyle(FS_TITLE, T.white),
+      wordWrap: { width: INNER_W - 56 },
+    });
+    c.add(title);
+    const dy = title.height > 40 ? 34 : 0; // a two-line name pushes everything below it down
+    const close = makeButton(s, {
+      x: PANEL.w - PAD - 46,
+      y: MID_Y,
+      w: 46,
+      h: 46,
+      fill: C.grey,
+      shade: 0x5b6577,
+      onClick: () => this.port.selectTower(null),
+    });
+    const xg = s.add.graphics();
+    drawX(xg, 23, 21, 9, C.white);
+    close.addAt(xg, 1);
+    c.add(close);
+    c.add(
+      s.add
+        .text(PAD + 2, MID_Y + 40 + dy, sel.flavor, {
+          ...textStyle(FS_BODY, T.grey, false),
+          wordWrap: { width: INNER_W - 4 },
+        })
+        .setMaxLines(2),
+    );
+
+    // level badge (art: badge-level, blank centre) + "Level n / max" + XP bar
+    const ry = MID_Y + 100 + dy;
+    const badge = s.add.container(PAD + 34, ry + 34);
+    if (s.textures.exists('badge-level')) {
+      const img = s.add.image(0, 0, 'badge-level');
+      img.setScale(68 / Math.max(img.width, img.height));
+      badge.add(img);
+    } else {
+      const bg = s.add.graphics();
+      bg.fillStyle(C.yellow, 1);
+      bg.fillCircle(0, 0, 33);
+      bg.lineStyle(OUTLINE_W, C.ink, 1);
+      bg.strokeCircle(0, 0, 33);
+      badge.add(bg);
+    }
+    badge.add(s.add.text(0, 1, String(hero.level), textStyle(FS_BIG, T.white)).setOrigin(0.5));
+    c.add(badge);
+    c.add(
+      s.add
+        .text(
+          PAD + 80,
+          ry + 2,
+          `Level ${hero.level} / ${hero.maxLevel}`,
+          textStyle(FS_BODY, T.white),
+        )
+        .setOrigin(0, 0),
+    );
+    const bx = PAD + 80;
+    const by = ry + 34;
+    const bw = INNER_W - 80;
+    const bh = 34;
+    const bar = s.add.graphics();
+    roundedBox(bar, bx, by, bw, bh, C.panelDeep, 10);
+    const frac = Math.min(1, Math.max(0, hero.progress));
+    if (frac > 0) {
+      bar.fillStyle(C.cyan, 1);
+      bar.fillRoundedRect(bx + 3, by + 3, Math.max(12, (bw - 6) * frac), bh - 6, 7);
+    }
+    c.add(bar);
+    c.add(
+      s.add
+        .text(bx + bw / 2, by + bh / 2, heroXpText(hero), textStyle(FS_BODY - 2, T.white))
+        .setOrigin(0.5),
+    );
+
+    // what the next level gives
+    let y = ry + 84;
+    const next = hero.nextLevelDescription;
+    const nextText = s.add.text(PAD + 4, y, next ?? 'Max level reached', {
+      ...textStyle(FS_BODY, next ? T.white : T.yellow, false),
+      wordWrap: { width: INNER_W - 8 },
+    });
+    nextText.setMaxLines(3);
+    c.add(nextText);
+    y += Math.max(nextText.height, FS_BODY) + 10;
+
+    // Buy XP
+    if (hero.buyXpCost !== null) {
+      c.add(
+        makeButton(s, {
+          x: PAD,
+          y,
+          w: INNER_W,
+          h: 56,
+          label: `Buy XP  ${formatCash(hero.buyXpCost)}`,
+          fill: C.green,
+          shade: C.greenDark,
+          textColor: hero.buyXpAffordable ? T.white : T.grey,
+          dim: !hero.buyXpAffordable,
+          onClick: () => this.port.buyHeroXp(sel.towerId),
+        }),
+      );
+      y += 66;
+    }
+
+    // abilities of this hero (the overlay row has the same buttons)
+    const abilities = this.vm.abilities.filter((a) => a.towerId === sel.towerId);
+    const sellY = MID_BOTTOM - 48;
+    for (const a of abilities) {
+      if (y + 56 > sellY - 4) break;
+      const row = s.add.container(PAD, y);
+      const g = s.add.graphics();
+      roundedBox(g, 0, 0, INNER_W, 56, C.panelFill, 12);
+      row.add(g);
+      const icon = makeIcon(s, a.iconKey, 40, !a.ready);
+      icon.setPosition(32, 28);
+      row.add(icon);
+      row.add(
+        s.add
+          .text(60, 28, a.name, {
+            ...textStyle(FS_BODY, T.white),
+            wordWrap: { width: INNER_W - 60 - 96 },
+          })
+          .setOrigin(0, 0.5)
+          .setMaxLines(1),
+      );
+      row.add(
+        s.add
+          .text(
+            INNER_W - 12,
+            28,
+            a.ready ? 'Ready' : `${Math.floor(a.readiness * 100)}%`,
+            textStyle(FS_BODY, a.ready ? T.green : T.grey),
+          )
+          .setOrigin(1, 0.5),
+      );
+      const hit = s.add.rectangle(INNER_W / 2, 28, INNER_W, 56, 0xffffff, 0.001);
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () =>
+        a.needsPoint
+          ? this.port.beginAbilityTarget(a.towerId, a.abilityId)
+          : this.port.useAbility(a.towerId, a.abilityId),
+      );
+      row.add(hit);
+      c.add(row);
+      y += 64;
+    }
+
+    if (sel.hasTargeting && sel.targetingModes.length > 0) {
+      // heroes with a targeting mode (damage heroes) keep the same toggle as towers
+      const nextMode = nextTargetingMode(sel.targetingModes, sel.targeting);
+      if (y + 48 <= sellY - 4) {
+        c.add(
+          makeButton(s, {
+            x: PAD,
+            y,
+            w: INNER_W,
+            h: 48,
+            label: `Target: ${TARGET_LABEL[sel.targeting]}  ▸`,
+            fill: C.cyan,
+            shade: C.cyanDark,
+            onClick: () => this.port.setTargeting(sel.towerId, nextMode),
+          }),
+        );
+      }
+    }
+
+    if (hero.canSell) {
+      c.add(
+        makeButton(s, {
+          x: PAD,
+          y: sellY,
+          w: INNER_W,
+          h: 48,
+          label: `Sell ${formatCash(sel.sellValue)}`,
+          fill: C.red,
+          shade: 0xa83a3a,
+          onClick: () => this.port.sell(sel.towerId),
+        }),
+      );
+    }
   }
 
   /**
@@ -679,6 +953,161 @@ export class Hud {
     });
   }
 
+  // ---------------------------------------------------------------- Support Drops (P3-33)
+
+  /** Bottom-left, above the abilities row: one button per drop the player brought. */
+  private renderDrops(vm: Readonly<UiViewModel>): void {
+    const c = this.dropsC;
+    c.removeAll(true);
+    const s = this.scene;
+    const drops = vm.supportDrops ?? [];
+    const size = DROP_SIZE;
+    const cy = GAME_HEIGHT - 24 - 76 - 14 - size / 2; // above the 76 px ability row
+    let note: string | null = null;
+    drops.forEach((d, i) => {
+      const cx = 24 + size / 2 + i * (size + 12);
+      const aiming = vm.aiming?.dropId === d.dropId;
+      const dim = !d.usable;
+      const g = s.add.graphics();
+      roundedBox(
+        g,
+        cx - size / 2,
+        cy - size / 2,
+        size,
+        size,
+        C.panelFill,
+        14,
+        aiming ? C.orange : C.ink,
+      );
+      if (aiming) {
+        g.lineStyle(OUTLINE_W + 1, C.orange, 1);
+        g.strokeRoundedRect(cx - size / 2 + 1, cy - size / 2 + 1, size - 2, size - 2, 13);
+      }
+      c.add(g);
+      const icon = makeIcon(s, d.iconKey, 40, dim);
+      icon.setPosition(cx, cy - 2);
+      c.add(icon);
+      // count badge, bottom-right
+      const bw = 34;
+      const bh = 26;
+      const bg = s.add.graphics();
+      roundedBox(bg, cx + size / 2 - bw + 4, cy + size / 2 - bh + 4, bw, bh, C.panelDeep, 10);
+      c.add(bg);
+      c.add(
+        s.add
+          .text(
+            cx + size / 2 - bw / 2 + 4,
+            cy + size / 2 - bh / 2 + 4,
+            dropCountLabel(d.left),
+            textStyle(FS_BODY - 4, d.left > 0 ? T.yellow : T.grey),
+          )
+          .setOrigin(0.5),
+      );
+      if (d.needsPoint) {
+        c.add(
+          s.add
+            .text(cx + size / 2 - 8, cy - size / 2 + 4, '+', textStyle(FS_BODY, T.yellow))
+            .setOrigin(0.5),
+        );
+      }
+      if (dim) icon.setAlpha(0.6);
+      if (!d.usable && d.left > 0 && d.lockLabel && note === null)
+        note = `${d.name}: ${d.lockLabel}`;
+      // still clickable when unusable, so the adapter can answer with a toast
+      const hit = s.add.rectangle(cx, cy, size, size, 0xffffff, 0.001);
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => {
+        if (aiming) this.port.cancelPlacement();
+        else this.port.useSupportDrop(d.dropId); // point drops enter the aiming flow
+      });
+      c.add(hit);
+    });
+    if (note !== null) {
+      c.add(
+        s.add
+          .text(24 + drops.length * (size + 12) + 2, cy, note, textStyle(FS_BODY, T.orange))
+          .setOrigin(0, 0.5),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------- challenge banner (P3-33)
+
+  /** Per-frame: start the big banner when a challenge appears, shrink it to a pill after a while. */
+  private syncChallenge(): void {
+    const ch = this.vm.challenge ?? null;
+    const now = this.scene.time.now;
+    if ((ch?.id ?? null) !== this.bannerId) {
+      this.bannerId = ch?.id ?? null;
+      this.bannerShownAt = now;
+      this.bannerForce = true;
+    }
+    const big = ch !== null && bannerExpanded(now, this.bannerShownAt, BANNER_MS);
+    if (big !== this.bannerBig || this.bannerForce) {
+      this.bannerBig = big;
+      this.bannerForce = false;
+      this.renderChallenge(this.vm, big);
+      this.renderToasts(this.vm); // toasts sit below a big banner
+    }
+  }
+
+  private renderChallenge(vm: Readonly<UiViewModel>, big: boolean): void {
+    const c = this.challengeC;
+    c.removeAll(true);
+    const ch = vm.challenge;
+    if (!ch) return;
+    const s = this.scene;
+    if (big) {
+      const w = 640;
+      const h = 96;
+      const x = PLAY_AREA.w / 2 - w / 2;
+      const y = vm.boss ? 62 : 14;
+      const g = s.add.graphics();
+      roundedBox(g, x, y, w, h, C.panelFill, 18, C.orange);
+      g.lineStyle(2, C.yellow, 1);
+      g.strokeRoundedRect(x + 4, y + 4, w - 8, h - 8, 15);
+      c.add(g);
+      const icon = makeIcon(s, ch.iconKey ?? 'medal-challenge', 64);
+      icon.setPosition(x + 14 + 32, y + h / 2);
+      c.add(icon);
+      c.add(s.add.text(x + 100, y + 12, `Challenge: ${ch.name}`, textStyle(FS_TITLE, T.yellow)));
+      c.add(
+        s.add
+          .text(x + 100, y + 48, ch.description, {
+            ...textStyle(FS_BODY, T.white, false),
+            wordWrap: { width: w - 116 },
+          })
+          .setMaxLines(2),
+      );
+      const hit = s.add.rectangle(x + w / 2, y + h / 2, w, h, 0xffffff, 0.001);
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => {
+        this.bannerShownAt = -BANNER_MS; // tap to dismiss
+      });
+      c.add(hit);
+    } else {
+      const label = s.add.text(0, 0, ch.name, textStyle(FS_BODY, T.white));
+      const h = 46;
+      const w = Math.ceil(label.width) + 70;
+      const x = 12;
+      const y = 12;
+      const g = s.add.graphics();
+      roundedBox(g, x, y, w, h, C.panelFill, h / 2, C.orange);
+      c.add(g);
+      const icon = makeIcon(s, ch.iconKey ?? 'medal-challenge', 32);
+      icon.setPosition(x + 26, y + h / 2);
+      c.add(icon);
+      label.setOrigin(0, 0.5).setPosition(x + 48, y + h / 2);
+      c.add(label);
+      const hit = s.add.rectangle(x + w / 2, y + h / 2, w, h, 0xffffff, 0.001);
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => {
+        this.bannerShownAt = this.scene.time.now; // tap the pill to read the rules again
+      });
+      c.add(hit);
+    }
+  }
+
   private renderBoss(vm: Readonly<UiViewModel>): void {
     const c = this.bossC;
     c.removeAll(true);
@@ -725,7 +1154,7 @@ export class Hud {
       const w = Math.max(160, txt.width + 40);
       const h = 48;
       const x = PLAY_AREA.w / 2 - w / 2;
-      const y = 70 + i * (h + 8);
+      const y = 70 + (this.bannerBig ? 100 : 0) + i * (h + 8);
       const g = s.add.graphics();
       roundedBox(
         g,
@@ -799,106 +1228,25 @@ export class Hud {
   }
 
   private renderResult(vm: Readonly<UiViewModel>): void {
-    const c = this.resultC;
-    c.removeAll(true);
+    this.matchEnd?.destroy();
+    this.matchEnd = null;
+    this.resultC.removeAll(true);
     const r = vm.result;
+    this.shownSummary = null;
     if (!r) return;
-    const s = this.scene;
-    const dim = s.add.rectangle(
-      PLAY_AREA.w / 2,
-      GAME_HEIGHT / 2,
-      PLAY_AREA.w,
-      GAME_HEIGHT,
-      0x05070d,
-      0.7,
-    );
-    dim.setInteractive(); // swallows clicks on the play area
-    c.add(dim);
-    const cont = r.won && r.canContinueFreeplay === true;
-    const w = 520;
-    const h = cont ? 460 : 380;
-    const x = PLAY_AREA.w / 2 - w / 2;
-    const y = GAME_HEIGHT / 2 - h / 2;
-    const g = s.add.graphics();
-    roundedBox(g, x, y, w, h, C.panelFill, 24, r.won ? C.green : C.red);
-    g.lineStyle(OUTLINE_W + 2, r.won ? C.green : C.red, 1);
-    g.strokeRoundedRect(x + 6, y + 6, w - 12, h - 12, 20);
-    c.add(g);
-    c.add(
-      s.add
-        .text(PLAY_AREA.w / 2, y + 70, r.won ? 'VICTORY!' : 'DEFEAT', {
-          fontFamily: FONT,
-          fontSize: '72px',
-          fontStyle: 'bold',
-          color: r.won ? T.green : T.red,
-          stroke: T.ink,
-          strokeThickness: 8,
-        })
-        .setOrigin(0.5),
-    );
-    c.add(
-      s.add
-        .text(
-          PLAY_AREA.w / 2,
-          y + 160,
-          `Reached round ${r.roundReached}`,
-          textStyle(FS_TITLE, T.white),
-        )
-        .setOrigin(0.5),
-    );
-    c.add(
-      s.add
-        .text(
-          PLAY_AREA.w / 2,
-          y + 205,
-          `Pops: ${formatCount(r.pops)}`,
-          textStyle(FS_TITLE, T.white),
-        )
-        .setOrigin(0.5),
-    );
-    const by = y + h - 92;
-    const half = 238;
-    c.add(
-      makeButton(s, {
-        x: PLAY_AREA.w / 2 - half - 6,
-        y: by,
-        w: half,
-        h: 68,
-        label: 'Restart',
-        fontSize: FS_BIG,
-        fill: C.orange,
-        shade: C.orangeDark,
-        onClick: () => this.port.restart(),
-      }),
-    );
-    c.add(
-      makeButton(s, {
-        x: PLAY_AREA.w / 2 + 6,
-        y: by,
-        w: half,
-        h: 68,
-        label: 'Menu',
-        fontSize: FS_BIG,
-        fill: C.grey,
-        shade: 0x5b6577,
-        onClick: () => this.opts.onMenu?.(),
-      }),
-    );
-    if (cont) {
-      c.add(
-        makeButton(s, {
-          x: PLAY_AREA.w / 2 - half - 6,
-          y: by - 84,
-          w: half * 2 + 12,
-          h: 68,
-          label: 'Continue (Freeplay)',
-          fontSize: FS_BIG,
-          fill: C.green,
-          shade: C.greenDark,
-          onClick: () => this.port.continueFreeplay(),
-        }),
-      );
-    }
+    // P3-20: the panel body lives in ui/matchEnd; the summary may arrive a frame after the result.
+    this.shownSummary = this.opts.matchSummary?.() ?? null;
+    this.matchEnd = new MatchEndPanel(this.scene, this.resultC, {
+      won: r.won,
+      roundReached: r.roundReached,
+      pops: r.pops,
+      summary: this.shownSummary,
+      canContinueFreeplay: r.canContinueFreeplay === true,
+      onRestart: () => this.port.restart(),
+      onMenu: () => this.opts.onMenu?.(),
+      onContinue: () => this.port.continueFreeplay(),
+      towerIconKey: (id) => this.vm.shop.find((it) => it.defId === id)?.iconKey ?? id,
+    });
   }
 }
 

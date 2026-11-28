@@ -11,6 +11,9 @@ import { makeButton, roundedBox, textStyle } from '../hud/widgets';
 import type { Settings, SettingsStore } from '../../../meta/settings';
 import { SETTINGS_UI as U } from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
+import type { SaveCodeMeta } from './saveCodeFlow';
+import { closeDialogs } from './saveCodeDialog';
+import { copySaveCode, openImportDialog } from './saveCodeUi';
 
 export interface SettingsPanelOptions {
   store: SettingsStore;
@@ -23,6 +26,13 @@ export interface SettingsPanelOptions {
    * the main menu, titled SETTINGS with a single Close button (calls `onResume`).
    */
   context?: 'pause' | 'menu';
+  /** P3-22: the meta service. In the `menu` context it adds Copy / Import Save Code. */
+  saveCodes?: SaveCodeMeta;
+  /**
+   * P3-22: "Quit without saving" (pause context): the match is given up, drops used are consumed
+   * and nothing is paid (`MatchSession.abandon()`). The button is hidden when this is missing.
+   */
+  onQuitNoSave?: () => void;
 }
 
 type Container = Phaser.GameObjects.Container;
@@ -32,6 +42,8 @@ export class SettingsPanel {
   private dragging: { move: (x: number) => void } | null = null;
   private readonly redraws: (() => void)[] = [];
   private readonly offStore: () => void;
+  /** P3-22: "Quit without saving" asks once before it fires. */
+  private confirmingAbandon = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -60,14 +72,25 @@ export class SettingsPanel {
   }
 
   close(): void {
+    this.confirmingAbandon = false;
     this.dragging = null;
     this.redraws.length = 0;
     this.root?.destroy();
     this.root = null;
   }
 
+  /** Rebuild in place (after the "Quit without saving" confirm toggles). */
+  private rebuild(): void {
+    this.dragging = null;
+    this.redraws.length = 0;
+    this.root?.destroy();
+    this.root = null;
+    this.build();
+  }
+
   destroy(): void {
     this.close();
+    closeDialogs();
     this.offStore();
     this.scene.input.off('pointermove', this.onMove, this);
     this.scene.input.off('pointerup', this.endDrag, this);
@@ -141,7 +164,7 @@ export class SettingsPanel {
     );
     this.segmented(root, x0, rowY(2), 'Graphics');
     this.toggle(root, x0, rowY(3), 'Auto-start default', 'autoStart');
-    this.toggle(root, x0, rowY(4), 'Unlock all', 'unlockAll');
+    this.toggle(root, x0, rowY(4), 'Unlock all (next match)', 'unlockAll');
 
     const by = y0 + U.firstRowY + 5 * U.rowH + 14;
     const bw = w - U.padX * 2;
@@ -158,12 +181,16 @@ export class SettingsPanel {
         onClick: () => this.opts.onResume(),
       }),
     );
-    if (this.opts.context === 'menu') return;
     const half = (bw - 12) / 2;
+    const row2 = by + U.buttonH + 12;
+    if (this.opts.context === 'menu') {
+      if (this.opts.saveCodes) this.saveCodeRow(root, x0 + U.padX, row2, half);
+      return;
+    }
     root.add(
       makeButton(s, {
         x: x0 + U.padX,
-        y: by + U.buttonH + 12,
+        y: row2,
         w: half,
         h: U.minTouch,
         label: 'Restart',
@@ -175,7 +202,7 @@ export class SettingsPanel {
     root.add(
       makeButton(s, {
         x: x0 + U.padX + half + 12,
-        y: by + U.buttonH + 12,
+        y: row2,
         w: half,
         h: U.minTouch,
         label: 'Quit to menu',
@@ -184,6 +211,98 @@ export class SettingsPanel {
         onClick: () => this.opts.onQuit(),
       }),
     );
+    const abandon = this.opts.onQuitNoSave;
+    if (!abandon) return;
+    const row3 = row2 + U.minTouch + 12;
+    if (!this.confirmingAbandon) {
+      root.add(
+        makeButton(s, {
+          x: x0 + U.padX,
+          y: row3,
+          w: bw,
+          h: U.minTouch,
+          label: 'Quit without saving',
+          fill: C.red,
+          shade: 0xb02f2f,
+          onClick: () => {
+            this.confirmingAbandon = true;
+            this.rebuild();
+          },
+        }),
+      );
+      return;
+    }
+    root.add(
+      makeButton(s, {
+        x: x0 + U.padX,
+        y: row3,
+        w: half,
+        h: U.minTouch,
+        label: 'Give up this match',
+        fontSize: FS_BODY - 2,
+        fill: C.red,
+        shade: 0xb02f2f,
+        onClick: () => abandon(),
+      }),
+    );
+    root.add(
+      makeButton(s, {
+        x: x0 + U.padX + half + 12,
+        y: row3,
+        w: half,
+        h: U.minTouch,
+        label: 'Keep playing',
+        fontSize: FS_BODY - 2,
+        fill: C.green,
+        shade: C.greenDark,
+        onClick: () => {
+          this.confirmingAbandon = false;
+          this.rebuild();
+        },
+      }),
+    );
+  }
+
+  /** P3-22: Copy Save Code / Import Save Code, with a status line under them. */
+  private saveCodeRow(root: Container, x: number, y: number, half: number): void {
+    const s = this.scene;
+    const meta = this.opts.saveCodes;
+    if (!meta) return;
+    const status = s.add
+      .text(this.cx, y + U.minTouch + 18, '', {
+        ...textStyle(FS_BODY - 2, T.green, false),
+        align: 'center',
+        wordWrap: { width: U.panel.w - U.padX * 2 },
+      })
+      .setOrigin(0.5, 0);
+    const say = (t: string): void => void status.setText(t);
+    root.add(
+      makeButton(s, {
+        x,
+        y,
+        w: half,
+        h: U.minTouch,
+        label: 'Copy Save Code',
+        fontSize: FS_BODY - 2,
+        fill: C.cyan,
+        shade: C.cyanDark,
+        onClick: () => void copySaveCode(meta).then(say),
+      }),
+    );
+    root.add(
+      makeButton(s, {
+        x: x + half + 12,
+        y,
+        w: half,
+        h: U.minTouch,
+        label: 'Import Save Code',
+        fontSize: FS_BODY - 2,
+        fill: C.orange,
+        shade: C.orangeDark,
+        onClick: () => openImportDialog(meta, say),
+      }),
+    );
+    root.add(status);
   }
 
   private label(root: Container, x: number, y: number, text: string): void {

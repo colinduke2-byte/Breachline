@@ -104,6 +104,8 @@ test('menu -> map select -> Medium Dustfall -> game; back; quit to menu; sandbox
   await press(page, touch, DUSTFALL.x, DUSTFALL.y);
   await press(page, touch, MEDIUM.x, MEDIUM.y);
   await press(page, touch, START.x, START.y);
+  await waitScene(page, 'Loadout'); // P3-34
+  await press(page, touch, 1260, 844);
   await waitScene(page, 'Game');
   await expect
     .poll(() =>

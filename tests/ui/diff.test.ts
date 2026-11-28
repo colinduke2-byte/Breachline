@@ -25,7 +25,7 @@ describe('quantize', () => {
 describe('section diff', () => {
   it('first render marks everything', () => {
     const t = new SectionTracker();
-    expect(t.update(base()).length).toBe(9);
+    expect(t.update(base()).length).toBe(11);
   });
 
   it('skips when the version is unchanged', () => {

@@ -5,7 +5,17 @@
 import type { UiViewModel } from '../port';
 
 export type SectionKey =
-  'top' | 'shop' | 'tower' | 'bottom' | 'abilities' | 'boss' | 'toasts' | 'result' | 'placing';
+  | 'top'
+  | 'shop'
+  | 'tower'
+  | 'bottom'
+  | 'abilities'
+  | 'drops'
+  | 'challenge'
+  | 'boss'
+  | 'toasts'
+  | 'result'
+  | 'placing';
 
 export const ALL_SECTIONS: readonly SectionKey[] = [
   'top',
@@ -13,6 +23,8 @@ export const ALL_SECTIONS: readonly SectionKey[] = [
   'tower',
   'bottom',
   'abilities',
+  'drops',
+  'challenge',
   'boss',
   'toasts',
   'result',
@@ -35,7 +47,15 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
   return {
     top: JSON.stringify([vm.cash, vm.lives, vm.round, vm.finalRound]),
     shop: JSON.stringify(vm.shop),
-    tower: JSON.stringify(vm.selected),
+    // P3-33: a selected hero's panel also lists its abilities (readiness quantised like the row).
+    tower: JSON.stringify([
+      vm.selected,
+      vm.selected?.hero
+        ? vm.abilities
+            .filter((a) => a.towerId === vm.selected?.towerId)
+            .map((a) => [a.abilityId, a.ready, quantize(a.readiness, READINESS_STEPS)])
+        : null,
+    ]),
     bottom: JSON.stringify([vm.phase, vm.speed, vm.autoStart]),
     abilities: JSON.stringify(
       vm.abilities.map((a) => [
@@ -48,6 +68,9 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
         quantize(a.readiness, READINESS_STEPS),
       ]),
     ),
+    // P3-33: the Support Drops row (the aiming drop is highlighted) and the challenge banner.
+    drops: JSON.stringify([vm.supportDrops ?? [], vm.aiming?.dropId ?? null]),
+    challenge: JSON.stringify(vm.challenge ?? null),
     boss: JSON.stringify(
       vm.boss
         ? [

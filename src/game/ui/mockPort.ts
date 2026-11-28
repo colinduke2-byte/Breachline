@@ -11,6 +11,9 @@ import { rules } from '@data/rules';
 import { pulseTurret } from '@data/standard';
 import type {
   AbilityVM,
+  ChallengeVM,
+  HeroPanelVM,
+  SupportDropVM,
   PhaseVM,
   SelectedTowerVM,
   ShopItemVM,
@@ -44,6 +47,8 @@ export interface MockUiPort extends UiPort {
   debugToast(text: string, kind?: ToastVM['kind']): void;
   debugGrantCash(n: number): void;
   debugPops(towerId: number, pops: number): void;
+  /** P3-02: show / hide a fake challenge banner. */
+  debugChallenge(on: boolean): void;
 }
 
 interface MockTower {
@@ -55,6 +60,8 @@ interface MockTower {
   pops: number;
   spent: number;
   targeting: TargetingModeVM;
+  /** P3-02: fake hero level/XP (only on the fake hero). */
+  hero?: { level: number; xp: number };
 }
 
 interface FakeTowerDef {
@@ -66,6 +73,38 @@ interface FakeTowerDef {
 }
 
 const TARGET_ORDER: TargetingModeVM[] = ['first', 'last', 'strong', 'close'];
+
+// P3-02: a fake hero (level every 300 XP) and two fake Support Drops
+const FAKE_HERO = {
+  defId: 'fake-hero',
+  name: 'Field Commander',
+  iconKey: 'hero-rook-portrait',
+  cost: 600,
+  xpPerLevel: 300,
+  maxLevel: 10,
+};
+const FAKE_DROPS: Omit<SupportDropVM, 'left' | 'usable'>[] = [
+  {
+    dropId: 'fake-spikes',
+    name: 'Spike Strip',
+    description: 'Spikes on the track.',
+    iconKey: 'drop-spike-strip',
+    needsPoint: true,
+  },
+  {
+    dropId: 'fake-shield',
+    name: 'Shield Patch',
+    description: '+25 lives.',
+    iconKey: 'drop-shield-patch',
+    needsPoint: false,
+  },
+];
+const FAKE_CHALLENGE: ChallengeVM = {
+  id: 'fake-austerity',
+  name: 'Austerity',
+  description: 'No economy towers, and nothing can be sold.',
+  iconKey: 'medal-challenge',
+};
 const TOAST_MS = 2600;
 const ROUND_MS = 9000;
 const MIN_PLACE_DIST = 44;
@@ -144,11 +183,18 @@ export function createMockUiPort(): MockUiPort {
   let abilityCd = 0; // seconds remaining for the fake "storm" ability
   let result: UiViewModel['result'] = null;
   let totalPops = 0;
+  let heroPlaced = false; // P3-02
+  let challenge: ChallengeVM | null = null;
+  const dropsLeft: Record<string, number> = { 'fake-spikes': 3, 'fake-shield': 2 };
   const listeners = new Set<(vm: Readonly<UiViewModel>) => void>();
   let cached: UiViewModel | null = null;
 
   const costOf = (defId: string): number =>
-    defId === pulse.id ? pulse.cost : (FAKES.find((f) => f.defId === defId)?.cost ?? 0);
+    defId === pulse.id
+      ? pulse.cost
+      : defId === FAKE_HERO.defId
+        ? FAKE_HERO.cost
+        : (FAKES.find((f) => f.defId === defId)?.cost ?? 0);
 
   function bump(): void {
     version++;
@@ -187,7 +233,58 @@ export function createMockUiPort(): MockUiPort {
         hotkey: String(i + 2),
       });
     });
+    if (!heroPlaced) {
+      items.push({
+        defId: FAKE_HERO.defId,
+        name: FAKE_HERO.name,
+        iconKey: FAKE_HERO.iconKey,
+        cost: FAKE_HERO.cost,
+        affordable: cash >= FAKE_HERO.cost,
+        locked: false,
+        hotkey: String(FAKES.length + 2),
+        isHero: true,
+      });
+    }
     return items;
+  }
+
+  function heroCost(h: { level: number; xp: number }): number | null {
+    if (h.level >= FAKE_HERO.maxLevel) return null;
+    return Math.ceil((h.level * FAKE_HERO.xpPerLevel - h.xp) * 1.5);
+  }
+
+  function heroGain(t: MockTower, xp: number): void {
+    const h = t.hero;
+    if (!h) return;
+    h.xp += xp;
+    const lvl = Math.min(FAKE_HERO.maxLevel, 1 + Math.floor(h.xp / FAKE_HERO.xpPerLevel));
+    if (lvl > h.level) toast(`${FAKE_HERO.name} reached level ${lvl}`);
+    h.level = lvl;
+  }
+
+  function heroVM(h: { level: number; xp: number }): HeroPanelVM {
+    const max = h.level >= FAKE_HERO.maxLevel;
+    const levelXp = (h.level - 1) * FAKE_HERO.xpPerLevel;
+    const cost = heroCost(h);
+    return {
+      level: h.level,
+      maxLevel: FAKE_HERO.maxLevel,
+      xp: Math.floor(h.xp),
+      levelXp,
+      nextLevelXp: max ? null : h.level * FAKE_HERO.xpPerLevel,
+      progress: max ? 1 : (h.xp - levelXp) / FAKE_HERO.xpPerLevel,
+      nextLevelDescription: max ? null : `Level ${h.level + 1}: a fake perk.`,
+      buyXpCost: cost,
+      buyXpAffordable: cost !== null && cash >= cost,
+      canSell: true,
+    };
+  }
+
+  function supportDrops(): SupportDropVM[] {
+    return FAKE_DROPS.map((d) => {
+      const left = dropsLeft[d.dropId] ?? 0;
+      return { ...d, left, usable: left > 0 && phase !== 'won' && phase !== 'lost' };
+    });
   }
 
   function slot(t: MockTower, path: 0 | 1): UpgradeSlotVM {
@@ -226,6 +323,31 @@ export function createMockUiPort(): MockUiPort {
   function selectedVM(): SelectedTowerVM | null {
     const t = towers.find((x) => x.id === selectedId);
     if (!t) return null;
+    if (t.hero) {
+      return {
+        towerId: t.id,
+        defId: t.defId,
+        name: FAKE_HERO.name,
+        flavor: 'A fake hero for HUD previews.',
+        iconKey: FAKE_HERO.iconKey,
+        damageType: 'kinetic',
+        canHitCamo: true,
+        canHitAir: true,
+        canHitGround: true,
+        pops: t.pops,
+        sellValue: Math.floor(t.spent * rules.sellRefund),
+        targeting: t.targeting,
+        targetingModes: ['first', 'last', 'strong', 'close'],
+        hasTargeting: true,
+        canCollect: false,
+        collectable: 0,
+        paths: [
+          { path: 0, nextTier: 0, owned: 0, next: null },
+          { path: 1, nextTier: 0, owned: 0, next: null },
+        ],
+        hero: heroVM(t.hero),
+      };
+    }
     return {
       towerId: t.id,
       defId: t.defId,
@@ -283,6 +405,8 @@ export function createMockUiPort(): MockUiPort {
       boss,
       toasts: toasts.map(({ id, text, kind }) => ({ id, text, kind })),
       result,
+      supportDrops: supportDrops(), // P3-02
+      challenge,
     };
     return cached;
   }
@@ -294,6 +418,8 @@ export function createMockUiPort(): MockUiPort {
 
   function place(defId: string, x: number, y: number): number {
     const id = nextTowerId++;
+    const isHero = defId === FAKE_HERO.defId;
+    if (isHero) heroPlaced = true;
     towers.push({
       id,
       defId,
@@ -303,6 +429,7 @@ export function createMockUiPort(): MockUiPort {
       pops: 0,
       spent: costOf(defId),
       targeting: 'first',
+      ...(isHero ? { hero: { level: 1, xp: 0 } } : {}),
     });
     return id;
   }
@@ -325,6 +452,7 @@ export function createMockUiPort(): MockUiPort {
     roundClock = 0;
     boss = null;
     cash += 100 + round * 10;
+    for (const t of towers) heroGain(t, 20 + 4 * round); // P3-02
     round++;
     toast(`Round ${round - 1} cleared`);
     if (round > medium.finalRound) {
@@ -427,6 +555,28 @@ export function createMockUiPort(): MockUiPort {
       toast('Pick a point');
       bump();
     },
+    // P3-02
+    useSupportDrop(dropId) {
+      const left = dropsLeft[dropId] ?? 0;
+      if (left <= 0) toast('Support drop unavailable', 'error');
+      else {
+        dropsLeft[dropId] = left - 1;
+        if (dropId === 'fake-shield') lives += 25;
+        toast(dropId === 'fake-spikes' ? 'Spikes down' : 'Shield up');
+      }
+      bump();
+    },
+    buyHeroXp(id) {
+      const t = towers.find((x) => x.id === id);
+      const cost = t?.hero ? heroCost(t.hero) : null;
+      if (!t?.hero || cost === null) toast('Max level', 'error');
+      else if (cash < cost) toast('Not enough cash', 'error');
+      else {
+        cash -= cost;
+        heroGain(t, t.hero.level * FAKE_HERO.xpPerLevel - t.hero.xp);
+      }
+      bump();
+    },
     continueFreeplay() {
       // P2-23: the mock only clears the overlay
       result = null;
@@ -446,6 +596,9 @@ export function createMockUiPort(): MockUiPort {
       result = null;
       totalPops = 0;
       toasts = [];
+      heroPlaced = false; // P3-02
+      dropsLeft['fake-spikes'] = 3;
+      dropsLeft['fake-shield'] = 2;
       bump();
     },
     dismissToast(id) {
@@ -513,6 +666,10 @@ export function createMockUiPort(): MockUiPort {
     debugPops(id, pops) {
       const t = towers.find((x) => x.id === id);
       if (t) t.pops = pops;
+      bump();
+    },
+    debugChallenge(on) {
+      challenge = on ? FAKE_CHALLENGE : null;
       bump();
     },
     debugGrantCash(n) {

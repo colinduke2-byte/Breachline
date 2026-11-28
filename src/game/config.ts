@@ -14,8 +14,6 @@ export const MATCH = {
    * authored round count, a number caps at N (dev only). Applied by `buildMatchContent`.
    */
   finalRound: 'data' as 'authored' | 'data' | number,
-  /** Phase 1 has no meta layer yet: everything is unlocked (the sim's default when omitted). */
-  unlockAll: true,
 } as const;
 
 /** Presentation / feel constants. */

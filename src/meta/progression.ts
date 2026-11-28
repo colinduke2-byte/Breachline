@@ -1,0 +1,509 @@
+/**
+ * Meta progression math (PLAN §1.7). Pure functions over a `Profile`, the content bundle and the
+ * progression table (`src/data/progression.ts`, validated here at import). Nothing here reads a
+ * clock, storage or the DOM; callers pass `now`.
+ *
+ * Match end: `applyMatchOutcome(profile, outcome, content, now)` → `{ profile, summary }`.
+ * The summary (`MatchEndSummary`) is everything the match-end screen shows; it is plain data.
+ *
+ * Rounds survived: a win survived every round (`finalRound`); a loss on round r survived r - 1;
+ * a Freeplay run that ends on round r survived r - 1 - finalRound EXTRA rounds (the win itself
+ * was paid when it happened, see `MatchResultKind`).
+ */
+import { progression as progressionData } from '@data/progression';
+import type { GameContent } from '@data/schemas';
+import type { GameMode } from '@sim/world';
+import { ProgressionSchema, type MedalRecord, type Profile, type Progression } from './schema';
+
+/** The validated table. Importing this module throws if `src/data/progression.ts` is invalid. */
+export const PROGRESSION: Progression = ProgressionSchema.parse(progressionData);
+
+/** The content fields progression reads (a `GameContent` fits). */
+export type ProgressionContent = Pick<
+  GameContent,
+  'towers' | 'heroes' | 'difficulties' | 'research' | 'supportDrops' | 'challenges'
+>;
+
+// ── levels ─────────────────────────────────────────────────────────────────────────────────
+
+/** Player level for a total XP (1..maxLevel). */
+export function levelForXp(
+  xp: number,
+  t: Pick<Progression, 'levelXp' | 'maxLevel'> = PROGRESSION,
+): number {
+  let level = 1;
+  for (let i = 0; i < t.levelXp.length; i++) if (xp >= (t.levelXp[i] ?? Infinity)) level = i + 2;
+  return Math.min(level, t.maxLevel);
+}
+
+/** Total XP at which `level` is reached (0 for level 1). */
+export function xpForLevel(level: number, t: Progression = PROGRESSION): number {
+  if (level <= 1) return 0;
+  return t.levelXp[Math.min(level, t.maxLevel) - 2] ?? 0;
+}
+
+export interface LevelProgress {
+  level: number;
+  /** XP earned inside the current level. */
+  into: number;
+  /** XP the current level spans; null at max level. */
+  span: number | null;
+}
+
+/** For an XP bar: where `xp` sits inside its level. */
+export function levelProgress(xp: number, t: Progression = PROGRESSION): LevelProgress {
+  const level = levelForXp(xp, t);
+  const base = xpForLevel(level, t);
+  if (level >= t.maxLevel) return { level, into: xp - base, span: null };
+  return { level, into: xp - base, span: xpForLevel(level + 1, t) - base };
+}
+
+// ── unlocks ────────────────────────────────────────────────────────────────────────────────
+
+export interface UnlockInfo {
+  kind: 'tower' | 'hero';
+  id: string;
+  name: string;
+  level: number;
+}
+
+/** Towers and heroes whose `unlockLevel` is in (fromLevel, toLevel], in content order. */
+export function unlocksBetween(
+  content: Pick<ProgressionContent, 'towers' | 'heroes'>,
+  fromLevel: number,
+  toLevel: number,
+): UnlockInfo[] {
+  const out: UnlockInfo[] = [];
+  for (const t of content.towers)
+    if (t.unlockLevel > fromLevel && t.unlockLevel <= toLevel)
+      out.push({ kind: 'tower', id: t.id, name: t.name, level: t.unlockLevel });
+  for (const h of content.heroes)
+    if (h.unlockLevel > fromLevel && h.unlockLevel <= toLevel)
+      out.push({ kind: 'hero', id: h.id, name: h.name, level: h.unlockLevel });
+  return out.sort((a, b) => a.level - b.level);
+}
+
+/** Is a tower / hero unlocked for this profile (or by the "Unlock all" setting)? */
+export function isUnlocked(
+  content: Pick<ProgressionContent, 'towers' | 'heroes'>,
+  profile: Pick<Profile, 'level'>,
+  id: string,
+  unlockAll = false,
+): boolean {
+  if (unlockAll) return true;
+  const def = content.towers.find((t) => t.id === id) ?? content.heroes.find((h) => h.id === id);
+  return def ? def.unlockLevel <= profile.level : false;
+}
+
+// ── medals ─────────────────────────────────────────────────────────────────────────────────
+
+export interface MedalRef {
+  mapId: string;
+  difficultyId: string;
+  mode: GameMode;
+  challengeId?: string;
+}
+
+/** `map/difficulty/standard` or `map/challenge/<challengeId>`. Sandbox has no medals. */
+export function medalKey(r: MedalRef): string {
+  return r.mode === 'challenge'
+    ? `${r.mapId}/challenge/${r.challengeId ?? ''}`
+    : `${r.mapId}/${r.difficultyId}/${r.mode}`;
+}
+
+/** The medal kind a win of `r` earns (`medal-<kind>` art), or null (sandbox, unknown difficulty). */
+export function medalKindFor(r: MedalRef, t: Progression = PROGRESSION): string | null {
+  if (r.mode === 'challenge') return 'challenge';
+  if (r.mode !== 'standard') return null;
+  return t.medals[r.difficultyId] ?? null;
+}
+
+/** The medal earned on `r`, or null. For map-select badges. */
+export function medalEarned(
+  profile: Pick<Profile, 'medals'>,
+  r: MedalRef,
+  t: Progression = PROGRESSION,
+): string | null {
+  const rec = profile.medals[medalKey(r)];
+  return rec && rec.wins > 0 ? medalKindFor(r, t) : null;
+}
+
+/** PLAN §1.8: a map's Challenges need a Standard win on `challengeUnlockDifficulty` there. */
+export function challengesUnlocked(
+  profile: Pick<Profile, 'medals'>,
+  mapId: string,
+  t: Progression = PROGRESSION,
+): boolean {
+  const rec =
+    profile.medals[
+      medalKey({ mapId, difficultyId: t.challengeUnlockDifficulty, mode: 'standard' })
+    ];
+  return !!rec && rec.wins > 0;
+}
+
+// ── research ───────────────────────────────────────────────────────────────────────────────
+
+export interface ResearchPoints {
+  total: number;
+  spent: number;
+  available: number;
+}
+
+/** Points: `researchPointsPerLevel` per player level; spent = sum of owned node costs. */
+export function researchPoints(
+  profile: Pick<Profile, 'level' | 'research'>,
+  content: Pick<ProgressionContent, 'research'>,
+  t: Progression = PROGRESSION,
+): ResearchPoints {
+  const total = profile.level * t.researchPointsPerLevel;
+  let spent = 0;
+  for (const id of profile.research) spent += content.research.find((n) => n.id === id)?.cost ?? 0;
+  return { total, spent, available: Math.max(0, total - spent) };
+}
+
+export type ResearchRejection = 'unknownNode' | 'owned' | 'requiresMissing' | 'notEnoughPoints';
+
+export function canBuyResearch(
+  profile: Pick<Profile, 'level' | 'research'>,
+  content: Pick<ProgressionContent, 'research'>,
+  nodeId: string,
+  t: Progression = PROGRESSION,
+): ResearchRejection | null {
+  const node = content.research.find((n) => n.id === nodeId);
+  if (!node) return 'unknownNode';
+  if (profile.research.includes(nodeId)) return 'owned';
+  if (node.requires.some((r) => !profile.research.includes(r))) return 'requiresMissing';
+  if (researchPoints(profile, content, t).available < node.cost) return 'notEnoughPoints';
+  return null;
+}
+
+export type Purchase =
+  { ok: true; profile: Profile } | { ok: false; reason: ResearchRejection | SupportDropRejection };
+
+export function buyResearch(
+  profile: Profile,
+  content: Pick<ProgressionContent, 'research'>,
+  nodeId: string,
+  now: number,
+  t: Progression = PROGRESSION,
+): Purchase {
+  const reason = canBuyResearch(profile, content, nodeId, t);
+  if (reason) return { ok: false, reason };
+  return {
+    ok: true,
+    profile: { ...profile, research: [...profile.research, nodeId], updatedAt: now },
+  };
+}
+
+/** Refund every research point (a full respec). */
+export function resetResearch(profile: Profile, now: number): Profile {
+  return { ...profile, research: [], updatedAt: now };
+}
+
+/**
+ * Research node ids to pass to `WorldConfig.research`: owned nodes that exist in this content,
+ * in CONTENT order (deterministic regardless of purchase order). Unknown ids are dropped, so a
+ * removed node can't crash `createWorld`.
+ */
+export function researchForMatch(
+  profile: Pick<Profile, 'research'>,
+  content: Pick<ProgressionContent, 'research'>,
+): string[] {
+  const owned = new Set(profile.research);
+  return content.research.filter((n) => owned.has(n.id)).map((n) => n.id);
+}
+
+// ── support drops ──────────────────────────────────────────────────────────────────────────
+
+export type SupportDropRejection = 'unknownDrop' | 'notEnoughShards' | 'inventoryFull';
+
+export function buySupportDrop(
+  profile: Profile,
+  content: Pick<ProgressionContent, 'supportDrops'>,
+  dropId: string,
+  now: number,
+  t: Progression = PROGRESSION,
+): Purchase {
+  const def = content.supportDrops.find((d) => d.id === dropId);
+  if (!def) return { ok: false, reason: 'unknownDrop' };
+  const owned = profile.supportDrops[dropId] ?? 0;
+  if (owned >= t.supportDropMaxOwned) return { ok: false, reason: 'inventoryFull' };
+  if (profile.shards < def.shardCost) return { ok: false, reason: 'notEnoughShards' };
+  return {
+    ok: true,
+    profile: {
+      ...profile,
+      shards: profile.shards - def.shardCost,
+      supportDrops: { ...profile.supportDrops, [dropId]: owned + 1 },
+      updatedAt: now,
+    },
+  };
+}
+
+/** Remove drops used in a match from the inventory (never below 0). */
+export function consumeSupportDrops(
+  profile: Profile,
+  used: Readonly<Record<string, number>>,
+  now: number,
+): Profile {
+  let changed = false;
+  const inv = { ...profile.supportDrops };
+  for (const [id, n] of Object.entries(used)) {
+    if (n <= 0) continue;
+    inv[id] = Math.max(0, (inv[id] ?? 0) - n);
+    changed = true;
+  }
+  return changed ? { ...profile, supportDrops: inv, updatedAt: now } : profile;
+}
+
+// ── match end ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * - `won`: the final round was cleared (paid once, when `gameWon` fires).
+ * - `lost`: lives ran out before a win.
+ * - `freeplayEnd`: lives ran out in Freeplay, after a win that was already paid; only the extra
+ *   rounds are paid (XP + shards, no medal, no win bonus).
+ */
+export type MatchResultKind = 'won' | 'lost' | 'freeplayEnd';
+
+export interface MatchOutcome extends MedalRef {
+  result: MatchResultKind;
+  /** `world.state.round` when the match ended. */
+  round: number;
+  /** The difficulty's final round (`world.content.difficulty.finalRound`). */
+  finalRound: number;
+  /** Layers popped per tower TYPE since the last award (tower XP source). */
+  towerPops: Readonly<Record<string, number>>;
+  /** $ paid out per economy tower TYPE since the last award (tower XP source). */
+  towerCash: Readonly<Record<string, number>>;
+}
+
+export interface TierUnlock {
+  path: 0 | 1;
+  /** 1-based tier (3 = T3). */
+  tier: number;
+  name: string;
+}
+
+export interface TowerXpGain {
+  type: string;
+  name: string;
+  gained: number;
+  before: number;
+  after: number;
+  tiersUnlocked: TierUnlock[];
+}
+
+/** What the match-end screen renders. Plain data; `awarded` false = nothing changed (Sandbox). */
+export interface MatchEndSummary {
+  awarded: boolean;
+  result: MatchResultKind;
+  roundsSurvived: number;
+  xp: {
+    gained: number;
+    before: number;
+    after: number;
+    levelBefore: number;
+    levelAfter: number;
+    /** The XP bar after the match. */
+    progress: LevelProgress;
+  };
+  /** Each level reached this match, ascending (empty = no level-up). */
+  levelUps: number[];
+  researchPointsGained: number;
+  unlocks: UnlockInfo[];
+  shards: { base: number; firstWinBonus: number; total: number; balance: number };
+  /** The medal of a win (`isNew` = first win on this key), else null. */
+  medal: { kind: string; key: string; isNew: boolean } | null;
+  /** Tower types that gained XP, in content order. */
+  towers: TowerXpGain[];
+  /**
+   * G3 F4: this award was already paid (a save replayed after its award was committed). Nothing
+   * changed; `awarded` is false. The match-end card may say "Rewards already received".
+   */
+  alreadyPaid?: true;
+}
+
+/** Rounds the outcome pays for (see `MatchResultKind`). */
+export function roundsSurvived(o: Pick<MatchOutcome, 'result' | 'round' | 'finalRound'>): number {
+  if (o.result === 'won') return Math.max(o.round, o.finalRound);
+  if (o.result === 'lost') return Math.max(0, o.round - 1);
+  return Math.max(0, o.round - 1 - o.finalRound);
+}
+
+/** Does this mode pay XP, shards and medals? (Sandbox doesn't.) */
+export const awardsProgress = (mode: GameMode): boolean =>
+  mode === 'standard' || mode === 'challenge';
+
+/** Player XP for an outcome. */
+export function matchXp(o: MatchOutcome, t: Progression = PROGRESSION): number {
+  if (!awardsProgress(o.mode)) return 0;
+  const m = t.matchXp;
+  const mul =
+    (m.difficultyMul[o.difficultyId] ?? 1) * (o.mode === 'challenge' ? m.challengeMul : 1);
+  const r = roundsSurvived(o);
+  if (o.result === 'freeplayEnd') return Math.round(m.freeplayPerRound * r * mul);
+  return Math.round((m.perRound * r + (o.result === 'won' ? m.winBonus : 0)) * mul);
+}
+
+/** Shards for an outcome: base × difficulty `shardMultiplier`, + first-win bonus (flat). */
+export function matchShards(
+  o: MatchOutcome,
+  content: Pick<ProgressionContent, 'difficulties'>,
+  firstWin: boolean,
+  t: Progression = PROGRESSION,
+): { base: number; firstWinBonus: number } {
+  if (!awardsProgress(o.mode)) return { base: 0, firstWinBonus: 0 };
+  const s = t.shards;
+  const mul = content.difficulties.find((d) => d.id === o.difficultyId)?.shardMultiplier ?? 1;
+  const r = roundsSurvived(o);
+  const raw =
+    o.result === 'freeplayEnd'
+      ? s.freeplayPerRound * r
+      : s.perRound * r + (o.result === 'won' ? s.winBonus : 0);
+  const bonus =
+    o.result === 'won' && firstWin
+      ? o.mode === 'challenge'
+        ? s.challengeFirstWin
+        : (s.firstWin[o.difficultyId] ?? 0)
+      : 0;
+  return { base: Math.round(raw * mul), firstWinBonus: bonus };
+}
+
+/** Tower XP a type earns from one match's pops and payouts (capped per match). */
+export function towerXpGain(pops: number, cash: number, t: Progression = PROGRESSION): number {
+  const x = t.towerXp;
+  return Math.min(x.maxPerMatch, Math.floor(pops * x.perPop + cash * x.perCash));
+}
+
+/**
+ * Apply a finished match to a profile. Pure: returns the new profile and the summary.
+ * Does NOT consume Support Drops (see `consumeSupportDrops`; the session does both).
+ */
+export function applyMatchOutcome(
+  profile: Profile,
+  o: MatchOutcome,
+  content: ProgressionContent,
+  now: number,
+  t: Progression = PROGRESSION,
+): { profile: Profile; summary: MatchEndSummary } {
+  const survived = roundsSurvived(o);
+  const before = profile.xp;
+  const levelBefore = levelForXp(before, t);
+  if (!awardsProgress(o.mode)) {
+    return {
+      profile,
+      summary: {
+        awarded: false,
+        result: o.result,
+        roundsSurvived: survived,
+        xp: {
+          gained: 0,
+          before,
+          after: before,
+          levelBefore,
+          levelAfter: levelBefore,
+          progress: levelProgress(before, t),
+        },
+        levelUps: [],
+        researchPointsGained: 0,
+        unlocks: [],
+        shards: { base: 0, firstWinBonus: 0, total: 0, balance: profile.shards },
+        medal: null,
+        towers: [],
+      },
+    };
+  }
+
+  const gained = matchXp(o, t);
+  const after = before + gained;
+  const levelAfter = levelForXp(after, t);
+  const levelUps: number[] = [];
+  for (let l = levelBefore + 1; l <= levelAfter; l++) levelUps.push(l);
+  const unlocks = unlocksBetween(content, levelBefore, levelAfter);
+
+  // medal + first win
+  const key = medalKey(o);
+  const prev: MedalRecord | undefined = profile.medals[key];
+  const won = o.result === 'won';
+  const firstWin = won && (prev?.wins ?? 0) === 0;
+  const kind = won ? medalKindFor(o, t) : null;
+  const medals = { ...profile.medals };
+  if (o.result !== 'freeplayEnd') {
+    medals[key] = {
+      wins: (prev?.wins ?? 0) + (won ? 1 : 0),
+      bestRound: Math.max(prev?.bestRound ?? 0, o.round),
+    };
+  } else if (prev) {
+    medals[key] = { ...prev, bestRound: Math.max(prev.bestRound, o.round) };
+  }
+
+  const sh = matchShards(o, content, firstWin, t);
+  const shardTotal = sh.base + sh.firstWinBonus;
+
+  // tower XP (content order)
+  const towerXp = { ...profile.towerXp };
+  const towers: TowerXpGain[] = [];
+  let pops = 0;
+  for (const def of content.towers) {
+    const p = o.towerPops[def.id] ?? 0;
+    const c = o.towerCash[def.id] ?? 0;
+    pops += p;
+    const g = towerXpGain(p, c, t);
+    if (g <= 0) continue;
+    const b = towerXp[def.id] ?? 0;
+    const a = b + g;
+    towerXp[def.id] = a;
+    const tiersUnlocked: TierUnlock[] = [];
+    def.paths.forEach((path, pi) =>
+      path.tiers.forEach((tier, ti) => {
+        if (tier.xpRequired > b && tier.xpRequired <= a)
+          tiersUnlocked.push({ path: pi as 0 | 1, tier: ti + 1, name: tier.name });
+      }),
+    );
+    towers.push({ type: def.id, name: def.name, gained: g, before: b, after: a, tiersUnlocked });
+  }
+
+  const st = profile.stats;
+  const newProfile: Profile = {
+    ...profile,
+    updatedAt: now,
+    xp: after,
+    level: levelAfter,
+    shards: profile.shards + shardTotal,
+    towerXp,
+    unlocks: [...new Set([...profile.unlocks, ...unlocks.map((u) => u.id)])],
+    medals,
+    stats: {
+      matches: st.matches + (o.result === 'freeplayEnd' ? 0 : 1),
+      wins: st.wins + (won ? 1 : 0),
+      losses: st.losses + (o.result === 'lost' ? 1 : 0),
+      roundsSurvived: st.roundsSurvived + survived,
+      pops: st.pops + pops,
+      xpEarned: st.xpEarned + gained,
+      shardsEarned: st.shardsEarned + shardTotal,
+      bestRound: Math.max(st.bestRound, o.round),
+    },
+  };
+
+  return {
+    profile: newProfile,
+    summary: {
+      awarded: true,
+      result: o.result,
+      roundsSurvived: survived,
+      xp: { gained, before, after, levelBefore, levelAfter, progress: levelProgress(after, t) },
+      levelUps,
+      researchPointsGained: (levelAfter - levelBefore) * t.researchPointsPerLevel,
+      unlocks,
+      shards: {
+        base: sh.base,
+        firstWinBonus: sh.firstWinBonus,
+        total: shardTotal,
+        balance: newProfile.shards,
+      },
+      medal: kind ? { kind, key, isNew: firstWin } : null,
+      towers,
+    },
+  };
+}

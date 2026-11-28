@@ -53,7 +53,9 @@ describe('SimUiPort view model', () => {
     expect(vm).toMatchObject({ cash: 650, lives: 150, round: 1, finalRound: 10, phase: 'build' });
     // Shop grows as towers are added (Wave 2.1); assert Pulse is first with exact fields
     // and every entry has a unique sequential hotkey.
-    expect(vm.shop.map((s) => s.hotkey)).toEqual(vm.shop.map((_, i) => String(i + 1)));
+    // Hero cards (P3-30) have no hotkey, so only the tower cards are checked.
+    const towers = vm.shop.filter((s) => s.hotkey !== undefined);
+    expect(towers.map((s) => s.hotkey)).toEqual(towers.map((_, i) => String(i + 1)));
     expect(vm.shop.slice(0, 1)).toEqual([
       {
         defId: 'pulse-turret',
