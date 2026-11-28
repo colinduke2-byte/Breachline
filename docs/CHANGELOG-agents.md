@@ -434,3 +434,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **MapSelect:** bronze/silver/gold slots per map card and per difficulty (`medal-empty` when unearned), Challenges button with lock text (`challengesUnlocked`).
 - Tests: `tests/ui/p3-22-{profile,medals,savecode}.test.ts`. Screenshots: `docs/screens/p3-22-*.png`.
 - **TODOs (docs/requests.md):** register `ProfileScene` in `src/main.ts` (Menu adds it on first use meanwhile, marked `TODO(P3-22)`); Game.ts must pass `onQuitNoSave` (calls `session.abandon()` then Menu), the button is hidden until then; the shop is empty until P3-02 puts `supportDrops` in `standardContent`; Challenges only show lock state until `MatchMode 'challenge'` exists.
+## P3-31: Support Drops + Challenges data (sonnet-builder)
+- `src/data/supportDrops.ts` (Spike Strip 60, Orbital Strike 90, Shield Patch 70, Cash Crate 80 shards; max 3 each; Cash Crate `allowedInChallenges: false`) and `src/data/challenges.ts` (Restricted Arsenal, Double Plating, Nonstop, Zero Tolerance on Hard, Austerity; `medal-challenge`), copied from the examples. Registered in `standard.ts` under `// support drops (P3-31)` and `// challenges (P3-31)` marker blocks.
+- Costs: a repeat Medium win pays about 135 shards (195 with first win), so it buys 1-2 drops; Easy (about 70) buys one. Unlock rule is the meta `challengesUnlocked` (Medium Standard win on the map), pinned in the test.
+- Tests: `tests/sim/p3-31-drops-challenges.test.ts` (validateAll, each drop in a headless world on the range map, each challenge's rules on Dustfall Mine, Cash Crate and Shield Patch rejections).
+- TODO: none.

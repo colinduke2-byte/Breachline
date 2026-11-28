@@ -6,10 +6,12 @@
  * `partial` flag in tests until every difficulty's `finalRound` has a round.
  * Same shape as `./examples/index.ts`.
  */
+import { challenges } from './challenges';
 import { difficulties } from './difficulties';
 import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
+import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
 import { rules } from './rules';
@@ -54,5 +56,11 @@ export const standardContent: GameContentInput = {
   ],
   roundSets: [standardRounds],
   research, // P3-21
+  // support drops (P3-31)
+  supportDrops,
+  // end support drops (P3-31)
+  // challenges (P3-31)
+  challenges,
+  // end challenges (P3-31)
   maps: [dustfallMine, verdantHollow, rimeholmColony],
 };
