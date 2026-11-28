@@ -59,6 +59,11 @@ export interface MatchSpec {
   difficulty: string;
   bot: string;
   seed: number;
+  /**
+   * P4-24: a Challenge id. When set, `difficulty` holds the same id (so reports group by it) and
+   * the match runs on the challenge's own difficulty with its rules.
+   */
+  challenge?: string;
   /** Rounds reported: [from, to]. The sim always plays from round 1; to = min(to, final round). */
   rounds: [number, number];
   /** Hero id, or null for none. */

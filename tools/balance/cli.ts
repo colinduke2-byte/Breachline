@@ -3,6 +3,8 @@
  *
  *   --map <id|all|a,b>          maps (default all)
  *   --difficulty <id|all|a,b>   difficulties (default all)
+ *   --challenge <id|all|a,b>    P4-24: play Challenges instead of Standard difficulties (replaces
+ *                               --difficulty; reports group by challenge id)
  *   --bots <id,id|all>          bots (default all; ids in tools/balance/bots/index.ts)
  *   --seeds N                   seeds 1..N per cell (default 3)
  *   --rounds A-B                report rounds A..B; the sim plays 1..min(B, final) (default 1-80)
@@ -35,6 +37,8 @@ import type { MatchResult, MatchSpec } from './types';
 export interface CliOptions {
   maps: string[];
   difficulties: string[];
+  /** P4-24: Challenge ids; when set they replace `difficulties` (each runs on its own difficulty). */
+  challenges: string[];
   bots: string[];
   seeds: number;
   rounds: [number, number];
@@ -67,6 +71,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
   const opts: CliOptions = {
     maps,
     difficulties: diffs,
+    challenges: [],
     bots: BOTS.map((b) => b.id),
     seeds: 3,
     rounds: [1, 80],
@@ -88,6 +93,14 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       case '--difficulty':
       case '--difficulties':
         opts.difficulties = list(val(), diffs, 'difficulty');
+        break;
+      case '--challenge':
+      case '--challenges':
+        opts.challenges = list(
+          val(),
+          c.challenges.map((x) => x.id),
+          'challenge',
+        );
         break;
       case '--bots':
       case '--bot':
@@ -173,7 +186,7 @@ export function buildSpecs(o: CliOptions): MatchSpec[] {
   for (const loadout of o.loadouts) {
     const label = loadoutLabel(o, loadout);
     for (const map of o.maps)
-      for (const difficulty of o.difficulties)
+      for (const difficulty of o.challenges.length > 0 ? o.challenges : o.difficulties)
         for (const botId of o.bots) {
           const bot = botById(botId);
           const hero = o.hero !== undefined ? o.hero : loadout === 'default' ? bot.hero : null;
@@ -184,6 +197,7 @@ export function buildSpecs(o: CliOptions): MatchSpec[] {
             out.push({
               map,
               difficulty,
+              ...(o.challenges.length > 0 ? { challenge: difficulty } : {}),
               bot: botId,
               seed,
               rounds: o.rounds,
@@ -260,7 +274,7 @@ export async function main(argv: readonly string[], workerUrl: URL | null): Prom
   const specs = buildSpecs(o);
   const t0 = performance.now();
   console.log(
-    `balance: ${specs.length} matches (${o.loadouts.length} loadouts × ${o.maps.length} maps × ${o.difficulties.length} difficulties × ${o.bots.length} bots × ${o.seeds} seeds) on ${o.workers} worker(s)`,
+    `balance: ${specs.length} matches (${o.loadouts.length} loadouts × ${o.maps.length} maps × ${o.challenges.length > 0 ? o.challenges.length : o.difficulties.length} difficulties × ${o.bots.length} bots × ${o.seeds} seeds) on ${o.workers} worker(s)`,
   );
   const results = await runAll(specs, o.workers, workerUrl, (r, n) => {
     const s = r.spec;
@@ -288,7 +302,7 @@ export async function main(argv: readonly string[], workerUrl: URL | null): Prom
     command: `npm run balance -- ${shownArgs(argv).join(' ')}`.trim(),
     contentHash: hashOfContent(),
     maps: o.maps,
-    difficulties: o.difficulties,
+    difficulties: o.challenges.length > 0 ? o.challenges : o.difficulties,
     bots: o.bots,
     seeds: Array.from({ length: o.seeds }, (_, i) => i + 1),
     rounds: o.rounds,

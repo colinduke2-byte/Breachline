@@ -3,6 +3,7 @@
  */
 import type { BotDef } from '../types';
 import { arcCryo } from './arc-cryo';
+import { bulwark } from './bulwark';
 import { droneAir } from './drone-air';
 import { ecoRush } from './eco-rush';
 import { generalist } from './generalist';
@@ -22,6 +23,7 @@ export const BOTS: readonly BotDef[] = [
   droneAir,
   naive,
   scatter,
+  bulwark,
 ];
 
 export function botById(id: string): BotDef {
