@@ -17,6 +17,7 @@ import { cryoEmitter } from './towers/cryo';
 import { arcCoil } from './towers/arc';
 import { droneBay } from './towers/drone';
 import { missileBattery } from './towers/missile';
+import { laserLance } from './towers/laser';
 import { oreExtractor } from './towers/ore';
 import { scatterNode } from './towers/scatter';
 import { railSniper } from './towers/sniper';
@@ -45,6 +46,7 @@ export const standardContent: GameContentInput = {
     arcCoil,
     droneBay,
     oreExtractor,
+    laserLance,
     // end towers (Wave 2.1)
   ],
   roundSets: [standardRounds],
