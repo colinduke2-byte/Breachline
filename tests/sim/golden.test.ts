@@ -98,7 +98,9 @@ function play(seed: number): Result {
 
 /** Pinned. See the header before changing. */
 const GOLDEN = {
-  hash: '0edb730b',
+  // P2-01: was '0edb730b'. Only the snapshot SHAPE changed (`state.timed: []`, `statuses: []`);
+  // with those fields stripped the hash is still '0edb730b' and every number is unchanged.
+  hash: '91e84264',
   cash: 468,
   lives: 136,
   pops: 153,

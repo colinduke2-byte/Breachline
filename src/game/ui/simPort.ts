@@ -18,13 +18,14 @@
  * The render layer reads the world through `port.world`; it never mutates it (golden rule 3).
  */
 import { tierIndex } from '@data/patch';
-import type { DamageType, TargetingMode, TowerDef, TowerLoadout } from '@data/schemas';
+import type { AbilityDef, DamageType, TargetingMode, TowerDef, TowerLoadout } from '@data/schemas';
 import type { CommandResult } from '@sim/commands';
 import { isUndoSale, priceOf, sellValue } from '@sim/economy';
 import type { SimEventMap } from '@sim/events';
 import type { World } from '@sim/world';
 import type {
   AbilityVM,
+  AimingVM,
   DamageTypeVM,
   PhaseVM,
   SelectedTowerVM,
@@ -80,6 +81,8 @@ export class SimUiPort implements UiPort {
   private lastPopsRefresh = -Infinity;
 
   private placing: string | null = null;
+  /** P2-01: point-targeted ability waiting for its point. */
+  private aim: { towerId: number; abilityId: string } | null = null;
   private selectedId: number | null = null;
   private ghostPos: { x: number; y: number } | null = null;
   private ghostResult: CommandResult | null = null;
@@ -166,9 +169,18 @@ export class SimUiPort implements UiPort {
     this.ghostResult = null;
   }
 
-  /** The ghost while placing, else null. */
+  /** The ghost while placing (or aiming an ability, P2-01), else null. */
   ghost(): { x: number; y: number } | null {
-    return this.placing ? this.ghostPos : null;
+    return this.placing || this.aim ? this.ghostPos : null;
+  }
+
+  /** P2-01: the ability being aimed (reticle radius for the scene), or null. */
+  get aiming(): { towerId: number; abilityId: string; radius: number } | null {
+    if (!this.aim) return null;
+    const a = this.w
+      .getTower(this.aim.towerId)
+      ?.loadout.abilities.find((x) => x.id === this.aim?.abilityId);
+    return a ? { ...this.aim, radius: aimRadius(a) } : null;
   }
 
   /** The tower being placed, or null. */
@@ -225,6 +237,7 @@ export class SimUiPort implements UiPort {
   }
 
   pendingPlacementValid(): boolean {
+    if (this.aim) return this.ghostPos !== null; // P2-01
     return this.placementResult()?.ok === true;
   }
 
@@ -239,6 +252,7 @@ export class SimUiPort implements UiPort {
     }
     if (!item.affordable) return this.toast(REJECT_TEXT.insufficientCash, 'error');
     this.tap();
+    this.aim = null; // P2-01
     this.placing = defId;
     this.selectedId = null;
     this.ghostResult = null;
@@ -246,6 +260,13 @@ export class SimUiPort implements UiPort {
   }
 
   cancelPlacement(): void {
+    if (this.aim) {
+      // P2-01
+      this.aim = null;
+      this.clearGhost();
+      this.hard = true;
+      return;
+    }
     if (!this.placing) return;
     this.placing = null;
     this.clearGhost();
@@ -253,6 +274,16 @@ export class SimUiPort implements UiPort {
   }
 
   confirmPlacement(): void {
+    if (this.aim) {
+      // P2-01: fire the aimed ability at the ghost
+      if (!this.ghostPos) return this.toast('Tap the map to aim', 'info');
+      const { towerId, abilityId } = this.aim;
+      const { x, y } = this.ghostPos;
+      this.aim = null;
+      this.clearGhost();
+      this.hard = true;
+      return this.useAbility(towerId, abilityId, x, y);
+    }
     if (!this.placing) return;
     if (!this.ghostPos) return this.toast('Tap the map to place', 'info');
     const r = this.placementResult();
@@ -341,11 +372,23 @@ export class SimUiPort implements UiPort {
     this.w.enqueue({ type: 'setAutoStart', enabled: on });
   }
 
-  useAbility(towerId: number, abilityId: string): void {
-    const r = this.w.check({ type: 'useAbility', towerId, abilityId });
+  useAbility(towerId: number, abilityId: string, x?: number, y?: number): void {
+    const pt = x !== undefined && y !== undefined ? { x, y } : {};
+    const r = this.w.check({ type: 'useAbility', towerId, abilityId, ...pt });
     if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
     this.tap();
-    this.w.enqueue({ type: 'useAbility', towerId, abilityId });
+    this.w.enqueue({ type: 'useAbility', towerId, abilityId, ...pt });
+  }
+
+  /** P2-01: pick-a-point mode; rejected early (toast) if the ability can't be used now. */
+  beginAbilityTarget(towerId: number, abilityId: string): void {
+    const r = this.w.check({ type: 'useAbility', towerId, abilityId, x: 0, y: 0 });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.placing = null;
+    this.clearGhost();
+    this.aim = { towerId, abilityId };
+    this.hard = true;
   }
 
   restart(): void {
@@ -353,6 +396,7 @@ export class SimUiPort implements UiPort {
     this.offWorld = [];
     this.w = this.opts.createWorld();
     this.placing = null;
+    this.aim = null; // P2-01
     this.selectedId = null;
     this.clearGhost();
     this.toasts = [];
@@ -480,6 +524,7 @@ export class SimUiPort implements UiPort {
       speed,
       autoStart: s.autoStart,
       placing: this.placing,
+      aiming: this.aimingVM(), // P2-01
       shop: this.shop(),
       selected: this.selected(),
       abilities: this.abilities(),
@@ -614,6 +659,14 @@ export class SimUiPort implements UiPort {
     };
   }
 
+  /** P2-01 */
+  private aimingVM(): AimingVM | null {
+    const a = this.aiming;
+    if (!a) return null;
+    const def = this.w.getTower(a.towerId)?.loadout.abilities.find((x) => x.id === a.abilityId);
+    return { towerId: a.towerId, abilityId: a.abilityId, name: def?.name ?? '', radius: a.radius };
+  }
+
   private abilities(): AbilityVM[] {
     const out: AbilityVM[] = [];
     for (const t of this.w.towerList()) {
@@ -644,6 +697,16 @@ export class SimUiPort implements UiPort {
     }
     return null;
   }
+}
+
+/** P2-01: reticle radius of a point ability: its first point area, else a line's half width. */
+function aimRadius(a: AbilityDef): number {
+  for (const fx of a.effects) {
+    if ((fx.effect === 'strike' || fx.effect === 'applyStatus') && fx.area.area === 'point')
+      return fx.area.radius;
+    if (fx.effect === 'strike' && fx.area.area === 'line') return fx.area.width / 2;
+  }
+  return 24;
 }
 
 function readiness(t: ReadinessTower, i: number): number {

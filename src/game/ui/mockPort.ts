@@ -411,6 +411,11 @@ export function createMockUiPort(): MockUiPort {
       }
       bump();
     },
+    // P2-01: the mock has no point abilities; aiming just fires the ability
+    beginAbilityTarget() {
+      toast('Pick a point');
+      bump();
+    },
     restart() {
       cash = medium.startCash;
       lives = medium.lives;

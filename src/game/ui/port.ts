@@ -97,6 +97,15 @@ export interface AbilityVM {
   needsPoint: boolean;
 }
 
+/** P2-01: pick-a-point mode for a point-targeted ability (`beginAbilityTarget`). */
+export interface AimingVM {
+  towerId: number;
+  abilityId: string;
+  name: string;
+  /** Reticle radius in logical px (the ability's area; a default for lines). */
+  radius: number;
+}
+
 export interface ToastVM {
   id: number;
   text: string;
@@ -122,6 +131,12 @@ export interface UiViewModel {
   toasts: ToastVM[];
   /** Present when phase is 'won' or 'lost'. */
   result: null | { won: boolean; roundReached: number; pops: number };
+  /**
+   * P2-01: a point-targeted ability waiting for its point (null otherwise). While set, the
+   * placement flow is reused: the pointer moves the ghost (drawn as a reticle), click (PC) or ✓
+   * (touch) calls `confirmPlacement`, ✕ / Esc / right click calls `cancelPlacement`.
+   */
+  aiming?: AimingVM | null;
 }
 
 export interface UiActions {
@@ -137,7 +152,13 @@ export interface UiActions {
   /** Start the next round when in build; otherwise cycle speed 1→2→3→1. */
   startOrFastForward(): void;
   setAutoStart(on: boolean): void;
-  useAbility(towerId: number, abilityId: string): void;
+  /**
+   * Use an ability now. P2-01: point-targeted abilities need `x`/`y` (logical px); the HUD
+   * normally calls `beginAbilityTarget` for them instead (`AbilityVM.needsPoint`).
+   */
+  useAbility(towerId: number, abilityId: string, x?: number, y?: number): void;
+  /** P2-01: enter pick-a-point mode for a point-targeted ability (see `UiViewModel.aiming`). */
+  beginAbilityTarget(towerId: number, abilityId: string): void;
   restart(): void;
   dismissToast(id: number): void;
 }

@@ -224,7 +224,9 @@ export class GameScene extends Phaser.Scene {
     this.units.draw(world, alpha);
     this.projectiles.draw(world, alpha);
     const g = this.port.ghost();
-    this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
+    const aim = this.port.aiming; // P2-01: point-ability reticle
+    if (aim) this.ghost.drawAim(g, aim.radius);
+    else this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
 
     this.pausedText.setVisible(this.userPaused && !world.isOver);
     this.overlay.setExtra(
@@ -241,7 +243,7 @@ export class GameScene extends Phaser.Scene {
       p.x >= PLAY_AREA.x && p.x < PLAY_AREA.x + PLAY_AREA.w && p.y >= 0 && p.y < GAME_HEIGHT;
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!this.port.placingDef) return;
+      if (!this.port.placingDef && !this.port.aiming) return; // P2-01: aiming moves the ghost too
       if (p.wasTouch && this.touch) {
         // Touch: the ghost only follows a finger that started on the map.
         if (!this.dragging) return;
@@ -261,11 +263,11 @@ export class GameScene extends Phaser.Scene {
         const vm = this.port.getViewModel();
         if (vm.result) return;
         if (p.rightButtonDown()) {
-          if (vm.placing) this.port.cancelPlacement();
+          if (vm.placing || vm.aiming) this.port.cancelPlacement();
           else this.port.selectTower(null);
           return;
         }
-        if (vm.placing) {
+        if (vm.placing || vm.aiming) {
           const offset = p.wasTouch && this.touch;
           const gp = ghostFromPointer(p.x, p.y, offset, FEEL.touchGhostOffset, PLAY_AREA);
           this.port.setGhost(gp.x, gp.y);

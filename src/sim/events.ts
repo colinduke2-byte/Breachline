@@ -22,6 +22,7 @@
  *   `layerPopped.cash`. Every other cash change emits its own `cashChanged`.
  * - `modifiers` fields are bitmasks (see `masks.ts`).
  */
+import type { TowerFxKind } from './behaviors/types';
 import type { CommandType, RejectReason } from './commands';
 
 export type CashReason =
@@ -108,6 +109,24 @@ export interface SimEventMap {
   speedChanged: { speed: number };
   /** The player continued past the final round (`continueFreeplay`). */
   freeplayStarted: { round: number };
+  // P2-01
+  /**
+   * Visual only (lightning, beams, pulse rings): emitted by behaviors through `ctx.fx`. `fx` is
+   * 'burst' | 'chain' | 'beam' | 'ramp'; the meaning of x0/y0/x1/y1/value per kind is on
+   * `BehaviorContext.fx` (src/sim/behaviors/types.ts). `unitId` -1 when there is none.
+   */
+  towerFx: {
+    towerId: number;
+    behaviorId: string;
+    fx: TowerFxKind;
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    value: number;
+    unitId: number;
+  };
+  // end P2-01
   /**
    * One per applied command, in application order. `entityId` = the id the command created
    * (tower id for `placeTower`, hero id for `placeHero`), -1 otherwise or when rejected.
@@ -197,6 +216,20 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
   gameLost: () => ({ type: 'gameLost', round: 0 }),
   speedChanged: () => ({ type: 'speedChanged', speed: 1 }),
   freeplayStarted: () => ({ type: 'freeplayStarted', round: 0 }),
+  // P2-01
+  towerFx: () => ({
+    type: 'towerFx',
+    towerId: -1,
+    behaviorId: '',
+    fx: 'burst',
+    x0: 0,
+    y0: 0,
+    x1: 0,
+    y1: 0,
+    value: 0,
+    unitId: -1,
+  }),
+  // end P2-01
   commandResult: () => ({
     type: 'commandResult',
     seq: -1,

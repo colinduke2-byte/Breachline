@@ -147,6 +147,8 @@ export const StatusApplicationSchema = z.discriminatedUnion('status', [
   }),
 ]);
 export type StatusApplication = z.infer<typeof StatusApplicationSchema>;
+/** P2-01: the authoring (input) type of a status. */
+export type StatusApplicationInput = z.input<typeof StatusApplicationSchema>;
 export type StatusKind = StatusApplication['status'];
 
 /**
@@ -277,6 +279,16 @@ export const AreaSelectorSchema = z.discriminatedUnion('area', [
   z.object({ area: z.literal('self'), radius: Px }),
   /** The N strongest units in the tower's range, optionally bosses only (Bunker Buster). */
   z.object({ area: z.literal('strongest'), count: NonNegInt.min(1), bossOnly: z.boolean() }),
+  /**
+   * P2-01: a straight line from the source tower, `length` px long and `width` px wide (Overload
+   * Beam). It points at the chosen point when the ability has `targeting: 'point'`, else along
+   * the tower's current aim. Tower/hero abilities only (a support drop has no source tower).
+   */
+  z.object({
+    area: z.literal('line'),
+    width: z.number().positive(),
+    length: z.number().positive(),
+  }),
 ]);
 export type AreaSelector = z.infer<typeof AreaSelectorSchema>;
 
@@ -296,11 +308,12 @@ export const ProjectileSpecSchema = z.object({
   /**
    * Re-aims toward the unit it was fired at every tick (Homing Darts). It stops steering and
    * flies straight on (along its current direction) once it has HIT that unit, so any pierce
-   * left goes into whatever is behind it, or once that unit is gone (destroyed or leaked). It
-   * never retargets.
+   * left goes into whatever is behind it, or once that unit is gone (destroyed or leaked), or
+   * once this projectile can no longer hit it (it popped into a layer immune to the shot, or out
+   * of the tower's domain; G1-delta D1). It never retargets.
    */
   homing: z.boolean().default(false),
-  /** Statuses applied to each unit it hits (status engine: Phase 2). */
+  /** Statuses applied to each unit it hits (src/sim/status.ts; skipped if the hit destroyed it). */
   onHit: z.array(StatusApplicationSchema).default([]),
   /**
    * Splash on each hit (Missile Battery): the hit unit takes `damage`; up to `pierce` OTHER units
@@ -338,16 +351,140 @@ export const ProjectileBehaviorSchema = z.object({
   projectile: ProjectileSpecSchema,
 });
 
+// ── P2-01 behavior kinds (burst, chain, beam, rampBeam, aura) ───────────────────────────────
+// Every attack kind below picks targets with the TOWER's targeting mode, `targets` domain and
+// camo detection, idles while nothing is in range (rule 6), and runs its damage through the
+// world's pipeline (`ctx.damageUnit`), so damage/pierce buffs, immunities, `bypassImmunity`,
+// `vsBoss`, `vsFlying`, `ignoreFortified` and vulnerable statuses all apply. Statuses in an
+// `onHit` / `statuses` list must be part of the content (they are interned at compile time).
+
+/**
+ * `burst`: every `interval` seconds, while at least one unit is in range, one instant pulse hits
+ * EVERY targetable unit within `range` (the behavior's, else the tower's, after range buffs) of
+ * the tower, in store order, at most `pierce` units (omit = all; pierce buffs apply): `damage`
+ * (optional), then `status` (optional), then each of `statuses`. Cryo Emitter freeze field,
+ * Shockwave-style pulses. Units the damage can't hurt (immune) still get the statuses (each status
+ * checks its own rules, e.g. freeze vs cryo-immune units). Not for Scatter's ring of shards: that
+ * is a `projectile` with `spreadDeg: 360`.
+ * `status` is the MAIN status as its own field because stat paths can't address array elements:
+ * upgrades change it with `behaviors.main.status.duration` (mul/add) or
+ * `behaviors.main.status.bypassImmunity` (set); extra statuses go into `statuses` with `append`.
+ */
+export const BurstBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('burst'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  damage: DamageSpecSchema.optional(),
+  status: StatusApplicationSchema.optional(),
+  statuses: z.array(StatusApplicationSchema).default([]),
+  pierce: Int.min(1).optional(),
+  /** Render key for the pulse ring (`towerFx` event, fx 'burst'). */
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `chain`: every `interval` seconds hit the tower's target, then jump `jumps` more times. Each
+ * jump goes to the CLOSEST targetable unit within `jumpRadius` of the unit just hit that this
+ * chain has not hit yet (ties: lowest unit id), never to a child the chain itself spawned. Jump
+ * k (0 = first hit) deals `damage` × falloff^k. Units hit per chain = buffedPierce(1 + jumps)
+ * (pierce buffs add jumps). `onHit` statuses go to every unit hit. Arc Coil.
+ */
+export const ChainBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('chain'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  damage: DamageSpecSchema,
+  jumps: NonNegInt,
+  jumpRadius: Px,
+  /** Damage scale per jump (0.8 = each jump deals 80% of the previous one). */
+  falloff: Multiplier.default(1),
+  onHit: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `beam`: every `interval` seconds, aim at the tower's target and hit every unit whose hitbox the
+ * straight line from the tower along that aim, `length` px long and `width` px wide, touches, in
+ * order along the line (ties: store order), at most `pierce` units (pierce buffs apply). Instant
+ * (no travel time). Rail Conversion, Overload-style lines.
+ */
+export const BeamBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('beam'),
+  interval: PositiveSeconds,
+  /** Targeting range (the beam itself is `length` long). */
+  range: Px.optional(),
+  length: z.number().positive(),
+  width: z.number().positive(),
+  pierce: Int.min(1),
+  damage: DamageSpecSchema,
+  onHit: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `rampBeam` (Laser Lance): `beams` beams, each LOCKED on one unit (no two beams on the same
+ * unit). Every `interval` seconds each locked beam deals `damage` × scale, where
+ *   ramp  = min(1, held / rampTime)        held = seconds on THIS unit id (round time only)
+ *   scale = (1 + (maxScale − 1) × ramp) × (1 + crossBoost × Σ ramp of the OTHER beams)
+ * A beam keeps its lock while the unit is alive, targetable and in range (pops keep the id, so
+ * the lock survives them). When it loses the unit it retargets with the tower's targeting mode
+ * and `held` resets to 0; if the unit was KILLED by this beam, `held` keeps `retainOnKill` × its
+ * value (Refractor). Signal `fill-ramp` (value = seconds): every beam jumps to full ramp and for
+ * `value` seconds the max is multiplied by `overdriveMul` (Solar Lance).
+ */
+export const RampBeamBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('rampBeam'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  damage: DamageSpecSchema,
+  beams: Int.min(1).default(1),
+  rampTime: PositiveSeconds,
+  maxScale: z.number().min(1),
+  retainOnKill: z.number().min(0).max(1).default(0),
+  crossBoost: Multiplier.default(0),
+  overdriveMul: z.number().min(1).default(1),
+  onHit: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `aura`: a permanent buff on every tower the selector picks, recomputed each tick (tick step 4)
+ * while this tower has the behavior. Scope `range` uses this tower's loadout range (upgrades
+ * count, buffs don't), center to center; `self` targets only this tower. Different stackKeys
+ * stack; one per key applies (see `BuffSchema`). `pathMods` are not allowed on aura buffs.
+ * Overcharge Grid (+rate nearby), Command Relay (`grantCamo`), Overwatch (global + `towerIds`),
+ * Commander Rook.
+ */
+export const AuraBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('aura'),
+  selector: TowerSelectorSchema,
+  buff: BuffSchema,
+});
+// ── end P2-01 behavior kinds ─────────────────────────────────────────────────────────────────
+
 /**
  * All behavior kinds. To add a kind (Wave 2.0):
  *  1. add `XxxBehaviorSchema` with `kind: z.literal('xxx')` and append it below;
  *  2. implement `BehaviorModule<'xxx'>` in `src/sim/behaviors/xxx.ts`, register it in
  *     `src/sim/behaviors/index.ts`;
  *  3. add a reference example in `src/data/examples/` and tests in `tests/sim/`.
- * Planned kinds: burst, chain, aoe, freeze, beam (line pierce), rampBeam (Laser Lance),
- * drone, aura, economy.
+ * Kinds: projectile; P2-01: burst, chain, beam, rampBeam, aura; planned (P2-02): drone, economy.
  */
-export const BehaviorDefSchema = z.discriminatedUnion('kind', [ProjectileBehaviorSchema]);
+export const BehaviorDefSchema = z.discriminatedUnion('kind', [
+  ProjectileBehaviorSchema,
+  // P2-01
+  BurstBehaviorSchema,
+  ChainBehaviorSchema,
+  BeamBehaviorSchema,
+  RampBeamBehaviorSchema,
+  AuraBehaviorSchema,
+  // end P2-01
+]);
 export type BehaviorDef = z.infer<typeof BehaviorDefSchema>;
 export type BehaviorDefInput = z.input<typeof BehaviorDefSchema>;
 export type BehaviorKind = BehaviorDef['kind'];

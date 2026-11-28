@@ -1,0 +1,97 @@
+/**
+ * Ability / effect runtime rules (P2-01). The world (src/sim/world.ts `runEffects`) executes the
+ * effects; this module holds the pure parts and the written rules Sonnet content relies on.
+ *
+ * ── Using an ability (`useAbility` command, tick step 1) ─────────────────────────────────────
+ *  - Rejected with `abilityOnCooldown` while its cooldown runs, `targetRequired` when a
+ *    `targeting: 'point'` ability has no finite x/y, `notImplemented` for effects listed below
+ *    as not yet supported. Otherwise the cooldown restarts at `cooldown`, the tower is marked
+ *    used (no undo refund), the effects run IN ARRAY ORDER in the same tick, and `abilityUsed`
+ *    is emitted (x/y = the point, else the tower).
+ *  - Cooldowns count down only in the round phase (build-phase pause, tick step 3b). An ability
+ *    may be USED in either phase.
+ *
+ * ── Effects ─────────────────────────────────────────────────────────────────────────────────
+ *  grantCash / grantLives   immediate (`cashChanged` reason 'ability' / 'supportDrop').
+ *  signalBehavior           `onSignal` of one behavior of the SOURCE tower (declared signals).
+ *  buffTowers               the selector picks targets NOW (`selectTowers` below); each target
+ *                           gets a TIMED buff for `duration` s (source = the tower id, -1 for a
+ *                           support drop). Re-using it while it runs refreshes the remaining time
+ *                           to max(left, duration) instead of adding a second copy. Timed buffs
+ *                           count down only in the round phase; they end when the duration runs
+ *                           out or the target is sold. `pathMods` (scope self only) switch the
+ *                           tower to a precomputed loadout variant while the buff APPLIES (it
+ *                           must win its stackKey) — src/sim/variants.ts.
+ *  addBehavior              the source tower gains `behavior` for `duration` s (round time), as
+ *                           a loadout variant: it is `init`ed when it starts and dropped when it
+ *                           ends; re-use refreshes the time.
+ *  strike                   instant damage (the source tower's damage buffs apply; pops are
+ *                           credited to it) to the units picked by `area` (`selectArea` in the
+ *                           world), at most `pierce` units (omit = all). Immune units are not
+ *                           picked. Camo units are picked only when `requiresCamoDetection` is
+ *                           false or the source tower sees camo. Domain: the source tower's
+ *                           `targets` (support drops: both).
+ *  applyStatus              `status` on every unit `area` picks (same picking rules, no damage
+ *                           filter; each status checks its own immunity rule).
+ *  trackHazard              not implemented yet: rejected with `notImplemented`.
+ * Areas: screen (every unit, store order); point / self (circle, store order); strongest (the N
+ * units with the most RBE left in the source tower's range, ties by first, then lowest id;
+ * `bossOnly`); line (from the source tower toward the point, or along its aim when the ability
+ * is not point-targeted; ordered along the line). Support drops can't use self / strongest /
+ * line (no source tower): those pick nothing.
+ */
+import type { EffectKind, TowerCategory, TowerSelector } from '@data/schemas';
+
+/** Effect kinds the world executes. Others make the command reject `notImplemented`. */
+export const SUPPORTED_EFFECTS: ReadonlySet<EffectKind> = new Set<EffectKind>([
+  'grantCash',
+  'grantLives',
+  'signalBehavior',
+  'buffTowers',
+  'addBehavior',
+  'strike',
+  'applyStatus',
+]);
+
+/** The facts about one tower a selector needs. */
+export interface SelectableTower {
+  readonly id: number;
+  readonly type: string;
+  readonly x: number;
+  readonly y: number;
+  readonly category: TowerCategory;
+}
+
+/**
+ * True if `sel`, cast by `src` (null for research / support drops), picks `target`.
+ * `srcRange` = the source's LOADOUT range (scope `range`). All present filters must match:
+ *   self    target is the source
+ *   range   distance center to center <= srcRange (source excluded unless includeSelf)
+ *   radius  distance <= sel.radius (source excluded unless includeSelf)
+ *   global  every tower (source excluded unless includeSelf)
+ * then `towerIds` (target type) and `categories` (target category). Without a source only
+ * `global` can match. Allocation-free.
+ */
+export function selectTowers(
+  sel: TowerSelector,
+  src: SelectableTower | null,
+  srcRange: number,
+  target: SelectableTower,
+): boolean {
+  const isSelf = src !== null && src.id === target.id;
+  if (sel.scope === 'self') {
+    if (!isSelf) return false;
+  } else {
+    if (isSelf && !sel.includeSelf) return false;
+    if (sel.scope !== 'global') {
+      if (!src) return false;
+      const r = sel.scope === 'range' ? srcRange : (sel.radius as number);
+      const dx = target.x - src.x;
+      const dy = target.y - src.y;
+      if (dx * dx + dy * dy > r * r) return false;
+    }
+  }
+  if (sel.towerIds && !sel.towerIds.includes(target.type)) return false;
+  if (sel.categories && !sel.categories.includes(target.category)) return false;
+  return true;
+}

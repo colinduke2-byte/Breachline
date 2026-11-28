@@ -68,3 +68,14 @@ export function abilityTower(): TowerDefInput {
 
 /** Valid spot on the example map (above the first lane segment). */
 export const SPOT = { x: 300, y: 300 } as const;
+
+/**
+ * Narrow a behavior to the `projectile` kind (P2-01 widened `BehaviorDef` with more kinds).
+ * Works on parsed defs and on authoring inputs; throws if it is another kind.
+ */
+export function proj<T extends { kind: string }>(
+  b: T | undefined,
+): Extract<T, { kind: 'projectile' }> {
+  if (!b || b.kind !== 'projectile') throw new Error('expected a projectile behavior');
+  return b as Extract<T, { kind: 'projectile' }>;
+}
