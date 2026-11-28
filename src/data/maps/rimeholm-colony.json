@@ -3,7 +3,10 @@
   "name": "Rimeholm Colony",
   "flavor": "Last outpost before the dark side. Hold it.",
   "tier": "advanced",
-  "size": { "w": 1280, "h": 900 },
+  "size": {
+    "w": 1280,
+    "h": 900
+  },
   "backgroundKey": "bg-rimeholm-colony",
   "lanes": [
     {
@@ -55,5 +58,13 @@
       [950, 740]
     ]
   ],
-  "padZones": []
+  "padZones": [
+    [
+      [70, 350],
+      [230, 350],
+      [230, 550],
+      [70, 550]
+    ]
+  ],
+  "laneAlternation": "unit"
 }

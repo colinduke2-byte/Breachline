@@ -19,6 +19,7 @@ export interface MapJson {
   size: { w: number; h: number };
   lanes: LaneJson[];
   blocked: Pt[][];
+  padZones?: Pt[][];
 }
 export interface Palette {
   outline: string;
@@ -115,8 +116,35 @@ export function makeClear(
       if (distToPolyline(x, y, l.points) < border / 2 + r + 6) return false;
     }
     if (extraKeepOut(x, y, r)) return false;
+    if ((map.padZones ?? []).some((p) => inPoly(x, y, p) || distToPoly(x, y, p) <= r + 6))
+      return false;
     return map.blocked.every((p) => distToPoly(x, y, p) > r + 6);
   };
+}
+
+/** Draws a Drone Bay landing pad: base plate, inner deck, corner lights and an H mark. */
+export function drawPad(
+  o: string[],
+  poly: readonly Pt[],
+  c: { base: string; deck: string; mark: string; light: string; outline: string },
+): void {
+  const b = bbox(poly);
+  const [cx, cy] = centroid(poly);
+  o.push(`<polygon points="${pts(scaled(poly, 1, 8, 10))}" fill="#000" opacity="0.18"/>`);
+  o.push(
+    `<polygon points="${pts(poly)}" fill="${c.base}" stroke="${c.outline}" stroke-width="5" stroke-linejoin="round"/>`,
+  );
+  o.push(
+    `<polygon points="${pts(scaled(poly, 0.84))}" fill="${c.deck}" stroke="${c.outline}" stroke-width="3" stroke-linejoin="round"/>`,
+  );
+  const h = Math.min(b.x1 - b.x0, b.y1 - b.y0) * 0.22;
+  o.push(
+    `<path d="M${f(cx - h)} ${f(cy - h)} V${f(cy + h)} M${f(cx + h)} ${f(cy - h)} V${f(cy + h)} M${f(cx - h)} ${f(cy)} H${f(cx + h)}" fill="none" stroke="${c.mark}" stroke-width="7" stroke-linecap="round"/>`,
+  );
+  for (const [px, py] of scaled(poly, 0.92))
+    o.push(
+      `<circle cx="${f(px)}" cy="${f(py)}" r="6" fill="${c.light}" stroke="${c.outline}" stroke-width="2.5"/>`,
+    );
 }
 
 export interface LaneColors {
