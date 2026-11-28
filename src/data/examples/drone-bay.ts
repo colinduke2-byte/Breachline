@@ -19,8 +19,8 @@
  *   `strafe` signal (`signalBehavior`): each drone hits a line ahead of it.
  * - B4: a point-targeted ability (`targeting: 'point'`) with a `strike` effect on a circle.
  *   The world executes `strike` effects with P2-01's ability runtime (src/sim/abilities.ts; the
- *   HUD enters pick-a-point mode); behaviors strike with `strikeCircle`/`strikeLine`
- *   (src/sim/behaviors/strike.ts).
+ *   HUD enters pick-a-point mode). Behavior code that hits a line (the B3 `strafe` signal) uses
+ *   `strikeLine` (src/sim/behaviors/strike.ts), which shares the beam / ability-line geometry.
  * - `allowPadZones`: the Drone Bay may be built on a map's pad-only zones.
  * Descriptions stay qualitative (no numbers in text).
  */

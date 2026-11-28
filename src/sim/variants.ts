@@ -28,6 +28,7 @@ import type {
   Effect,
   GameContent,
   HeroDef,
+  ProjectileSpec,
   StatMods,
   StatusApplication,
   TowerLoadout,
@@ -109,6 +110,17 @@ function collectStatuses(v: unknown, out: StatusApplication[], seen: Set<object>
     return;
   }
   for (const k of Object.keys(o)) collectStatuses(o[k], out, seen);
+}
+
+/**
+ * G2a F4.2: the sub-munition specs of a projectile spec (`onImpact` then `onExpire`), one level
+ * deep (sub-munitions can't have their own). Compile time only (allocates).
+ */
+export function subSpecsOf(spec: ProjectileSpec): ProjectileSpec[] {
+  const out: ProjectileSpec[] = [];
+  if (spec.onImpact) out.push(spec.onImpact.projectile);
+  if (spec.onExpire) out.push(spec.onExpire.projectile);
+  return out;
 }
 
 /** Every loadout of a hero, by level (cumulative patches as one path). */
@@ -215,7 +227,11 @@ export function compileVariants(
     for (const a of l.abilities) effectBuffs(a.effects);
     for (const b of l.behaviors) {
       if (b.kind === 'aura') note(b.buff);
-      if (b.kind === 'projectile') maxPierce = Math.max(maxPierce, b.projectile.pierce);
+      // G2a F8: every behavior that fires interned specs (projectile, drone), incl. sub-munitions
+      if (b.kind === 'projectile' || b.kind === 'drone') {
+        maxPierce = Math.max(maxPierce, b.projectile.pierce);
+        for (const sub of subSpecsOf(b.projectile)) maxPierce = Math.max(maxPierce, sub.pierce);
+      }
     }
   }
   for (const d of content.supportDrops) effectBuffs(d.effects);

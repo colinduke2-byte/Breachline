@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { droneKey } from '@sim/drones';
 import { NO_UNIT } from '@sim/behaviors/types';
 import { internals } from '@sim/testing';
-import { strikeCircle, strikeLine } from '@sim/behaviors/strike';
+import { strikeLine } from '@sim/behaviors/strike';
 import type { DroneState } from '@sim/behaviors/drone';
 import { collect, placeAt, slot, spawn } from './combat-helpers';
 import { exec, run } from './helpers';
@@ -307,34 +307,9 @@ describe('strafe signal and strike helpers', () => {
     expect(pops.filter((p) => p.unitId === miss)).toHaveLength(0);
   });
 
-  it('strikeCircle: query-then-damage, store order, pierce limit, credited to the tower', () => {
-    const w = arenaWith([bay()]);
-    const id = placeAt(w, 'drone-bay', TX, TY);
-    const a = spawn(w, 'quad', 500);
-    const b = spawn(w, 'striker', 520);
-    const c = spawn(w, 'striker', 540);
-    spawn(w, 'striker', 800); // out of the circle
-    const tower = w.getTower(id)!;
-    const ctx = (w as unknown as { ctx: Parameters<typeof strikeCircle>[0] }).ctx;
-    const dmg = {
-      amount: 1,
-      type: 'kinetic' as const,
-      bypassImmunity: [],
-      vsBoss: 1,
-      vsFlying: 1,
-      ignoreFortified: false,
-    };
-    // pierce 2: the quad (first in store order) and the first striker; the quad's 4 sparks are
-    // NOT hit again (spawned by the strike)
-    const popped = strikeCircle(ctx, tower, 520, 450, 40, dmg, 2);
-    expect(popped).toBe(2);
-    expect(w.units.type[slot(w, a)]).toBe(w.content.unitIndex.get('spark'));
-    expect(w.units.type[slot(w, b)]).toBe(w.content.unitIndex.get('drone'));
-    expect(w.units.type[slot(w, c)]).toBe(w.content.unitIndex.get('striker'));
-    expect(tower.state.pops).toBe(2);
-  });
-
-  it('strikeLine: capsule test on unit centres; 0 pierce = unlimited', () => {
+  // G2a F5: strikeLine runs ctx.queryLine (the beam / ability-line geometry): unit HITBOX,
+  // ordered along the line, pierce caps keep the units nearest the start
+  it('strikeLine: hitbox test, ordered along the line; 0 pierce = unlimited', () => {
     const w = arenaWith([bay()]);
     const id = placeAt(w, 'drone-bay', TX, TY);
     const ids = [100, 200, 300, 400].map((d) => spawn(w, 'spark', d));
@@ -351,5 +326,43 @@ describe('strafe signal and strike helpers', () => {
     expect(strikeLine(ctx, tower, 150, 440, 350, 440, 12, dmg, 0)).toBe(2); // 200 and 300
     expect(ids.map((u) => slot(w, u) >= 0)).toEqual([true, false, false, true]);
     expect(ctx.resolveUnit(ids[1]!)).toBe(NO_UNIT);
+  });
+
+  it('strikeLine: a pierce cap keeps the units nearest the start, not store order', () => {
+    const w = arenaWith([bay()]);
+    const id = placeAt(w, 'drone-bay', TX, TY);
+    const ids = [200, 300].map((d) => spawn(w, 'spark', d));
+    const tower = w.getTower(id)!;
+    const ctx = (w as unknown as { ctx: Parameters<typeof strikeLine>[0] }).ctx;
+    const dmg = {
+      amount: 1,
+      type: 'kinetic' as const,
+      bypassImmunity: [],
+      vsBoss: 1,
+      vsFlying: 1,
+      ignoreFortified: false,
+    };
+    // from x 350 toward x 150: the spark at 300 is nearer the start (store order would pick 200)
+    expect(strikeLine(ctx, tower, 350, 450, 150, 450, 12, dmg, 1)).toBe(1);
+    expect(ids.map((u) => slot(w, u) >= 0)).toEqual([true, false]);
+  });
+
+  it('strikeLine: unit size counts (centre outside halfWidth, hitbox inside)', () => {
+    const w = arenaWith([bay()]);
+    const id = placeAt(w, 'drone-bay', TX, TY);
+    const u = spawn(w, 'spark', 300); // centre (300, 450), size 10
+    const tower = w.getTower(id)!;
+    const ctx = (w as unknown as { ctx: Parameters<typeof strikeLine>[0] }).ctx;
+    const dmg = {
+      amount: 1,
+      type: 'kinetic' as const,
+      bypassImmunity: [],
+      vsBoss: 1,
+      vsFlying: 1,
+      ignoreFortified: false,
+    };
+    // line at y 432: 18 px from the centre, halfWidth 12 + size 10 = 22 reaches it
+    expect(strikeLine(ctx, tower, 200, 432, 400, 432, 12, dmg, 0)).toBe(1);
+    expect(slot(w, u)).toBe(-1);
   });
 });

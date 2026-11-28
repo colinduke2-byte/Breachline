@@ -24,8 +24,16 @@
  *   - vulnerable: every hit on the unit deals `bonusDamage` more (added to the raw amount, from
  *     all sources), and its layers lose the `removeImmunity` immunities (hits AND targeting).
  *  Statuses belong to the unit ID: when a layer pops, the first child (same id, same slot)
- *  KEEPS them; extra children start without statuses. A destroyed or leaked unit's statuses are
- *  dropped at the end of the tick. Durations and burn timers run only in the round phase (tick
+ *  KEEPS them. G2a F2: the EXTRA children (appended) INHERIT the parent's freeze, stun, slow
+ *  and vulnerable entries with the time left (and the same credited tower), each re-checked
+ *  against the child with the applying rules above (appliesTo, boss freeze, cryo immunity minus
+ *  the inherited vulnerable removals; so a Cryo child of a frozen Hybrid stays unfrozen unless
+ *  the freeze has `bypassImmunity`). Burn is NOT inherited (one DoT per unit id, no duplicated
+ *  damage). So a frozen unit popped by any tower splits into frozen children. Statuses applied
+ *  AFTER a damaging hit (burst `status`, `onHit`) also reach the children that hit spawned:
+ *  `burst`, `chain`, `beam`, `rampBeam`, projectile `onHit` and `splash.onHit` apply them to the
+ *  spawned children too (`applyToSpawned` in src/sim/behaviors/spawned.ts). A destroyed or
+ *  leaked unit's statuses are dropped at the end of the tick. Durations and burn timers run only in the round phase (tick
  *  step 7, before movement), so they pause in the build phase like every match timer.
  *  Deterministic: entries are kept per slot in application order; burn ticks run in slot order.
  */
@@ -290,6 +298,37 @@ export class StatusStore implements StatusView {
     this.eSource[e] = source;
     this.eAmount[e] = amount;
     this.eTimer[e] = spec.status === 'burn' ? spec.tickInterval : 0;
+  }
+
+  /**
+   * G2a F2: copy every entry of slot `from` that `accept(specIndex)` allows onto slot `to` (an
+   * extra child appended this tick, so it has no entries yet), keeping the time left, the
+   * credited source, the amount and the burn timer, in application order. Allocation-free
+   * (pool entries); `accept` is a world-owned function created once.
+   */
+  inherit(from: number, to: number, accept: (spec: number) => boolean): void {
+    if (from >= this.slots) return;
+    this.sync(to + 1);
+    let tail = NONE;
+    for (let e = this.head[to] as number; e !== NONE; e = this.eNext[e] as number) tail = e;
+    let added = false;
+    for (let e = this.head[from] as number; e !== NONE; e = this.eNext[e] as number) {
+      const si = this.eSpec[e] as number;
+      if (!accept(si)) continue;
+      const c = this.alloc();
+      this.active++;
+      this.eNext[c] = NONE;
+      this.eSpec[c] = si;
+      this.eLeft[c] = this.eLeft[e] as number;
+      this.eSource[c] = this.eSource[e] as number;
+      this.eAmount[c] = this.eAmount[e] as number;
+      this.eTimer[c] = this.eTimer[e] as number;
+      if (tail === NONE) this.head[to] = c;
+      else this.eNext[tail] = c;
+      tail = c;
+      added = true;
+    }
+    if (added) this.refreshMask(to);
   }
 
   /**

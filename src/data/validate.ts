@@ -133,6 +133,16 @@ function checkLoadout(errors: string[], where: string, l: TowerLoadout): void {
   for (const u of unknown) errors.push(`${where}${namePath(l, u.slice(1)).replace(/^/, '.')}`);
   checkUniqueIds(errors, `${where}.behaviors`, l.behaviors);
   checkUniqueIds(errors, `${where}.abilities`, l.abilities);
+  // G2a F4.3: a volley must end before the next interval
+  for (const b of r.data.behaviors) {
+    if ((b.kind === 'projectile' || b.kind === 'chain') && b.volley) {
+      if ((b.volley.shots - 1) * b.volley.spacing >= b.interval) {
+        errors.push(
+          `${where}.behaviors.${b.id}.volley: (shots - 1) × spacing must be < interval (${b.interval})`,
+        );
+      }
+    }
+  }
   for (const a of r.data.abilities) {
     checkAbilityTargeting(errors, `${where}.abilities.${a.id}`, a);
     checkOwnedEffects(errors, where, r.data, a);

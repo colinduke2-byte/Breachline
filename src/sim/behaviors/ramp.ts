@@ -27,6 +27,7 @@
  */
 import type { BehaviorDefOf } from '@data/schemas';
 import { buffedRange, rateFactor } from '../buffs';
+import { applyToSpawned } from './spawned';
 import { NO_UNIT, SIGNAL_FILL_RAMP, type BehaviorModule } from './types';
 
 export type RampState = { cooldown: number; ids: number[]; held: number[]; overdrive: number };
@@ -129,10 +130,12 @@ export const rampBeamBehavior: BehaviorModule<'rampBeam', RampState> = {
         if (ref === NO_UNIT) continue; // destroyed earlier in this volley (splash, overkill)
         const r = rampOf(def, state, b);
         const scale = (1 + (max - 1) * r) * (1 + def.crossBoost * (sum - r));
+        const from = ctx.units.count; // G2a F2
         ctx.damageUnit(self, ref, def.damage, scale);
         for (let s = 0; s < def.onHit.length; s++) {
           if (ctx.isAlive(ref)) ctx.applyStatus(self, ref, def.onHit[s]!);
         }
+        applyToSpawned(ctx, self, from, def.onHit, null);
         if (!ctx.isAlive(ref)) {
           ids[b] = -1;
           held[b] = (held[b] as number) * def.retainOnKill;

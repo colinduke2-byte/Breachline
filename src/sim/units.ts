@@ -35,6 +35,8 @@ export interface UnitStoreSnapshot {
   mods: number[];
   /** P2-02: seconds until the next regen growth (see `UnitStore.regen`). */
   regen: number[];
+  /** G2a F6: regrown-layer watermark (see `UnitView.regrown`). */
+  regrown: number[];
 }
 
 /**
@@ -64,6 +66,16 @@ export interface UnitView {
    * every pop and every growth). Meaningless for units without MOD_REGEN.
    */
   readonly regen: ArrayLike<number>;
+  /**
+   * G2a F6. Regrown layers pay no pop cash (no regrow farm):
+   *   n > 0  the top n layers of this unit were grown back by regen and have not been popped
+   *          since; popping one pays $0 and the in-place child keeps n - 1
+   *   0      every layer pays (the default)
+   *   -1     this whole unit was created by popping a regrown layer (an extra child of it);
+   *          none of its layers pay, and all its children inherit -1
+   * A regen growth adds 1 (a -1 unit stays -1). Children of a paying pop start at 0.
+   */
+  readonly regrown: ArrayLike<number>;
   /** 1 = alive, 0 = killed this tick (removed at the next compaction). */
   readonly alive: ArrayLike<number>;
   isAlive(i: number): boolean;
@@ -83,6 +95,7 @@ const FIELDS = [
   'maxHp',
   'mods',
   'regen', // P2-02
+  'regrown', // G2a F6
 ] as const;
 
 /** Columns moved by compaction and growth but not snapshotted. */
@@ -119,6 +132,8 @@ export class UnitStore implements UnitView {
   mods: Int32Array;
   /** P2-02: regen countdown in seconds (see `UnitView.regen`). */
   regen: Float64Array;
+  /** G2a F6: regrown-layer watermark (see `UnitView.regrown`). */
+  regrown: Int32Array;
   alive: Uint8Array;
 
   constructor(capacity = 2048) {
@@ -136,6 +151,7 @@ export class UnitStore implements UnitView {
     this.maxHp = new Float64Array(capacity);
     this.mods = new Int32Array(capacity);
     this.regen = new Float64Array(capacity);
+    this.regrown = new Int32Array(capacity);
     this.alive = new Uint8Array(capacity);
   }
 
@@ -186,6 +202,7 @@ export class UnitStore implements UnitView {
     this.maxHp[i] = maxHp;
     this.mods[i] = mods;
     this.regen[i] = 0;
+    this.regrown[i] = 0;
     this.alive[i] = 1;
     return i;
   }

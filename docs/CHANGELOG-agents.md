@@ -260,3 +260,48 @@
 - Additive port/HUD changes (outside owned dirs, small): `UiActions.continueFreeplay()` + `result.canContinueFreeplay` (SimUiPort, mockPort), result overlay in Hud.ts gets "Continue (Freeplay)" and "Menu" (`HudOptions.onMenu`). SettingsPanel: `context: 'menu'` (Close only), Quit now calls `onQuit` (the "later update" note is removed).
 - Tests: tests/game/p2-23-{match,sandbox}.test.ts, tests/e2e/menu.spec.ts (menu -> Medium Dustfall -> game, back, quit to menu, sandbox, panel swallows clicks). Screenshots docs/screens/p2-23-{desktop,pixel7}-*.png.
 - TODO: Sandbox spawn and skip-to-round run on a stub backend until the sim has sandbox commands (docs/requests.md "Sandbox sim commands"). Challenges mode and locked maps/difficulties are Phase 3. No e2e reaches a real win (Continue is covered by a unit test with a 2-round final).
+## G2a-fix-opus: G2a findings F1–F8, F4 primitives, Sandbox commands (opus-engineer)
+- **Done.** F#→change→test mapping:
+  - **F1** `restore()` runs `stepBuffs()` → tests/sim/g2a-fixes.test.ts "F1" (an active damage aura plus a pending point strike: 990 in both worlds, snapshots equal after 1 and 121 ticks).
+  - **F2** extra children inherit freeze/stun/slow/vulnerable with the time left, re-checked per child (appliesTo, boss freeze, cryo immunity minus the inherited removals). Burn is not inherited (`StatusStore.inherit`, world `inheritStatuses`). Post-hit statuses also reach the hit's spawned children in burst, chain, beam, rampBeam, projectile `onHit` and `splash.onHit` (`applyToSpawned`) → g2a-fixes "F2" (5 four-child units, one pulse: 20 of 20 frozen, was 5; Cryo child of a frozen split; boss-only stun; projectile onHit). The p2-01-status "extra children start clean" test is re-pinned.
+  - **F3** `layerHp`: freeplay HP scales only layers with > 1 HP (round half up, never below authored). Pop cash goes through `WorldState.popCarry` and pays whole dollars only → p2-02-rounds re-pinned (spark stays 1 HP; pops pay [0, 1, 0]; cash stays an integer) and g2a-sandbox (shell 3 → 5, boss 4 → 6 at k = 30).
+  - **F5** `strikeLine` runs on `ctx.queryLine` (hitbox, ordered along the line). `strikeCircle` is deleted. Geometry note in abilities.ts → p2-02-drone strike tests re-pinned, plus two new ones (pierce takes nearest-first, unit size counts).
+  - **F6** unit column `regrown`: regrown layers pay $0, and extra children of a regrown pop get -1 (pay nothing) → g2a-fixes "F6" (a regen pair popped, regrown and destroyed pays 3, was 7; snapshot v5 round-trip).
+  - **F7** an economy behavior that joins mid-round (`late` = `ctx.roundTime`) makes no timed payouts that round. At the round end it gets round(payouts × (T − late)/T), and the same for `roundEndBonus` → g2a-fixes "F7" (halfway: 2 of 4, then a full 4; last moment: 0; build-phase placement is unchanged).
+  - **F8** the hunt lock uses `ctx.isTargetable`. Drones re-stagger after idle (`idle[]`: drone 0 fires, drone k waits k/n). `pierceBound` scans drone and sub-munition specs → g2a-fixes "F8".
+  - **F4.1–F4.4**
+    - `splash.onHit`; `onImpact` / `onExpire` sub-munitions; `volley` on projectile and chain; hitscan and Fragmentation docs.
+    - Tests: tests/sim/g2a-f4.test.ts (12).
+  - **Sandbox**
+    - `sandboxSpawn` / `sandboxSkipToRound` → tests/sim/g2a-sandbox.test.ts (8).
+    - `createSimSandboxBackend` over `SimUiPort` → tests/game/g2a-sandbox-backend.test.ts (3).
+    - It is now the default in src/game/scenes/Sandbox.ts; the request is marked done.
+- **Contracts added (all additive; full list in docs/tasks/G2a-fix-opus.md "Contracts touched"; flag for the delta review):**
+  - schemas: `splash.onHit`, `onImpact`/`onExpire` (`SubmunitionSchema`, `SubProjectileSpecSchema`), `VolleySchema` on projectile and chain.
+  - commands: `sandboxSpawn`, `sandboxSkipToRound`.
+  - `ctx.roundTime`; `WorldState.popCarry`; `UnitView.regrown`.
+  - **SNAPSHOT_VERSION 4 → 5.**
+  - Removed `strikeCircle`. The P1 hint "Sniper = high speed + pierce" is superseded: hitscan = `chain` jumps 0.
+- **Golden** 95e17799 → 6050b4e6, shape only: with `popCarry`, `regrown`, `shotsLeft`/`shotTimer` stripped and v = 4 it hashes exactly 95e17799. Cash, lives, pops, leaks and ticks are unchanged.
+- **Verification**
+  - Tests: 1099 (was 1061).
+  - `npm run check` and `npm run build` green.
+  - e2e (`PW_CHANNEL=chrome`, desktop-chromium + pixel-7): 9 passed, 1 skipped.
+  - Perf unchanged: P1 0.55 ms/tick; P2-01 0.11–0.12; drones 0.17 (0.38 before, same 2,000 shots).
+- **Examples added** (src/data/examples/, bundle `exampleTowersG2a` / `exampleContentG2a`):
+  - `missile-battery.ts`: the full Missile 2×4, with Cluster Payload `onImpact`, Fragmentation, Stun Charge, Shockwave `splash.onHit` and Bunker Buster.
+  - `rail-hitscan.ts`: the full Rail Sniper 2×4, with a "how to make hitscan" block, the Burst Fire `volley` on a chain, Supply Drop and the Overwatch aura.
+  - `volley-patterns.ts`: projectile volley upgrades and an `onExpire` airburst.
+  - Notes updated in projectile-patterns, status-patterns, cryo-emitter and drone-bay.
+- **Edits outside the owned paths (minimal)**
+  - src/data/validate.ts: the volley check.
+  - src/game/scenes/Sandbox.ts: 3 lines.
+  - src/game/ui/sandbox/index.ts: exports.
+  - docs/requests.md: status update plus a follow-up request for a sandbox round generator in matchContent.ts.
+- **Suggested Sonnet task cards**
+  1. Missile Battery: fill the Cluster Payload (A2) and Shockwave (B4) placeholders from `missile-battery.ts`.
+  2. Rail Sniper: Burst Fire (B2) `volley`, and switch the base attack to hitscan `chain` if it isn't yet.
+  3. Cryo Emitter: re-tune Deep Freeze / Shatter now that whole splits freeze (F2).
+  4. F9 test gaps: tighten the Refractor ramp assertion, and add the two-beams-one-unit case.
+  5. Render: sub-munitions (`proj-bomblet`, `proj-flak-fragment`) and a hitscan tracer from `towerFx` 'chain'.
+  6. matchContent: pass a round generator to sandbox matches (requests.md).

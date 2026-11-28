@@ -27,6 +27,10 @@ import { exampleTwinLaneMap } from './map-two-lanes';
 import { exampleOreExtractor } from './ore-extractor';
 import { exampleModifierRounds } from './rounds-modifiers';
 import { exampleModifierUnits } from './units-modifiers';
+// G2a
+import { exampleMissileBattery } from './missile-battery';
+import { exampleRailHitscan } from './rail-hitscan';
+import { exampleVolleyPatterns } from './volley-patterns';
 
 export {
   exampleMap,
@@ -52,6 +56,10 @@ export {
   exampleModifierUnits,
   exampleOreExtractor,
   exampleTwinLaneMap,
+  // G2a
+  exampleMissileBattery,
+  exampleRailHitscan,
+  exampleVolleyPatterns,
 };
 
 export const exampleContent: GameContentInput = {
@@ -94,3 +102,18 @@ export const exampleContentP2: GameContentInput = {
   towers: [...(exampleContent.towers ?? []), ...exampleTowersP2],
 };
 // end P2-01
+
+// G2a
+/**
+ * The G2a F4 primitive examples: Missile Battery (splash `onHit`, `onImpact` sub-munitions,
+ * Fragmentation), Rail Sniper (hitscan `chain`, `volley` Burst Fire), volley + `onExpire`
+ * patterns. Validated and exercised in tests/sim/g2a-f4.test.ts.
+ */
+export const exampleTowersG2a = [exampleMissileBattery, exampleRailHitscan, exampleVolleyPatterns];
+
+/** `exampleContentP2` plus the G2a examples (needs the default registry). */
+export const exampleContentG2a: GameContentInput = {
+  ...exampleContentP2,
+  towers: [...(exampleContentP2.towers ?? []), ...exampleTowersG2a],
+};
+// end G2a

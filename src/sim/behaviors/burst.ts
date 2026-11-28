@@ -8,15 +8,18 @@
  * hits every such unit in STORE ORDER, at most `ctx.buffedPierce(self, def.pierce)` of them
  * (all when `pierce` is omitted): first `damage` (if any) through `ctx.damageUnit`, then the main
  * `status` (if any), then each of `statuses`, through `ctx.applyStatus` (statuses are skipped
- * once the damage destroyed the unit).
+ * once the damage destroyed the unit). G2a F2: the statuses also go to every child the pulse's
+ * damage spawned (`applyToSpawned`), so a freeze pulse that pops a unit freezes its whole split
+ * (children are not DAMAGED by the same pulse; they only receive its statuses).
  * The query takes NO damage filter, so units immune to the damage still get the statuses (each
  * status checks its own immunity rule: freeze skips cryo-immune units unless `bypassImmunity`).
- * The query runs BEFORE any damage, so the children a pulse spawns are not hit by the same pulse
- * (rule in types.ts). Emits one `towerFx` 'burst' per pulse (value = radius).
+ * The query runs BEFORE any damage, so the children a pulse spawns are not damaged by the same
+ * pulse (rule in types.ts); they get its statuses only. Emits one `towerFx` 'burst' per pulse (value = radius).
  * Signals: none. State: `{ cooldown }`, same timer idiom as `projectile` (rule 6).
  */
 import type { BehaviorDefOf } from '@data/schemas';
 import { buffedRange, rateFactor } from '../buffs';
+import { applyToSpawned } from './spawned';
 import type { BehaviorContext, BehaviorModule, TowerSelf } from './types';
 
 export type BurstState = { cooldown: number };
@@ -31,11 +34,13 @@ function pulse(def: Def, self: TowerSelf, ctx: BehaviorContext, range: number): 
   const hits = n < cap ? n : cap;
   for (let i = 0; i < hits; i++) {
     const ref = buf[i] as number;
+    const from = ctx.units.count; // G2a F2: the children this hit spawns start here
     if (def.damage) ctx.damageUnit(self, ref, def.damage, 1);
     if (def.status && ctx.isAlive(ref)) ctx.applyStatus(self, ref, def.status);
     for (let s = 0; s < def.statuses.length; s++) {
       if (ctx.isAlive(ref)) ctx.applyStatus(self, ref, def.statuses[s]!);
     }
+    applyToSpawned(ctx, self, from, def.statuses, def.status ?? null);
   }
   ctx.fx(self, def.id, 'burst', self.x, self.y, self.x, self.y, range, -1);
   return true;

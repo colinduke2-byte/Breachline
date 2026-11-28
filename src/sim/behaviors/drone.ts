@@ -9,7 +9,9 @@
  *     k/count of a lap (orbit: a circle; figure8: a lemniscate of Gerono, x = R cos θ,
  *     y = R sin θ cos θ). In `hunt` mode, the goal is the behavior's TARGET instead while it has
  *     one: the tower's best unit (targeting mode, airPriority) within the TOWER's range of the
- *     tower, locked by id until it is gone or leaves that range; all drones chase the same one.
+ *     tower, locked by id while `ctx.isTargetable` holds for it from the tower within that range
+ *     (G2a F8: it is dropped at once when it regrows into an immune layer or loses camo
+ *     coverage); all drones chase the same one.
  *  2. Move. A drone that has reached its slot (`docked`) follows the path exactly. Otherwise it
  *     steers: it turns toward the goal by at most turnRate × dt (trig-free per drone: one
  *     cos/sin pair per tick from sim/trig.ts, then a 2D rotation) and moves speed × dt. Within
@@ -19,8 +21,10 @@
  *  3. Shoot (rule 6 timer per drone, rate buffs apply). Target within `range` (range buffs) of
  *     the DRONE: with `airPriority`, the best FLYING unit by the tower's mode if any, else the
  *     best unit (`ctx.findTarget`). Fires `projectile` from the drone toward it (homing locks on
- *     that unit). Reloads are staggered at placement (drone k starts at k/count of an interval)
- *     so drones don't fire in lockstep.
+ *     that unit). Reloads are staggered (drone k fires k/count of an interval after drone 0) so
+ *     drones don't fire in lockstep: at placement, and again after every idle (G2a F8). An idle
+ *     drone (nothing in range) clamps its reload to 0 (rule 6) and marks itself `idle`; when it
+ *     next finds a target, drone 0 fires at once and drone k first waits its k/count offset.
  * The patrol clock runs in every phase (drones keep flying in the build phase); only shooting
  * needs a target, and no accrual happens here (rule 7 is about value, not motion).
  *
@@ -62,6 +66,8 @@ export type DroneState = {
   cd: number[];
   /** Per drone: 1 once it follows its patrol slot exactly. */
   docked: number[];
+  /** Per drone: 1 after an idle reload (no target); the next target restarts the stagger. */
+  idle: number[];
 };
 
 const TWO_PI = 2 * PI;
@@ -76,6 +82,7 @@ function addDrone(def: Def, s: DroneState, self: TowerSelf, k: number, n: number
   s.dy.push(-1);
   s.cd.push((def.interval * k) / n);
   s.docked.push(0);
+  s.idle.push(0);
 }
 
 /**
@@ -144,6 +151,7 @@ export const droneBehavior: BehaviorModule<'drone', DroneState> = {
       dy: [],
       cd: [],
       docked: [],
+      idle: [],
     };
     for (let k = 0; k < def.count; k++) addDrone(def, s, self, k, def.count);
     return s;
@@ -160,11 +168,13 @@ export const droneBehavior: BehaviorModule<'drone', DroneState> = {
     if (def.patrol === 'hunt') {
       const leash = buffedRange(self.loadout.range, self.buffs);
       tgt = s.target >= 0 ? ctx.resolveUnit(s.target) : NO_UNIT;
-      if (tgt !== NO_UNIT) {
-        const ex = (ctx.units.x[tgt] as number) - self.x;
-        const ey = (ctx.units.y[tgt] as number) - self.y;
-        if (ex * ex + ey * ey > leash * leash) tgt = NO_UNIT;
-      }
+      // F8: keep the lock only while the tower could still pick this unit (domain, camo,
+      // immunity to the drone shot, in leash range measured to its edge)
+      if (
+        tgt !== NO_UNIT &&
+        !ctx.isTargetable(self, tgt, self.x, self.y, leash, def.projectile.damage)
+      )
+        tgt = NO_UNIT;
       if (tgt === NO_UNIT) tgt = pickDroneTarget(def, self, ctx, self.x, self.y, leash);
       s.target = tgt === NO_UNIT ? -1 : (ctx.units.id[tgt] as number);
     }
@@ -252,7 +262,17 @@ export const droneBehavior: BehaviorModule<'drone', DroneState> = {
       const t = pickDroneTarget(def, self, ctx, x, y, range);
       if (t === NO_UNIT) {
         s.cd[k] = 0;
+        s.idle[k] = 1;
         continue;
+      }
+      if (s.idle[k] === 1) {
+        // F8: restart the stagger after an idle (drone 0 fires now, drone k waits k/n)
+        s.idle[k] = 0;
+        const offset = (def.interval * k) / n;
+        if (offset > 0) {
+          s.cd[k] = offset;
+          continue;
+        }
       }
       let ax = (ctx.units.x[t] as number) - x;
       let ay = (ctx.units.y[t] as number) - y;
@@ -277,7 +297,8 @@ export const droneBehavior: BehaviorModule<'drone', DroneState> = {
   onDefChanged(_prev, next, s, self) {
     for (let k = s.x.length; k < next.count; k++) addDrone(next, s, self, k, next.count);
     if (s.x.length > next.count) {
-      for (const a of [s.x, s.y, s.px, s.py, s.dx, s.dy, s.cd, s.docked]) a.length = next.count;
+      for (const a of [s.x, s.y, s.px, s.py, s.dx, s.dy, s.cd, s.docked, s.idle])
+        a.length = next.count;
     }
     for (let k = 0; k < s.cd.length; k++) {
       if ((s.cd[k] as number) > next.interval) s.cd[k] = next.interval;
