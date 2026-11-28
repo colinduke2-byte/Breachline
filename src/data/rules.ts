@@ -13,6 +13,8 @@ export const rules: GameRules = {
   autoStartDelay: 1,
   regenInterval: 1,
   childSpread: 6,
+  // P4-03 (orchestrator decision): Core regen research can't lift lives above the start lives
+  livesRegenCap: 'startLives',
   freeplay: {
     popIncomeDropRound: 80,
     popIncomeMul: 0.5,
