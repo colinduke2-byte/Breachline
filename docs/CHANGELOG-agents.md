@@ -201,3 +201,9 @@
 
 - Tests: tests/sim/p2-21-ore.test.ts (validateAll, 21 combinations, manifest keys, per-round payout base/A2/B1/B2, vault interest, sell collects first, payback bounds). `npm run check` green.
 - TODO: B path income is vault-driven and only pays off over long games (interest is on a 112/round base); the balance runner (Phase 4) should decide whether B3/B4 need a larger per-pickup amount. First-pass numbers.
+## P2-24: Rimeholm two-lane rounds + pad zones (sonnet-builder)
+- Rimeholm `laneAlternation: 'unit'` (explicit). Chosen over `'group'` because standard rounds are mostly one or two groups: with `'group'` a one-group round sends everything down a single lane (round r uses lane (r-1) mod 2) and half the defences idle; `'unit'` splits every round near-evenly. Test runs rounds 1-20 headless on Rimeholm: both ground lanes get units every round, split within 1 + 20%.
+- Pad zones (Drone Bay only): Verdant gets a floating raft on the pond's east half (the pond `blocked[1]` was cut at x=215 so the pad is not shadowed, since `blocked` beats `padZones` in placement); Rimeholm gets a frozen landing pad at (70..230, 350..550) west of the lane column, off both lanes. Generators draw the pads (`drawPad` in `tools/gen-common-bg.ts`, `makeClear` now keeps decorations off pads); SVGs regenerated.
+- `standard` rounds only use `auto` / `air`, so they work on all 3 maps; test added across all 3 (no pinned lane a map lacks, round 1 runs).
+- Tests: `tests/sim/p2-24-lanes.test.ts`. `npm run check` green (968 tests).
+- TODO: the pad placement test uses `checkPlacement` directly because no standard tower sets `allowPadZones` yet (Drone Bay data pending).

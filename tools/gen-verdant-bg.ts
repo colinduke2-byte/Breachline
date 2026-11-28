@@ -7,6 +7,7 @@ import {
   bbox,
   centroid,
   drawLane,
+  drawPad,
   f,
   groundLanes,
   loadMap,
@@ -225,6 +226,20 @@ for (let k = -3; k <= 3; k++) {
   o.push(
     `<circle cx="${f(Math.cos(a) * 76)}" cy="${f(sy + Math.sin(a) * 76)}" r="8" fill="${C.glow}" stroke="${OUT}" stroke-width="2.5"/>`,
   );
+}
+
+// floating raft pads on the pond (Drone Bay only zones): water continues under the raft
+for (const poly of map.padZones ?? []) {
+  o.push(
+    `<polygon points="${pts(poly)}" fill="${C.water}" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`,
+  );
+  drawPad(o, scaled(poly, 0.9), {
+    base: '#a77b4a',
+    deck: '#d9b07a',
+    mark: pal.team.cyan ?? '#37d7ff',
+    light: pal.team.orange ?? '#ff9a3c',
+    outline: OUT,
+  });
 }
 
 // colony core + gate at the lane end

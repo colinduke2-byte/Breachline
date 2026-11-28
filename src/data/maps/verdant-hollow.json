@@ -3,7 +3,10 @@
   "name": "Verdant Hollow",
   "flavor": "The jungle grew back overnight. So did they.",
   "tier": "intermediate",
-  "size": { "w": 1280, "h": 900 },
+  "size": {
+    "w": 1280,
+    "h": 900
+  },
   "backgroundKey": "bg-verdant-hollow",
   "lanes": [
     {
@@ -45,9 +48,8 @@
     ],
     [
       [110, 430],
-      [310, 420],
-      [340, 500],
-      [300, 570],
+      [215, 425],
+      [215, 573],
       [130, 575],
       [90, 500]
     ],
@@ -58,5 +60,13 @@
       [1100, 290]
     ]
   ],
-  "padZones": []
+  "padZones": [
+    [
+      [215, 425],
+      [310, 420],
+      [340, 500],
+      [300, 570],
+      [215, 573]
+    ]
+  ]
 }

@@ -7,6 +7,7 @@ import {
   bbox,
   distToPolyline,
   drawLane,
+  drawPad,
   f,
   groundLanes,
   loadMap,
@@ -165,6 +166,16 @@ map.blocked.forEach((poly) => {
     );
   }
 });
+
+// frozen landing pad (Drone Bay only zone)
+for (const poly of map.padZones ?? [])
+  drawPad(o, poly, {
+    base: C.ridgeDark,
+    deck: C.iceLight,
+    mark: pal.team.cyan ?? '#37d7ff',
+    light: C.lamp ?? '#ff9a3c',
+    outline: OUT,
+  });
 
 // spawn hatches on the left edge, one per ground lane
 for (const l of lanes) {
