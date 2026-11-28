@@ -9,6 +9,10 @@ export const VISUAL_KEY_SOUNDS: Readonly<Record<string, PresetName>> = {
   'proj-cryo': 'cryoPulse',
   'proj-drone-dart': 'droneDart',
   'proj-sniper': 'sniperCrack',
+  'proj-bomblet': 'bombletPop',
+  'proj-scatter-blade': 'bladeShot',
+  'proj-scatter-nova': 'novaBurst',
+  'proj-cryo-lance': 'lanceShot',
 };
 export const DEFAULT_SHOT: PresetName = 'pulseShot';
 

@@ -146,7 +146,7 @@ export const cryoEmitter = defineTower({
                   pierce: 1,
                   lifetime: 0.5,
                   onHit: [{ status: 'slow', factor: 0.6, duration: 1.5 }],
-                  visualKey: 'proj-cryo',
+                  visualKey: 'proj-cryo-lance',
                 },
               },
             ],

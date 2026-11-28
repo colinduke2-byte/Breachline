@@ -80,7 +80,7 @@ export const missileBattery = defineTower({
                   lifetime: 0.35,
                   radius: 5,
                   splash: { radius: 22, pierce: 4 },
-                  visualKey: 'proj-missile',
+                  visualKey: 'proj-bomblet',
                 },
               },
             },
