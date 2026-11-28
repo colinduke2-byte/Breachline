@@ -17,6 +17,10 @@ export const HELP_UI = {
   fontBody: 26,
   fontHeading: 30,
   fontSmall: 22,
+  /** Each page keeps at least this fraction of the content area free; the panel scales it down to fit. */
+  fitSlack: 0.1,
+  minScale: 0.6,
+  scaleStep: 0.05,
   blockGap: 16,
   itemGap: 8,
   bulletIndent: 30,

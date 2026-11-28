@@ -1,3 +1,4 @@
+import { GAME_VERSION } from '@data/tutorial';
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
@@ -129,7 +130,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     this.add
-      .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, 'v0.1 dev build', textStyle(18, T.grey, false))
+      .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, GAME_VERSION, textStyle(18, T.grey, false))
       .setOrigin(1, 1)
       .setDepth(5);
     this.input.keyboard?.on('keydown-ESC', () => {

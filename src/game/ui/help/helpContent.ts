@@ -40,7 +40,7 @@ export const HELP_TEXT = {
   },
   regen: {
     title: 'Regen',
-    text: 'Regen units (pulsing green heart) grow back one layer at a time. Pop them fast or finish them off.',
+    text: 'Regen units (pulsing green heart) grow back one layer at a time. A unit that splits does not grow back together. Pop them fast or finish them off.',
   },
   bosses: {
     title: 'Bosses',
