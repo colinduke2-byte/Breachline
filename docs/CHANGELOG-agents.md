@@ -589,3 +589,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **N3:** play.spec "~300 units" places its two turrets only after >= 280 units are live, so the count depends on sim ticks (320 spawns 0.03 s apart), not runner speed (peak now 320 every run).
 - **ordnance-5:** `mul damage 1.1` -> `mul pierce 1.1` (one more unit per blast: splash 8 -> 9, Shockwave 14 -> 15; damage unchanged). Neither card option fits the frozen contract (research towerBuff may not use pathMods, so no blast radius or per-tier damage) and research mul stays within 10% (P3-21 test). tests/ui/g4-ordnance.test.ts: first blast into 20 Sparks pops 9 -> 10.
 - **Small:** PLAYTEST tutorial replay -> Settings (also Credits). Rimeholm pill text "A hero and research recommended", scaled to <= 85% of the pill width after layout (76% default font, 85% under a forced monospace fallback).
+
+## G4-fix-verdant (sonnet-builder): F1-F3
+- F1: Verdant lane tail edited exactly as Fable specified (3 points instead of 5, lane ~3,020 px, one self-crossing; p2-11 test updated to 1). Background regenerated, atlas rebuilt. Full matrix docs/balance/g4-after-3.md (hash 11490303): Verdant Hard `none` generalist 4/4 at 73/72/63/100 lives, eco-rush 4/4; all g4-after-2 targets hold, same 3 Rimeholm misses. `default` generalist on Verdant Hard still 100% (no leaks).
+- F2: Hard Challenges re-measured (p4-24-challenges.md): all three still winnable, Zero Tolerance bulwark 3/4 and generalist 2/4. No tuning.
+- F3: lateScaling comments note per-layer HP rounding; DifficultyDefSchema rejects `lateScaling.fromRound >= finalRound` (test added).
+- Outside owned dirs: src/game/matchContent.ts now drops `lateScaling` when a dev finalRound cap goes at or below fromRound (the new refinement otherwise broke 5 test files). Orchestrator to review.

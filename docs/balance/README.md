@@ -93,6 +93,21 @@ Across both loadouts:
 - Drone-heavy matches are the slowest to simulate (about 5.9 s CPU for a Hard match with under 500
   live units, against 2.9 s for the generalist), which may help the perf pass.
 
+## Verdant lane edit (2026-11-28, G4-fix-verdant, content hash `11490303` in [g4-after-3.md](g4-after-3.md))
+
+Verdant Hollow's ground lane lost its final hook (tail `[1000,140],[1000,520],[880,520],[880,380],[1280,380]`
+became `[1000,140],[1000,380],[1280,380]`; lane 3,540 to about 3,020 px, one self-crossing instead of two).
+Same 720-match matrix as g4-after-2: Easy, Medium and Dustfall cells are unchanged, and the three
+Rimeholm misses are the same as before.
+- Verdant Hard `none`: generalist wins 4/4 at 73, 72, 63 and 100 lives (mean 77%, was 100%); eco-rush
+  wins 4/4 (27-75 lives); scatter 1/4. Dustfall Hard `none` generalist stays at 68%.
+- Verdant Hard `default`: generalist, missile-sniper and eco-rush win 4/4 at 100% lives, bulwark 4/4
+  (one seed at 47%), scatter 3/4. The default loadout still does not leak for the generalist; the
+  hero is the lever, as above.
+- The map tier gap on Hard (`none` generalist) is now 77% Verdant against 68% Dustfall; a full
+  reversal needs a larger redesign of the coil. Hard Challenges were re-measured: see
+  [p4-24-challenges.md](p4-24-challenges.md).
+
 ## Shipped-content findings (2026-11-28, G4 passes, content hash `6aef605b` in [g4-after-2.md](g4-after-2.md))
 
 The baseline section above is history. The current numbers (720 matches, 4 seeds, `none` and `default`;

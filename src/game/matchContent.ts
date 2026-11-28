@@ -225,7 +225,13 @@ export function buildMatchContent(
     const set = roundSets.find((s) => s.id === d.roundSet);
     const authored = set ? set.rounds.length : d.finalRound;
     const cap = mode === 'authored' ? authored : Math.max(1, Math.floor(mode));
-    return { ...d, finalRound: Math.min(d.finalRound, cap) };
+    const finalRound = Math.min(d.finalRound, cap);
+    // lateScaling must start below finalRound (schema); a dev cap below it means it never applies.
+    if (d.lateScaling && d.lateScaling.fromRound >= finalRound) {
+      const { lateScaling: _unused, ...rest } = d;
+      return { ...rest, finalRound };
+    }
+    return { ...d, finalRound };
   });
 
   return loadContent({ ...base, roundSets, difficulties }, { partial: true });

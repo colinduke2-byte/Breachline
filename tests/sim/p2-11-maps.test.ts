@@ -123,8 +123,8 @@ describe.each(maps)('$map.name', ({ map, file, tier, min, max }) => {
 
 describe('Verdant Hollow specifics', () => {
   const g = verdantHollow.lanes.find((l) => l.id === 'ground-0')!;
-  it('the ground path crosses itself exactly twice', () => {
-    expect(selfCrossings(g.points as Pt[])).toBe(2);
+  it('the ground path crosses itself exactly once (G4 F1 removed the final hook)', () => {
+    expect(selfCrossings(g.points as Pt[])).toBe(1);
   });
   it('the giant tree is a blocked zone in the middle of the map', () => {
     const tree = verdantHollow.blocked[0] as Pt[];
