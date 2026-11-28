@@ -88,3 +88,9 @@ Template:
 - **Support Drop shop content**: the Profile shop reads `standardContent.supportDrops`, which is empty until P3-02's content (`exampleSupportDrops` pattern) is added to `src/data/standard.ts`. Until then the shop shows "No drops in the shop yet." (Challenges likewise: `standardContent.challenges`.)
 - **Challenges in MapSelect**: the entry shows the lock / unlock state only; picking a Challenge needs `MatchMode` `'challenge'` + `challengeId` (see P3-01 follow-ups).
 - Status: open
+
+## 2026-11-27 · P3-34 (loadout) · follow-ups outside the owned paths
+- **Typed hero pick in the match save** (src/meta, Opus): the Loadout's hero pick rides in the saved `inputs` as an extra `hero` key (`LoadoutInputs` in src/game/matchContent.ts). It survives because `checkMatchSave` returns the raw JSON, but `MatchSaveShape` would strip it. Add `hero?: string | null` to `MetaWorldInputs` and the `inputs` zod shape, then drop `LoadoutInputs`. TODO(P3-34) in matchContent.ts.
+- **Challenge banner pixels**: the e2e asserts `port.getViewModel().challenge` (name present); the HUD banner render belongs to the HUD card (screenshot `docs/screens/p3-34-game-challenge-desktop.png` shows no banner on this branch).
+- **Content**: `standardContent.heroes / supportDrops / challenges` are still empty on this branch; the screens cope and the e2e skips until P3-30/31/32 merge.
+- Status: open
