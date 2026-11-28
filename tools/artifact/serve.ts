@@ -5,6 +5,12 @@
  * a sandboxed iframe:
  *   /host-sandboxed.html     <iframe sandbox="allow-scripts">                     (opaque origin)
  *   /host-same-origin.html   <iframe sandbox="allow-scripts allow-same-origin">
+ *   /host-sandboxed-nometa.html   as host-sandboxed, without a viewport meta (diagnostic only)
+ *
+ * Host pages carry `<meta name="viewport" content="width=device-width, initial-scale=1">` like
+ * the real (mobile-ready) artifact viewer. Without it, mobile browsers lay the host out at a
+ * 980 px layout viewport and scale it down; G4-fix-2 found Playwright's iPhone WebKit then
+ * misroutes taps inside the iframe (see artifact-smoke.spec.ts "diagnostic").
  *
  * Every response carries `Access-Control-Allow-Origin: *`: a frame sandboxed without
  * `allow-same-origin` has an opaque ("null") origin, so its module scripts (type="module",
@@ -32,8 +38,11 @@ const TYPES: Record<string, string> = {
 };
 
 /** A host page that embeds the artifact (with `query`) in an iframe with `sandbox`. */
-export function hostPage(sandbox: string, query = ''): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>artifact host</title><link rel="icon" href="data:,">
+export function hostPage(sandbox: string, query = '', viewportMeta = true): string {
+  const meta = viewportMeta
+    ? '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    : '';
+  return `<!doctype html><html><head><meta charset="utf-8">${meta}<title>artifact host</title><link rel="icon" href="data:,">
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style>
 </head><body><iframe id="artifact" sandbox="${sandbox}" src="${ARTIFACT_MOUNT}index.html${query}"></iframe></body></html>`;
 }
@@ -41,7 +50,10 @@ export function hostPage(sandbox: string, query = ''): string {
 export const HOSTS: Record<string, string> = {
   '/host-sandboxed.html': 'allow-scripts',
   '/host-same-origin.html': 'allow-scripts allow-same-origin',
+  '/host-sandboxed-nometa.html': 'allow-scripts',
 };
+/** Host pages served without the viewport meta. */
+const NO_META = new Set(['/host-sandboxed-nometa.html']);
 
 export interface StaticServer {
   server: Server;
@@ -59,7 +71,7 @@ export function serveArtifact(dir: string, port = 0): Promise<StaticServer> {
     const sandbox = HOSTS[url.pathname];
     if (sandbox !== undefined) {
       res.writeHead(200, { 'Content-Type': TYPES['.html'] });
-      res.end(hostPage(sandbox, url.search));
+      res.end(hostPage(sandbox, url.search, !NO_META.has(url.pathname)));
       return;
     }
     if (!url.pathname.startsWith(ARTIFACT_MOUNT)) {

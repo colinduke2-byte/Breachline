@@ -38,30 +38,28 @@ const game = new Phaser.Game({
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   scene: await scenes(),
-  // G4-fix-2 N1: Phaser's default `autoFocus` calls `window.focus()` at boot, which a sandboxed
-  // artifact frame reports as a "focus-without-user-activation" permissions-policy violation.
-  // Focus is taken on the first pointer press instead (`focusOnPress` below), so hotkeys work
-  // after the first click or tap.
+  // G4-fix-2 N1: Phaser's default `autoFocus` calls `window.focus()` at boot (and on every
+  // touchstart, which is not a user-activation event), which a sandboxed artifact frame reports
+  // as a "focus-without-user-activation" permissions-policy violation. `focusOnPress` below takes
+  // focus on activation events instead, so hotkeys work after the first click.
   autoFocus: false,
-  // Listen for touch whenever the browser delivers it, not only when feature detection inside
-  // this (possibly sandboxed, opaque-origin) frame says so. A browser that never fires touch
-  // events never calls these listeners, so this is a no-op on mouse-only desktops.
-  input: { touch: true },
 });
 if (!hudPreview && !viewPreview) prefetchLazyScenes(game);
 focusOnPress(game.canvas);
 
 /**
- * Gives this window keyboard focus on a pointer press (with user activation, so no permissions
- * policy violation). Needed when the game runs inside an iframe: keyboard events only reach the
- * focused frame. A no-op when the window already has focus.
+ * Gives this window keyboard focus when the player presses the canvas. Needed when the game runs
+ * inside an iframe: keyboard events only reach the focused frame. Only on user-activation events
+ * (`mousedown`, `touchend`), so it never trips the permissions policy, and `touchend` runs after
+ * Phaser's own touchend listener (registered at boot, before this), so focus never changes in the
+ * middle of a gesture Phaser is still reading. A no-op when the window already has focus.
  */
 function focusOnPress(canvas: HTMLCanvasElement): void {
   const take = (): void => {
     if (!document.hasFocus()) window.focus();
   };
-  canvas.addEventListener('pointerdown', take, { passive: true });
-  canvas.addEventListener('touchstart', take, { passive: true });
+  canvas.addEventListener('mousedown', take, { passive: true });
+  canvas.addEventListener('touchend', take, { passive: true });
 }
 
 // Exposed for e2e smoke tests and debugging.

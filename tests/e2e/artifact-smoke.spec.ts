@@ -185,10 +185,18 @@ const syntheticTap = (f: Frame, p: { x: number; y: number }) =>
   }, p);
 
 /** Starts counting DOM input events that reach the frame's window (capture phase). */
+interface Seen {
+  counts: Record<string, number>;
+  /** First touchstart's client point and the canvas rect at that moment (frame CSS px). */
+  touch?: { x: number; y: number; target: string };
+  canvas?: { x: number; y: number; w: number; h: number };
+}
+
+/** Starts recording DOM input events that reach the frame's window (capture phase). */
 const recordInput = (f: Frame) =>
   f.evaluate(() => {
-    const w = window as unknown as { __inputSeen?: Record<string, number> };
-    w.__inputSeen = {};
+    const seen: Seen = { counts: {} };
+    (window as unknown as { __inputSeen?: Seen }).__inputSeen = seen;
     for (const type of [
       'touchstart',
       'touchend',
@@ -199,27 +207,54 @@ const recordInput = (f: Frame) =>
     ]) {
       window.addEventListener(
         type,
-        () => (w.__inputSeen![type] = (w.__inputSeen![type] ?? 0) + 1),
-        {
-          capture: true,
-          passive: true,
+        (e) => {
+          seen.counts[type] = (seen.counts[type] ?? 0) + 1;
+          if (type === 'touchstart' && !seen.touch) {
+            const t = (e as TouchEvent).changedTouches[0];
+            const el = t?.target as Element | undefined;
+            seen.touch = t && { x: t.clientX, y: t.clientY, target: el?.tagName ?? String(el) };
+            const r = document.querySelector('#game canvas')!.getBoundingClientRect();
+            seen.canvas = { x: r.left, y: r.top, w: r.width, h: r.height };
+          }
         },
+        { capture: true, passive: true },
       );
     }
   });
 
-/** What the frame saw: DOM events since `recordInput`, plus its touch feature detection. */
-const inputReport = (f: Frame) =>
-  f.evaluate(() => {
+/**
+ * What the frame saw since `recordInput` (counts, the touch point, and that point in logical game
+ * px), where Phaser put its touch pointer, the frame's touch feature detection, and the host
+ * page's layout width and visual-viewport scale (a mobile host without a viewport meta lays out
+ * at 980 px and scales down).
+ */
+async function inputReport(page: Page, f: Frame, expected: { x: number; y: number }) {
+  const host = await page.evaluate(() => ({
+    innerWidth: window.innerWidth,
+    scale: window.visualViewport?.scale ?? null,
+  }));
+  const frame = await f.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const g = (window as any).__breachline;
+    const seen = (window as unknown as { __inputSeen?: Seen }).__inputSeen ?? { counts: {} };
+    const t = seen.touch;
+    const c = seen.canvas;
+    const r1 = (n: number) => Math.round(n);
+    const p = g?.input?.pointers?.[1];
     return {
-      seen: (window as unknown as { __inputSeen?: Record<string, number> }).__inputSeen ?? {},
+      seen: seen.counts,
+      touchLogical:
+        t && c ? { x: r1(((t.x - c.x) * 1600) / c.w), y: r1(((t.y - c.y) * 900) / c.h) } : null,
+      touchTarget: t?.target ?? null,
+      phaserPointer: p ? { x: r1(p.downX), y: r1(p.downY) } : null,
       ontouchstart: 'ontouchstart' in document.documentElement,
       maxTouchPoints: navigator.maxTouchPoints,
       phaserTouchManager: !!g?.input?.touch?.enabled,
+      frameInnerWidth: window.innerWidth,
     };
   });
+  return { expected, ...frame, host };
+}
 
 /**
  * G4-fix-2 N1: presses `p` (which must leave `scene`) and proves where a failure lies. With touch,
@@ -248,7 +283,7 @@ async function pressAndProve(
       () => false,
     );
   if (left) return;
-  const report = await inputReport(f);
+  const report = await inputReport(page, f, p);
   const evidence = JSON.stringify(report);
   const reached = Object.keys(report.seen).length > 0;
   expect(reached, `native tap reached the frame but the game ignored it: ${evidence}`).toBe(false);
@@ -446,4 +481,29 @@ test('artifact in <iframe sandbox="allow-scripts allow-same-origin">: storage wo
   await page.waitForTimeout(500);
   expect(await menuTexts(f)).not.toContain(MEMORY_NOTICE);
   expect(errors).toEqual([]);
+});
+
+/**
+ * G4-fix-2 diagnostic (touch projects, never gates on the tap): the same sandboxed frame in a host
+ * page WITHOUT a viewport meta. The real artifact viewer is a mobile-ready page with one; this
+ * records where a native tap lands in the frame (`touchLogical`) against where it was aimed
+ * (`expected`) and where Phaser put the pointer, plus the host's layout width / scale, so a CI log
+ * shows whether iPhone WebKit misroutes taps into a frame of a scaled (980 px) host page.
+ */
+test('diagnostic: tap routing into a sandboxed frame of a host without viewport meta', async ({
+  page,
+}, info) => {
+  test.skip(info.project.use.hasTouch !== true, 'touch routing diagnostic');
+  test.setTimeout(60_000);
+  await page.goto(url('/host-sandboxed-nometa.html'));
+  const f = await gameFrame(page, true);
+  await expect.poll(() => activeScenes(f), { timeout: 30_000 }).toContain('Menu');
+  await page.waitForTimeout(300);
+  await recordInput(f);
+  await press(page, f, { touch: true, mode: 'native' }, PLAY);
+  await page.waitForTimeout(2_000);
+  const report = { ...(await inputReport(page, f, PLAY)), scene: await activeScenes(f) };
+  const line = JSON.stringify(report);
+  console.log(`[artifact] no-meta host tap (${info.project.name}): ${line}`);
+  info.annotations.push({ type: 'no-meta-tap', description: line });
 });
