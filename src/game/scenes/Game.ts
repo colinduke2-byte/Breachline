@@ -274,6 +274,7 @@ export class GameScene extends Phaser.Scene {
       onSettings: () => this.toggleSettings(),
       isBlocked: () => this.settingsPanel.isOpen,
       onMenu: () => this.leaveToMenu(),
+      matchSummary: () => this.matchSummary,
     });
     if (config.mode === 'sandbox') this.scene.launch('Sandbox', { port: this.port });
     this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
