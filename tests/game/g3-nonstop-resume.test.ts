@@ -23,7 +23,7 @@ import { createWorld, type World } from '@sim/world';
 const content = buildMatchContent(standardContent);
 const cfg: MatchConfig = {
   mapId: 'dustfall-mine',
-  difficultyId: 'medium',
+  difficultyId: 'hard',
   mode: 'challenge',
   challengeId: 'nonstop',
   heroId: 'commander-rook',
