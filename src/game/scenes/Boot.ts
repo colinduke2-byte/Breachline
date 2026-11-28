@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { preloadAll } from '../assets/manifest';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../layout';
+import { startsDirectly } from '../matchContent';
 
-/** First scene: rasterises every manifest SVG (with a loading bar), then starts Game. */
+/** First scene: rasterises every manifest SVG (with a loading bar), then the menu (or a direct match). */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
@@ -34,6 +35,6 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.scene.start('Game');
+    this.scene.start(startsDirectly(new URLSearchParams(window.location.search)) ? 'Game' : 'Menu');
   }
 }

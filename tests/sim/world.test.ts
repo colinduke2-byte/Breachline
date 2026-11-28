@@ -494,10 +494,30 @@ describe('command rejection reasons', () => {
     exec(w, place());
     internals(w).state.cash = 1_000_000;
     for (let i = 0; i < 4; i++) exec(w, { type: 'upgradeTower', towerId: 1, path: 0 });
-    // Storm Gatling uses `buffTowers`, which lands in Phase 2.
-    expect(exec(w, { type: 'useAbility', towerId: 1, abilityId: 'storm' }).reason).toBe(
-      'notImplemented',
+    // Storm Gatling (`buffTowers`) works since P2-01; `trackHazard` is still not implemented.
+    expect(exec(w, { type: 'useAbility', towerId: 1, abilityId: 'storm' }).ok).toBe(true);
+    const hz = content((raw) => {
+      const t = abilityTower();
+      t.id = 'hazard-turret';
+      t.base.abilities![0]!.targeting = 'point';
+      t.base.abilities![0]!.effects = [
+        { effect: 'trackHazard', pops: 5, damage: { amount: 1, type: 'kinetic' }, visualKey: 'hz' },
+      ];
+      raw.towers!.push(t);
+    });
+    const h = createWorld(
+      {
+        content: hz,
+        mapId: 'example-outpost',
+        difficultyId: 'medium',
+        allowMissingBehaviors: true,
+      },
+      1,
     );
+    exec(h, { type: 'placeTower', towerType: 'hazard-turret', x: SPOT.x, y: SPOT.y });
+    expect(
+      exec(h, { type: 'useAbility', towerId: 1, abilityId: 'payday', x: 10, y: 10 }).reason,
+    ).toBe('notImplemented');
 
     const c = content((raw) => raw.towers!.push(abilityTower()));
     const a = createWorld(

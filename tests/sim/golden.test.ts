@@ -96,9 +96,19 @@ function play(seed: number): Result {
   };
 }
 
-/** Pinned. See the header before changing. */
+/**
+ * Pinned. See the header before changing.
+ * P2-02: hash 0edb730b → e92568a4 with every number unchanged: the snapshot gained the unit
+ * `regen` column (SNAPSHOT_VERSION 4) and the content hash changed (example units, map and round
+ * set added, `rules.roundgen`). Same pops, leaks, cash and ticks, so no behavior changed.
+ */
 const GOLDEN = {
-  hash: '0edb730b',
+  // P2-01 on top: the snapshot gained `state.timed` and `statuses` (both empty here); with
+  // those stripped the hash equals P2-02's 'e92568a4'. Every number is unchanged.
+  // G2a: 95e17799 → 6050b4e6, shape only: SNAPSHOT_VERSION 5, `state.popCarry` (0), the unit
+  // column `regrown` (empty), projectile behavior states `shotsLeft` / `shotTimer` (0). With
+  // those stripped (and v = 4) the hash is exactly '95e17799'. Every number is unchanged.
+  hash: '6050b4e6',
   cash: 468,
   lives: 136,
   pops: 153,

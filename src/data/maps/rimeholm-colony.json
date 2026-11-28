@@ -1,0 +1,70 @@
+{
+  "id": "rimeholm-colony",
+  "name": "Rimeholm Colony",
+  "flavor": "Last outpost before the dark side. Hold it.",
+  "tier": "advanced",
+  "size": {
+    "w": 1280,
+    "h": 900
+  },
+  "backgroundKey": "bg-rimeholm-colony",
+  "lanes": [
+    {
+      "id": "ground-0",
+      "kind": "ground",
+      "halfWidth": 22,
+      "points": [
+        [0, 110],
+        [900, 110],
+        [900, 240],
+        [300, 240],
+        [300, 380],
+        [1280, 380]
+      ]
+    },
+    {
+      "id": "ground-1",
+      "kind": "ground",
+      "halfWidth": 22,
+      "points": [
+        [0, 790],
+        [900, 790],
+        [900, 660],
+        [300, 660],
+        [300, 520],
+        [1280, 520]
+      ]
+    },
+    {
+      "id": "air",
+      "kind": "air",
+      "points": [
+        [0, 450],
+        [1280, 450]
+      ]
+    }
+  ],
+  "blocked": [
+    [
+      [950, 160],
+      [1230, 150],
+      [1250, 310],
+      [960, 320]
+    ],
+    [
+      [960, 580],
+      [1250, 590],
+      [1230, 750],
+      [950, 740]
+    ]
+  ],
+  "padZones": [
+    [
+      [70, 350],
+      [230, 350],
+      [230, 550],
+      [70, 550]
+    ]
+  ],
+  "laneAlternation": "unit"
+}

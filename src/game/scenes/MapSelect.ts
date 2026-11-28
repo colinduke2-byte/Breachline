@@ -1,0 +1,236 @@
+import Phaser from 'phaser';
+import { sharedAudio } from '@audio/index';
+import { difficulties } from '@data/difficulties';
+import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
+import type { MapDef } from '@data/schemas';
+import { GAME_WIDTH } from '../layout';
+import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
+import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
+import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
+import { installRotateOverlay } from '../ui/rotateOverlay';
+import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+
+/** Map cards, difficulty and mode picks, then Start (P2-23). Everything is unlocked until Phase 3. */
+const MAPS: readonly MapDef[] = [dustfallMine, verdantHollow, rimeholmColony];
+
+const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
+  beginner: { label: 'BEGINNER', fill: C.green },
+  intermediate: { label: 'INTERMEDIATE', fill: C.orange },
+  advanced: { label: 'ADVANCED', fill: C.red },
+};
+
+const MODES: readonly { id: MatchMode; label: string; blurb: string }[] = [
+  { id: 'standard', label: 'Standard', blurb: 'Survive every round to win.' },
+  { id: 'sandbox', label: 'Sandbox', blurb: 'Infinite cash and lives. Spawn anything.' },
+];
+
+const L = {
+  card: { w: 460, h: 440, gap: 40, y: 96, thumbW: 420, thumbH: 295 },
+  diffY: 560,
+  diffH: 108,
+  modeY: 702,
+  modeH: 64,
+  bottomY: 796,
+} as const;
+
+/** Remembered between visits (Back from a match returns to the same picks). */
+let remembered: MatchConfig = { ...DEFAULT_MATCH_CONFIG };
+
+export class MapSelectScene extends Phaser.Scene {
+  private cfg: MatchConfig = { ...remembered };
+  private ui!: Phaser.GameObjects.Container;
+
+  constructor() {
+    super('MapSelect');
+  }
+
+  create(): void {
+    this.cfg = { ...remembered };
+    sharedAudio().setMusicMode('menu');
+    drawMenuBackdrop(this);
+    const removeRotate = installRotateOverlay();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeRotate);
+    this.add
+      .text(GAME_WIDTH / 2, 50, 'CHOOSE YOUR MISSION', titleStyle(54))
+      .setOrigin(0.5)
+      .setDepth(5);
+    this.ui = this.add.container(0, 0).setDepth(10);
+    this.render();
+    this.input.keyboard?.on('keydown-ESC', () => this.back());
+  }
+
+  private back(): void {
+    remembered = { ...this.cfg };
+    this.scene.start('Menu');
+  }
+
+  private start(): void {
+    remembered = { ...this.cfg };
+    this.scene.start('Game', { config: { ...this.cfg } });
+  }
+
+  private set(patch: Partial<MatchConfig>): void {
+    this.cfg = { ...this.cfg, ...patch };
+    remembered = { ...this.cfg };
+    this.render();
+  }
+
+  private render(): void {
+    this.ui.removeAll(true);
+    const c = this.ui;
+    const { card } = L;
+    const left = (GAME_WIDTH - (card.w * 3 + card.gap * 2)) / 2;
+
+    MAPS.forEach((m, i) => {
+      const x = left + i * (card.w + card.gap);
+      const on = m.id === this.cfg.mapId;
+      const g = this.add.graphics();
+      roundedBox(g, x, card.y, card.w, card.h, C.panelFill, 22, on ? C.green : C.ink);
+      if (on) {
+        g.lineStyle(OUTLINE_W + 3, C.green, 1);
+        g.strokeRoundedRect(x - 5, card.y - 5, card.w + 10, card.h + 10, 26);
+      }
+      c.add(g);
+      const tx = x + (card.w - card.thumbW) / 2;
+      const ty = card.y + 20;
+      if (this.textures.exists(m.backgroundKey)) {
+        c.add(
+          this.add
+            .image(tx, ty, m.backgroundKey)
+            .setOrigin(0)
+            .setDisplaySize(card.thumbW, card.thumbH),
+        );
+      } else {
+        c.add(this.add.rectangle(tx, ty, card.thumbW, card.thumbH, C.panelDeep).setOrigin(0));
+      }
+      const frame = this.add.graphics();
+      frame.lineStyle(OUTLINE_W, C.ink, 1);
+      frame.strokeRect(tx, ty, card.thumbW, card.thumbH);
+      c.add(frame);
+      const tier = TIER[m.tier];
+      const badge = this.add.graphics();
+      roundedBox(badge, tx + 10, ty + 10, 190, 38, tier.fill, 12);
+      c.add(badge);
+      c.add(
+        this.add
+          .text(tx + 105, ty + 29, tier.label, {
+            ...textStyle(FS_BODY - 2, T.ink),
+            strokeThickness: 0,
+          })
+          .setOrigin(0.5),
+      );
+      c.add(
+        this.add
+          .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))
+          .setOrigin(0, 0),
+      );
+      c.add(
+        this.add
+          .text(x + 20, ty + card.thumbH + 56, m.flavor, {
+            ...textStyle(FS_BODY - 2, T.grey, false),
+            wordWrap: { width: card.w - 40 },
+          })
+          .setOrigin(0, 0),
+      );
+      const hit = this.add
+        .rectangle(x + card.w / 2, card.y + card.h / 2, card.w, card.h, 0xffffff, 0.001)
+        .setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => this.set({ mapId: m.id }));
+      c.add(hit);
+    });
+
+    // Difficulty
+    const dw = 470;
+    const dgap = 30;
+    const dleft = (GAME_WIDTH - (dw * 3 + dgap * 2)) / 2;
+    difficulties.forEach((d, i) => {
+      const on = d.id === this.cfg.difficultyId;
+      const x = dleft + i * (dw + dgap);
+      const fill = d.id === 'easy' ? C.green : d.id === 'medium' ? C.cyan : C.red;
+      const shade = d.id === 'easy' ? C.greenDark : d.id === 'medium' ? C.cyanDark : 0xb02f2f;
+      c.add(
+        makeButton(this, {
+          x,
+          y: L.diffY,
+          w: dw,
+          h: L.diffH,
+          fill: on ? fill : C.panelDeep,
+          shade: on ? shade : C.ink,
+          onClick: () => this.set({ difficultyId: d.id }),
+        }),
+      );
+      c.add(
+        this.add.text(x + dw / 2, L.diffY + 28, d.name, textStyle(FS_BIG, T.white)).setOrigin(0.5),
+      );
+      c.add(
+        this.add
+          .text(
+            x + dw / 2,
+            L.diffY + 72,
+            `${d.lives} lives  |  $${d.startCash}  |  Round ${d.finalRound}  |  prices x${d.priceMultiplier}`,
+            textStyle(FS_BODY - 2, on ? T.white : T.grey, false),
+          )
+          .setOrigin(0.5),
+      );
+    });
+
+    // Mode
+    const mw = 280;
+    MODES.forEach((m, i) => {
+      const on = m.id === this.cfg.mode;
+      c.add(
+        makeButton(this, {
+          x: dleft + i * (mw + 20),
+          y: L.modeY,
+          w: mw,
+          h: L.modeH,
+          label: m.label,
+          fontSize: FS_BIG - 4,
+          fill: on ? C.yellow : C.panelDeep,
+          shade: on ? 0xc9a21c : C.ink,
+
+          onClick: () => this.set({ mode: m.id }),
+        }),
+      );
+    });
+    const cur = MODES.find((m) => m.id === this.cfg.mode);
+    c.add(
+      this.add
+        .text(
+          dleft + mw * 2 + 60,
+          L.modeY + L.modeH / 2,
+          cur?.blurb ?? '',
+          textStyle(FS_BODY + 2, T.white, false),
+        )
+        .setOrigin(0, 0.5),
+    );
+
+    // Back / Start
+    c.add(
+      makeButton(this, {
+        x: dleft,
+        y: L.bottomY,
+        w: 240,
+        h: 76,
+        label: 'Back',
+        fontSize: FS_BIG,
+        fill: C.grey,
+        shade: 0x5b6577,
+        onClick: () => this.back(),
+      }),
+    );
+    c.add(
+      makeButton(this, {
+        x: dleft + dw * 3 + dgap * 2 - 360,
+        y: L.bottomY - 6,
+        w: 360,
+        h: 88,
+        label: 'Start',
+        fontSize: 44,
+        fill: C.green,
+        shade: C.greenDark,
+        onClick: () => this.start(),
+      }),
+    );
+  }
+}

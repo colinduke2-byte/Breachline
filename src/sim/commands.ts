@@ -8,7 +8,7 @@
  *   buttons, red placement ghost). It is pure.
  * - Commands are plain JSON so replays and the balance runner can record and re-feed them.
  */
-import type { TargetingMode } from '@data/schemas';
+import type { ModifierKey, TargetingMode } from '@data/schemas';
 
 export type Command =
   | { type: 'placeTower'; towerType: string; x: number; y: number }
@@ -25,7 +25,24 @@ export type Command =
   /** Manual collection on an economy tower: delivers `SIGNAL_COLLECT` to its behaviors. */
   | { type: 'collectTower'; towerId: number }
   /** After a standard-mode win: keep playing past the final round (phase won → build). */
-  | { type: 'continueFreeplay' };
+  | { type: 'continueFreeplay' }
+  /**
+   * G2a (additive), SANDBOX MODE ONLY (`invalidCommand` in any other mode): spawn one unit at
+   * the start of lane `lane` (index into the map's `lanes`) as a round would (`unitSpawned`,
+   * parentId -1; `commandResult.entityId` = the unit id). Same modifier rules as spawn groups
+   * (bosses take only `fortified`, `fortified` only on fortifiable units, `flying` exactly on the
+   * air lane), else `invalidCommand`; the rule mod `forceFortifiedBosses` applies. Any phase but
+   * game over: units only MOVE in the round phase, so one spawned in the build phase waits at
+   * the lane start (towers can still shoot it) until a round runs.
+   */
+  | { type: 'sandboxSpawn'; unitType: string; modifiers: ModifierKey[]; lane: number }
+  /**
+   * G2a (additive), SANDBOX MODE ONLY: in the build phase (`roundInProgress` otherwise), make
+   * `round` (an integer >= 1) the next round `startRound` starts (`state.round` = round - 1).
+   * `noMoreRounds` when that round has no authored def and there is no round generator. Freeplay
+   * scaling follows the round number (sandbox scales like freeplay past the final round).
+   */
+  | { type: 'sandboxSkipToRound'; round: number };
 
 export type CommandType = Command['type'];
 export type CommandOf<T extends CommandType> = Extract<Command, { type: T }>;

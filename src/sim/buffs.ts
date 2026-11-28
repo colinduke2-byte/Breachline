@@ -14,8 +14,13 @@
  *    `scale` multiplying on top). Behaviors never call `buffedDamage` / `buffedPierce`.
  * Stats a tower does not have are simply never read, so a buff on them is skipped.
  *
- * Phase 2 owns the runtime (timed buffs, aura recompute in the tick-order slot); this module is
- * pure and allocation-free so it can run every tick.
+ * Runtime (P2-01, src/sim/world.ts tick step 4, every phase): each tower's active list is rebuilt
+ * every tick in this order: research buffs (match start, source -1), then aura buffs (by source
+ * tower id, then behavior order), then timed buffs (ability `buffTowers`, in application order),
+ * and combined with `combineBuffs` into `TowerSelf.buffs`. Timed buffs count down only in the
+ * round phase (build-phase pause). A buff with `pathMods` (self only) also switches the tower to
+ * a precomputed loadout VARIANT (src/sim/variants.ts) while it applies.
+ * This module is pure and allocation-free so it can run every tick.
  */
 import type { Buff } from '@data/schemas';
 import { MAX_RATE_FACTOR } from './constants';
@@ -67,8 +72,14 @@ function beats(a: ActiveBuff, ia: number, b: ActiveBuff, ib: number): boolean {
  * buff applies (see `beats`); different keys stack. O(n²) over a tower's buffs, no allocation.
  * `active` must be in a deterministic order: the Phase 2 runtime keeps it in APPLICATION order
  * (oldest first; same-tick applications in tick-order), which is also the last tie-break.
+ * `count` (P2-01): use only the first `count` entries (default all), so the runtime can reuse
+ * one preallocated list per tower.
  */
-export function combineBuffs(active: readonly ActiveBuff[], out: TowerBuffs): TowerBuffs {
+export function combineBuffs(
+  active: readonly ActiveBuff[],
+  out: TowerBuffs,
+  count: number = active.length,
+): TowerBuffs {
   out.rangeAdd = 0;
   out.rangeMul = 1;
   out.rateAdd = 0;
@@ -78,10 +89,10 @@ export function combineBuffs(active: readonly ActiveBuff[], out: TowerBuffs): To
   out.pierceAdd = 0;
   out.pierceMul = 1;
   out.grantCamo = false;
-  for (let i = 0; i < active.length; i++) {
+  for (let i = 0; i < count; i++) {
     const a = active[i] as ActiveBuff;
     let wins = true;
-    for (let j = 0; j < active.length && wins; j++) {
+    for (let j = 0; j < count && wins; j++) {
       const b = active[j] as ActiveBuff;
       if (j !== i && b.buff.stackKey === a.buff.stackKey && beats(b, j, a, i)) wins = false;
     }
@@ -98,6 +109,19 @@ export function combineBuffs(active: readonly ActiveBuff[], out: TowerBuffs): To
     if (a.buff.grantCamo) out.grantCamo = true;
   }
   return out;
+}
+
+/**
+ * P2-01: true if entry `i` of `active[0 .. count)` is the one that applies for its stackKey
+ * (the same total order as `combineBuffs`). The runtime uses it for `pathMods` buffs.
+ */
+export function buffWins(active: readonly ActiveBuff[], count: number, i: number): boolean {
+  const a = active[i] as ActiveBuff;
+  for (let j = 0; j < count; j++) {
+    const b = active[j] as ActiveBuff;
+    if (j !== i && b.buff.stackKey === a.buff.stackKey && beats(b, j, a, i)) return false;
+  }
+  return true;
 }
 
 /** Range (px) after buffs, never negative. */

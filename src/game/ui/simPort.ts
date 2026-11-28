@@ -18,13 +18,23 @@
  * The render layer reads the world through `port.world`; it never mutates it (golden rule 3).
  */
 import { tierIndex } from '@data/patch';
-import type { DamageType, TargetingMode, TowerDef, TowerLoadout } from '@data/schemas';
-import type { CommandResult } from '@sim/commands';
+import { bossBelowTable, bossSegments } from '../views/bossBar';
+import type {
+  AbilityDef,
+  DamageType,
+  ModifierKey,
+  TargetingMode,
+  TowerDef,
+  TowerLoadout,
+} from '@data/schemas';
+import { economyCollectable, hasCollectable } from '@sim/behaviors/economy'; // P2-02
+import type { Command, CommandResult } from '@sim/commands';
 import { isUndoSale, priceOf, sellValue } from '@sim/economy';
 import type { SimEventMap } from '@sim/events';
 import type { World } from '@sim/world';
 import type {
   AbilityVM,
+  AimingVM,
   DamageTypeVM,
   PhaseVM,
   SelectedTowerVM,
@@ -80,6 +90,8 @@ export class SimUiPort implements UiPort {
   private lastPopsRefresh = -Infinity;
 
   private placing: string | null = null;
+  /** P2-01: point-targeted ability waiting for its point. */
+  private aim: { towerId: number; abilityId: string } | null = null;
   private selectedId: number | null = null;
   private ghostPos: { x: number; y: number } | null = null;
   private ghostResult: CommandResult | null = null;
@@ -88,6 +100,8 @@ export class SimUiPort implements UiPort {
   private totalPops = 0;
   /** Pop count of the selected tower as last shown (throttled). */
   private shownPops = 0;
+  /** P2-02: collectable cash of the selected tower as last shown. */
+  private shownCollectable = 0;
   // Last-seen soft values (change detection without allocating).
   private seenCash = NaN;
   private seenLives = NaN;
@@ -99,6 +113,11 @@ export class SimUiPort implements UiPort {
   private seenSpeed = -1;
   private seenAuto = false;
   private bossTypes: Uint8Array = new Uint8Array(0);
+  /** P2-22 boss bar: unscaled boss HP inside each type, the fixed bar maximum, root type, dividers. */
+  private bossBelow: Float64Array = new Float64Array(0);
+  private bossMax = 0;
+  private bossRoot = -1;
+  private bossSegs: number[] = [];
 
   constructor(private readonly opts: SimUiPortOptions) {
     this.w = opts.createWorld();
@@ -148,6 +167,13 @@ export class SimUiPort implements UiPort {
       const t = this.w.getTower(this.selectedId);
       if (t && t.state.pops !== this.shownPops) soft = true;
     }
+    // P2-02: pickups / vault growth on the selected economy tower (no event announces them)
+    if (this.selectedId !== null && this.vm.selected?.canCollect) {
+      const t = this.w.getTower(this.selectedId);
+      if (t && economyCollectable(t.loadout, t.state.behaviors).cash !== this.shownCollectable) {
+        soft = true;
+      }
+    }
 
     if (this.hard || (soft && this.clock - this.lastBuild >= this.opts.softRefreshMs)) {
       this.rebuild();
@@ -166,9 +192,18 @@ export class SimUiPort implements UiPort {
     this.ghostResult = null;
   }
 
-  /** The ghost while placing, else null. */
+  /** The ghost while placing (or aiming an ability, P2-01), else null. */
   ghost(): { x: number; y: number } | null {
-    return this.placing ? this.ghostPos : null;
+    return this.placing || this.aim ? this.ghostPos : null;
+  }
+
+  /** P2-01: the ability being aimed (reticle radius for the scene), or null. */
+  get aiming(): { towerId: number; abilityId: string; radius: number } | null {
+    if (!this.aim) return null;
+    const a = this.w
+      .getTower(this.aim.towerId)
+      ?.loadout.abilities.find((x) => x.id === this.aim?.abilityId);
+    return a ? { ...this.aim, radius: aimRadius(a) } : null;
   }
 
   /** The tower being placed, or null. */
@@ -225,6 +260,7 @@ export class SimUiPort implements UiPort {
   }
 
   pendingPlacementValid(): boolean {
+    if (this.aim) return this.ghostPos !== null; // P2-01
     return this.placementResult()?.ok === true;
   }
 
@@ -239,6 +275,7 @@ export class SimUiPort implements UiPort {
     }
     if (!item.affordable) return this.toast(REJECT_TEXT.insufficientCash, 'error');
     this.tap();
+    this.aim = null; // P2-01
     this.placing = defId;
     this.selectedId = null;
     this.ghostResult = null;
@@ -246,6 +283,13 @@ export class SimUiPort implements UiPort {
   }
 
   cancelPlacement(): void {
+    if (this.aim) {
+      // P2-01
+      this.aim = null;
+      this.clearGhost();
+      this.hard = true;
+      return;
+    }
     if (!this.placing) return;
     this.placing = null;
     this.clearGhost();
@@ -253,6 +297,16 @@ export class SimUiPort implements UiPort {
   }
 
   confirmPlacement(): void {
+    if (this.aim) {
+      // P2-01: fire the aimed ability at the ghost
+      if (!this.ghostPos) return this.toast('Tap the map to aim', 'info');
+      const { towerId, abilityId } = this.aim;
+      const { x, y } = this.ghostPos;
+      this.aim = null;
+      this.clearGhost();
+      this.hard = true;
+      return this.useAbility(towerId, abilityId, x, y);
+    }
     if (!this.placing) return;
     if (!this.ghostPos) return this.toast('Tap the map to place', 'info');
     const r = this.placementResult();
@@ -341,11 +395,64 @@ export class SimUiPort implements UiPort {
     this.w.enqueue({ type: 'setAutoStart', enabled: on });
   }
 
-  useAbility(towerId: number, abilityId: string): void {
-    const r = this.w.check({ type: 'useAbility', towerId, abilityId });
+  useAbility(towerId: number, abilityId: string, x?: number, y?: number): void {
+    const pt = x !== undefined && y !== undefined ? { x, y } : {};
+    const r = this.w.check({ type: 'useAbility', towerId, abilityId, ...pt });
     if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
     this.tap();
-    this.w.enqueue({ type: 'useAbility', towerId, abilityId });
+    this.w.enqueue({ type: 'useAbility', towerId, abilityId, ...pt });
+  }
+
+  /** P2-01: pick-a-point mode; rejected early (toast) if the ability can't be used now. */
+  beginAbilityTarget(towerId: number, abilityId: string): void {
+    const r = this.w.check({ type: 'useAbility', towerId, abilityId, x: 0, y: 0 });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.placing = null;
+    this.clearGhost();
+    this.aim = { towerId, abilityId };
+    this.hard = true;
+  }
+
+  /** P2-02 (G1 F6): collect an economy tower's pickups / vault. */
+  collect(towerId: number): void {
+    const r = this.w.check({ type: 'collectTower', towerId });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.w.enqueue({ type: 'collectTower', towerId });
+  }
+
+  /** P2-23: keep playing past the final round after a standard-mode win. */
+  continueFreeplay(): void {
+    const r = this.w.check({ type: 'continueFreeplay' });
+    if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    this.tap();
+    this.w.enqueue({ type: 'continueFreeplay' });
+    this.hard = true;
+  }
+
+  // ── G2a: sandbox commands (game-layer API for src/game/ui/sandbox; not part of UiPort) ──
+
+  /**
+   * Sandbox: spawn one unit (`sandboxSpawn`). Checked first; returns the check result. The unit
+   * appears on the next tick.
+   */
+  sandboxSpawn(unitType: string, modifiers: ModifierKey[], lane: number): CommandResult {
+    const cmd: Command = { type: 'sandboxSpawn', unitType, modifiers: [...modifiers], lane };
+    const r = this.w.check(cmd);
+    if (r.ok) this.w.enqueue(cmd);
+    return r;
+  }
+
+  /** Sandbox: make `round` the next round to start (`sandboxSkipToRound`, build phase). */
+  sandboxSkipToRound(round: number): CommandResult {
+    const cmd: Command = { type: 'sandboxSkipToRound', round };
+    const r = this.w.check(cmd);
+    if (r.ok) {
+      this.w.enqueue(cmd);
+      this.hard = true;
+    }
+    return r;
   }
 
   restart(): void {
@@ -353,6 +460,7 @@ export class SimUiPort implements UiPort {
     this.offWorld = [];
     this.w = this.opts.createWorld();
     this.placing = null;
+    this.aim = null; // P2-01
     this.selectedId = null;
     this.clearGhost();
     this.toasts = [];
@@ -381,6 +489,9 @@ export class SimUiPort implements UiPort {
     const ev = w.events;
     this.bossTypes = new Uint8Array(w.content.units.length);
     w.content.units.forEach((u, i) => (this.bossTypes[i] = u.def.boss ? 1 : 0));
+    this.bossBelow = bossBelowTable(w.content.units);
+    this.bossMax = 0;
+    this.bossRoot = -1;
     const markHard = (): void => {
       this.hard = true;
       this.ghostResult = null;
@@ -480,6 +591,7 @@ export class SimUiPort implements UiPort {
       speed,
       autoStart: s.autoStart,
       placing: this.placing,
+      aiming: this.aimingVM(), // P2-01
       shop: this.shop(),
       selected: this.selected(),
       abilities: this.abilities(),
@@ -487,7 +599,12 @@ export class SimUiPort implements UiPort {
       toasts: this.toasts.map(({ id, text, kind }) => ({ id, text, kind })),
       result:
         phase === 'won' || phase === 'lost'
-          ? { won: phase === 'won', roundReached: s.round, pops: this.totalPops }
+          ? {
+              won: phase === 'won',
+              roundReached: s.round,
+              pops: this.totalPops,
+              canContinueFreeplay: phase === 'won' && this.w.check({ type: 'continueFreeplay' }).ok,
+            }
           : null,
     };
   }
@@ -538,6 +655,8 @@ export class SimUiPort implements UiPort {
     const undo = isUndoSale(st.used, st.placedEpoch, s.epoch, s.phase === 'build');
     this.shownPops = st.pops;
     this.lastPopsRefresh = this.clock;
+    const canCollect = hasCollectable(loadout); // P2-02
+    this.shownCollectable = canCollect ? economyCollectable(loadout, st.behaviors).cash : 0;
     const tiers: [number, number] = [st.tiers[0] as number, st.tiers[1] as number];
     return {
       towerId: st.id,
@@ -554,6 +673,8 @@ export class SimUiPort implements UiPort {
       targeting: st.targeting as TargetingModeVM,
       targetingModes: [...def.targetingModes] as TargetingModeVM[],
       hasTargeting: def.targetingModes.length > 0,
+      canCollect,
+      collectable: this.shownCollectable,
       paths: [
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 0),
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 1),
@@ -614,6 +735,14 @@ export class SimUiPort implements UiPort {
     };
   }
 
+  /** P2-01 */
+  private aimingVM(): AimingVM | null {
+    const a = this.aiming;
+    if (!a) return null;
+    const def = this.w.getTower(a.towerId)?.loadout.abilities.find((x) => x.id === a.abilityId);
+    return { towerId: a.towerId, abilityId: a.abilityId, name: def?.name ?? '', radius: a.radius };
+  }
+
   private abilities(): AbilityVM[] {
     const out: AbilityVM[] = [];
     for (const t of this.w.towerList()) {
@@ -633,17 +762,48 @@ export class SimUiPort implements UiPort {
     return out;
   }
 
+  /**
+   * P2-22: total HP left over every live boss unit and every boss layer inside it (scaled by the
+   * unit's own maxHp / def.hp, so fortified and freeplay scaling are included), against a fixed
+   * maximum (the largest total seen since the boss appeared). `segments` = one divider per boss
+   * generation (bossBar.ts).
+   */
   private boss(): UiViewModel['boss'] {
-    const u = this.w.units;
+    const w = this.w;
+    const u = w.units;
+    const units = w.content.units;
+    let total = 0;
+    let first = -1;
     for (let i = 0; i < u.count; i++) {
       const type = u.type[i] as number;
-      if (this.bossTypes[type] === 1) {
-        const def = this.w.content.units[type]?.def;
-        return { name: def?.name ?? 'Boss', hp: u.hp[i] as number, maxHp: u.maxHp[i] as number };
-      }
+      if (this.bossTypes[type] !== 1) continue;
+      if (first < 0) first = type;
+      const scale = (u.maxHp[i] as number) / Math.max(1, units[type]?.def.hp ?? 1);
+      total += (u.hp[i] as number) + (this.bossBelow[type] as number) * scale;
     }
-    return null;
+    if (first < 0) {
+      this.bossMax = 0;
+      this.bossRoot = -1;
+      return null;
+    }
+    if (this.bossRoot < 0) {
+      this.bossRoot = first;
+      this.bossSegs = bossSegments(units, first);
+    }
+    this.bossMax = Math.max(this.bossMax, total);
+    const name = units[this.bossRoot]?.def.name ?? 'Boss';
+    return { name, hp: total, maxHp: this.bossMax, segments: this.bossSegs };
   }
+}
+
+/** P2-01: reticle radius of a point ability: its first point area, else a line's half width. */
+function aimRadius(a: AbilityDef): number {
+  for (const fx of a.effects) {
+    if ((fx.effect === 'strike' || fx.effect === 'applyStatus') && fx.area.area === 'point')
+      return fx.area.radius;
+    if (fx.effect === 'strike' && fx.area.area === 'line') return fx.area.width / 2;
+  }
+  return 24;
 }
 
 function readiness(t: ReadinessTower, i: number): number {

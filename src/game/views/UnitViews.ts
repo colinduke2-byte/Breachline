@@ -9,16 +9,21 @@
  * per-id history: the sim's `prevX/prevY` columns give the interpolation start.
  *
  * Texture: `content.units[type].def.visualKey`, swapped in place when a layer pops (same id,
- * new type). Camo units are drawn translucent, flying units larger (simple tells for Phase 1).
+ * new type). Modifier tells (P2-22): camo = 50% alpha + dashed ring, regen = pulsing pip, flying =
+ * larger + thrusters + shadow and drawn above ground units, fortified = tint; boss damage stages
+ * and status overlays come from `UnitOverlays`, boss explosions from `BossExplosions`.
  */
 import type Phaser from 'phaser';
-import { MOD_CAMO, MOD_FLYING } from '@sim/masks';
+import { MOD_CAMO, MOD_FLYING, MOD_FORTIFIED } from '@sim/masks';
 import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
+import { BossExplosions } from './BossExplosions';
+import { UnitOverlays, overlayMask } from './UnitOverlays';
+import { STATUS_BIT, VIEWS } from './viewsConfig';
 
 const HALF_PI = Math.PI / 2;
-const CAMO_ALPHA = 0.55;
-const FLYING_SCALE = 1.2;
+const CAMO_ALPHA = VIEWS.overlay.camoAlpha;
+const FLYING_SCALE = VIEWS.overlay.flyingScale;
 
 export class UnitViews {
   private readonly sprites: Phaser.GameObjects.Image[] = [];
@@ -26,12 +31,19 @@ export class UnitViews {
   private spriteId = new Float64Array(64).fill(-1);
   private spriteAngle = new Float64Array(64);
   private spriteMods = new Int32Array(64).fill(-1);
+  private spriteSlow = new Int8Array(64);
   private visible = 0;
   /** Per unit type: texture key and display size. */
   private keys: string[] = [];
   private sizes: number[] = [];
+  private bossType: boolean[] = [];
+  private readonly overlays: UnitOverlays;
+  private readonly explosions: BossExplosions;
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene) {
+    this.overlays = new UnitOverlays(scene);
+    this.explosions = new BossExplosions(scene);
+  }
 
   /** Resolve textures for a (new) world's unit types. */
   setWorld(world: World): void {
@@ -40,9 +52,12 @@ export class UnitViews {
       tex.exists(u.def.visualKey) ? u.def.visualKey : '__MISSING',
     );
     this.sizes = world.content.units.map((u) => u.def.size * FEEL.unitDisplayPerSize);
+    this.bossType = world.content.units.map((u) => u.def.boss);
     this.spriteType.fill(-1);
     this.spriteId.fill(-1);
     this.spriteMods.fill(-1);
+    this.overlays.setWorld(world);
+    this.explosions.setWorld(world);
   }
 
   /** Number of unit sprites drawn last frame (debug overlay). */
@@ -52,13 +67,17 @@ export class UnitViews {
 
   draw(world: World, alpha: number): void {
     const u = world.units;
+    const sm = world.statusMask;
     const n = u.count;
+    const now = this.scene.time.now;
     this.ensure(n);
     for (let i = 0; i < n; i++) {
       const s = this.sprites[i] as Phaser.GameObjects.Image;
       const id = u.id[i] as number;
       const type = u.type[i] as number;
       const mods = u.mods[i] as number;
+      const status = sm[i] ?? 0;
+      const slow = status & STATUS_BIT.slow ? 1 : 0;
       const x = u.x[i] as number;
       const y = u.y[i] as number;
       const px = u.prevX[i] as number;
@@ -72,11 +91,16 @@ export class UnitViews {
         s.setTexture(this.keys[type] ?? '__MISSING');
         this.spriteMods[i] = -1; // force a size refresh
       }
-      if (this.spriteMods[i] !== mods) {
+      if (this.spriteMods[i] !== mods || this.spriteSlow[i] !== slow) {
         this.spriteMods[i] = mods;
+        this.spriteSlow[i] = slow;
         const size = (this.sizes[type] ?? 32) * (mods & MOD_FLYING ? FLYING_SCALE : 1);
         s.setDisplaySize(size, size);
         s.setAlpha(mods & MOD_CAMO ? CAMO_ALPHA : 1);
+        if (mods & MOD_FORTIFIED) {
+          s.setTint(slow ? VIEWS.overlay.slowFortifiedTint : VIEWS.overlay.fortifiedTint);
+        } else if (slow) s.setTint(VIEWS.overlay.slowTint);
+        else s.clearTint();
         s.setDepth(mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units);
       }
       const dx = x - px;
@@ -86,17 +110,41 @@ export class UnitViews {
       s.setRotation(a);
       // Art faces +x; keep it upright when travelling left.
       s.setFlipY(a > HALF_PI || a < -HALF_PI);
-      s.setPosition(px + dx * alpha, py + dy * alpha);
+      const cx = px + dx * alpha;
+      const cy = py + dy * alpha;
+      s.setPosition(cx, cy);
       if (!s.visible) s.setVisible(true);
+      const stage = this.bossType[type]
+        ? this.overlays.stageFor(type, (u.hp[i] as number) / Math.max(1, u.maxHp[i] as number))
+        : -1;
+      const want = overlayMask(mods, status, stage);
+      this.overlays.update(
+        i,
+        type,
+        want,
+        stage,
+        cx,
+        cy,
+        a,
+        a > HALF_PI || a < -HALF_PI,
+        s.displayWidth,
+        s.depth,
+        this.keys[type] ?? '__MISSING',
+        now,
+      );
     }
     for (let i = n; i < this.visible; i++) {
       (this.sprites[i] as Phaser.GameObjects.Image).setVisible(false);
       this.spriteId[i] = -1;
     }
+    this.overlays.hideRange(n, this.visible);
     this.visible = n;
+    this.explosions.update(now);
   }
 
   destroy(): void {
+    this.overlays.destroy();
+    this.explosions.destroy();
     for (const s of this.sprites) s.destroy();
     this.sprites.length = 0;
   }
@@ -108,6 +156,7 @@ export class UnitViews {
       while (cap < n) cap *= 2;
       this.spriteType = growI32(this.spriteType, cap, -1);
       this.spriteMods = growI32(this.spriteMods, cap, -1);
+      this.spriteSlow = growI8(this.spriteSlow, cap);
       this.spriteId = growF64(this.spriteId, cap, -1);
       this.spriteAngle = growF64(this.spriteAngle, cap, 0);
     }
@@ -121,6 +170,12 @@ export class UnitViews {
 
 function growI32(a: Int32Array, cap: number, fill: number): Int32Array<ArrayBuffer> {
   const b = new Int32Array(cap).fill(fill);
+  b.set(a);
+  return b;
+}
+
+function growI8(a: Int8Array, cap: number): Int8Array<ArrayBuffer> {
+  const b = new Int8Array(cap);
   b.set(a);
   return b;
 }

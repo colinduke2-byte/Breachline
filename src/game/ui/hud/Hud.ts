@@ -12,6 +12,8 @@ import type { SelectedTowerVM, TargetingModeVM, UiPort, UiViewModel, UpgradeSlot
 import { SectionTracker, type SectionKey } from './diff';
 import {
   TONE_COLORS,
+  damageTypeLabel,
+  spreadBadgeGap,
   deltaTone,
   formatCash,
   formatCount,
@@ -35,15 +37,26 @@ import {
   PANEL,
   T,
 } from './theme';
-import { makeBadge, makeButton, makeDamageIcon, makeIcon, roundedBox, textStyle } from './widgets';
+import {
+  makeBadge,
+  makeButton,
+  makeDamageTypeIcon,
+  makeIcon,
+  roundedBox,
+  textStyle,
+} from './widgets';
 
 export interface HudOptions {
   /** True on touch devices: shows hotkey-free cards and the placement ✓ / ✕ buttons. */
   touch: boolean;
   /** Game layer callback: where the placement ghost is (logical px), or null. Used for ✓ / ✕. */
   ghostAnchor?: () => { x: number; y: number } | null;
-  /** Pause / settings button stub. */
+  /** Pause / settings button: the scene opens the settings panel. */
   onSettings?: () => void;
+  /** True while a modal (the settings panel) owns input: the HUD hotkeys are ignored. */
+  isBlocked?: () => boolean;
+  /** P2-23: "Menu" button on the result overlay (the scene quits to the main menu). */
+  onMenu?: () => void;
 }
 
 const TARGET_LABEL: Record<TargetingModeVM, string> = {
@@ -65,7 +78,6 @@ const CARD_GAP = 8;
 const CONFIRM_SIZE = 56;
 
 type Container = Phaser.GameObjects.Container;
-type Text = Phaser.GameObjects.Text;
 
 export class Hud {
   private readonly tracker = new SectionTracker();
@@ -103,6 +115,19 @@ export class Hud {
     this.confirmC = mk(0, DEPTH.overlay);
     this.toastsC = mk(0, DEPTH.toast);
     this.resultC = mk(0, DEPTH.result);
+    // HUD roots ignore camera scroll, so the boss-hit shake only moves the play area.
+    for (const c of [
+      this.topC,
+      this.midC,
+      this.bottomC,
+      this.abilitiesC,
+      this.bossC,
+      this.confirmC,
+      this.toastsC,
+      this.resultC,
+    ])
+      c.setScrollFactor(0);
+    this.bg.setScrollFactor(0);
     this.unsubscribe = port.subscribe((vm) => {
       this.vm = vm;
       this.dirty = true;
@@ -155,10 +180,11 @@ export class Hud {
   }
 
   private onKey(ev: KeyboardEvent): void {
+    if (this.opts.isBlocked?.()) return;
     const vm = this.port.getViewModel();
     if (vm.result) return;
     if (ev.key === 'Escape') {
-      if (vm.placing) this.port.cancelPlacement();
+      if (vm.placing || vm.aiming) this.port.cancelPlacement();
       else if (vm.selected) this.port.selectTower(null);
     } else if (ev.key === ' ') {
       this.port.startOrFastForward();
@@ -346,36 +372,57 @@ export class Hud {
           ...textStyle(FS_BODY, T.grey, false),
           wordWrap: { width: INNER_W - 4 },
         })
-        .setMaxLines(3),
+        .setMaxLines(2),
     );
 
-    // damage type + badges
-    const by = MID_Y + 122;
-    const dmg = makeDamageIcon(s, sel.damageType, 30);
-    dmg.setPosition(PAD + 12, by + 17);
-    c.add(dmg);
-    let bx = PAD + 34;
-    for (const [label, on] of [
-      ['Camo', sel.canHitCamo],
-      ['Air', sel.canHitAir],
-      ['Ground', sel.canHitGround],
-    ] as const) {
-      const b = makeBadge(s, label, on, bx, by, 34);
+    // Camo / Air / Ground badges, spread evenly across the panel width
+    const by = MID_Y + 98;
+    const badges = (
+      [
+        ['Camo', sel.canHitCamo],
+        ['Air', sel.canHitAir],
+        ['Ground', sel.canHitGround],
+      ] as const
+    ).map(([label, on]) => makeBadge(s, label, on, 0, by, 34));
+    const gap = spreadBadgeGap(
+      badges.map((b) => b.w),
+      INNER_W,
+    );
+    let bx = PAD;
+    for (const b of badges) {
+      b.obj.setX(bx);
       c.add(b.obj);
-      bx += b.w + 3;
+      bx += b.w + gap;
     }
 
+    // damage-type icon + name (left), pops (right)
+    const ry = MID_Y + 142;
+    const dmg = makeDamageTypeIcon(s, sel.damageType, 30);
+    dmg.setPosition(PAD + 16, ry + 15);
+    c.add(dmg);
     c.add(
-      s.add.text(PAD + 2, by + 42, `Pops: ${formatCount(sel.pops)}`, textStyle(FS_BODY, T.white)),
+      s.add
+        .text(PAD + 38, ry + 15, damageTypeLabel(sel.damageType), textStyle(FS_BODY, T.white))
+        .setOrigin(0, 0.5),
+    );
+    c.add(
+      s.add
+        .text(
+          PANEL.w - PAD - 2,
+          ry + 15,
+          `Pops ${formatCount(sel.pops)}`,
+          textStyle(FS_BODY, T.white),
+        )
+        .setOrigin(1, 0.5),
     );
 
-    let uy = by + 74;
+    let uy = ry + 40;
     if (sel.hasTargeting && sel.targetingModes.length > 0) {
       const next = nextTargetingMode(sel.targetingModes, sel.targeting);
       c.add(
         makeButton(s, {
           x: PAD,
-          y: uy - 4,
+          y: uy,
           w: INNER_W,
           h: 48,
           label: `Target: ${TARGET_LABEL[sel.targeting]}  ▸`,
@@ -384,14 +431,33 @@ export class Hud {
           onClick: () => this.port.setTargeting(sel.towerId, next),
         }),
       );
+      uy += 56;
+    }
+    // P2-02 (G1 F6): economy towers with pickups or a vault
+    if (sel.canCollect) {
+      c.add(
+        makeButton(s, {
+          x: PAD,
+          y: uy - 4,
+          w: INNER_W,
+          h: 48,
+          label: `Collect ${formatCash(sel.collectable)}`,
+          fill: C.cyan,
+          shade: C.cyanDark,
+          onClick: () => this.port.collect(sel.towerId),
+        }),
+      );
       uy += 52;
     }
 
+    // The two next-upgrade cards are stacked, each full width (readable at 22 px).
     const sellY = MID_BOTTOM - 48;
-    const colW = (INNER_W - CARD_GAP) / 2;
+    const top = uy;
+    const bottom = sellY - 6;
+    const cardH = Math.floor((bottom - top - CARD_GAP) / 2);
     for (const slot of sel.paths) {
-      const x = PAD + slot.path * (colW + CARD_GAP);
-      this.renderPath(c, sel, slot, x, uy, colW, sellY - 6 - uy);
+      const y = top + slot.path * (cardH + CARD_GAP);
+      this.renderPath(c, sel, slot, PAD, y, INNER_W, cardH);
     }
 
     c.add(
@@ -408,6 +474,10 @@ export class Hud {
     );
   }
 
+  /**
+   * One upgrade path card (full width): top row = 4 tier pips + the buy button (or lock reason),
+   * then the upgrade name, a flexing description and one line per stat delta.
+   */
   private renderPath(
     c: Container,
     sel: SelectedTowerVM,
@@ -420,113 +490,61 @@ export class Hud {
     const s = this.scene;
     const accent = slot.path === 0 ? C.cyan : C.orange;
     const g = s.add.graphics();
-    // pips
-    pipStates(slot.owned).forEach((on, i) => {
-      const px = x + 14 + i * 29;
-      g.fillStyle(on ? accent : C.panelDeep, 1);
-      g.fillCircle(px, y + 11, 10);
-      g.lineStyle(OUTLINE_W, C.ink, 1);
-      g.strokeCircle(px, y + 11, 10);
-    });
-    const cardY = y + 28;
-    const cardH = h - 28;
-    roundedBox(g, x, cardY, w, cardH, C.panelFill, 12, C.ink);
+    roundedBox(g, x, y, w, h, C.panelFill, 12, C.ink);
     g.lineStyle(2, accent, 1);
-    g.strokeRoundedRect(x + 3, cardY + 3, w - 6, cardH - 6, 10);
+    g.strokeRoundedRect(x + 3, y + 3, w - 6, h - 6, 10);
+    const topH = 44;
+    pipStates(slot.owned).forEach((on, i) => {
+      const px = x + 20 + i * 27;
+      g.fillStyle(on ? accent : C.panelDeep, 1);
+      g.fillCircle(px, y + 8 + topH / 2, 9);
+      g.lineStyle(OUTLINE_W, C.ink, 1);
+      g.strokeCircle(px, y + 8 + topH / 2, 9);
+    });
     c.add(g);
 
     const next = slot.next;
     if (!next) {
       c.add(
         s.add
-          .text(x + w / 2, cardY + cardH / 2, 'MAXED', textStyle(FS_BODY, T.yellow))
-          .setOrigin(0.5),
+          .text(x + w - 14, y + 8 + topH / 2, 'MAXED', textStyle(FS_BODY, T.yellow))
+          .setOrigin(1, 0.5),
       );
       return;
     }
-    const inner = w - 14;
+    const inner = w - 20;
     const reason = lockReasonText(next);
-    const locked = reason !== null;
-    const footerH = 48;
-    const footerY = cardY + cardH - footerH - 6;
-    let cy = cardY + 8;
+    const btnW = 156;
+    const btnX = x + w - btnW - 8;
+    const btnY = y + 8;
 
-    const name = s.add.text(x + 7, cy, next.name, {
-      ...textStyle(FS_BODY, T.white),
-      wordWrap: { width: inner },
-    });
-    name.setMaxLines(2);
-    c.add(name);
-    cy += name.height + 4;
-
-    // deltas are measured first so the description can flex into the remaining space
-    const deltaTexts: Text[] = [];
-    let deltaH = 0;
-    for (const d of next.deltas) {
-      const label = s.add.text(x + 7, 0, d.label, {
-        ...textStyle(FS_BODY, T.grey, false),
-        wordWrap: { width: inner },
-      });
-      label.setMaxLines(1);
-      const val = s.add.text(x + 7, 0, formatDelta(d), {
-        ...textStyle(FS_BODY, TONE_COLORS[deltaTone(d)]),
-        wordWrap: { width: inner },
-      });
-      deltaTexts.push(label, val);
-      deltaH += label.height + val.height + 2;
-    }
-    const descRoom = footerY - 6 - deltaH - cy;
-    const lineH = FS_BODY + 3;
-    const desc = s.add.text(x + 7, cy, next.description, {
-      ...textStyle(FS_BODY, T.white, false),
-      wordWrap: { width: inner },
-    });
-    desc.setMaxLines(Math.max(2, Math.floor(descRoom / lineH)));
-    c.add(desc);
-    let dy = footerY - 4 - deltaH;
-    for (let i = 0; i < deltaTexts.length; i += 2) {
-      const [label, val] = [deltaTexts[i]!, deltaTexts[i + 1]!];
-      label.setY(dy);
-      val.setY(dy + label.height);
-      dy += label.height + val.height + 2;
-      c.add([label, val]);
-    }
-
-    const price = formatCash(next.cost);
-    if (locked) {
+    if (reason !== null) {
       const b = s.add.graphics();
-      roundedBox(b, x + 5, footerY, w - 10, footerH, C.panelDeep, 10);
+      roundedBox(b, btnX, btnY, btnW, topH, C.panelDeep, 10);
       c.add(b);
       c.add(
         s.add
-          .text(x + w / 2, footerY + footerH / 2, reason, {
+          .text(btnX + btnW / 2, btnY + topH / 2, reason, {
             ...textStyle(FS_BODY, T.orange),
             align: 'center',
-            wordWrap: { width: w - 16 },
+            wordWrap: { width: btnW - 10 },
           })
           .setOrigin(0.5)
           .setMaxLines(2),
       );
       // still clickable so the adapter can answer with a toast
-      const hit = s.add.rectangle(
-        x + w / 2,
-        footerY + footerH / 2,
-        w - 10,
-        footerH,
-        0xffffff,
-        0.001,
-      );
+      const hit = s.add.rectangle(btnX + btnW / 2, btnY + topH / 2, btnW, topH, 0xffffff, 0.001);
       hit.setInteractive();
       hit.on('pointerup', () => this.port.upgrade(sel.towerId, slot.path));
       c.add(hit);
     } else {
       c.add(
         makeButton(s, {
-          x: x + 5,
-          y: footerY,
-          w: w - 10,
-          h: footerH,
-          label: price,
+          x: btnX,
+          y: btnY,
+          w: btnW,
+          h: topH,
+          label: formatCash(next.cost),
           fill: C.green,
           shade: C.greenDark,
           textColor: next.affordable ? T.white : T.grey,
@@ -535,6 +553,42 @@ export class Hud {
         }),
       );
     }
+
+    let cy = y + 8 + topH + 4;
+    const name = s.add.text(x + 10, cy, next.name, {
+      ...textStyle(FS_BODY, T.white),
+      wordWrap: { width: inner },
+    });
+    name.setMaxLines(2);
+    c.add(name);
+    cy += name.height + 2;
+
+    // Delta rows (label left, "from → to" right) are laid out from the bottom; the description
+    // flexes into the space between.
+    const rowH = FS_BODY + 4;
+    const deltaH = next.deltas.length * rowH;
+    const bottomY = y + h - 8;
+    let dy = bottomY - deltaH;
+    for (const d of next.deltas) {
+      const val = s.add
+        .text(x + w - 10, dy, formatDelta(d), textStyle(FS_BODY, TONE_COLORS[deltaTone(d)]))
+        .setOrigin(1, 0);
+      const label = s.add.text(x + 10, dy, d.label, {
+        ...textStyle(FS_BODY, T.grey, false),
+        wordWrap: { width: Math.max(60, inner - val.width - 8) },
+      });
+      label.setMaxLines(1);
+      c.add([label, val]);
+      dy += rowH;
+    }
+    const descRoom = bottomY - deltaH - 4 - cy;
+    const lineH = FS_BODY - 2;
+    const desc = s.add.text(x + 10, cy, next.description, {
+      ...textStyle(FS_BODY, T.white, false),
+      wordWrap: { width: inner },
+    });
+    desc.setMaxLines(Math.max(1, Math.floor(descRoom / lineH)));
+    c.add(desc);
   }
 
   // ---------------------------------------------------------------- bottom bar
@@ -616,7 +670,11 @@ export class Hud {
       }
       const hit = s.add.circle(cx, cy, size / 2, 0xffffff, 0.001);
       hit.setInteractive({ useHandCursor: true });
-      hit.on('pointerup', () => this.port.useAbility(a.towerId, a.abilityId));
+      hit.on('pointerup', () =>
+        a.needsPoint // P2-01: pick-a-point mode
+          ? this.port.beginAbilityTarget(a.towerId, a.abilityId)
+          : this.port.useAbility(a.towerId, a.abilityId),
+      );
       c.add(hit);
     });
   }
@@ -636,6 +694,12 @@ export class Hud {
     if (frac > 0) {
       g.fillStyle(C.red, 1);
       g.fillRoundedRect(x + 4, y + 4, Math.max(14, (w - 8) * frac), h - 8, 8);
+    }
+    // P2-22: one divider per boss generation (fractions of the total HP).
+    g.lineStyle(3, C.ink, 1);
+    for (const seg of b.segments ?? []) {
+      const sx = x + 4 + (w - 8) * seg;
+      g.lineBetween(sx, y + 4, sx, y + h - 4);
     }
     g.lineStyle(OUTLINE_W, C.ink, 1);
     g.strokeRoundedRect(x, y, w, h, 12);
@@ -687,7 +751,7 @@ export class Hud {
     const c = this.confirmC;
     c.removeAll(true);
     this.confirmOk = null;
-    if (!vm.placing || !this.opts.touch) return;
+    if (!(vm.placing || vm.aiming) || !this.opts.touch) return; // P2-01: aiming reuses ✓/✕
     const s = this.scene;
     const cancel = makeButton(s, {
       x: -CONFIRM_SIZE - 6,
@@ -750,8 +814,9 @@ export class Hud {
     );
     dim.setInteractive(); // swallows clicks on the play area
     c.add(dim);
+    const cont = r.won && r.canContinueFreeplay === true;
     const w = 520;
-    const h = 360;
+    const h = cont ? 460 : 380;
     const x = PLAY_AREA.w / 2 - w / 2;
     const y = GAME_HEIGHT / 2 - h / 2;
     const g = s.add.graphics();
@@ -791,11 +856,13 @@ export class Hud {
         )
         .setOrigin(0.5),
     );
+    const by = y + h - 92;
+    const half = 238;
     c.add(
       makeButton(s, {
-        x: PLAY_AREA.w / 2 - 140,
-        y: y + h - 104,
-        w: 280,
+        x: PLAY_AREA.w / 2 - half - 6,
+        y: by,
+        w: half,
         h: 68,
         label: 'Restart',
         fontSize: FS_BIG,
@@ -804,6 +871,34 @@ export class Hud {
         onClick: () => this.port.restart(),
       }),
     );
+    c.add(
+      makeButton(s, {
+        x: PLAY_AREA.w / 2 + 6,
+        y: by,
+        w: half,
+        h: 68,
+        label: 'Menu',
+        fontSize: FS_BIG,
+        fill: C.grey,
+        shade: 0x5b6577,
+        onClick: () => this.opts.onMenu?.(),
+      }),
+    );
+    if (cont) {
+      c.add(
+        makeButton(s, {
+          x: PLAY_AREA.w / 2 - half - 6,
+          y: by - 84,
+          w: half * 2 + 12,
+          h: 68,
+          label: 'Continue (Freeplay)',
+          fontSize: FS_BIG,
+          fill: C.green,
+          shade: C.greenDark,
+          onClick: () => this.port.continueFreeplay(),
+        }),
+      );
+    }
   }
 }
 

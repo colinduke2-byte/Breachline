@@ -147,6 +147,8 @@ export const StatusApplicationSchema = z.discriminatedUnion('status', [
   }),
 ]);
 export type StatusApplication = z.infer<typeof StatusApplicationSchema>;
+/** P2-01: the authoring (input) type of a status. */
+export type StatusApplicationInput = z.input<typeof StatusApplicationSchema>;
 export type StatusKind = StatusApplication['status'];
 
 /**
@@ -277,6 +279,16 @@ export const AreaSelectorSchema = z.discriminatedUnion('area', [
   z.object({ area: z.literal('self'), radius: Px }),
   /** The N strongest units in the tower's range, optionally bosses only (Bunker Buster). */
   z.object({ area: z.literal('strongest'), count: NonNegInt.min(1), bossOnly: z.boolean() }),
+  /**
+   * P2-01: a straight line from the source tower, `length` px long and `width` px wide (Overload
+   * Beam). It points at the chosen point when the ability has `targeting: 'point'`, else along
+   * the tower's current aim. Tower/hero abilities only (a support drop has no source tower).
+   */
+  z.object({
+    area: z.literal('line'),
+    width: z.number().positive(),
+    length: z.number().positive(),
+  }),
 ]);
 export type AreaSelector = z.infer<typeof AreaSelectorSchema>;
 
@@ -284,8 +296,11 @@ export type AreaSelector = z.infer<typeof AreaSelectorSchema>;
 // Behaviors (attack/support/economy modules): discriminated by `kind`
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A projectile as fired by any behavior. Pierce = how many units it can hit before expiring. */
-export const ProjectileSpecSchema = z.object({
+/**
+ * The fields every projectile has (the top-level spec AND a sub-munition). Not exported: use
+ * `ProjectileSpecSchema` / `SubProjectileSpecSchema`.
+ */
+const ProjectileFields = {
   speed: z.number().positive(),
   damage: DamageSpecSchema,
   pierce: Int.min(1),
@@ -296,11 +311,15 @@ export const ProjectileSpecSchema = z.object({
   /**
    * Re-aims toward the unit it was fired at every tick (Homing Darts). It stops steering and
    * flies straight on (along its current direction) once it has HIT that unit, so any pierce
-   * left goes into whatever is behind it, or once that unit is gone (destroyed or leaked). It
-   * never retargets.
+   * left goes into whatever is behind it, or once that unit is gone (destroyed or leaked), or
+   * once this projectile can no longer hit it (it popped into a layer immune to the shot, or out
+   * of the tower's domain; G1-delta D1). It never retargets.
    */
   homing: z.boolean().default(false),
-  /** Statuses applied to each unit it hits (status engine: Phase 2). */
+  /**
+   * Statuses applied to each unit it hits directly (src/sim/status.ts; skipped if the hit
+   * destroyed it), and (G2a F2) to every child that hit spawned.
+   */
   onHit: z.array(StatusApplicationSchema).default([]),
   /**
    * Splash on each hit (Missile Battery): the hit unit takes `damage`; up to `pierce` OTHER units
@@ -309,14 +328,89 @@ export const ProjectileSpecSchema = z.object({
    * the direct hit just spawned (the blast sees the units as they were when the shot landed, so
    * splash never pops a second layer of the unit it hit). Damage and pierce buffs apply to
    * splash too.
+   * Fragmentation (Missile B2, "adds kinetic shrapnel so it hurts Void"): put
+   * `bypassImmunity: ['blast']` on the MAIN `damage` (and on `splash.damage` if set). A kinetic
+   * `splash.damage` alone is not enough: the tower targets and hits directly with the main damage,
+   * so it would never pick a Void to land on.
+   * G2a F4.1 `splash.onHit` (Shockwave, "stuns everything in radius"): statuses applied to each
+   * splashed unit that survives the splash damage, and to the children that splash hit spawned.
+   * The DIRECT hit gets the projectile's `onHit`, not these: to stun the impacted unit too, list
+   * the status in both. Upgrades `append` to `behaviors.<id>.projectile.splash.onHit`.
    */
   splash: z
-    .object({ radius: Px, pierce: Int.min(1), damage: DamageSpecSchema.optional() })
+    .object({
+      radius: Px,
+      pierce: Int.min(1),
+      damage: DamageSpecSchema.optional(),
+      onHit: z.array(StatusApplicationSchema).default([]), // G2a F4.1
+    })
     .optional(),
   visualKey: z.string().min(1),
+};
+
+/**
+ * G2a F4.2: a sub-munition projectile (a cluster bomblet, a flak fragment). Every field of a
+ * projectile EXCEPT `onImpact` / `onExpire`: sub-munitions never spawn sub-munitions (one level
+ * deep, so every spec is known and interned at compile time).
+ */
+export const SubProjectileSpecSchema = z.object(ProjectileFields);
+export type SubProjectileSpec = z.infer<typeof SubProjectileSpecSchema>;
+
+/**
+ * G2a F4.2: `count` sub-munitions fanned over `spreadDeg` around the parent's travel direction,
+ * spawned at the parent's position (src/sim/world.ts `spawnSubmunitions`):
+ *   spreadDeg = 360  a full ring, 360/count apart, the first one straight ahead (the default)
+ *   spreadDeg < 360  from -spread/2 to +spread/2 in (count - 1) equal steps (count 1: ahead)
+ * Each child is a normal projectile of the tower that fired the parent (credited to it; the
+ * tower's CURRENT damage/pierce buffs are sampled when the child spawns, neutral if the tower
+ * was sold) and starts with a COPY of the parent's hit list, so it never hits the unit the
+ * parent just hit, or the children that hit split off. `homing` children fly straight (no lock).
+ */
+export const SubmunitionSchema = z.object({
+  count: Int.min(1),
+  spreadDeg: z.number().min(0).max(360).default(360),
+  projectile: SubProjectileSpecSchema,
+});
+export type Submunition = z.infer<typeof SubmunitionSchema>;
+
+/**
+ * A projectile as fired by any behavior. Pierce = how many units it can hit before expiring.
+ * Hitscan (an instant hit on the CHOSEN target at any range, Rail Sniper) is not a projectile:
+ * use a `chain` behavior with `jumps: 0` (src/data/examples/rail-hitscan.ts). A fast projectile
+ * hits whatever it meets FIRST on its line, so Strong/Last targeting would not land on the pick.
+ */
+export const ProjectileSpecSchema = z.object({
+  ...ProjectileFields,
+  /**
+   * G2a F4.2 (Cluster Payload): sub-munitions spawned at EACH direct hit, at the hit unit's
+   * position, after the hit's damage, statuses and splash. See `SubmunitionSchema`.
+   */
+  onImpact: SubmunitionSchema.optional(),
+  /**
+   * G2a F4.2: sub-munitions spawned where the projectile EXPIRES because its `lifetime` ran out
+   * (airburst at max range). Not when its pierce is used up (that is an impact) and not when it
+   * leaves the map.
+   */
+  onExpire: SubmunitionSchema.optional(),
 });
 export type ProjectileSpec = z.infer<typeof ProjectileSpecSchema>;
 export type ProjectileSpecInput = z.input<typeof ProjectileSpecSchema>;
+
+/**
+ * G2a F4.3 (Burst Fire): fire `shots` attacks per `interval` instead of one, `spacing` seconds
+ * apart (rate buffs scale `spacing` like the interval). Shot 1 fires when the interval comes due
+ * (the usual rule-6 timer); shots 2..N follow at `spacing`, each re-picking the tower's target
+ * (no target = the rest of the volley is dropped, nothing is banked). `validateAll` requires
+ * (shots − 1) × spacing < interval at every tier, so a volley always ends before the next one.
+ * On `projectile` each shot is a full `count`/`spreadDeg` fan; on `chain` each shot is a chain.
+ * Upgrades: `set` `behaviors.<id>.volley` to add it, `add` to `volley.shots` (integers: `add`
+ * or `set`, never a fractional `mul`), `mul` on `volley.spacing`.
+ */
+export const VolleySchema = z.object({
+  shots: Int.min(2),
+  spacing: PositiveSeconds,
+});
+export type Volley = z.infer<typeof VolleySchema>;
 
 const BehaviorBase = {
   /** Unique within the tower. Stat paths use it: `behaviors.<id>.…`. `main` by convention. */
@@ -325,7 +419,8 @@ const BehaviorBase = {
 
 /**
  * `projectile`: every `interval` seconds, pick a target with the tower's targeting mode and
- * fire `count` projectiles at it, fanned over `spreadDeg`. (Pulse Turret, Sniper with high speed.)
+ * fire `count` projectiles at it, fanned over `spreadDeg`. (Pulse Turret, Scatter Node, Missile
+ * Battery.) For the Rail Sniper's instant hit use `chain` with `jumps: 0` (hitscan).
  */
 export const ProjectileBehaviorSchema = z.object({
   ...BehaviorBase,
@@ -336,7 +431,221 @@ export const ProjectileBehaviorSchema = z.object({
   /** Overrides the tower's range for this behavior only. */
   range: Px.optional(),
   projectile: ProjectileSpecSchema,
+  /** G2a F4.3: several shots per interval (Burst Fire). See `VolleySchema`. */
+  volley: VolleySchema.optional(),
 });
+
+// ── P2-01 behavior kinds (burst, chain, beam, rampBeam, aura) ───────────────────────────────
+// Every attack kind below picks targets with the TOWER's targeting mode, `targets` domain and
+// camo detection, idles while nothing is in range (rule 6), and runs its damage through the
+// world's pipeline (`ctx.damageUnit`), so damage/pierce buffs, immunities, `bypassImmunity`,
+// `vsBoss`, `vsFlying`, `ignoreFortified` and vulnerable statuses all apply. Statuses in an
+// `onHit` / `statuses` list must be part of the content (they are interned at compile time).
+
+/**
+ * `burst`: every `interval` seconds, while at least one unit is in range, one instant pulse hits
+ * EVERY targetable unit within `range` (the behavior's, else the tower's, after range buffs) of
+ * the tower, in store order, at most `pierce` units (omit = all; pierce buffs apply): `damage`
+ * (optional), then `status` (optional), then each of `statuses`. Cryo Emitter freeze field,
+ * Shockwave-style pulses. Units the damage can't hurt (immune) still get the statuses (each status
+ * checks its own rules, e.g. freeze vs cryo-immune units). Not for Scatter's ring of shards: that
+ * is a `projectile` with `spreadDeg: 360`.
+ * `status` is the MAIN status as its own field because stat paths can't address array elements:
+ * upgrades change it with `behaviors.main.status.duration` (mul/add) or
+ * `behaviors.main.status.bypassImmunity` (set); extra statuses go into `statuses` with `append`.
+ */
+export const BurstBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('burst'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  damage: DamageSpecSchema.optional(),
+  status: StatusApplicationSchema.optional(),
+  statuses: z.array(StatusApplicationSchema).default([]),
+  pierce: Int.min(1).optional(),
+  /** Render key for the pulse ring (`towerFx` event, fx 'burst'). */
+  visualKey: z.string().min(1),
+});
+
+/**
+ * HITSCAN (G2a F4.4): `chain` with `jumps: 0` (and `jumpRadius: 0`) is an instant hit on exactly
+ * the unit the tower's targeting mode picked, at any range: the Rail Sniper base attack
+ * (src/data/examples/rail-hitscan.ts). Pierce buffs add jumps (units hit = buffedPierce(1 +
+ * jumps)), so give a hitscan tower a `jumpRadius` > 0 only if pierce buffs should chain it.
+ *
+ * `chain`: every `interval` seconds hit the tower's target, then jump `jumps` more times. Each
+ * jump goes to the CLOSEST targetable unit within `jumpRadius` of the unit just hit that this
+ * chain has not hit yet (ties: lowest unit id), never to a child the chain itself spawned. Jump
+ * k (0 = first hit) deals `damage` × falloff^k. Units hit per chain = buffedPierce(1 + jumps)
+ * (pierce buffs add jumps). `onHit` statuses go to every unit hit. Arc Coil.
+ */
+export const ChainBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('chain'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  damage: DamageSpecSchema,
+  jumps: NonNegInt,
+  jumpRadius: Px,
+  /** Damage scale per jump (0.8 = each jump deals 80% of the previous one). */
+  falloff: Multiplier.default(1),
+  onHit: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+  /** G2a F4.3: several chains per interval (Rail Sniper hitscan + Burst Fire). See `VolleySchema`. */
+  volley: VolleySchema.optional(),
+});
+
+/**
+ * `beam`: every `interval` seconds, aim at the tower's target and hit every unit whose hitbox the
+ * straight line from the tower along that aim, `length` px long and `width` px wide, touches, in
+ * order along the line (ties: store order), at most `pierce` units (pierce buffs apply). Instant
+ * (no travel time). Rail Conversion, Overload-style lines.
+ */
+export const BeamBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('beam'),
+  interval: PositiveSeconds,
+  /** Targeting range (the beam itself is `length` long). */
+  range: Px.optional(),
+  length: z.number().positive(),
+  width: z.number().positive(),
+  pierce: Int.min(1),
+  damage: DamageSpecSchema,
+  onHit: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `rampBeam` (Laser Lance): `beams` beams, each LOCKED on one unit (no two beams on the same
+ * unit). Every `interval` seconds each locked beam deals `damage` × scale, where
+ *   ramp  = min(1, held / rampTime)        held = seconds on THIS unit id (round time only)
+ *   scale = (1 + (maxScale − 1) × ramp) × (1 + crossBoost × Σ ramp of the OTHER beams)
+ * A beam keeps its lock while the unit is alive, targetable and in range (pops keep the id, so
+ * the lock survives them). When it loses the unit it retargets with the tower's targeting mode
+ * and `held` resets to 0; if the unit was KILLED by this beam, `held` keeps `retainOnKill` × its
+ * value (Refractor). Signal `fill-ramp` (value = seconds): every beam jumps to full ramp and for
+ * `value` seconds the max is multiplied by `overdriveMul` (Solar Lance).
+ */
+export const RampBeamBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('rampBeam'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  damage: DamageSpecSchema,
+  beams: Int.min(1).default(1),
+  rampTime: PositiveSeconds,
+  maxScale: z.number().min(1),
+  retainOnKill: z.number().min(0).max(1).default(0),
+  crossBoost: Multiplier.default(0),
+  overdriveMul: z.number().min(1).default(1),
+  onHit: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `aura`: a permanent buff on every tower the selector picks, recomputed each tick (tick step 4)
+ * while this tower has the behavior. Scope `range` uses this tower's loadout range (upgrades
+ * count, buffs don't), center to center; `self` targets only this tower. Different stackKeys
+ * stack; one per key applies (see `BuffSchema`). `pathMods` are not allowed on aura buffs.
+ * Overcharge Grid (+rate nearby), Command Relay (`grantCamo`), Overwatch (global + `towerIds`),
+ * Commander Rook.
+ */
+export const AuraBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('aura'),
+  selector: TowerSelectorSchema,
+  buff: BuffSchema,
+});
+// ── end P2-01 behavior kinds ─────────────────────────────────────────────────────────────────
+
+// ── P2-02: drone + economy behaviors ────────────────────────────────────────────────────────
+
+/** Most drones one `drone` behavior may own (render keys reserve 16 per behavior). */
+export const MAX_DRONES = 16;
+
+/**
+ * `drone` (Drone Bay): `count` drones that fly around the tower and shoot on their own. Runtime:
+ * src/sim/behaviors/drone.ts; reference content: src/data/examples/drone-bay.ts.
+ * Patrol (`patrol`):
+ *   orbit    a circle of `patrolRadius` around the tower, one lap per `patrolPeriod`; drones are
+ *            spaced evenly around it
+ *   figure8  a figure-eight (lemniscate) of `patrolRadius` half-width, same timing and spacing
+ *   hunt     orbits while idle; when a unit is inside the TOWER's range (from the tower), the
+ *            drones lock onto the tower's best target (targeting mode, `airPriority`) and chase
+ *            it with max `speed` and `turnRate`; they return to their orbit slots when it is
+ *            gone or leaves the tower's range. A chasing drone circles its target within
+ *            about two turning radii (speed / turnRate in rad/s), so keep `range` above that.
+ * A drone flies at most `speed` px/s and turns at most `turnRate` deg/s. Leaving its slot (hunt)
+ * or arriving at it (spawned at the tower), it steers; once it reaches its slot it follows the
+ * patrol path exactly.
+ * Attack: each drone has its own reload (`interval`, rate buffs apply) and fires `projectile`
+ * from its own position at a target within `range` of the DRONE (range buffs apply), chosen with
+ * the tower's targeting mode. `airPriority`: flying targets in range are preferred over ground
+ * ones (Drone Bay is the anti-air tower). Domain, camo and immunities are the tower's, as for
+ * every behavior.
+ * `strafe` (Strafing Run): the signal `strafe` makes every drone hit everything in a line of
+ * `length` px ahead of it (half-width `halfWidth`, at most `pierce` units per drone, store order).
+ */
+export const DroneBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('drone'),
+  count: Int.min(1).max(MAX_DRONES).default(1),
+  patrol: z.enum(['orbit', 'figure8', 'hunt']).default('orbit'),
+  patrolRadius: z.number().positive(),
+  /** Seconds per lap of the patrol path. */
+  patrolPeriod: PositiveSeconds,
+  /** Max flight speed in px/s (steering only; on the patrol path the drone follows the path). */
+  speed: z.number().positive(),
+  /** Max turn rate in degrees per second while steering. */
+  turnRate: z.number().positive(),
+  interval: PositiveSeconds,
+  /** Attack range measured from the drone. */
+  range: Px,
+  airPriority: z.boolean().default(false),
+  projectile: ProjectileSpecSchema,
+  strafe: z
+    .object({ length: Px, halfWidth: Px, damage: DamageSpecSchema, pierce: Int.min(1) })
+    .optional(),
+  /** Drone sprite (atlas frame); the world lists them in `world.droneVisualKeys`. */
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `economy` (Ore Extractor): makes cash during rounds. Runtime: src/sim/behaviors/economy.ts;
+ * reference content: src/data/examples/ore-extractor.ts. All cash amounts are whole dollars.
+ * Payouts: `payouts` per round, one every `interval` seconds of round time (rate buffs apply);
+ * any not yet made when the round ends are made at the round end, so short rounds pay in full.
+ * Placed MID-ROUND (G2a F7): no timed payouts that round; at its end the tower gets the share of
+ * `payouts` and `roundEndBonus` for the fraction of the round it stood (rounded half up).
+ * Nothing accrues in the build phase (behavior rule 7).
+ * Each payout of `amount` goes:
+ *   - into the vault, if `vault` is set (capped at `vault.capacity`; any excess is lost);
+ *   - else straight to the player (`delivery: 'auto'`, Auto-Collect);
+ *   - else to an ore PICKUP at the tower (`delivery: 'pickup'`) that waits until the player
+ *     collects (the `collectTower` command, `SIGNAL_COLLECT`). Pickups never expire.
+ * Round end, after the payouts: `roundEndBonus` is paid directly, then the vault earns
+ * `floor(stored × vault.interest)` (capped at capacity).
+ * Collect pays every pickup and the whole vault. Signal `withdraw` (Central Reserve, via a
+ * `signalBehavior` ability) pays the vault × (1 + `vault.withdrawBonus`), rounded down.
+ * Selling the tower collects first, so nothing stored is lost.
+ */
+export const EconomyBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('economy'),
+  amount: Int.min(1),
+  payouts: Int.min(1),
+  interval: PositiveSeconds,
+  delivery: z.enum(['auto', 'pickup']).default('pickup'),
+  roundEndBonus: NonNegInt.default(0),
+  vault: z
+    .object({
+      capacity: Int.min(1),
+      interest: z.number().min(0).max(1),
+      withdrawBonus: z.number().nonnegative().default(0),
+    })
+    .optional(),
+});
+// ── end P2-02 ───────────────────────────────────────────────────────────────────────────────
 
 /**
  * All behavior kinds. To add a kind (Wave 2.0):
@@ -344,10 +653,18 @@ export const ProjectileBehaviorSchema = z.object({
  *  2. implement `BehaviorModule<'xxx'>` in `src/sim/behaviors/xxx.ts`, register it in
  *     `src/sim/behaviors/index.ts`;
  *  3. add a reference example in `src/data/examples/` and tests in `tests/sim/`.
- * Planned kinds: burst, chain, aoe, freeze, beam (line pierce), rampBeam (Laser Lance),
- * drone, aura, economy.
+ * Kinds: projectile; P2-01: burst, chain, beam, rampBeam, aura; P2-02: drone, economy.
  */
-export const BehaviorDefSchema = z.discriminatedUnion('kind', [ProjectileBehaviorSchema]);
+export const BehaviorDefSchema = z.discriminatedUnion('kind', [
+  ProjectileBehaviorSchema,
+  BurstBehaviorSchema, // P2-01
+  ChainBehaviorSchema, // P2-01
+  BeamBehaviorSchema, // P2-01
+  RampBeamBehaviorSchema, // P2-01
+  AuraBehaviorSchema, // P2-01
+  DroneBehaviorSchema, // P2-02
+  EconomyBehaviorSchema, // P2-02
+]);
 export type BehaviorDef = z.infer<typeof BehaviorDefSchema>;
 export type BehaviorDefInput = z.input<typeof BehaviorDefSchema>;
 export type BehaviorKind = BehaviorDef['kind'];
@@ -604,7 +921,8 @@ export type UnitDefInput = z.input<typeof UnitDefSchema>;
 
 /**
  * Lane selector for a spawn group.
- * - `auto`: flying units take the air lane; ground units round-robin across the map's ground lanes.
+ * - `auto`: flying units take the air lane; ground units alternate across the map's ground lanes
+ *   per the map's `laneAlternation` (P2-02: per unit, or per spawn group).
  * - `ground-N`: a specific ground lane (taken modulo the map's ground lane count).
  * - `air`: only legal together with the `flying` modifier.
  */
@@ -663,6 +981,15 @@ export const MapDefSchema = z.object({
   /** Only towers with `allowPadZones` may be placed inside these. */
   padZones: z.array(PolygonSchema).default([]),
   backgroundKey: z.string().min(1),
+  /**
+   * P2-02. How `lane: 'auto'` ground spawns alternate on a map with several ground lanes
+   * (src/sim/rounds.ts `groundLaneFor`):
+   *   unit   every auto ground spawn takes the next ground lane (a match-wide round-robin)
+   *   group  every unit of a group takes the same lane; group g of round r takes ground lane
+   *          (r - 1 + g) mod n, so groups alternate within a round and the pattern shifts each round
+   * Irrelevant with one ground lane. Flying units always take the air lane.
+   */
+  laneAlternation: z.enum(['unit', 'group']).default('unit'),
 });
 export type MapDef = z.infer<typeof MapDefSchema>;
 export type MapDefInput = z.input<typeof MapDefSchema>;
@@ -795,9 +1122,44 @@ export const GameRulesSchema = z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),
     popIncomeMul: Multiplier,
+    /**
+     * P2-02. In freeplay, round r past the difficulty's `finalRound` (k = r - finalRound) spawns
+     * units with speed × (1 + speedScalePerRound × k), and layers with MORE THAN 1 HP (shells,
+     * bosses) with HP × (1 + hpScalePerRound × k), rounded half up, never below the authored HP
+     * (G2a F3). 1-HP layers never scale (no doubling cliff). Pop income past
+     * `popIncomeDropRound` is `cashPerLayer × popIncomeMul` per pop, paid in WHOLE dollars
+     * through a carry (`WorldState.popCarry`): with 0.5, every second pop pays $1. Sandbox mode
+     * scales like freeplay past the final round (`sandboxSkipToRound`).
+     */
     hpScalePerRound: z.number().nonnegative(),
     speedScalePerRound: z.number().nonnegative(),
   }),
+  /** P2-02. Freeplay round generator (src/data/roundgen.ts). Required by `createRoundGenerator`. */
+  roundgen: z
+    .object({
+      /** RBE budget of round r = rbeBase + rbePerRound × r + rbePerRound2 × r². */
+      rbeBase: z.number().nonnegative(),
+      rbePerRound: z.number().nonnegative(),
+      rbePerRound2: z.number().nonnegative(),
+      /** Spawn groups per round: uniform in [groupsMin, groupsMax]. */
+      groupsMin: Int.min(1),
+      groupsMax: Int.min(1),
+      /** A group picks uniformly among the `choices` heaviest unit types that fit its budget. */
+      choices: Int.min(1),
+      /** Most units in one group (a group never exceeds its budget share by more than one unit). */
+      maxCount: Int.min(1),
+      /** Seconds each group spawns over: min(durationMax, durationBase + durationPerRound × r). */
+      durationBase: PositiveSeconds,
+      durationPerRound: Seconds,
+      durationMax: PositiveSeconds,
+      /** Per-group modifier chances (non-boss units for camo/regen/flying; fortifiable for fortified). */
+      camoChance: z.number().min(0).max(1),
+      regenChance: z.number().min(0).max(1),
+      flyingChance: z.number().min(0).max(1),
+      fortifiedChance: z.number().min(0).max(1),
+    })
+    .refine((g) => g.groupsMin <= g.groupsMax, 'groupsMin must be <= groupsMax')
+    .optional(),
 });
 export type GameRules = z.infer<typeof GameRulesSchema>;
 

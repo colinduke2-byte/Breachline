@@ -2,18 +2,28 @@ import Phaser from 'phaser';
 import { standardContent } from '@data/standard';
 import { DT } from '@sim/constants';
 import { createWorld, type World } from '@sim/world';
-import { AudioManager, attachSimAudio } from '@audio/index';
+import { attachSimAudio, pickMusicMode, sharedAudio, type AudioManager } from '@audio/index';
+import { SettingsStore, type Settings } from '@meta/settings';
 import { DEPTHS, FEEL, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
 import { FixedStepper } from '../loop/stepper';
-import { buildMatchContent } from '../matchContent';
+import {
+  buildMatchContent,
+  matchConfigFromParams,
+  worldConfigFor,
+  type MatchConfig,
+} from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
 import { installRotateOverlay } from '../ui/rotateOverlay';
+import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
+import { DroneViews } from '../views/DroneView';
 import { Effects } from '../views/Effects';
+import { TowerFx } from '../views/TowerFx';
 import { GhostView } from '../views/GhostView';
+import { PickupViews } from '../views/PickupViews';
 import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
@@ -45,12 +55,16 @@ export class GameScene extends Phaser.Scene {
   private hud!: Hud;
   private units!: UnitViews;
   private projectiles!: ProjectileViews;
+  private drones!: DroneViews;
+  private pickups!: PickupViews;
   private towers!: TowerViews;
   private ghost!: GhostView;
   private effects!: Effects;
+  private towerFx!: TowerFx;
   private overlay!: FrameOverlay;
   private audio!: AudioManager;
-  private pausedText!: Phaser.GameObjects.Text;
+  private settings!: SettingsStore;
+  private settingsPanel!: SettingsPanel;
   private readonly stepper = new FixedStepper({
     stepMs: DT * 1000,
     maxFrameMs: FEEL.maxFrameMs,
@@ -64,8 +78,15 @@ export class GameScene extends Phaser.Scene {
   private portraitPaused = false;
   private cleanup: (() => void)[] = [];
 
+  /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
+  private matchConfig: MatchConfig | null = null;
+
   constructor() {
     super('Game');
+  }
+
+  init(data?: { config?: MatchConfig }): void {
+    this.matchConfig = data?.config ?? null;
   }
 
   create(): void {
@@ -78,23 +99,21 @@ export class GameScene extends Phaser.Scene {
     let seed = Number(params.get('seed') ?? NaN);
     if (!Number.isFinite(seed)) seed = Math.floor(Math.random() * 0x7fffffff);
 
+    const config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
     const content = buildMatchContent(standardContent, {
       finalRound: MATCH.finalRound,
       stressUnits: stress,
     });
 
-    this.audio = new AudioManager();
-    this.audio.attachUnlock();
+    this.settings = new SettingsStore();
+    this.audio = sharedAudio();
+    this.audio.setMusicVolume(this.settings.get().musicVolume);
+    this.audio.setSfxVolume(this.settings.get().sfxVolume);
 
     this.port = new SimUiPort({
       createWorld: () =>
         createWorld(
-          {
-            content,
-            mapId: MATCH.mapId,
-            difficultyId: MATCH.difficultyId,
-            ...(MATCH.unlockAll ? {} : { unlocks: { unlockAll: false } }),
-          },
+          worldConfigFor(content, config, MATCH.unlockAll ? {} : { unlocks: { unlockAll: false } }),
           seed++ >>> 0,
         ),
       toastMs: FEEL.toastMs,
@@ -121,7 +140,10 @@ export class GameScene extends Phaser.Scene {
     this.towers = new TowerViews(this);
     this.units = new UnitViews(this);
     this.projectiles = new ProjectileViews(this);
-    this.effects = new Effects(this, false);
+    this.drones = new DroneViews(this);
+    this.pickups = new PickupViews(this, (id) => this.port.collect(id));
+    this.effects = new Effects(this, this.settings.get().graphics === 'low');
+    this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
 
     let offAudio: (() => void) | null = null;
@@ -129,7 +151,14 @@ export class GameScene extends Phaser.Scene {
     this.cleanup.push(
       this.port.onWorld((w) => {
         offAudio?.();
-        offAudio = attachSimAudio(w.events, this.audio);
+        const bossTypes = new Set<string>();
+        for (const u of w.content.units) if (u.def.boss) bossTypes.add(u.def.id);
+        this.audio.setMusicMode(pickMusicMode('game', false));
+        offAudio = attachSimAudio(w.events, this.audio, {
+          isBossType: (t) => bossTypes.has(t),
+          onBossChange: (alive) => this.audio.setMusicMode(pickMusicMode('game', alive)),
+          towerTypeOf: (id) => w.getTower(id)?.state.type,
+        });
         for (const off of offTowers) off();
         const dirty = (): void => this.towers.markDirty();
         offTowers = [
@@ -140,8 +169,13 @@ export class GameScene extends Phaser.Scene {
         this.towers.reset();
         this.units.setWorld(w);
         this.projectiles.setWorld(w);
+        this.drones.setWorld(w);
+        this.pickups.setWorld();
         this.effects.setWorld(w);
+        this.towerFx.setWorld(w);
         this.stepper.reset();
+        // The auto-start default applies to every new match (also after Restart).
+        if (this.settings.get().autoStart) this.port.setAutoStart(true);
       }),
       () => {
         offAudio?.();
@@ -149,24 +183,24 @@ export class GameScene extends Phaser.Scene {
       },
     );
 
+    this.settingsPanel = new SettingsPanel(this, {
+      store: this.settings,
+      onResume: () => this.closeSettings(),
+      onRestart: () => {
+        this.port.restart();
+        this.closeSettings();
+      },
+      onQuit: () => this.scene.start('Menu'),
+    });
     this.hud = new Hud(this, this.port, {
       touch: this.touch,
       ghostAnchor: () => this.confirmAnchorPoint(),
-      onSettings: () => this.togglePause(),
+      onSettings: () => this.toggleSettings(),
+      isBlocked: () => this.settingsPanel.isOpen,
+      onMenu: () => this.scene.start('Menu'),
     });
-
-    this.pausedText = this.add
-      .text(PLAY_AREA.w / 2, GAME_HEIGHT / 2, 'PAUSED', {
-        fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif',
-        fontSize: '96px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#0b1020',
-        strokeThickness: 10,
-      })
-      .setOrigin(0.5)
-      .setDepth(DEPTHS.ghost + 10)
-      .setVisible(false);
+    if (config.mode === 'sandbox') this.scene.launch('Sandbox', { port: this.port });
+    this.cleanup.push(this.settings.subscribe((st, changed) => this.applySettings(st, changed)));
 
     this.overlay = new FrameOverlay(this, params.get('debug') === '1');
     this.installInput();
@@ -204,6 +238,7 @@ export class GameScene extends Phaser.Scene {
   override update(time: number, delta: number): void {
     const world = this.port.world;
     this.effects.update(time);
+    this.towerFx.update(time);
 
     const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || world.isOver;
     if (!paused) {
@@ -223,10 +258,13 @@ export class GameScene extends Phaser.Scene {
     this.towers.draw(world, delta, this.port.selectedTowerId);
     this.units.draw(world, alpha);
     this.projectiles.draw(world, alpha);
+    this.drones.draw(world, alpha);
+    this.pickups.draw(world, time);
     const g = this.port.ghost();
-    this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
+    const aim = this.port.aiming; // P2-01: point-ability reticle
+    if (aim) this.ghost.drawAim(g, aim.radius);
+    else this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
 
-    this.pausedText.setVisible(this.userPaused && !world.isOver);
     this.overlay.setExtra(
       `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
     );
@@ -241,7 +279,7 @@ export class GameScene extends Phaser.Scene {
       p.x >= PLAY_AREA.x && p.x < PLAY_AREA.x + PLAY_AREA.w && p.y >= 0 && p.y < GAME_HEIGHT;
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!this.port.placingDef) return;
+      if (!this.port.placingDef && !this.port.aiming) return; // P2-01: aiming moves the ghost too
       if (p.wasTouch && this.touch) {
         // Touch: the ghost only follows a finger that started on the map.
         if (!this.dragging) return;
@@ -261,11 +299,11 @@ export class GameScene extends Phaser.Scene {
         const vm = this.port.getViewModel();
         if (vm.result) return;
         if (p.rightButtonDown()) {
-          if (vm.placing) this.port.cancelPlacement();
+          if (vm.placing || vm.aiming) this.port.cancelPlacement();
           else this.port.selectTower(null);
           return;
         }
-        if (vm.placing) {
+        if (vm.placing || vm.aiming) {
           const offset = p.wasTouch && this.touch;
           const gp = ghostFromPointer(p.x, p.y, offset, FEEL.touchGhostOffset, PLAY_AREA);
           this.port.setGhost(gp.x, gp.y);
@@ -299,6 +337,11 @@ export class GameScene extends Phaser.Scene {
         this.overlay.toggle();
         return;
       }
+      if (ev.key === 'Escape' && this.settingsPanel.isOpen) {
+        this.closeSettings();
+        return;
+      }
+      if (this.settingsPanel.isOpen && ev.key !== 'p' && ev.key !== 'P') return;
       if (this.port.getViewModel().result) return;
       const sel = this.port.selectedTowerId;
       if (ev.key === 'Tab') {
@@ -307,7 +350,7 @@ export class GameScene extends Phaser.Scene {
       } else if ((ev.key === ',' || ev.key === '.') && sel !== null) {
         this.port.upgrade(sel, ev.key === ',' ? 0 : 1);
       } else if (ev.key === 'p' || ev.key === 'P') {
-        this.togglePause();
+        this.toggleSettings();
       }
     };
     this.input.keyboard?.on('keydown', onKey);
@@ -323,10 +366,34 @@ export class GameScene extends Phaser.Scene {
 
   // ── pauses ─────────────────────────────────────────────────────────────────────────────
 
-  private togglePause(): void {
+  /** The pause button and `P`: pause the sim and show the settings panel (or resume). */
+  private toggleSettings(): void {
+    if (this.settingsPanel.isOpen) this.closeSettings();
+    else this.openSettings();
+  }
+
+  private openSettings(): void {
     if (this.port.world.isOver) return;
-    this.userPaused = !this.userPaused;
+    this.userPaused = true;
     this.stepper.reset();
+    this.settingsPanel.open();
+  }
+
+  private closeSettings(): void {
+    this.settingsPanel.close();
+    this.userPaused = false;
+    this.stepper.reset();
+  }
+
+  /** Push changed settings into audio, effects and the match. */
+  private applySettings(st: Readonly<Settings>, changed: readonly (keyof Settings)[]): void {
+    if (changed.includes('musicVolume')) this.audio.setMusicVolume(st.musicVolume);
+    if (changed.includes('sfxVolume')) this.audio.setSfxVolume(st.sfxVolume);
+    if (changed.includes('graphics')) {
+      this.effects.setReducedEffects(st.graphics === 'low');
+      this.towerFx.setReducedEffects(st.graphics === 'low');
+    }
+    if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }
 
   private installPauses(): void {
@@ -346,12 +413,17 @@ export class GameScene extends Phaser.Scene {
   private shutdown(): void {
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
+    this.scene.stop('Sandbox');
     this.hud.destroy();
+    this.settingsPanel.destroy();
     this.units.destroy();
     this.projectiles.destroy();
+    this.drones.destroy();
+    this.pickups.destroy();
     this.towers.destroy();
     this.ghost.destroy();
     this.effects.destroy();
+    this.towerFx.destroy();
     this.overlay.destroy();
   }
 }

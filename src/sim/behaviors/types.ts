@@ -60,9 +60,9 @@
  * ── Damage pipeline (owned by the world; src/sim/world.ts `hitUnit`) ───────────────────────
  *  `ctx.damageUnit` / projectile hits apply, in order:
  *   1. amount = buffedDamage(damage.amount, self.buffs) × scale (projectiles: the amount sampled
- *      at fire time); + vulnerable bonusDamage (Phase 2)
- *   2. per LAYER: immunity check (the layer's immunities minus `bypassImmunity`, minus
- *      `vulnerable.removeImmunity` in Phase 2): an immune layer takes nothing and stops the hit;
+ *      at fire time); + the unit's vulnerable bonusDamage (P2-01: once per hit, all sources)
+ *   2. per LAYER: immunity check (the layer's immunities minus `bypassImmunity`, minus the
+ *      unit's `vulnerable.removeImmunity`): an immune layer takes nothing and stops the hit;
  *      × vsBoss (boss layers) × vsFlying (flying units); × 2 on a fortified layer when
  *      `ignoreFortified` (its HP was doubled at spawn)
  *   3. if the result >= the layer's HP the layer POPS: cash (`rules.cashPerLayer`, aggregated),
@@ -95,6 +95,12 @@ import type { UnitView } from '../units';
 
 /** Signal delivered by the `collectTower` command (manual collection on economy towers). */
 export const SIGNAL_COLLECT = 'collect';
+
+/** P2-01: `rampBeam` signal (Solar Lance): full ramp now; `value` = seconds of overdrive. */
+export const SIGNAL_FILL_RAMP = 'fill-ramp';
+
+/** P2-01: visual kinds of the `towerFx` event (see `BehaviorContext.fx`). */
+export type TowerFxKind = 'burst' | 'chain' | 'beam' | 'ramp';
 
 /**
  * Index of a unit in the unit store. Valid for the WHOLE current tick, even across kills
@@ -154,6 +160,10 @@ export interface BehaviorContext {
    * first = least distance left to the Core; last = most; strong = most RBE left (tie → first);
    * close = nearest to (x, y). Remaining ties break by lowest unitId. Range is measured to the
    * unit's edge (range + unit size).
+   * P2-01 (optional, additive): units whose id is in `exclude[0 .. excludeCount)` are skipped
+   * (multi-beam: the other beams' targets; chain: units already hit), and so is every unit with
+   * id >= `idBelow` when it is given (chain: the children the chain itself spawned; read
+   * `ctx.nextUnitId` before the first hit).
    */
   findTarget(
     self: TowerSelf,
@@ -162,7 +172,87 @@ export interface BehaviorContext {
     range: number,
     mode: TargetingMode,
     damage: DamageSpec | null,
+    exclude?: Int32Array | null,
+    excludeCount?: number,
+    idBelow?: number,
   ): UnitRef;
+
+  // ── P2-01 additions ────────────────────────────────────────────────────────────────────────
+
+  /**
+   * The id the next spawned unit will get. Every unit with an id >= the value you read was
+   * spawned after you read it (by your own hits, e.g. extra children). Pass it as `idBelow`.
+   */
+  readonly nextUnitId: number;
+
+  /**
+   * True if the unit at `ref` is alive and `findTarget` could pick it: domain, camo, immunity
+   * (when `damage` is given) and within `range` of (x, y) measured to its edge. Lock-on behaviors
+   * use it to decide whether to keep a lock.
+   */
+  isTargetable(
+    self: TowerSelf,
+    ref: UnitRef,
+    x: number,
+    y: number,
+    range: number,
+    damage: DamageSpec | null,
+  ): boolean;
+
+  /**
+   * Every targetable unit whose hitbox the segment from (x, y) along (dirX, dirY) (normalized),
+   * `length` px long, touches with half-width `width / 2` (distance to the segment <= width/2 +
+   * unit size), written into `out` ORDERED ALONG THE LINE (nearest first; ties: store order).
+   * Same filters as `queryRadius` (domain, camo, immunity when `damage` is given). Returns how
+   * many were written (truncated to `out.length`).
+   */
+  queryLine(
+    self: TowerSelf,
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    length: number,
+    width: number,
+    damage: DamageSpec | null,
+    out: Int32Array,
+  ): number;
+
+  /**
+   * `pierce` after the tower's pierce buffs (rounded half up, minimum 1). The world owns the
+   * pierce buff (rule 2); instant multi-hit behaviors (beam pierce, chain length, burst cap) ask
+   * for it here instead of calling `buffedPierce` themselves.
+   */
+  buffedPierce(self: TowerSelf, pierce: number): number;
+
+  /**
+   * Visual-only: emit a `towerFx` event (lightning segment, beam, pulse ring). Never affects
+   * the sim and does not mark the tower used. Payload meaning per `fx`:
+   *   'burst'  (x0, y0) = centre, value = radius
+   *   'chain'  one segment (x0, y0) → (x1, y1) per jump, value = jump index (0 = from the tower),
+   *            unitId = the unit hit
+   *   'beam'   the line (x0, y0) → (x1, y1), value = width
+   *   'ramp'   once per tick per locked beam: tower → unit, value = ramp 0..1, unitId = target
+   */
+  fx(
+    self: TowerSelf,
+    behaviorId: string,
+    fx: TowerFxKind,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    value: number,
+    unitId: number,
+  ): void;
+  // ── end P2-01 additions ────────────────────────────────────────────────────────────────────
+
+  /**
+   * G2a (additive): seconds of round time of the current round (ticks since `roundStarted` ×
+   * dt). In the build phase, and inside `onRoundEnd`, it is the length of the round that just
+   * ended; 0 before the first round. Ore Extractor pro-rata (F7) reads it.
+   */
+  readonly roundTime: number;
 
   /**
    * All targetable live units within `radius` of (x, y), written into `out` in STORE ORDER
@@ -226,9 +316,11 @@ export interface BehaviorContext {
   damageUnit(self: TowerSelf, ref: UnitRef, damage: DamageSpec, scale: number): number;
 
   /**
-   * Apply a status (freeze, slow, stun, burn, vulnerable) with the stacking rule. Phase 1: the
-   * status engine is Phase 2, so this marks the tower used and otherwise does nothing (it never
-   * throws, so content with `onHit` statuses already plays).
+   * Apply a status (freeze, slow, stun, burn, vulnerable) with the stacking rule
+   * (src/sim/status.ts has the full runtime semantics). `status` must be an object from the
+   * tower's def (the world interns every status in the content at compile time; any other
+   * object throws, like `fireProjectile`). Burn damage takes the tower's damage buffs NOW.
+   * No-op on a dead unit or one the status doesn't apply to. Marks the tower used.
    */
   applyStatus(self: TowerSelf, ref: UnitRef, status: StatusApplication): void;
 

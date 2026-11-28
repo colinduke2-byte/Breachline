@@ -1,0 +1,86 @@
+/** Presentation constants for the P2-31 tower FX (towerFx events, ability strikes). Not balance. */
+export type AbilityFxPart =
+  | { kind: 'column'; ms: number; width: number; color: number }
+  | { kind: 'ring'; ms: number; radius: number; color: number }
+  | { kind: 'flash'; ms: number; color: number; alpha: number }
+  | { kind: 'frost'; ms: number; color: number; alpha: number };
+
+export const TOWER_FX = {
+  /** Effect slots (ring buffer: the oldest is recycled when full). */
+  pool: 128,
+  depth: 41,
+  /** Chain lightning: life of one segment, delay per jump index, jag amplitude (px) and counts. */
+  chain: {
+    ms: 120,
+    staggerMs: 28,
+    thickness: 14,
+    jagPx: 9,
+    segments: 5,
+    segmentsReduced: 2,
+    /** The jag pattern re-rolls this often (ms) so the bolt flickers. */
+    flickerMs: 40,
+    color: 0xb9f3ff,
+  },
+  /**
+   * Hitscan tracer: a `chain` event whose behavior `visualKey` is in `keys` (the Rail Sniper's
+   * `proj-sniper`) draws a straight streak instead of lightning.
+   */
+  tracer: {
+    keys: ['proj-sniper'],
+    ms: 150,
+    thickness: 9,
+    glowScale: 2.6,
+    glowAlpha: 0.4,
+    color: 0xfff1c4,
+  },
+  /** Instant beam (rail): life, extra thickness over the sim `width`, colour. */
+  beam: {
+    ms: 170,
+    minThickness: 6,
+    widthScale: 0.6,
+    color: 0xffffff,
+    glowScale: 2.4,
+    glowAlpha: 0.45,
+  },
+  /** Burst / freeze pulse: life, start fraction of the final radius, colour. */
+  burst: { ms: 380, startFrac: 0.15, alpha: 0.9, color: 0xffffff },
+  /** Continuous (ramp) beam: thickness at ramp 0 and 1, glow, how long it lingers after the last event. */
+  ramp: {
+    graceMs: 110,
+    thicknessMin: 8,
+    thicknessMax: 30,
+    glowScale: 2.6,
+    glowAlphaMin: 0.25,
+    glowAlphaMax: 0.8,
+    color: 0xffd9a0,
+    glowColor: 0xff9a3c,
+  },
+  /** Ability strikes by ability id (ids from src/data/towers/*.ts; non-point abilities fire at the tower). */
+  abilities: {
+    orbital: [
+      { kind: 'column', ms: 520, width: 90, color: 0xffb04a },
+      { kind: 'ring', ms: 520, radius: 80, color: 0xff8a2a },
+    ],
+    bunker: [
+      { kind: 'column', ms: 420, width: 46, color: 0xff6a3a },
+      { kind: 'ring', ms: 480, radius: 70, color: 0xffa05a },
+    ],
+    maelstrom: [
+      { kind: 'ring', ms: 600, radius: 150, color: 0xd6e2ff },
+      { kind: 'ring', ms: 800, radius: 90, color: 0x9fb4ff },
+    ],
+    solar: [
+      { kind: 'ring', ms: 560, radius: 130, color: 0xffe9a0 },
+      { kind: 'ring', ms: 360, radius: 70, color: 0xffffff },
+    ],
+    strafe: [{ kind: 'ring', ms: 640, radius: 180, color: 0xff9a5a }],
+    tempest: [{ kind: 'flash', ms: 260, color: 0xf2fbff, alpha: 0.7 }],
+    'absolute-zero': [
+      { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
+      { kind: 'ring', ms: 800, radius: 900, color: 0xbfeaff },
+    ],
+  } as Readonly<Record<string, readonly AbilityFxPart[]>>,
+  columnHeight: 900,
+  /** Graphics Low: screen frost alpha multiplier (flashes are skipped entirely). */
+  reducedFrostScale: 0.5,
+} as const;

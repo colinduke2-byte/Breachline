@@ -20,6 +20,7 @@ import type {
 import { LanePath } from './lanes';
 import { damageMask } from './masks';
 import { HIT_LIST_MAX, HIT_LIST_MIN, TICK_RATE } from './constants';
+import { compileVariants, subSpecsOf, type VariantTables } from './variants'; // P2-01
 
 export interface CompiledUnit {
   readonly index: number;
@@ -75,7 +76,8 @@ export interface CompiledContent {
   readonly supportDrops: ReadonlyMap<string, SupportDropDef>;
   /**
    * Every ProjectileSpec object the content can fire (all tower loadouts, `addBehavior` ability
-   * effects, hero bases and level `addBehavior`s), interned in a deterministic order. A pooled
+   * effects, hero bases and level `addBehavior`s, and G2a: each spec's `onImpact` / `onExpire`
+   * sub-munition specs right after it), interned in a deterministic order. A pooled
    * projectile stores the index, so snapshots stay plain numbers.
    */
   readonly projectileSpecs: readonly ProjectileSpec[];
@@ -93,6 +95,11 @@ export interface CompiledContent {
    * [HIT_LIST_MIN, HIT_LIST_MAX].
    */
   readonly hitListCap: number;
+  /**
+   * P2-01: loadout variants (pathMods / addBehavior ability effects), hero level loadouts, the
+   * status table, interned timed buffs and the buffed-pierce bound (src/sim/variants.ts).
+   */
+  readonly variants: VariantTables;
 }
 
 /**
@@ -106,8 +113,9 @@ export interface CompiledContent {
 export function hitListCapFor(
   specs: readonly ProjectileSpec[],
   units: readonly CompiledUnit[],
+  pierceBound = 1, // P2-01: the largest pierce any buff can produce (VariantTables.pierceBound)
 ): number {
-  let pierce = 1;
+  let pierce = pierceBound > 1 ? pierceBound : 1;
   for (const s of specs) if (s.pierce > pierce) pierce = s.pierce;
   // memoized recursion (the unit graph is a DAG; schemas reject cycles)
   const ids = new Array<number>(units.length).fill(-1);
@@ -128,7 +136,11 @@ export function hitListCapFor(
 }
 
 /** Intern every projectile spec reachable from towers and heroes (see `projectileSpecs`). */
-function internSpecs(towers: readonly CompiledTower[], heroes: readonly HeroDef[]) {
+function internSpecs(
+  towers: readonly CompiledTower[],
+  heroes: readonly HeroDef[],
+  variants: VariantTables, // P2-01
+) {
   const specs: ProjectileSpec[] = [];
   const specIndex = new Map<ProjectileSpec, number>();
   const keys: string[] = [];
@@ -145,6 +157,8 @@ function internSpecs(towers: readonly CompiledTower[], heroes: readonly HeroDef[
       keys.push(spec.visualKey);
     }
     specVisual.push(k);
+    // G2a F4.2: a spec's sub-munitions are interned right after it (one level deep)
+    for (const sub of subSpecsOf(spec)) add(sub);
   };
   const scanBehaviors = (bs: readonly { kind: string; projectile?: ProjectileSpec }[]): void => {
     for (const b of bs) if (b.projectile) add(b.projectile);
@@ -159,6 +173,11 @@ function internSpecs(towers: readonly CompiledTower[], heroes: readonly HeroDef[
     scan(h.base);
     for (const lvl of h.levels) scanBehaviors(lvl.patch.addBehavior);
   }
+  // P2-01: every loadout variant and hero level loadout (runtime specs, G1 note)
+  for (const v of variants.towers.values())
+    for (const row of v.table) if (row) for (const l of row) scan(l);
+  for (const levels of variants.heroLevels.values()) for (const l of levels) scan(l);
+  // end P2-01
   return { specs, specIndex, specVisual, keys };
 }
 
@@ -193,7 +212,12 @@ export function compileContent(
   const towers = new Map(
     content.towers.map((t) => [t.id, { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)) }]),
   );
-  const interned = internSpecs([...towers.values()], content.heroes);
+  // P2-01
+  const variants = compileVariants(
+    content,
+    new Map([...towers].map(([id, t]) => [id, t.loadouts] as const)),
+  );
+  const interned = internSpecs([...towers.values()], content.heroes, variants);
 
   return {
     content,
@@ -215,7 +239,8 @@ export function compileContent(
     specVisual: interned.specVisual,
     projectileVisualKeys: interned.keys,
     maxUnitSize: content.units.reduce((m, u) => Math.max(m, u.size), 0),
-    hitListCap: hitListCapFor(interned.specs, units),
+    hitListCap: hitListCapFor(interned.specs, units, variants.pierceBound),
+    variants, // P2-01
   };
 }
 

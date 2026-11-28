@@ -5,7 +5,7 @@ import { SimUiPort, type UiSound } from '@game/ui/simPort';
 import type { RuleModifiersInput } from '@data/schemas';
 import { createWorld, type Unlocks } from '@sim/world';
 
-const content = buildMatchContent(standardContent, { finalRound: 'authored' });
+const content = buildMatchContent(standardContent, { finalRound: 10 });
 const SPOT = { x: 300, y: 265 };
 
 function makePort(opts: { rules?: RuleModifiersInput; unlocks?: Partial<Unlocks> } = {}) {
@@ -51,7 +51,10 @@ describe('SimUiPort view model', () => {
     const { port } = makePort();
     const vm = port.getViewModel();
     expect(vm).toMatchObject({ cash: 650, lives: 150, round: 1, finalRound: 10, phase: 'build' });
-    expect(vm.shop).toEqual([
+    // Shop grows as towers are added (Wave 2.1); assert Pulse is first with exact fields
+    // and every entry has a unique sequential hotkey.
+    expect(vm.shop.map((s) => s.hotkey)).toEqual(vm.shop.map((_, i) => String(i + 1)));
+    expect(vm.shop.slice(0, 1)).toEqual([
       {
         defId: 'pulse-turret',
         name: 'Pulse Turret',

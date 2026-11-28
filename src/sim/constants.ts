@@ -7,7 +7,12 @@ export const DT = 1 / TICK_RATE;
 /** Seconds → whole ticks (rounded). Use for every data-time → tick conversion. */
 export const secondsToTicks = (s: number): number => Math.round(s * TICK_RATE);
 /** Snapshot format version. Bump with a migration in `src/meta/` when the shape changes. */
-export const SNAPSHOT_VERSION = 3;
+/** v4 (P2-02): the unit store snapshot gained the `regen` column. */
+/**
+ * v5 (G2a): the unit store gained the `regrown` column (F6), `WorldState` gained `popCarry` (F3),
+ * and behavior states gained fields (projectile/chain volley, drone `idle`, economy `late`).
+ */
+export const SNAPSHOT_VERSION = 5;
 
 /**
  * Safety clamp on the combined rate-buff factor (src/sim/buffs.ts `rateFactor`). NOT a balance

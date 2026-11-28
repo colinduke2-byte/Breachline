@@ -50,12 +50,16 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
     ),
     boss: JSON.stringify(
       vm.boss
-        ? [vm.boss.name, quantize(vm.boss.hp / Math.max(1, vm.boss.maxHp), BOSS_STEPS)]
+        ? [
+            vm.boss.name,
+            quantize(vm.boss.hp / Math.max(1, vm.boss.maxHp), BOSS_STEPS),
+            vm.boss.segments ?? [],
+          ]
         : null,
     ),
     toasts: JSON.stringify(vm.toasts),
     result: JSON.stringify(vm.result),
-    placing: JSON.stringify(vm.placing),
+    placing: JSON.stringify([vm.placing, vm.aiming ?? null]),
   };
 }
 

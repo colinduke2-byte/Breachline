@@ -241,6 +241,8 @@ export function createMockUiPort(): MockUiPort {
       targeting: t.targeting,
       targetingModes: ['first', 'last', 'strong', 'close'],
       hasTargeting: true,
+      canCollect: false, // P2-02
+      collectable: 0,
       paths: [slot(t, 0), slot(t, 1)],
     };
   }
@@ -326,7 +328,12 @@ export function createMockUiPort(): MockUiPort {
     round++;
     toast(`Round ${round - 1} cleared`);
     if (round > medium.finalRound) {
-      result = { won: true, roundReached: medium.finalRound, pops: totalPops };
+      result = {
+        won: true,
+        roundReached: medium.finalRound,
+        pops: totalPops,
+        canContinueFreeplay: true,
+      };
       phase = 'won';
     } else if (autoStart) startRound();
   }
@@ -404,11 +411,26 @@ export function createMockUiPort(): MockUiPort {
       if (on && phase === 'build') startRound();
       bump();
     },
+    collect() {
+      // P2-02: the mock has no economy towers
+      bump();
+    },
     useAbility(id, abilityId) {
       if (abilityId === 'storm' && abilityCd <= 0 && towers.some((t) => t.id === id)) {
         abilityCd = 45;
         toast('Storm Gatling online');
       }
+      bump();
+    },
+    // P2-01: the mock has no point abilities; aiming just fires the ability
+    beginAbilityTarget() {
+      toast('Pick a point');
+      bump();
+    },
+    continueFreeplay() {
+      // P2-23: the mock only clears the overlay
+      result = null;
+      phase = 'build';
       bump();
     },
     restart() {
@@ -475,7 +497,12 @@ export function createMockUiPort(): MockUiPort {
       bump();
     },
     debugResult(won) {
-      result = { won, roundReached: won ? medium.finalRound : round, pops: totalPops + 4821 };
+      result = {
+        won,
+        roundReached: won ? medium.finalRound : round,
+        pops: totalPops + 4821,
+        canContinueFreeplay: won,
+      };
       phase = won ? 'won' : 'lost';
       bump();
     },

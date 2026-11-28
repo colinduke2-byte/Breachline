@@ -33,3 +33,32 @@ Template:
 - **Request:** PLAN §1.4 says selling gives 100% in the same round it was placed. That is an infinite-cash exploit with economy abilities, and it lets you rent towers for free.
 - **Default applied:** full refund only if the tower has **not fired, used an ability or generated cash** since placement, and it's still the same build phase; otherwise 70%.
 - **Status:** ✅ Confirmed by the user 2026-11-27.
+
+### Orbital Strike runtime (Drone Bay B4)
+- Date: 2026-11-27
+- Requester: P2-20
+- Request: the `strike` ability effect with point-targeted `useAbility` (P2-01 ability runtime). `src/data/towers/drone.ts` already carries the Orbital Strike ability data; `useAbility` returns `notImplemented` until then. Also: no `drone-gunship` / `drone-scout` visual keys exist in the manifest; the drone craft uses `tower-drone-craft` for all tiers.
+- Why: B4 ability is inert until the runtime lands.
+- Status: done (the `strike` effect runtime landed in P2-01 / G2a; Orbital Strike fires, verified in the G2b review smoke). Marked done in G2b-fix-data. The missing `drone-gunship` / `drone-scout` visual keys are an art request, not tracked here.
+## 2026-11-27 · P2-21 · simPort shop test hard-codes a one-tower roster
+- **Request:** `tests/game/simPort.test.ts` ("starts from content", line ~54) does `expect(vm.shop).toEqual([pulse-turret])` against `standardContent`. Registering any Wave 2.1 tower in `standard.ts` breaks it (Ore Extractor added a second shop entry, hotkey 2). Change it to `toMatchObject`/`vm.shop[0]` or filter to `pulse-turret` (Orchestrator, at merge, since every tower builder hits it).
+- **Why:** outside P2-21's owned paths, so left unedited; `npm run check` is red on this one test until then.
+- **Status:** done (G2b-fix-data: the test was changed to filter on `pulse-turret`; `npm run check` is green).
+### Sandbox sim commands (spawn unit, skip to round)
+- Date: 2026-11-27
+- Requester: P2-23
+- Request: two commands, valid only when `world.mode === 'sandbox'` (reject `invalidCommand` otherwise): `{ type: 'sandboxSpawn'; unitType: string; modifiers: ModifierKey[]; lane: number /* index into map lanes */ }` (spawn at the lane start, as a round would; `unitSpawned` event; same modifier validity as spawn groups) and `{ type: 'sandboxSkipToRound'; round: number }` (build phase only; sets the next round to start to `round`, recomputes freeplay scaling). Also an additive port action pair on `UiActions` or a `SandboxBackend` implementation in src/game/ui/sandbox/sandboxBackend.ts.
+- Why: the Sandbox panel (spawn any unit with camo/regen/flying/fortified on a lane, skip to round N) is built and tested but runs against a stub backend (`createStubSandboxBackend`, shows "Needs a sim command"), because `world.testing` is blocked from src/game by the D6 lint guard. Infinite cash/lives already work via `rules: {infiniteCash, infiniteLives}`.
+- Status: done (G2a-fix-opus). Commands in src/sim/commands.ts; port `SimUiPort.sandboxSpawn` / `sandboxSkipToRound`; real backend `createSimSandboxBackend(port)`, now the default in src/game/scenes/Sandbox.ts. Follow-up below.
+
+### Sandbox matches need a round generator to skip past the authored rounds
+- Date: 2026-11-27
+- Requester: G2a-fix-opus
+- Request: in `src/game/matchContent.ts` `worldConfigFor`, pass `roundGenerator: createRoundGenerator(content.units)` for `mode === 'sandbox'` too (today only Freeplay gets it). Without it `sandboxSkipToRound` past the authored set (r81+ on Medium/Hard, and the panel's stepper goes to 150) is rejected `noMoreRounds` ("No such round on this map" in the panel). Sandbox already applies freeplay HP/speed scaling past the difficulty's final round.
+- Why: outside G2a-fix-opus's owned paths.
+- Status: done (`worldConfigFor` in src/game/matchContent.ts passes `roundGenerator` for every mode; confirmed in G2b-fix-data).
+- Status: open
+
+## G2b-F2 (audio): events the audio layer is missing
+- **`statusApplied { unitId, status: 'freeze'|'burn'|'stun', towerId }`** (throttled by the listener): needed for the freeze/burn/stun application blips. Presets `freezeBlip`/`burnBlip`/`stunBlip` and `STATUS_SOUNDS` exist in `src/audio/` but nothing plays them. TODO(G2b-F2) in `src/audio/soundMap.ts`.
+- **`projectileImpact { projectileId, towerId, x, y, splash }`**: Missile explosion currently plays on pops credited to a `missile-battery` (EXPLOSIVE_TOWERS), which misses detonations that pop nothing. An impact event would let it play on the real detonation.

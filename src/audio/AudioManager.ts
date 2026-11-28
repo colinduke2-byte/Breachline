@@ -10,9 +10,12 @@ import {
   THROTTLE_GROUPS,
   THROTTLE_MAX,
   THROTTLE_WINDOW_MS,
+  THROTTLE_WINDOW_OVERRIDE_MS,
   type PresetName,
 } from './presets';
 import { renderSfx, SAMPLE_RATE } from './sfxr';
+import { MUSIC_SAMPLE_RATE, renderTrack } from './music';
+import type { MusicMode } from './musicTracks';
 import { createThrottleState, nextRotation, tryPlay, type ThrottleConfig } from './throttle';
 
 export interface PlayOptions {
@@ -20,12 +23,6 @@ export interface PlayOptions {
   volume?: number;
   /** Cents. */
   detune?: number;
-}
-
-export interface MusicTrack {
-  /** URL of a streamable audio file. */
-  url: string;
-  loop?: boolean;
 }
 
 export interface AudioManagerOptions {
@@ -40,6 +37,7 @@ const THROTTLE: ThrottleConfig = {
   windowMs: THROTTLE_WINDOW_MS,
   defaultMax: THROTTLE_DEFAULT_MAX,
   max: THROTTLE_MAX,
+  windowMsByGroup: THROTTLE_WINDOW_OVERRIDE_MS,
 };
 
 export class AudioManager {
@@ -51,7 +49,11 @@ export class AudioManager {
   private popIndex = 0;
   private sfxVolume = 0.8;
   private musicVolume = 0.5;
-  private music: { el: HTMLAudioElement; gain: GainNode } | null = null;
+  private music: { src: AudioBufferSourceNode; gain: GainNode; mode: MusicMode } | null = null;
+  private readonly musicBuffers = new Map<MusicMode, AudioBuffer>();
+  /** Wanted track; applied now if unlocked, else on unlock. */
+  private wantedMode: MusicMode | null = null;
+  private wantedFade = 1;
   private readonly opts: AudioManagerOptions;
   private unlockHandler: (() => void) | null = null;
 
@@ -112,6 +114,7 @@ export class AudioManager {
       this.bake(ctx);
     }
     if (this.ctx.state !== 'running') await this.ctx.resume();
+    this.applyMusic();
   }
 
   private bake(ctx: AudioContext): void {
@@ -162,36 +165,55 @@ export class AudioManager {
     return true;
   }
 
+  /** Currently wanted music track (null = silence). */
+  get musicMode(): MusicMode | null {
+    return this.wantedMode;
+  }
+
   /**
-   * Music stub: streams `track` through a media element with a crossfade from the current one.
-   * No tracks ship yet (Phase 2); pass `null` to fade out.
+   * Switch to a procedural music loop with a crossfade (`null` fades out). Safe to call before
+   * the audio is unlocked: the track starts on unlock. Re-requesting the current mode is a no-op.
    */
-  playMusic(track: MusicTrack | null, fadeSeconds = 1): void {
+  setMusicMode(mode: MusicMode | null, fadeSeconds = 1): void {
+    if (mode === this.wantedMode) return;
+    this.wantedMode = mode;
+    this.wantedFade = fadeSeconds;
+    this.applyMusic();
+  }
+
+  private applyMusic(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.musicGain) return;
-    const old = this.music;
+    if (!ctx || !this.musicGain || ctx.state !== 'running') return;
+    const mode = this.wantedMode;
+    if (this.music?.mode === mode) return;
+    const fade = this.wantedFade;
     const t = ctx.currentTime;
+    const old = this.music;
     if (old) {
       old.gain.gain.cancelScheduledValues(t);
       old.gain.gain.setValueAtTime(old.gain.gain.value, t);
-      old.gain.gain.linearRampToValueAtTime(0, t + fadeSeconds);
-      const el = old.el;
-      setTimeout(() => el.pause(), fadeSeconds * 1000);
+      old.gain.gain.linearRampToValueAtTime(0, t + fade);
+      old.src.stop(t + fade + 0.05);
     }
-    if (!track) {
-      this.music = null;
-      return;
+    this.music = null;
+    if (!mode) return;
+    let buffer = this.musicBuffers.get(mode);
+    if (!buffer) {
+      const data = renderTrack(mode, MUSIC_SAMPLE_RATE);
+      buffer = ctx.createBuffer(1, data.length, MUSIC_SAMPLE_RATE);
+      buffer.getChannelData(0).set(data);
+      this.musicBuffers.set(mode, buffer);
     }
-    const el = new Audio(track.url);
-    el.loop = track.loop ?? true;
-    el.crossOrigin = 'anonymous';
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(1, t + fadeSeconds);
-    ctx.createMediaElementSource(el).connect(gain);
+    gain.gain.linearRampToValueAtTime(1, t + (old ? fade : Math.min(fade, 0.5)));
+    src.connect(gain);
     gain.connect(this.musicGain);
-    void el.play();
-    this.music = { el, gain };
+    src.start();
+    this.music = { src, gain, mode };
   }
 }
 
