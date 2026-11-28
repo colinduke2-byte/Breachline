@@ -74,10 +74,35 @@ export const TOWER_FX = {
       { kind: 'ring', ms: 360, radius: 70, color: 0xffffff },
     ],
     strafe: [{ kind: 'ring', ms: 640, radius: 180, color: 0xff9a5a }],
+    // P3-32 hero abilities (ids from src/data/heroes). Rally / Overload Beam fire at the hero.
+    rally: [
+      { kind: 'ring', ms: 700, radius: 170, color: 0x7dffb0 },
+      { kind: 'ring', ms: 480, radius: 90, color: 0xe4fff0 },
+    ],
+    airstrike: [
+      { kind: 'column', ms: 420, width: 54, color: 0xff7a4a },
+      { kind: 'ring', ms: 480, radius: 85, color: 0xffa05a },
+    ],
+    'overload-beam': [
+      { kind: 'flash', ms: 220, color: 0xbfe4ff, alpha: 0.35 },
+      { kind: 'ring', ms: 520, radius: 120, color: 0x8fd0ff },
+    ],
+    'orbital-lance': [
+      { kind: 'column', ms: 760, width: 150, color: 0xfff0b0 },
+      { kind: 'ring', ms: 760, radius: 190, color: 0xffd060 },
+      { kind: 'flash', ms: 300, color: 0xfff6d8, alpha: 0.5 },
+    ],
     tempest: [{ kind: 'flash', ms: 260, color: 0xf2fbff, alpha: 0.7 }],
     'absolute-zero': [
       { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
       { kind: 'ring', ms: 800, radius: 900, color: 0xbfeaff },
+    ],
+  } as Readonly<Record<string, readonly AbilityFxPart[]>>,
+  /** P3-32 Support Drops that reuse the strike parts (the orbital column), by drop id. */
+  drops: {
+    'orbital-strike': [
+      { kind: 'column', ms: 520, width: 90, color: 0xffb04a },
+      { kind: 'ring', ms: 520, radius: 110, color: 0xff8a2a },
     ],
   } as Readonly<Record<string, readonly AbilityFxPart[]>>,
   columnHeight: 900,

@@ -3,6 +3,8 @@ import {
   exampleAbilityPatterns,
   exampleArcCoil,
   exampleCryoEmitter,
+  exampleHeroes,
+  exampleSupportDrops,
   exampleLaserLance,
   exampleRailBeam,
   exampleStatusPatterns,
@@ -55,6 +57,12 @@ const FX_ART: Record<string, string> = {
   'ability-example': 'tower-pulse',
 };
 
+const P3_DROPS = { 'spike-strip': 3, 'orbital-strike': 3, 'shield-patch': 3, 'cash-crate': 3 };
+const P3_HEROES: Record<string, string> = {
+  rook: 'example-support-hero',
+  vega: 'example-damage-hero',
+};
+
 /** Ability id -> the example tower that owns it (for the `__fxPreview.cast` dev hook). */
 const FX_ABILITY_OWNER: Record<string, string> = {
   orbital: 'ability-example',
@@ -103,9 +111,12 @@ export class ViewPreviewScene extends Phaser.Scene {
   create(): void {
     const params = new URLSearchParams(window.location.search);
     const warm = Number(params.get('warm') ?? 14);
+    const p3Mode = params.get('p3') === '1';
     const content = loadContent(
       {
         ...standardContent,
+        // P3-32: heroes + Support Drops are not in standardContent yet.
+        ...(p3Mode ? { heroes: exampleHeroes, supportDrops: exampleSupportDrops } : {}),
         towers: [
           ...(standardContent.towers ?? []),
           // drone-bay and ore-extractor now ship in standardContent (Wave 2.1).
@@ -116,7 +127,15 @@ export class ViewPreviewScene extends Phaser.Scene {
     );
     this.port = new SimUiPort({
       createWorld: () => {
-        const w = createWorld({ content, mapId: 'dustfall-mine', difficultyId: 'medium' }, 7);
+        const w = createWorld(
+          {
+            content,
+            mapId: 'dustfall-mine',
+            difficultyId: 'medium',
+            ...(p3Mode ? { supportDropInventory: P3_DROPS } : {}),
+          },
+          7,
+        );
         this.world = w;
         return w;
       },
@@ -153,6 +172,11 @@ export class ViewPreviewScene extends Phaser.Scene {
       isBlocked: () => false,
     });
 
+    if (p3Mode) {
+      this.setupP3(w, params);
+      this.run = params.get('run') === '1';
+      return;
+    }
     const fxMode = params.get('fx') === '1';
     if (fxMode) {
       this.setupFx(w);
@@ -244,6 +268,49 @@ export class ViewPreviewScene extends Phaser.Scene {
       },
     };
     (window as unknown as { __fxPreview?: typeof hook }).__fxPreview = hook;
+  }
+
+  /**
+   * P3-32 `?p3=1&hero=rook|vega&level=N&select=1`: a hero levelled to N (each level fires its
+   * burst) and a few towers. `window.__p3Preview` drops Support Drops / casts hero abilities.
+   */
+  private setupP3(w: World, params: URLSearchParams): void {
+    const heroId = P3_HEROES[params.get('hero') ?? 'rook'] ?? 'example-support-hero';
+    w.enqueue({ type: 'placeHero', heroType: heroId, x: 850, y: 250 });
+    w.tick();
+    const hero = w.towerList().find((q) => q.state.hero);
+    const level = Number(params.get('level') ?? 1);
+    if (hero) {
+      for (let i = 0; i < 40 && (hero.state.hero?.level ?? 1) < level; i++) {
+        w.enqueue({ type: 'buyHeroXp', towerId: hero.state.id });
+        w.tick();
+      }
+      if (params.get('select') === '1') this.port.selectTower(hero.state.id);
+    }
+    const hook = {
+      world: w,
+      support: this.towerFx.support,
+      hazards: this.towerFx.hazards,
+      fx: this.towerFx,
+      hold: (on: boolean): void => {
+        this.holdAt = on ? this.lastTime : null;
+      },
+      drop: (dropId: string, x?: number, y?: number): void => {
+        w.enqueue(
+          x === undefined
+            ? { type: 'useSupportDrop', dropId }
+            : { type: 'useSupportDrop', dropId, x, y },
+        );
+        w.tick();
+      },
+      cast: (abilityId: string, x?: number, y?: number): void => {
+        if (!hero) return;
+        const cmd = { type: 'useAbility', towerId: hero.state.id, abilityId } as const;
+        w.enqueue(x === undefined ? cmd : { ...cmd, x, y: y ?? 0 });
+        w.tick();
+      },
+    };
+    (window as unknown as { __p3Preview?: typeof hook }).__p3Preview = hook;
   }
 
   override update(time: number, delta: number): void {
