@@ -106,7 +106,9 @@ export class UnitViews {
           s.setTint(slow ? VIEWS.overlay.slowFortifiedTint : VIEWS.overlay.fortifiedTint);
         } else if (slow) s.setTint(VIEWS.overlay.slowTint);
         else s.clearTint();
-        s.setDepth(mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units);
+        // G4 F4: setDepth always queues a full sort of the display list; only call it on change.
+        const depth = mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units;
+        if (s.depth !== depth) s.setDepth(depth);
       }
       const dx = x - px;
       const dy = y - py;

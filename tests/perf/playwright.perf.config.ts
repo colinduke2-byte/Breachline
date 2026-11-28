@@ -6,7 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  *   PW_CHANNEL=chrome PW_PORT=4391 npx playwright test -c tests/perf/playwright.perf.config.ts
  *
  * Env: `PERF_OUT=path.json` writes the results; `PERF_THROTTLE=1,4` picks the CPU throttle rates
- * (CDP `Emulation.setCPUThrottlingRate`); `PERF_ONLY=r80` runs one scenario.
+ * (CDP `Emulation.setCPUThrottlingRate`); `PERF_ONLY=r80` runs one scenario; `PERF_TOP=20` prints
+ * the hottest functions of each CPU profile.
  * Runs against the production build (`vite preview`), one worker, desktop Chrome only.
  */
 const PORT = Number(process.env.PW_PORT ?? 4391);

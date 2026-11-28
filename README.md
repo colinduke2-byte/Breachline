@@ -4,8 +4,8 @@ A sci-fi tower defense game for the browser, on PC and phone. Place towers besid
 
 ## Play
 
-- Playtest link: https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA
-- GitHub Pages (once Pages is enabled for the repo): https://colinduke2-byte.github.io/Breachline/
+- **Quick play (Claude artifact):** https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA. Plays in the browser, nothing to install. It runs inside the viewer's sandboxed frame, so it can't be installed or work offline, and saves only last if that frame allows storage: if it doesn't, the menu says "Progress can't be saved in this browser mode" (use Settings -> Copy Save Code to keep progress). Built with `npm run build:artifact`.
+- **Install and offline (GitHub Pages):** https://colinduke2-byte.github.io/Breachline/. Not live until GitHub Pages is enabled for the repo (Settings -> Pages -> Source: GitHub Actions; see `docs/PLAYTEST.md`). This is the only link that can be added to the Home Screen, works offline after the first load, and keeps saves reliably.
 
 The first Easy Dustfall game has a short skippable tutorial. You can replay it from Menu -> Credits -> Replay tutorial.
 
@@ -24,11 +24,13 @@ The first Easy Dustfall game has a short skippable tutorial. You can replay it f
 
 ## Add to Home Screen (iPhone)
 
-1. Open the link in Safari.
+Only from the GitHub Pages link (the artifact link can't be installed):
+
+1. Open the Pages link in Safari.
 2. Tap Share, then Add to Home Screen.
 3. Launch from the new icon: it runs fullscreen and works offline after the first load.
 
-More detail (updates, LAN testing): `docs/PLAYTEST.md`.
+More detail (updates, LAN testing, measuring frame time on the iPhone): `docs/PLAYTEST.md`.
 
 ## Moving your save between devices
 
