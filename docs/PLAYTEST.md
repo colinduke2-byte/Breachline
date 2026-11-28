@@ -43,7 +43,7 @@ So the menu line is the test: if you don't see it in the artifact, saves are kep
 use Menu -> Settings -> Copy Save Code before closing, or play from the Pages link.
 
 ## First-run tutorial
-The first Easy Dustfall game shows five guided tips (build, start, upgrade, targeting, fast-forward). Skip it any time; replay it from Menu -> Credits -> Replay tutorial. The flag is stored in this browser only (localStorage `breachline.tutorial.v1`), so it is not part of save codes. `?tutorial=1` forces it for testing.
+The first Easy Dustfall game shows five guided tips (build, start, upgrade, targeting, fast-forward). Skip it any time; replay it from Menu -> Settings -> Replay tutorial (also in Menu -> Credits). The flag is stored in this browser only (localStorage `breachline.tutorial.v1`), so it is not part of save codes. `?tutorial=1` forces it for testing.
 
 ## Add to Home Screen (iPhone)
 Pages link only (the artifact link can't be installed).

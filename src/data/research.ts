@@ -118,11 +118,14 @@ const nodes = [
   {
     id: 'ordnance-5',
     name: 'Heavy Warheads',
-    description: 'Bigger charges make every missile hit harder.',
+    description: 'Bigger charges catch more targets in every missile blast.',
     branch: 'ordnance',
     cost: 2,
     requires: ['ordnance-3', 'ordnance-4'],
-    effects: [buff('ordnance-5', ['missile-battery'], { mul: { damage: 1.1 } })],
+    // G4-fix-2: +10% blast pierce, rounded half up: one more unit per blast (splash 8 → 9,
+    // Shockwave 14 → 15). `mul damage 1.1` did almost nothing on 1-damage missiles; research
+    // cannot change blast radius (no pathMods in research), so pierce is the "bigger blast" lever.
+    effects: [buff('ordnance-5', ['missile-battery'], { mul: { pierce: 1.1 } })],
   },
   // ── Tech: Arc Coil, Laser Lance, Cryo Emitter (+ every attack tower) ───────────────────────
   {
