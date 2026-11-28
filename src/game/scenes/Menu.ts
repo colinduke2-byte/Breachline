@@ -6,6 +6,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { C, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, textStyle } from '../ui/hud/widgets';
 import { SettingsPanel } from '../ui/settings';
+import { openHelpPanel, type HelpPanelHandle } from '../ui/help'; // P4-25
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { openCreditsPanel } from './Credits';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
@@ -26,6 +27,7 @@ function startMenuMusic(): void {
 export class MenuScene extends Phaser.Scene {
   private settingsPanel: SettingsPanel | null = null;
   private credits: Phaser.GameObjects.Container | null = null;
+  private help: HelpPanelHandle | null = null; // P4-25
 
   constructor() {
     super('Menu');
@@ -97,6 +99,19 @@ export class MenuScene extends Phaser.Scene {
     halfBtn(0, 608, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
     halfBtn(half + 12, 608, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
 
+    // P4-25: "How to play" (round "?" button, top right; also reachable from Settings).
+    makeButton(this, {
+      x: GAME_WIDTH - 20 - 76,
+      y: 20,
+      w: 76,
+      h: 76,
+      label: '?',
+      fontSize: 44,
+      fill: C.cyan,
+      shade: C.cyanDark,
+      onClick: () => this.openHelp(),
+    }).setDepth(5);
+
     // P3-01: "Continue match" once the profile has loaded, plus one-shot save notices.
     const token = ++this.createToken;
     void sharedMeta().then((meta) => {
@@ -117,10 +132,13 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(1, 1)
       .setDepth(5);
     this.input.keyboard?.on('keydown-ESC', () => {
+      this.help?.close();
       this.settingsPanel?.close();
       this.closeCredits();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.help?.close();
+      this.help = null;
       this.settingsPanel?.destroy();
       this.settingsPanel = null;
       this.credits = null;
@@ -185,6 +203,11 @@ export class MenuScene extends Phaser.Scene {
     };
     sync();
     this.time.addEvent({ delay: 2000, loop: true, callback: sync });
+  }
+
+  private openHelp(): void {
+    if (this.help?.isOpen || this.settingsPanel?.isOpen || this.credits) return;
+    this.help = openHelpPanel(this, { onClose: () => (this.help = null) });
   }
 
   private openProfile(): void {

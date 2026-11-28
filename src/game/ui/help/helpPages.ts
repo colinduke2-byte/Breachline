@@ -1,0 +1,174 @@
+/**
+ * The "How to play" pages as a declarative model (P4-25). `HelpPanel.ts` only lays these blocks
+ * out; the numbers and tower lists come from the content data through `threatGuide.ts`.
+ */
+import { challenges } from '@data/challenges';
+import { rules } from '@data/rules';
+import { standardContent } from '@data/standard';
+import type { DamageType } from '@data/schemas';
+import { HELP_TEXT as H } from './helpContent';
+import {
+  buildThreatGuide,
+  sourceLabel,
+  typeName,
+  type GuideContent,
+  type ThreatGuide,
+  type TowerSource,
+} from './threatGuide';
+
+export type HelpBlock =
+  | { kind: 'text'; text: string; tone?: 'plain' | 'good' | 'warn' | 'dim' }
+  | { kind: 'heading'; text: string }
+  | { kind: 'list'; items: readonly string[] }
+  | { kind: 'columns'; cols: readonly { title: string; items: readonly string[] }[] }
+  | {
+      kind: 'damageTable';
+      types: readonly DamageType[];
+      rows: readonly { name: string; immune: readonly DamageType[] }[];
+      immuneLabel: string;
+      hitsLabel: string;
+    };
+
+export interface HelpPage {
+  id: string;
+  title: string;
+  blocks: readonly HelpBlock[];
+}
+
+export interface HelpInput {
+  guide: ThreatGuide;
+  challenges: readonly { name: string; description: string }[];
+  regenInterval: number;
+}
+
+export function defaultHelpInput(): HelpInput {
+  const content: GuideContent = {
+    towers: standardContent.towers ?? [],
+    heroes: standardContent.heroes ?? [],
+    units: standardContent.units ?? [],
+  };
+  return {
+    guide: buildThreatGuide(content),
+    challenges,
+    regenInterval: rules.regenInterval,
+  };
+}
+
+const labels = (list: readonly TowerSource[]): string[] => list.map(sourceLabel);
+const unique = (list: readonly string[]): string[] => [...new Set(list)];
+const lower = (t: DamageType): string => typeName(t).toLowerCase();
+
+export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[] {
+  const g = input.guide;
+
+  const damageRows = g.immuneUnits.map((u) => ({ name: u.name, immune: u.immune }));
+  const counterLines: string[] = [];
+  for (const u of g.immuneUnits) {
+    const c = g.counters[u.id];
+    if (!c) continue;
+    const base = unique(c.base.map((s) => s.tower));
+    const except = g.attackTowers.filter((t) => !base.includes(t));
+    const ups = labels(c.upgrades);
+    const hit =
+      base.length === 0
+        ? 'no tower at the start'
+        : except.length < base.length
+          ? `every tower except ${except.join(', ')}`
+          : base.join(', ');
+    const parts = [`${u.name} (immune: ${u.immune.map(lower).join(', ')}): ${hit}.`];
+    if (ups.length > 0) parts.push(`Upgrades that work: ${ups.join(', ')}.`);
+    counterLines.push(parts.join(' '));
+  }
+
+  const regenSeconds = `${input.regenInterval} second${input.regenInterval === 1 ? '' : 's'}`;
+
+  return [
+    {
+      id: 'controls',
+      title: 'Controls',
+      blocks: [
+        { kind: 'text', text: H.intro },
+        {
+          kind: 'columns',
+          cols: [
+            { title: 'PC', items: H.controls.pc },
+            { title: 'Phone', items: H.controls.phone },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'damage',
+      title: 'Damage types',
+      blocks: [
+        { kind: 'text', text: H.damage.intro },
+        {
+          kind: 'damageTable',
+          types: g.damageTypes,
+          rows: damageRows,
+          immuneLabel: H.damage.immune,
+          hitsLabel: H.damage.hits,
+        },
+        { kind: 'text', text: H.damage.note, tone: 'dim' },
+      ],
+    },
+    {
+      id: 'counters',
+      title: 'Who counters what',
+      blocks: [{ kind: 'list', items: counterLines }],
+    },
+    {
+      id: 'camo',
+      title: 'Camo',
+      blocks: [
+        { kind: 'text', text: H.camo.intro },
+        { kind: 'heading', text: H.camo.selfTitle },
+        { kind: 'list', items: labels(g.camoDetectors) },
+        { kind: 'heading', text: H.camo.auraTitle },
+        { kind: 'list', items: labels(g.camoAuras) },
+      ],
+    },
+    {
+      id: 'flying',
+      title: 'Flying units',
+      blocks: [
+        { kind: 'text', text: H.flying.intro },
+        {
+          kind: 'columns',
+          cols: [
+            { title: H.flying.airTitle, items: g.antiAir },
+            { title: H.flying.groundTitle, items: g.groundOnly },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'threats',
+      title: 'Regen and bosses',
+      blocks: [
+        { kind: 'heading', text: H.regen.title },
+        { kind: 'text', text: `${H.regen.text} A regen unit regrows a layer every ${regenSeconds}.` },
+        { kind: 'heading', text: H.bosses.title },
+        {
+          kind: 'text',
+          text: `${H.bosses.text} (${g.bosses.map((b) => `${b.name} ${b.hp} HP`).join(', ')})`,
+        },
+      ],
+    },
+    {
+      id: 'modes',
+      title: 'Modes',
+      blocks: [
+        { kind: 'text', text: H.modes.intro },
+        {
+          kind: 'list',
+          items: [H.modes.standard, H.modes.freeplay, H.modes.sandbox, H.modes.challenges],
+        },
+        {
+          kind: 'list',
+          items: input.challenges.map((c) => `${c.name}: ${c.description}`),
+        },
+      ],
+    },
+  ];
+}

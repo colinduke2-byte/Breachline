@@ -515,3 +515,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Test: tests/assets/p4-23-art.test.ts. Contact sheet: docs/art/p4-23-preview.png (docs/art/p4-23-preview.html is an unused browser variant; the PNG was composed with sharp since Playwright's chromium was missing).
 - TODO: the four keys above. Renderer must scale `fx-cryo-pulse` (96px) to the burst radius if it does not already.
 - P4-23 follow-up: wired `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-nova`, `proj-cryo-lance` in missile/scatter/cryo data (visualKey only); added presets bombletPop/bladeShot/novaBurst/lanceShot and their `VISUAL_KEY_SOUNDS` entries; p2-27 expects `proj-bomblet`. requests.md entry marked done. TODO: none.
+
+## P4-25 · How to play help panel + Replay tutorial (sonnet-builder)
+- New `src/game/ui/help/`: paginated "How to play" modal (7 pages: controls PC/phone, damage types + immunity icon table, counters, camo, flying, regen/bosses, modes). Camo detectors/auras, ground-only vs anti-air, immunity counters, bosses and challenges are generated from the content data (`threatGuide.ts`, `helpPages.ts`), so tuning keeps it correct.
+- Hooks: round "?" button on the main menu (Menu.ts), "How to play" row in the shared SettingsPanel (so also the pause panel), and a menu-only "Replay tutorial" row (`setTutorialDone(false)`). Settings panel grew to 800 px, rows to 64 px.
+- Tests: tests/ui/p4-25-help.test.ts, tests/e2e/p4-25-help.spec.ts (also asserts each page fits); screenshots docs/screens/p4-25-*.png.
+- Notes: Phaser 4 has no `setMask`, so no scrolling; every page is sized to fit instead. TODO: none; Credits "Replay tutorial" button left in place.
