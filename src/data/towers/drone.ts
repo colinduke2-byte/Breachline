@@ -6,9 +6,6 @@
  * - Path A (Swarm): more drones, homing darts, Gunship, Spectre Swarm (hunt patrol).
  * - Path B (Ordnance): x3 vs bosses, x2 vs flying, Strafing Run (signalBehavior ability), Orbital
  *   Carrier (point-targeted `strike` ability).
- * - TODO(P2-01 ability runtime): the Orbital Strike ability validates and builds, but the world
- *   answers `notImplemented` to `useAbility` until the `strike` effect runtime lands
- *   (see docs/requests.md).
  * - Unlocks at player level 5 (PLAN §1.7) via `unlockLevel`.
  */
 import { defineTower } from '../schemas';

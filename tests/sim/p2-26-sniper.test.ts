@@ -150,7 +150,7 @@ describe('P2-26 Rail Sniper', () => {
       interval: number;
       volley?: { shots: number; spacing: number };
     };
-    expect(beh.volley).toEqual({ shots: 3, spacing: 0.12 });
+    expect(beh.volley).toEqual({ shots: 2, spacing: 0.15 });
     expect((beh.volley!.shots - 1) * beh.volley!.spacing).toBeLessThan(beh.interval);
 
     const w = world();
@@ -162,10 +162,10 @@ describe('P2-26 Rail Sniper', () => {
       if (e.towerId === id) ticks.push(w.state.tick);
     });
     for (let i = 0; i < 60 * 1.3 * 1.2; i++) w.tick();
-    expect(fx.length).toBeGreaterThanOrEqual(3);
-    expect(fx.slice(0, 3).every((e) => e.unitId === boss)).toBe(true);
-    expect(ticks[2]! - ticks[0]!).toBeLessThan(beh.interval * 60);
-    // the base tower fires once per interval, so Burst Fire triples the shots in the same time
+    expect(fx.length).toBeGreaterThanOrEqual(2);
+    expect(fx.slice(0, 2).every((e) => e.unitId === boss)).toBe(true);
+    expect(ticks[1]! - ticks[0]!).toBeLessThan(beh.interval * 60);
+    // the base tower fires once per interval, so Burst Fire doubles the shots in the same time
     const base = world();
     const bid = sniper(base, [0, 0]);
     spawn(base, 'titan', 1100);

@@ -346,3 +346,22 @@
 - **F9:** Refractor carry pinned exactly (shell dies at 13 ticks held: next ramp = 0.5 × 13/30 + 1 tick/rampTime), plus "no target next tick drops the carry to 0" and "two beams, one unit in range: one beam fires, cross-boost 0 (5 per hit, not 10)" in p2-01-behaviors. The F1 snapshot test with a pending command and active aura already exists in g2a-fixes (checked, not duplicated), so no new `g2a-f9-*` file.
 - **Sandbox generator:** `worldConfigFor` already passed `roundGenerator` to every mode (no change to matchContent.ts needed); added the missing test in tests/game/p2-23-match.test.ts (sandbox skip to authored+1 and to 150, then startRound lands on 150). requests.md entry can be marked done by the Orchestrator.
 - **TODOs left:** none. No sim bug found.
+
+## G2b-fix-data (sonnet-builder, branch g2b/data)
+F1, F4, F6, F8 closed. `npm run check` green (1232 tests).
+- **F1:** Missile Battery got `homing: true` and interval 1.6 -> 1.4 (homing alone cleared r14 on Medium with only 12/150 lives; 1.4 leaves 60%). Cryo needed no change. New `tests/sim/g2b-single-tower.test.ts` (bot: buy 3 copies, then tier 1-2 upgrades, then more copies; Dustfall; asserts r1-14 cleared with >= 40% lives). Drone/Laser/Ore and Hard exempt per the Orchestrator.
+- **F4:** Ore `unlockLevel: 6`; Cryo T3/T4 `xpRequired` 300/900. `tests/sim/g2b-data.test.ts` pins the PLAN §1.4 costs, §1.7 unlock table and 300/900 on all nine towers.
+- **F6:** Sniper B2 Burst Fire 3 shots/$400 -> 2 shots (spacing 0.15)/$550 (sniper test updated). Bunker Buster 200 -> 2000 damage, cooldown 60 -> 45 s. Missile B2 now also sets bypassImmunity on Cluster bomblets via an `optional` patch path (A2+B2 bomblets hurt Void). Boss answers still >= 2 (Laser Melt, Sniper A4, Missile A4, Drone B1).
+- **F8:** stale Drone Bay TODO removed, standard.ts header updated, Orbital Strike / shop-test / sandbox-generator requests marked done.
+- TODO: none. Rimeholm is not covered by the single-tower bot (needs a two-lane bot).
+
+Rule results (Dustfall, seed 2026, lives left after r14):
+
+| Tower | Easy | Medium |
+|---|---|---|
+| pulse-turret | 200/200 | 150/150 |
+| scatter-node | 187/200 | 101/150 |
+| rail-sniper | 200/200 | 150/150 |
+| missile-battery | 172/200 | 90/150 |
+| cryo-emitter | 200/200 | 150/150 |
+| arc-coil | 175/200 | 110/150 |
