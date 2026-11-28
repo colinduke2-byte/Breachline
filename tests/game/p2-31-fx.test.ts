@@ -10,6 +10,7 @@ import {
 import { TOWER_FX } from '@game/views/fxConfig';
 import {
   easeOut,
+  findRampSlot,
   frostAlpha,
   fxProgress,
   hash01,
@@ -65,7 +66,54 @@ describe('fx math', () => {
     expect(frostAlpha(1, 0.4)).toBeCloseTo(0);
   });
   it('config covers the four ability strikes', () => {
-    for (const id of ['orbital', 'shockwave', 'tempest', 'absolute-zero'])
+    for (const id of [
+      'orbital',
+      'bunker',
+      'maelstrom',
+      'solar',
+      'strafe',
+      'tempest',
+      'absolute-zero',
+    ])
       expect(TOWER_FX.abilities[id]?.length).toBeGreaterThan(0);
+  });
+});
+
+describe('G2b F5: tower fx coverage', () => {
+  it('every ability id in the shipped towers has an fx entry; shockwave is gone', async () => {
+    const { standardContent } = await import('@data/standard');
+    const ids = new Set<string>();
+    for (const t of standardContent.towers ?? []) {
+      const walk = (o: unknown): void => {
+        if (Array.isArray(o)) o.forEach(walk);
+        else if (o && typeof o === 'object') {
+          const r = o as Record<string, unknown>;
+          if (Array.isArray(r.addAbility))
+            for (const a of r.addAbility as { id: string }[]) ids.add(a.id);
+          Object.values(r).forEach(walk);
+        }
+      };
+      walk(t);
+    }
+    expect(ids.size).toBeGreaterThanOrEqual(6);
+    // Pulse's Gatling (storm) is a self-buff, Ore's withdraw is economy: no strike visual.
+    const noStrike = new Set(['storm', 'withdraw', 'supply-drop']); // supply-drop emits supportDropUsed
+    for (const id of ids) if (!noStrike.has(id)) expect(TOWER_FX.abilities[id], id).toBeDefined();
+    expect(TOWER_FX.abilities['shockwave']).toBeUndefined();
+  });
+
+  it('keeps a tracer entry for the Rail Sniper visual key', () => {
+    expect(TOWER_FX.tracer.keys).toContain('proj-sniper');
+  });
+
+  it('keys ramp slots by tower and unit, so a 2-beam tower keeps both beams', () => {
+    const RAMP = 4;
+    const kinds = [0, RAMP, RAMP, RAMP];
+    const tids = [0, 7, 7, 9];
+    const uids = [0, 100, 101, 100];
+    expect(findRampSlot(kinds, tids, uids, RAMP, 7, 100)).toBe(1);
+    expect(findRampSlot(kinds, tids, uids, RAMP, 7, 101)).toBe(2);
+    expect(findRampSlot(kinds, tids, uids, RAMP, 9, 100)).toBe(3);
+    expect(findRampSlot(kinds, tids, uids, RAMP, 7, 102)).toBe(-1);
   });
 });

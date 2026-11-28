@@ -7,7 +7,7 @@ export type AbilityFxPart =
 
 export const TOWER_FX = {
   /** Effect slots (ring buffer: the oldest is recycled when full). */
-  pool: 64,
+  pool: 128,
   depth: 41,
   /** Chain lightning: life of one segment, delay per jump index, jag amplitude (px) and counts. */
   chain: {
@@ -20,6 +20,18 @@ export const TOWER_FX = {
     /** The jag pattern re-rolls this often (ms) so the bolt flickers. */
     flickerMs: 40,
     color: 0xb9f3ff,
+  },
+  /**
+   * Hitscan tracer: a `chain` event whose behavior `visualKey` is in `keys` (the Rail Sniper's
+   * `proj-sniper`) draws a straight streak instead of lightning.
+   */
+  tracer: {
+    keys: ['proj-sniper'],
+    ms: 150,
+    thickness: 9,
+    glowScale: 2.6,
+    glowAlpha: 0.4,
+    color: 0xfff1c4,
   },
   /** Instant beam (rail): life, extra thickness over the sim `width`, colour. */
   beam: {
@@ -43,13 +55,25 @@ export const TOWER_FX = {
     color: 0xffd9a0,
     glowColor: 0xff9a3c,
   },
-  /** Ability strikes by ability id (see src/data/examples/ability-patterns.ts and the arc/cryo examples). */
+  /** Ability strikes by ability id (ids from src/data/towers/*.ts; non-point abilities fire at the tower). */
   abilities: {
     orbital: [
       { kind: 'column', ms: 520, width: 90, color: 0xffb04a },
       { kind: 'ring', ms: 520, radius: 80, color: 0xff8a2a },
     ],
-    shockwave: [{ kind: 'ring', ms: 520, radius: 150, color: 0xffe27a }],
+    bunker: [
+      { kind: 'column', ms: 420, width: 46, color: 0xff6a3a },
+      { kind: 'ring', ms: 480, radius: 70, color: 0xffa05a },
+    ],
+    maelstrom: [
+      { kind: 'ring', ms: 600, radius: 150, color: 0xd6e2ff },
+      { kind: 'ring', ms: 800, radius: 90, color: 0x9fb4ff },
+    ],
+    solar: [
+      { kind: 'ring', ms: 560, radius: 130, color: 0xffe9a0 },
+      { kind: 'ring', ms: 360, radius: 70, color: 0xffffff },
+    ],
+    strafe: [{ kind: 'ring', ms: 640, radius: 180, color: 0xff9a5a }],
     tempest: [{ kind: 'flash', ms: 260, color: 0xf2fbff, alpha: 0.7 }],
     'absolute-zero': [
       { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
