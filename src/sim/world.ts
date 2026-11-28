@@ -185,6 +185,9 @@ import { Rng, type RngState } from './rng';
 import { cosDeg, sinDeg } from './trig'; // G2a F4.2
 import {
   groundLaneFor,
+  lanePhase,
+  pressuredCount,
+  roundPressureFor,
   neutralScaling,
   roundScaling,
   usesLaneCursor,
@@ -562,10 +565,18 @@ export class World {
   private readonly droneKeys: string[] = [];
   private readonly droneKeyIndex = new Map<string, number>();
   // ── end P2-02 ──
+  // P4-04: per-match lane phase ('unit' alternation) and the map's round pressure (rounds.ts)
+  private readonly lanePhase: number;
+  private readonly roundPressure: number;
+  // end P4-04
 
   constructor(config: WorldConfig, seed: number) {
     this.seed = seed >>> 0;
     this.content = compileContent(config.content, config.mapId, config.difficultyId);
+    // P4-04
+    this.lanePhase = lanePhase(this.seed, this.content.groundLanes.length);
+    this.roundPressure = roundPressureFor(this.content.map, this.content.difficulty.id);
+    // end P4-04
     // P3-02: challenge = mode 'challenge' + its rules under config.rules
     this.challenge = null;
     if (config.challenge !== undefined) {
@@ -1756,7 +1767,8 @@ export class World {
     const nonstop = this.ruleMods.nonstop;
     if ((this.store.count > 0 && !nonstop) || !r) return;
     for (let g = 0; g < r.groups.length; g++) {
-      if ((s.groupSpawned[g] ?? 0) < (r.groups[g] as { count: number }).count) return;
+      const count = (r.groups[g] as { count: number }).count;
+      if ((s.groupSpawned[g] ?? 0) < pressuredCount(count, this.roundPressure)) return; // P4-04
     }
     const last = this.capped && s.round >= this.content.difficulty.finalRound;
     const chain = nonstop && !last && this.hasRoundAfter(s.round);
@@ -1853,8 +1865,9 @@ export class World {
       for (let g = 0; g < r.groups.length; g++) {
         const grp = r.groups[g] as (typeof r.groups)[number];
         let n = s.groupSpawned[g] as number;
-        while (n < grp.count && s.roundTick >= spawnTick(grp.delay, grp.spacing, n)) {
-          this.spawnFromGroup(grp.unit, grp.modifiers, grp.lane, g);
+        const count = pressuredCount(grp.count, this.roundPressure); // P4-04
+        while (n < count && s.roundTick >= spawnTick(grp.delay, grp.spacing, n)) {
+          this.spawnFromGroup(grp.unit, grp.modifiers, grp.lane, g, n); // P4-04: n = unit index
           n++;
         }
         s.groupSpawned[g] = n;
@@ -1868,6 +1881,7 @@ export class World {
     modifiers: readonly ModifierKey[],
     lane: string,
     group: number,
+    index: number, // P4-04
   ): void {
     const c = this.content;
     const type = c.unitIndex.get(unitId) as number;
@@ -1879,7 +1893,9 @@ export class World {
     if (mods & MOD_FLYING) laneIdx = c.airLane;
     else {
       const alt = c.map.laneAlternation;
-      laneIdx = groundLaneFor(lane, c.groundLanes, alt, this.s.round, group, this.s.laneCursor);
+      // P4-04: fair 'unit' alternation (the cursor is still advanced but no longer read)
+      const ph = this.lanePhase;
+      laneIdx = groundLaneFor(lane, c.groundLanes, alt, this.s.round, group, index, ph);
       if (usesLaneCursor(lane, alt)) this.s.laneCursor++;
     }
     this.spawnUnit(type, type, laneIdx, 0, this.layerHp(type, mods), mods, -1, 0);
