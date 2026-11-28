@@ -131,6 +131,15 @@ describe('P3-34 world wiring', () => {
     expect(inputsFor({ ...rangeCfg }).supportDropInventory).toEqual(owned); // no loadout: all owned
   });
 
+  it('no pick (direct start / old save) means no hero, never "any hero"', () => {
+    expect(inputsFor(rangeCfg).hero).toBeNull();
+    const w = createWorld(worldConfigFor(content, rangeCfg, inputsFor(rangeCfg)), 1);
+    expect(w.heroChoices).toEqual([]);
+    const p = matchConfigFromParams(new URLSearchParams(`hero=${DAMAGE}`), content);
+    expect(p.heroId).toBe(DAMAGE);
+    expect(matchConfigFromParams(new URLSearchParams('hero=nope'), content).heroId).toBeUndefined();
+  });
+
   it('sandbox ignores the loadout', () => {
     const cfg: MatchConfig = { ...rangeCfg, mode: 'sandbox', heroId: DAMAGE, drops: { a: 1 } };
     expect(inputsFor(cfg)).toEqual({});

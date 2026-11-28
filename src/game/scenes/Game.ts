@@ -158,9 +158,10 @@ export class GameScene extends Phaser.Scene {
       if (pendingResume) {
         const sv = pendingResume;
         pendingResume = null;
-        const r = restoreMatch(sv, (s) => makeWorld(sv.inputs, s));
+        const saved: LoadoutInputs = { hero: null, ...sv.inputs }; // pre-Loadout saves: no hero
+        const r = restoreMatch(sv, (s) => makeWorld(saved, s));
         if (r.ok) {
-          inputs = sv.inputs;
+          inputs = saved;
           progress = sv.progress;
           return r.world;
         }

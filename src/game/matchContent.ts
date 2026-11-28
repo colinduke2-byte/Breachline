@@ -35,7 +35,7 @@ export type LoadoutInputs = MetaWorldInputs & { hero?: string | null };
 
 /**
  * Applies the Loadout to the profile's world inputs: the Support Drops brought (never more than
- * owned) and the hero pick. Sandbox inputs stay `{}`. TODO(P3-34): the hero rides in the saved
+ * owned) and the hero pick (old saves have none: the restore path adds `hero: null`). Sandbox inputs stay `{}`. TODO(P3-34): the hero rides in the saved
  * `inputs` (the save keeps raw JSON); see docs/requests.md for a typed field.
  */
 export function withLoadoutInputs(
@@ -52,7 +52,8 @@ export function withLoadoutInputs(
     }
     out.supportDropInventory = inv;
   }
-  if (cfg.heroId !== undefined) out.hero = cfg.heroId;
+  // No pick (direct start, `?scene=game`) = no hero: omitting `hero` would offer every hero card.
+  out.hero = cfg.heroId ?? null;
   return out;
 }
 
@@ -79,9 +80,19 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = {
 
 /**
  * Query flags that skip the menus and start a match directly (dev tools, e2e, deep links):
- * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`, `challenge`.
+ * `scene=game`, `seed`, `stress`, `debug`, `touch`, `map`, `difficulty`, `mode`, `challenge`, `hero` (dev: a hero id).
  */
-const DIRECT_FLAGS = ['seed', 'stress', 'debug', 'touch', 'map', 'difficulty', 'mode', 'challenge'];
+const DIRECT_FLAGS = [
+  'seed',
+  'stress',
+  'debug',
+  'touch',
+  'map',
+  'difficulty',
+  'mode',
+  'challenge',
+  'hero',
+];
 
 export function startsDirectly(params: URLSearchParams): boolean {
   return params.get('scene') === 'game' || DIRECT_FLAGS.some((k) => params.has(k));
@@ -93,13 +104,15 @@ export function startsDirectly(params: URLSearchParams): boolean {
  */
 export function matchConfigFromParams(
   params: URLSearchParams,
-  content: Pick<GameContentInput, 'maps' | 'difficulties' | 'challenges'>,
+  content: Pick<GameContentInput, 'maps' | 'difficulties' | 'challenges' | 'heroes'>,
   base: Readonly<MatchConfig> = DEFAULT_MATCH_CONFIG,
 ): MatchConfig {
   const map = params.get('map');
   const diff = params.get('difficulty');
   const mode = params.get('mode');
   const challenge = (content.challenges ?? []).find((c) => c.id === params.get('challenge'));
+  const heroParam = params.get('hero');
+  const heroId = (content.heroes ?? []).find((h) => h.id === heroParam)?.id;
   const mapId = map && (content.maps ?? []).some((m) => m.id === map) ? map : base.mapId;
   if (challenge)
     return {
@@ -107,9 +120,11 @@ export function matchConfigFromParams(
       difficultyId: challenge.difficulty,
       mode: 'challenge',
       challengeId: challenge.id,
+      ...(heroId ? { heroId } : {}),
     };
   return {
     mapId,
+    ...(heroId ? { heroId } : {}),
     difficultyId:
       diff && (content.difficulties ?? []).some((d) => d.id === diff) ? diff : base.difficultyId,
     mode:
