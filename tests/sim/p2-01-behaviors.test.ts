@@ -268,17 +268,49 @@ describe('rampBeam (Laser Lance)', () => {
     expect(onTank[0]).toBeLessThan(0.1);
   });
 
-  it('Refractor: on a kill the beam keeps retainOnKill of its ramp for the next target', () => {
+  it('Refractor: on a kill the beam keeps exactly retainOnKill of its ramp for the next target', () => {
     const w = one('l', lance({ interval: 0.1, retainOnKill: 0.5, rampTime: 0.5 }));
     placeAt(w, 'l', 300, 520);
-    spawn(w, 'shell', 300);
+    const shell = spawn(w, 'shell', 300);
     const t = spawn(w, 'tank', 250);
     roundPhase(w);
     const fx = collect(w, 'towerFx');
-    // shell: hits until it dies; by then held is capped (0.5 s at most) → about half ramp kept
     run(w, TICK_RATE);
+    // the shell's last ramp value is its held time at the killing hit (ramp is stepped before the hit)
+    const onShell = fx.filter((e) => e.unitId === shell).map((e) => e.value as number);
+    const atKill = onShell[onShell.length - 1]!;
+    expect(atKill).toBeCloseTo(13 / TICK_RATE / 0.5, 6); // hits on ticks 1, 7, 13: dead with 13 ticks held
+    // next tick the beam relocks on the tank: kept = 0.5 × held, plus one tick of ramp
     const first = fx.find((e) => e.unitId === t)!;
-    expect(first.value).toBeGreaterThan(0.2);
+    expect(first.value as number).toBeCloseTo(0.5 * atKill + 1 / TICK_RATE / 0.5, 6);
+  });
+
+  it('Refractor: a beam that finds no target the tick after a kill drops its carry to 0', () => {
+    const w = one('l', lance({ interval: 0.1, retainOnKill: 0.5, rampTime: 0.5 }));
+    placeAt(w, 'l', 300, 520);
+    spawn(w, 'shell', 300);
+    roundPhase(w);
+    run(w, TICK_RATE); // the shell is dead, the beam is free and finds nothing
+    const t = spawn(w, 'tank', 250);
+    const fx = collect(w, 'towerFx');
+    run(w, 2);
+    const first = fx.find((e) => e.unitId === t)!;
+    expect(first.value as number).toBeCloseTo(1 / TICK_RATE / 0.5, 6);
+  });
+
+  it('two beams with one unit in range: one beam fires, nothing cross-boosts it', () => {
+    const w = one('l', lance({ beams: 2, crossBoost: 1 }));
+    placeAt(w, 'l', 300, 520);
+    const a = spawn(w, 'tank', 300);
+    roundPhase(w);
+    const fx = collect(w, 'towerFx');
+    run(w, 2 * TICK_RATE);
+    expect(new Set(fx.map((e) => e.unitId))).toEqual(new Set([a]));
+    expect(fx.filter((e) => e.unitId === a).length).toBe(2 * TICK_RATE); // one beam, one fx a tick
+    const before = hp(w, a);
+    run(w, TICK_RATE / 2);
+    // one hit per interval at full ramp: 5 × (1 + 1 × 0) = 5, not 10
+    expect(before - hp(w, a)).toBe(5);
   });
 
   it('beams lock different units; crossBoost multiplies by the other beams’ ramp', () => {

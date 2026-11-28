@@ -144,4 +144,26 @@ describe('P2-23 win -> Continue (Freeplay)', () => {
       reason: 'freeplayUnavailable',
     });
   });
+
+  it('sandbox skip-to-round works past the authored rounds (the generator is wired)', () => {
+    const content = buildMatchContent(standardContent);
+    const authored = content.roundSets[0]!.rounds.length;
+    const w = createWorld(
+      worldConfigFor(content, { mapId: 'dustfall-mine', difficultyId: 'hard', mode: 'sandbox' }),
+      5,
+    );
+    const ok = (round: number) => {
+      let res: { ok: boolean; reason: string | null } | undefined;
+      const off = w.events.on('commandResult', (e) => (res = e));
+      w.enqueue({ type: 'sandboxSkipToRound', round });
+      w.tick();
+      off();
+      return res!;
+    };
+    for (const round of [authored + 1, 150]) expect(ok(round)).toMatchObject({ ok: true, reason: null });
+    w.enqueue({ type: 'startRound' });
+    w.tick();
+    expect(w.state.round).toBe(150);
+    expect(w.state.phase).toBe('round');
+  });
 });

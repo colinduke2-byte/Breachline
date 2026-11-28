@@ -335,3 +335,9 @@
   4. F9 test gaps: tighten the Refractor ramp assertion, and add the two-beams-one-unit case.
   5. Render: sub-munitions (`proj-bomblet`, `proj-flak-fragment`) and a hitscan tracer from `towerFx` 'chain'.
   6. matchContent: pass a round generator to sandbox matches (requests.md).
+
+## P2-41: Cryo re-check after G2a F2, F9 test gaps, sandbox round generator (sonnet-builder)
+- **Cryo: no data change.** Dustfall, Medium, sandbox from round 20 (infinite cash and lives, seed 2026), 2 Pulse + one Cryo built before round 20, leaked lives over rounds 20-30 / pops: 2 Pulse alone 2,519 / 1,054 → + base Cryo 1,998 / 1,601 → + A2 1,747 / 1,893 → + B2 1,256 / 2,389 (A3 1,613, B3 1,273 in an exploratory run). Whole splits now freezing makes B2 about twice as effective as 2 Pulse alone, but 1,256 leaks over 11 rounds is far from trivial, so Deep Freeze / Shatter / Permafrost stay as they were (before = after). A guard test (p2-28-cryo) keeps A2/B2 above 40% of the no-Cryo leaks; cryo.ts header notes the re-check.
+- **F9:** Refractor carry pinned exactly (shell dies at 13 ticks held: next ramp = 0.5 × 13/30 + 1 tick/rampTime), plus "no target next tick drops the carry to 0" and "two beams, one unit in range: one beam fires, cross-boost 0 (5 per hit, not 10)" in p2-01-behaviors. The F1 snapshot test with a pending command and active aura already exists in g2a-fixes (checked, not duplicated), so no new `g2a-f9-*` file.
+- **Sandbox generator:** `worldConfigFor` already passed `roundGenerator` to every mode (no change to matchContent.ts needed); added the missing test in tests/game/p2-23-match.test.ts (sandbox skip to authored+1 and to 150, then startRound lands on 150). requests.md entry can be marked done by the Orchestrator.
+- **TODOs left:** none. No sim bug found.

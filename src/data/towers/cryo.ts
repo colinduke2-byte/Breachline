@@ -1,7 +1,9 @@
 /**
  * Cryo Emitter (PLAN §1.4): ground-only freeze field, 2 paths x 4 tiers, on the `burst` behavior.
  * Pattern copied from `../examples/cryo-emitter.ts`; numbers are first-pass (the balance runner
- * owns the final values, and G2a F2 may change how split children inherit a freeze).
+ * owns the final values). Re-checked after G2a F2 (whole splits inherit freeze, P2-41): no number
+ * changed, one A2 or B2 Cryo plus 2 Pulse still leaks 69% / 50% of what 2 Pulse leak alone over
+ * rounds 20-30 (tests/sim/p2-28-cryo.test.ts).
  * Descriptions are QUALITATIVE: numbers live only in the patches.
  *
  * - Path A (Deep Cold): longer freeze, two-layer pulses, post-thaw slow, Absolute Zero ability.

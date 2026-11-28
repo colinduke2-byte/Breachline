@@ -2,7 +2,8 @@
  * P2-28: Cryo Emitter data (src/data/towers/cryo.ts). validateAll, every tier combination
  * resolves, manifest keys, base tower pops units on Dustfall, one behavioral test per T4 and per
  * signature upgrade, and the PLAN §1.3 hard-counter table (ground-only, cryo-immune skipped).
- * Tests avoid depending on how split children inherit a freeze (G2a F2 is in flight).
+ * G2a F2 (whole splits inherit freeze) landed: the last block re-checks the tier numbers against
+ * rounds 20-30 so the Emitter cannot trivialise them (P2-41).
  */
 import { describe, expect, it } from 'vitest';
 import { resolveLoadout } from '@data/patch';
@@ -12,7 +13,11 @@ import { cryoEmitter } from '@data/towers/cryo';
 import { validateAll } from '@data/validate';
 import { STATUS_FREEZE, STATUS_SLOW, STATUS_VULNERABLE } from '@sim/status';
 import { internals } from '@sim/testing';
+import { createRoundGenerator } from '@data/roundgen';
+import { loadContent } from '@data/validate';
+import type { Command } from '@sim/commands';
 import { createWorld, type World } from '@sim/world';
+import { playRounds, SPOTS } from './standard-harness';
 import { manifest } from '../../src/game/assets/manifest';
 import { collect, slot, spawn } from './combat-helpers';
 import { exec, run } from './helpers';
@@ -243,4 +248,52 @@ describe('P2-28 hard counters (PLAN §1.3)', () => {
     }
   });
 
+});
+
+describe('P2-41 F2 re-check: one Cryo plus 2 Pulse on Dustfall, Medium, rounds 20-30', () => {
+  /** Sandbox from round 20 with infinite cash and lives: leaked layers are counted, never fatal. */
+  function leaksOver(cryoTiers: [number, number] | null): { leaks: number; pops: number } {
+    const content = loadContent(copyJson(standardContent), { partial: true });
+    const w = createWorld(
+      {
+        content,
+        mapId: 'dustfall-mine',
+        difficultyId: 'medium',
+        mode: 'sandbox',
+        rules: { infiniteCash: true, infiniteLives: true },
+        roundGenerator: createRoundGenerator(content.units),
+      },
+      2026,
+    );
+    exec(w, { type: 'sandboxSkipToRound', round: 20 });
+    let id = -1;
+    const off = w.events.on('commandResult', (e) => {
+      if (e.command === 'placeTower' && e.entityId > id) id = e.entityId;
+    });
+    const cmds: Command[] = [
+      { type: 'placeTower', towerType: 'pulse-turret', ...SPOTS[1] },
+      { type: 'placeTower', towerType: 'pulse-turret', ...SPOTS[2] },
+    ];
+    if (cryoTiers) cmds.push({ type: 'placeTower', towerType: 'cryo-emitter', ...SPOT });
+    for (const c of cmds) expect(exec(w, c).ok).toBe(true);
+    off();
+    if (cryoTiers)
+      for (const p of [0, 1] as const)
+        for (let i = 0; i < cryoTiers[p]!; i++)
+          expect(exec(w, { type: 'upgradeTower', towerId: id, path: p }).ok).toBe(true);
+    const r = playRounds(w, 11, () => []);
+    return { leaks: r.rows.reduce((a, x) => a + x.leaks, 0), pops: r.pops };
+  }
+
+  it('helps a lot, but a single A2 or B2 Cryo does not make rounds 20-30 trivial', () => {
+    // Measured (seed 2026): 2 Pulse leak 2,519 lives over rounds 20-30; + A2 1,747; + B2 1,256.
+    const none = leaksOver(null);
+    const a2 = leaksOver([2, 0]);
+    const b2 = leaksOver([0, 2]);
+    expect(a2.leaks).toBeLessThan(none.leaks);
+    expect(b2.leaks).toBeLessThan(a2.leaks);
+    // the floor guards against a retune that makes one Emitter hold the rounds on its own
+    expect(b2.leaks).toBeGreaterThan(0.4 * none.leaks);
+    expect(a2.leaks).toBeGreaterThan(0.4 * none.leaks);
+  });
 });
