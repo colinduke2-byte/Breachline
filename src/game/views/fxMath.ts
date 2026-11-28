@@ -35,3 +35,21 @@ export function rampThickness(ramp: number, min: number, max: number): number {
 export function frostAlpha(t: number, peak: number): number {
   return t < 0.15 ? peak * (t / 0.15) : peak * (1 - (t - 0.15) / 0.85);
 }
+
+/**
+ * Index of the live ramp slot for (tower id, unit id), or -1. A multi-beam Laser (Split Beam,
+ * Prism Array) emits one `ramp` event per locked beam per tick, so beams are keyed by both.
+ */
+export function findRampSlot(
+  kinds: ArrayLike<number>,
+  tids: ArrayLike<number>,
+  uids: ArrayLike<number>,
+  rampKind: number,
+  tid: number,
+  uid: number,
+): number {
+  for (let j = 0; j < kinds.length; j++) {
+    if (kinds[j] === rampKind && tids[j] === tid && uids[j] === uid) return j;
+  }
+  return -1;
+}

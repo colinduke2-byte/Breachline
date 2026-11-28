@@ -1,7 +1,7 @@
 /**
  * Tower FX (P2-31): renders the visual-only `towerFx` event (chain segments, instant beams, the
  * continuous ramp beam, burst / freeze rings) and the strikes of abilities (`abilityUsed`:
- * orbital column, shockwave ring, Tempest flash, Absolute Zero frost). Everything is pooled:
+ * orbital column, ability rings, Tempest flash, Absolute Zero frost). Everything is pooled:
  * effects live in a fixed ring of struct-of-arrays slots, and drawing takes Images from per-texture
  * pools that only grow to the high-water mark (no per-frame allocation).
  *
@@ -14,7 +14,15 @@ import type { World } from '@sim/world';
 import { DEPTHS } from '../config';
 import { PLAY_AREA } from '../layout';
 import { TOWER_FX as C, type AbilityFxPart } from './fxConfig';
-import { easeOut, frostAlpha, fxProgress, jagOffset, lerp, rampThickness } from './fxMath';
+import {
+  easeOut,
+  findRampSlot,
+  frostAlpha,
+  fxProgress,
+  jagOffset,
+  lerp,
+  rampThickness,
+} from './fxMath';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -25,6 +33,7 @@ const K_BURST = 3;
 const K_RAMP = 4;
 const K_COLUMN = 5;
 const K_RING = 6;
+const K_TRACER = 7;
 
 /** A lazily-grown pool of Images sharing one texture (and blend mode). */
 class ImagePool {
@@ -83,12 +92,16 @@ export class TowerFx {
   private readonly y1 = new Float64Array(this.n);
   private readonly val = new Float64Array(this.n);
   private readonly tid = new Int32Array(this.n);
+  private readonly uid = new Int32Array(this.n);
   private readonly seed = new Float64Array(this.n);
   private readonly color = new Int32Array(this.n);
   private next = 0;
   private now = 0;
   private seedCounter = 1;
   private offs: (() => void)[] = [];
+  private world: World | null = null;
+  /** tower id -> whether its chain draws as a straight tracer (filled lazily, cleared per world). */
+  private readonly tracerOf = new Map<number, boolean>();
   private readonly arcs: ImagePool;
   private readonly streaks: ImagePool;
   private readonly beams: ImagePool;
@@ -135,12 +148,29 @@ export class TowerFx {
   setWorld(world: World): void {
     for (const off of this.offs) off();
     this.kind.fill(K_NONE);
+    this.world = world;
+    this.tracerOf.clear();
     this.flashStart = this.frostStart = -Infinity;
     const ev = world.events;
     this.offs = [
       ev.on('towerFx', (e) => {
         switch (e.fx) {
           case 'chain':
+            if (this.isTracer(e.towerId, e.behaviorId)) {
+              this.add(
+                K_TRACER,
+                C.tracer.ms,
+                e.x0,
+                e.y0,
+                e.x1,
+                e.y1,
+                e.value,
+                e.towerId,
+                C.tracer.color,
+                e.value * C.chain.staggerMs,
+              );
+              break;
+            }
             this.add(
               K_CHAIN,
               C.chain.ms,
@@ -183,7 +213,7 @@ export class TowerFx {
             );
             break;
           case 'ramp':
-            this.ramp(e.towerId, e.x0, e.y0, e.x1, e.y1, e.value);
+            this.ramp(e.towerId, e.unitId, e.x0, e.y0, e.x1, e.y1, e.value);
             break;
         }
       }),
@@ -201,11 +231,26 @@ export class TowerFx {
     return c;
   }
 
-  /** Live effect slots per kind index (chain, beam, burst, ramp, column, ring); debug / screenshots. */
+  /** Live effect slots per kind index (chain, beam, burst, ramp, column, ring, tracer); debug / screenshots. */
   activeByKind(): number[] {
-    const out = [0, 0, 0, 0, 0, 0, 0];
+    const out = [0, 0, 0, 0, 0, 0, 0, 0];
     for (let i = 0; i < this.n; i++) out[this.kind[i] as number]!++;
     return out;
+  }
+
+  /** Does this tower's chain behavior carry a tracer visual key (Rail Sniper)? Cached per tower. */
+  private isTracer(towerId: number, behaviorId: string): boolean {
+    let r = this.tracerOf.get(towerId);
+    if (r === undefined) {
+      r = false;
+      const t = this.world?.getTower(towerId);
+      const def = t ? this.world?.content.towers.get(t.state.type)?.def : undefined;
+      const b = def?.base.behaviors.find((x) => x.id === behaviorId);
+      if (b && 'visualKey' in b && typeof b.visualKey === 'string')
+        r = (C.tracer.keys as readonly string[]).includes(b.visualKey);
+      this.tracerOf.set(towerId, r);
+    }
+    return r;
   }
 
   private add(
@@ -231,21 +276,27 @@ export class TowerFx {
     this.y1[i] = y1;
     this.val[i] = v;
     this.tid[i] = tid;
+    this.uid[i] = -1;
     this.color[i] = color;
     this.seed[i] = this.seedCounter++;
     return i;
   }
 
-  /** One slot per locked beam (tower id); every event refreshes it, it lingers `graceMs`. */
-  private ramp(tid: number, x0: number, y0: number, x1: number, y1: number, v: number): void {
-    let i = -1;
-    for (let j = 0; j < this.n; j++) {
-      if (this.kind[j] === K_RAMP && this.tid[j] === tid) {
-        i = j;
-        break;
-      }
+  /** One slot per locked beam (tower id + unit id); every event refreshes it, it lingers `graceMs`. */
+  private ramp(
+    tid: number,
+    uid: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    v: number,
+  ): void {
+    let i = findRampSlot(this.kind, this.tid, this.uid, K_RAMP, tid, uid);
+    if (i < 0) {
+      i = this.add(K_RAMP, C.ramp.graceMs, x0, y0, x1, y1, v, tid, C.ramp.color, 0);
+      this.uid[i] = uid;
     }
-    if (i < 0) i = this.add(K_RAMP, C.ramp.graceMs, x0, y0, x1, y1, v, tid, C.ramp.color, 0);
     this.start[i] = this.now;
     this.x0[i] = x0;
     this.y0[i] = y0;
@@ -319,6 +370,22 @@ export class TowerFx {
               y1,
               w * C.beam.glowScale,
               C.beam.glowAlpha * (1 - t),
+              col,
+            );
+          break;
+        }
+        case K_TRACER: {
+          const w = C.tracer.thickness * (1 - 0.5 * t);
+          this.seg(this.streaks, x0, y0, x1, y1, w, 1 - t * t, col);
+          if (!this.reducedEffects)
+            this.seg(
+              this.streaks,
+              x0,
+              y0,
+              x1,
+              y1,
+              w * C.tracer.glowScale,
+              C.tracer.glowAlpha * (1 - t),
               col,
             );
           break;

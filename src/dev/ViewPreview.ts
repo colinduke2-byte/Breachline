@@ -58,7 +58,8 @@ const FX_ART: Record<string, string> = {
 /** Ability id -> the example tower that owns it (for the `__fxPreview.cast` dev hook). */
 const FX_ABILITY_OWNER: Record<string, string> = {
   orbital: 'ability-example',
-  shockwave: 'ability-example',
+  maelstrom: 'ability-example',
+  bunker: 'ability-example',
   tempest: 'arc-example',
   'absolute-zero': 'cryo-example',
 };
