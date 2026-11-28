@@ -2975,14 +2975,21 @@ export class World {
     }
   }
 
-  /** Recompute the round's freeplay scaling (and what depends on it) from the state. */
+  /** Recompute the round's scaling (freeplay + difficulty late scaling) from the state. */
   private updateScaling(): void {
     const s = this.s;
     const c = this.content;
     const before = this.scaling.hpMul;
     // G2a: sandbox scales like freeplay past the final round (sandboxSkipToRound)
     const fp = s.freeplay || this.mode === 'sandbox';
-    roundScaling(c.rules, s.round, c.difficulty.finalRound, fp, this.scaling);
+    roundScaling(
+      c.rules,
+      s.round,
+      c.difficulty.finalRound,
+      fp,
+      this.scaling,
+      c.difficulty.lateScaling, // G4-fix-balance-2
+    );
     if (this.scaling.hpMul !== before) this.bossBelow = this.computeBossBelow();
   }
 
