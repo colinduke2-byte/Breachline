@@ -40,3 +40,7 @@ Template:
 - Request: the `strike` ability effect with point-targeted `useAbility` (P2-01 ability runtime). `src/data/towers/drone.ts` already carries the Orbital Strike ability data; `useAbility` returns `notImplemented` until then. Also: no `drone-gunship` / `drone-scout` visual keys exist in the manifest; the drone craft uses `tower-drone-craft` for all tiers.
 - Why: B4 ability is inert until the runtime lands.
 - Status: open
+## 2026-11-27 · P2-21 · simPort shop test hard-codes a one-tower roster
+- **Request:** `tests/game/simPort.test.ts` ("starts from content", line ~54) does `expect(vm.shop).toEqual([pulse-turret])` against `standardContent`. Registering any Wave 2.1 tower in `standard.ts` breaks it (Ore Extractor added a second shop entry, hotkey 2). Change it to `toMatchObject`/`vm.shop[0]` or filter to `pulse-turret` (Orchestrator, at merge, since every tower builder hits it).
+- **Why:** outside P2-21's owned paths, so left unedited; `npm run check` is red on this one test until then.
+- **Status:** open

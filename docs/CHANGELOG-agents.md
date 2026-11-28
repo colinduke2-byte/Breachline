@@ -183,3 +183,21 @@
 - Added `src/data/towers/drone.ts` (`droneBay`, cost 850, `unlockLevel: 5`, `allowPadZones`) from the example, 2 paths x 4 tiers per PLAN §1.4; registered in the Wave 2.1 marker blocks of `src/data/standard.ts`. Drone craft sprite uses `tower-drone-craft`.
 - Tests `tests/sim/p2-20-drone.test.ts`: validateAll, names/cost/unlock, every legal tier combo, manifest keys, base bay pops a flyer on Dustfall, A2 has 2 drones, Strafing Run usable at B3.
 - TODO: Orbital Strike (B4) data is in place but `useAbility` is `notImplemented` until P2-01's `strike` runtime (docs/requests.md).
+## P2-21: Ore Extractor data (sonnet-builder)
+- `src/data/towers/ore.ts` (`oreExtractor`, cost 1000, economy, no targeting) copied from the example; registered in the `// towers (Wave 2.1)` marker blocks of `standard.ts`. Visual keys `tower-ore`, `tower-ore-head`, heads `-a3/-a4/-b3/-b4`, `proj-ore-pickup`, `ability-central-reserve` all exist in the manifest (tested).
+- Tuning (all in data): base 4 pickups x $28 = $112/round. A: Rich Veins +$7/pickup, Refinery +2 pickups, Ore Market $100 round-end bonus, Credit Exchange x2 per pickup. B: Auto-Collect, Vault (cap 3000, 5%), Investment Fund (+5%, cap x2), Central Reserve (+50% withdraw, 60 s cooldown).
+- Payback (rounds, medium prices, income/round, cost = tower + tiers; B vault excludes interest):
+
+| Build | Total cost | Income/round | Payback |
+|---|---|---|---|
+| base | 1000 | 112 | 8.9 |
+| A1 | 1400 | 140 | 10.0 |
+| A2 | 2100 | 210 | 10.0 |
+| A3 | 4600 | 310 | 14.8 |
+| A4 | 13600 | 520 | 26.2 |
+| B1 | 1300 | 112 | 11.6 |
+| B2 (vault) | 2500 | 112 + 5% interest | ~17 with compounding |
+| B4 | 10500 | 112 + 10% interest, +50% on withdraw | long-game; see TODO |
+
+- Tests: tests/sim/p2-21-ore.test.ts (validateAll, 21 combinations, manifest keys, per-round payout base/A2/B1/B2, vault interest, sell collects first, payback bounds). `npm run check` green.
+- TODO: B path income is vault-driven and only pays off over long games (interest is on a 112/round base); the balance runner (Phase 4) should decide whether B3/B4 need a larger per-pickup amount. First-pass numbers.
