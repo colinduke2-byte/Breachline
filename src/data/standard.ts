@@ -12,6 +12,8 @@ import { standardRounds } from './rounds/standard';
 import { rules } from './rules';
 import { MapDefSchema, type GameContentInput } from './schemas';
 import { pulseTurret } from './towers/pulse';
+// towers (Wave 2.1) imports: one line per tower, keep sorted
+// end towers (Wave 2.1) imports
 import { units } from './units';
 
 /** Parsed (not cast) so a malformed map JSON fails loudly at import. */
@@ -26,7 +28,11 @@ export const standardContent: GameContentInput = {
   rules,
   difficulties,
   units,
-  towers: [pulseTurret],
+  towers: [
+    pulseTurret,
+    // towers (Wave 2.1): one line per tower, in PLAN §1.4 order
+    // end towers (Wave 2.1)
+  ],
   roundSets: [standardRounds],
   maps: [dustfallMine, verdantHollow, rimeholmColony],
 };
