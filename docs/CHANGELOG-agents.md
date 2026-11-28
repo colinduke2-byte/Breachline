@@ -439,3 +439,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Costs: a repeat Medium win pays about 135 shards (195 with first win), so it buys 1-2 drops; Easy (about 70) buys one. Unlock rule is the meta `challengesUnlocked` (Medium Standard win on the map), pinned in the test.
 - Tests: `tests/sim/p3-31-drops-challenges.test.ts` (validateAll, each drop in a headless world on the range map, each challenge's rules on Dustfall Mine, Cash Crate and Shield Patch rejections).
 - TODO: none.
+## P3-30: Hero data: Commander Rook and Vega (sonnet-builder)
+- **Content:** `src/data/heroes/rook.ts` (`commanderRook`, id `commander-rook`: camo + range/rate auras, Rally L3, Airstrike L7, restated L10, unlock lvl 1) and `src/data/heroes/vega.ts` (`vega`: twin pistols, Overload Beam L3, Focus Lens L5, vsBoss ×2 L7, Orbital Lance L10, unlock lvl 4). Copied from `examples/hero-patterns.ts` with the same first-pass numbers; art keys per P3-10. Registered in `standard.ts` inside a `// heroes (P3-30)` marker block (plus an imports block).
+- **Tests:** `tests/sim/p3-30-heroes.test.ts` (14): validateAll, unlocks, levels 1-10, manifest keys, Rook camo aura + Rally, Airstrike L7/L10, Vega Overload Beam pierce, ×2 vs bosses at L7, Lance L10, round XP, `buyHeroXp`.
+- **Outside-owned test edits (heroes now in standardContent):** `tests/meta/progression.test.ts` (Vega listed at lvl 4), `tests/game/simPort.test.ts` (hotkey check skips hero cards). Vega Focus Lens uses `proj-laser-beam` (the example key `fx-rail-line` is not in the manifest).
+- **TODO:** numbers are placeholders (Phase 4 balance); no new contracts requested.
