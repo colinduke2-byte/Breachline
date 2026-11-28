@@ -21,6 +21,7 @@ import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
 import { DroneViews } from '../views/DroneView';
 import { Effects } from '../views/Effects';
+import { TowerFx } from '../views/TowerFx';
 import { GhostView } from '../views/GhostView';
 import { PickupViews } from '../views/PickupViews';
 import { ProjectileViews } from '../views/ProjectileViews';
@@ -59,6 +60,7 @@ export class GameScene extends Phaser.Scene {
   private towers!: TowerViews;
   private ghost!: GhostView;
   private effects!: Effects;
+  private towerFx!: TowerFx;
   private overlay!: FrameOverlay;
   private audio!: AudioManager;
   private settings!: SettingsStore;
@@ -142,6 +144,7 @@ export class GameScene extends Phaser.Scene {
     this.drones = new DroneViews(this);
     this.pickups = new PickupViews(this, (id) => this.port.collect(id));
     this.effects = new Effects(this, this.settings.get().graphics === 'low');
+    this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
 
     let offAudio: (() => void) | null = null;
@@ -163,6 +166,7 @@ export class GameScene extends Phaser.Scene {
         this.drones.setWorld(w);
         this.pickups.setWorld();
         this.effects.setWorld(w);
+        this.towerFx.setWorld(w);
         this.stepper.reset();
         // The auto-start default applies to every new match (also after Restart).
         if (this.settings.get().autoStart) this.port.setAutoStart(true);
@@ -228,6 +232,7 @@ export class GameScene extends Phaser.Scene {
   override update(time: number, delta: number): void {
     const world = this.port.world;
     this.effects.update(time);
+    this.towerFx.update(time);
 
     const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || world.isOver;
     if (!paused) {
@@ -378,7 +383,10 @@ export class GameScene extends Phaser.Scene {
   private applySettings(st: Readonly<Settings>, changed: readonly (keyof Settings)[]): void {
     if (changed.includes('musicVolume')) this.audio.setMusicVolume(st.musicVolume);
     if (changed.includes('sfxVolume')) this.audio.setSfxVolume(st.sfxVolume);
-    if (changed.includes('graphics')) this.effects.setReducedEffects(st.graphics === 'low');
+    if (changed.includes('graphics')) {
+      this.effects.setReducedEffects(st.graphics === 'low');
+      this.towerFx.setReducedEffects(st.graphics === 'low');
+    }
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }
 
@@ -409,6 +417,7 @@ export class GameScene extends Phaser.Scene {
     this.towers.destroy();
     this.ghost.destroy();
     this.effects.destroy();
+    this.towerFx.destroy();
     this.overlay.destroy();
   }
 }

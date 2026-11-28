@@ -1,3 +1,11 @@
+import {
+  STATUS_BURN,
+  STATUS_FREEZE,
+  STATUS_SLOW,
+  STATUS_STUN,
+  STATUS_VULNERABLE,
+} from '@sim/status';
+
 /** Presentation constants for the P2-22 views (drones, pickups, unit overlays, boss visuals). */
 export const VIEWS = {
   /** Drones: display size (art is 40x40) and depth (above flying units, below projectiles). */
@@ -21,6 +29,13 @@ export const VIEWS = {
     flyingScale: 1.2,
     /** Fortified tint multiplies the unit art. */
     fortifiedTint: 0xffc46b,
+    /** Slowed units: subtle blue tint (and the blend when also fortified). */
+    slowTint: 0xa9c9ff,
+    slowFortifiedTint: 0xd5c8b8,
+    /** Vulnerable units: a purple silhouette behind the unit reads as an outline. */
+    vulnerableTint: 0xb04dff,
+    vulnerableAlpha: 0.9,
+    vulnerableScale: 1.22,
     /** Regen pip: size as a fraction of the unit display size (clamped), offset toward top-right. */
     regenSizeFrac: 0.5,
     regenMinPx: 18,
@@ -50,5 +65,11 @@ export const VIEWS = {
   },
 } as const;
 
-/** Status overlay bits a unit store column may expose (see TODO(P2-01) in UnitViews). */
-export const STATUS_BIT = { frozen: 1, burn: 2, stun: 4 } as const;
+/** Status bits of `world.statusMask` (mirror of STATUS_* in src/sim/status.ts). */
+export const STATUS_BIT = {
+  frozen: STATUS_FREEZE,
+  slow: STATUS_SLOW,
+  stun: STATUS_STUN,
+  burn: STATUS_BURN,
+  vulnerable: STATUS_VULNERABLE,
+} as const;

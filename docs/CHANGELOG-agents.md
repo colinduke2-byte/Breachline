@@ -260,3 +260,9 @@
 - Additive port/HUD changes (outside owned dirs, small): `UiActions.continueFreeplay()` + `result.canContinueFreeplay` (SimUiPort, mockPort), result overlay in Hud.ts gets "Continue (Freeplay)" and "Menu" (`HudOptions.onMenu`). SettingsPanel: `context: 'menu'` (Close only), Quit now calls `onQuit` (the "later update" note is removed).
 - Tests: tests/game/p2-23-{match,sandbox}.test.ts, tests/e2e/menu.spec.ts (menu -> Medium Dustfall -> game, back, quit to menu, sandbox, panel swallows clicks). Screenshots docs/screens/p2-23-{desktop,pixel7}-*.png.
 - TODO: Sandbox spawn and skip-to-round run on a stub backend until the sim has sandbox commands (docs/requests.md "Sandbox sim commands"). Challenges mode and locked maps/difficulties are Phase 3. No e2e reaches a real win (Continue is covered by a unit test with a 2-round final).
+
+## P2-31: status + tower FX rendering (sonnet-builder)
+- `UnitViews` now reads `world.statusMask` (TODO(P2-01) removed): frozen/burn/stun overlays, subtle blue tint for slow, purple silhouette outline (new `K_VULN` overlay) for vulnerable. `viewsConfig.STATUS_BIT` was wrong vs the sim; it now mirrors `STATUS_*`.
+- New `views/TowerFx.ts` (+ `fxConfig.ts`, `fxMath.ts`): pooled rendering of `towerFx` (jagged chain 120 ms, rail beam streak, Laser Lance ramp beam with thickness/glow by ramp, burst rings) and `abilityUsed` strikes (orbital column + ring, shockwave ring, Tempest flash, Absolute Zero frost + ring), keyed by ability id in config. Graphics Low: fewer chain segments, no glow, no flash, half frost. Wired in `Game.ts`.
+- `?scene=view-preview&fx=1` (fixed: duplicate drone/ore ids since they ship in standardContent) places cryo/arc/laser/rail/status/ability examples; `tools/shots-p2-31.mjs` -> `docs/screens/p2-31-*.png`.
+- TODO: ability FX are matched by ability id in `fxConfig` (new abilities need an entry); the laser beam is stretched, not tiled; burst ring screenshot was not clearly captured.
