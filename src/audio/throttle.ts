@@ -43,6 +43,21 @@ export function tryPlay(
   return true;
 }
 
+/** Like `tryPlay` but records nothing: would a play right now be accepted? Allocation-free. */
+export function wouldPlay(
+  state: ThrottleState,
+  cfg: ThrottleConfig,
+  group: string,
+  nowMs: number,
+): boolean {
+  const times = state.recent.get(group);
+  if (!times) return (cfg.max[group] ?? cfg.defaultMax) > 0;
+  const windowMs = cfg.windowMsByGroup?.[group] ?? cfg.windowMs;
+  let live = 0;
+  for (let i = 0; i < times.length; i++) if (nowMs - (times[i] as number) < windowMs) live++;
+  return live < (cfg.max[group] ?? cfg.defaultMax);
+}
+
 /** Next index of a rotation of `length` items (wraps). */
 export function nextRotation(index: number, length: number): number {
   return (index + 1) % length;
