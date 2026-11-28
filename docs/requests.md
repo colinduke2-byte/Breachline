@@ -33,3 +33,8 @@ Template:
 - **Request:** PLAN §1.4 says selling gives 100% in the same round it was placed. That is an infinite-cash exploit with economy abilities, and it lets you rent towers for free.
 - **Default applied:** full refund only if the tower has **not fired, used an ability or generated cash** since placement, and it's still the same build phase; otherwise 70%.
 - **Status:** ✅ Confirmed by the user 2026-11-27.
+
+## 2026-11-27 · P2-21 · simPort shop test hard-codes a one-tower roster
+- **Request:** `tests/game/simPort.test.ts` ("starts from content", line ~54) does `expect(vm.shop).toEqual([pulse-turret])` against `standardContent`. Registering any Wave 2.1 tower in `standard.ts` breaks it (Ore Extractor added a second shop entry, hotkey 2). Change it to `toMatchObject`/`vm.shop[0]` or filter to `pulse-turret` (Orchestrator, at merge, since every tower builder hits it).
+- **Why:** outside P2-21's owned paths, so left unedited; `npm run check` is red on this one test until then.
+- **Status:** open

@@ -179,3 +179,21 @@
 - **Edits outside the owned paths (minimal):** src/game/ui/hud/Hud.ts (Collect button, 16 lines) and hud/format.ts (`$`/`%` cases) for the F6 carry-over; src/game/ui/mockPort.ts (stub + fields); src/sim/constants.ts (snapshot version); src/sim/events.ts (new event + fields); src/sim/behaviors/index.ts (registry lines); docs/tasks/CARRYOVER-G1.md (my two items marked done).
 - **Deferred / not done:** the `strike` ability effect (Orbital Carrier) is not executed by the world yet: it belongs with P2-01's ability runtime and point-targeted `useAbility`; wire it to `strikeCircle` semantics (the example ability is rejected `notImplemented` until then). Nothing renders `world.drones` or ore pickups yet, and the game layer does not pass `createRoundGenerator` to `createWorld` for freeplay. Generated rounds under-fill when the roster has a gap between unit RBEs wider than `maxCount` (documented; the real roster is dense enough).
 - **Suggested Sonnet task cards:** (1) Drone Bay data `src/data/towers/drone.ts` from `examples/drone-bay.ts`. (2) Ore Extractor data `src/data/towers/ore.ts` from `examples/ore-extractor.ts`. (3) `src/game/views/DroneView.ts`: pooled sprites keyed by `world.drones.key`, interpolated, rotated by heading. (4) Ore pickup sprites at extractors from `economyCollectable(...).pickups`, plus the floating "+$N" on `towerCash`. (5) Boss bar segmented by layer from `bossDamaged.belowHp`. (6) Freeplay wiring: pass `createRoundGenerator(content.units)` in the match setup, and a freeplay e2e. (7) Rimeholm: set `laneAlternation` in the map JSON.
+## P2-21: Ore Extractor data (sonnet-builder)
+- `src/data/towers/ore.ts` (`oreExtractor`, cost 1000, economy, no targeting) copied from the example; registered in the `// towers (Wave 2.1)` marker blocks of `standard.ts`. Visual keys `tower-ore`, `tower-ore-head`, heads `-a3/-a4/-b3/-b4`, `proj-ore-pickup`, `ability-central-reserve` all exist in the manifest (tested).
+- Tuning (all in data): base 4 pickups x $28 = $112/round. A: Rich Veins +$7/pickup, Refinery +2 pickups, Ore Market $100 round-end bonus, Credit Exchange x2 per pickup. B: Auto-Collect, Vault (cap 3000, 5%), Investment Fund (+5%, cap x2), Central Reserve (+50% withdraw, 60 s cooldown).
+- Payback (rounds, medium prices, income/round, cost = tower + tiers; B vault excludes interest):
+
+| Build | Total cost | Income/round | Payback |
+|---|---|---|---|
+| base | 1000 | 112 | 8.9 |
+| A1 | 1400 | 140 | 10.0 |
+| A2 | 2100 | 210 | 10.0 |
+| A3 | 4600 | 310 | 14.8 |
+| A4 | 13600 | 520 | 26.2 |
+| B1 | 1300 | 112 | 11.6 |
+| B2 (vault) | 2500 | 112 + 5% interest | ~17 with compounding |
+| B4 | 10500 | 112 + 10% interest, +50% on withdraw | long-game; see TODO |
+
+- Tests: tests/sim/p2-21-ore.test.ts (validateAll, 21 combinations, manifest keys, per-round payout base/A2/B1/B2, vault interest, sell collects first, payback bounds). `npm run check` green.
+- TODO: B path income is vault-driven and only pays off over long games (interest is on a 112/round base); the balance runner (Phase 4) should decide whether B3/B4 need a larger per-pickup amount. First-pass numbers.
