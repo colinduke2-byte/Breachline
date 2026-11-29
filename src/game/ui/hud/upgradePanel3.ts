@@ -72,7 +72,17 @@ export function pathCardContent(
   rowH: number,
 ): { showDescription: boolean; maxDeltas: number } {
   const deltas = slot.next?.deltas.length ?? 0;
-  if (!rect.compact) return { showDescription: true, maxDeltas: deltas };
+  if (!rect.compact) {
+    // G5 F6: a short card (the XP widget costs 56 px) drops the description, then delta rows,
+    // instead of letting the stat line sit on the card's border.
+    const room = rect.h - 8 - CARD_TOP_H - 4 - rowH - 8 - 2;
+    const descMin = rowH - 4;
+    if (room - deltas * rowH >= descMin) return { showDescription: true, maxDeltas: deltas };
+    return {
+      showDescription: false,
+      maxDeltas: Math.max(0, Math.min(deltas, Math.floor(room / rowH))),
+    };
+  }
   // top row + name line + padding; the rest holds delta rows
   const room = rect.h - 8 - CARD_TOP_H - 4 - rowH - 8;
   return {
@@ -94,3 +104,8 @@ export function pathLockText(slot: UpgradeSlotVM): string | null {
 /** Pip count of a slot (4 for pre-P6 view models). */
 export const slotPipCount = (slot: UpgradeSlotVM): number =>
   slot.maxTier && slot.maxTier > 0 ? slot.maxTier : 4;
+
+/** G5 F6: a card shorter than this shows a one-line tier name (two lines only when roomy). */
+export const TWO_LINE_NAME_MIN_H = 190;
+export const pathNameLines = (h: number, compact: boolean): 1 | 2 =>
+  compact || h < TWO_LINE_NAME_MIN_H ? 1 : 2;

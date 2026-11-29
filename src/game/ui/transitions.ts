@@ -50,11 +50,23 @@ export function osPrefersReducedMotion(): boolean {
   }
 }
 
+// G5 F7 begin: Auto's effective level. `Game.applyGraphics` pushes `graphicsLow()` here (see
+// docs/requests.md), so Auto that dropped to Low also gets Low motion (no boss-death shake or
+// debris); a later settings change keeps it until Auto is told otherwise.
+let effectiveLow = false;
+
+/** The effective graphics level (manual Low, or Auto having dropped): Low motion budgets. */
+export function setEffectiveLow(low: boolean): void {
+  effectiveLow = low;
+  setMotionPrefs({ low });
+}
+// G5 F7 end
+
 /** Derive and store the prefs from a settings object (`graphics`, optional `reduceMotion`). */
 export function applySettingsToMotion(settings: { graphics?: string }): void {
   setMotionPrefs({
     reduce: readReduceMotion(settings, osPrefersReducedMotion()),
-    low: settings.graphics === 'low',
+    low: settings.graphics === 'low' || effectiveLow, // G5 F7
   });
 }
 

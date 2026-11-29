@@ -90,3 +90,50 @@ export function shopHotkeys(shop: readonly ShopItemVM[]): Map<string, string> {
   });
   return out;
 }
+
+/** G5 F6: where the parts of a (non-wide) shop card sit for a card of height `h`. */
+export interface ShopCardMetrics {
+  iconSize: number;
+  iconY: number;
+  nameY: number;
+  nameFont: number;
+  nameLines: number;
+  /** Centre y of the cost / lock line. */
+  costY: number;
+  costFont: number;
+}
+
+/** Full-size card (pre-G5 numbers) at/above `full`, the compact layout at/below `compact`. */
+export const SHOP_CARD_FIT = { full: 150, compact: 100 } as const;
+
+/**
+ * Card content that scales with the card: the full layout (icon 52, 2 name lines, 22 px) for tall
+ * cards, a compact layout (small icon, 18 px name, tight cost line) when Sandbox's hero rows
+ * squeeze the grid. Everything lies inside `[0, h]` and the parts never overlap (unit-tested).
+ */
+export function shopCardMetrics(h: number, hero = false): ShopCardMetrics {
+  if (h >= SHOP_CARD_FIT.full || hero) {
+    return {
+      iconSize: hero ? 60 : 52,
+      iconY: hero ? 58 : 46,
+      nameY: hero ? 90 : 78,
+      nameFont: 22,
+      nameLines: 2,
+      costY: h - 18,
+      costFont: 22,
+    };
+  }
+  const t = Math.min(
+    1,
+    Math.max(0, (h - SHOP_CARD_FIT.compact) / (SHOP_CARD_FIT.full - SHOP_CARD_FIT.compact)),
+  );
+  const iconSize = Math.round(28 + 24 * t);
+  const nameFont = 18;
+  const iconY = 3 + iconSize / 2;
+  const nameY = Math.round(iconY + iconSize / 2 + 1);
+  const costY = h - 10;
+  const costFont = 18;
+  const room = costY - costFont / 2 - nameY;
+  const nameLines = Math.max(1, Math.min(2, Math.floor(room / (nameFont + 2))));
+  return { iconSize, iconY, nameY, nameFont, nameLines, costY, costFont };
+}

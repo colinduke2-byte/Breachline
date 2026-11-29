@@ -89,3 +89,32 @@ export function chooseLane(
 export function clampRound(n: number, max: number): number {
   return Math.min(max, Math.max(1, Math.round(n)));
 }
+
+export interface LaneChipRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * G5 F6: lane chips, at most `perRow` per row so labels like "ground-0" always fit (four-lane
+ * maps wrap onto a second row instead of overlapping). `total` is the height used (no trailing gap).
+ */
+export function laneChipLayout(
+  count: number,
+  w: number,
+  gap: number,
+  h = 48,
+  perRow = 2,
+): { rects: LaneChipRect[]; total: number } {
+  const n = Math.max(0, count);
+  const cols = Math.max(1, Math.min(perRow, n));
+  const cw = (w - gap * (cols - 1)) / cols;
+  const rects: LaneChipRect[] = [];
+  for (let i = 0; i < n; i++) {
+    rects.push({ x: (i % cols) * (cw + gap), y: Math.floor(i / cols) * (h + gap), w: cw, h });
+  }
+  const rows = Math.ceil(n / cols);
+  return { rects, total: rows === 0 ? 0 : rows * h + (rows - 1) * gap };
+}

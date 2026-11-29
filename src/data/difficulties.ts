@@ -145,7 +145,7 @@ export const modes2Difficulties: DifficultyDef[] = [breachDifficulty];
 export const modes2RoundSets: RoundSetInput[] = [deflationRounds, halfCashRounds];
 
 /**
- * Medals (P5-64). A Standard win earns a style tier like BTD5's: bronze (Easy), silver (Medium),
+ * Medals (P5-64). A Standard win earns a style tier by difficulty: bronze (Easy), silver (Medium),
  * gold (Hard), black border (Breach). `src/data/progression.ts` (P5-60) lists the first three as
  * the art `kind` (`medal-<kind>`); Breach's kind is `black` (`medal-black`, P5-67;
  * `MEDAL_ART_FALLBACK` is empty now that every style has its own art).
