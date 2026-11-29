@@ -9,6 +9,7 @@
 import { difficulties } from '@data/difficulties';
 import { rules } from '@data/rules';
 import { pulseTurret } from '@data/standard';
+import { towerXpBar, xpLockText } from './port'; // P5-56
 import type {
   AbilityVM,
   ChallengeVM,
@@ -301,7 +302,7 @@ export function createMockUiPort(): MockUiPort {
     if (capped) lockReason = 'pathCapped';
     else if (xpNeed > t.pops) {
       lockReason = 'needsXp';
-      lockDetail = `Needs ${xpNeed} tower XP`;
+      lockDetail = xpLockText(xpNeed, t.pops); // P5-56
     }
     const cost = Math.round(tier.cost * medium.priceMultiplier);
     return {
@@ -366,6 +367,8 @@ export function createMockUiPort(): MockUiPort {
       canCollect: false, // P2-02
       collectable: 0,
       paths: [slot(t, 0), slot(t, 1)],
+      // P5-56: the mock's tower XP is the tower's own pops (the fake data has no type pool)
+      towerXp: towerXpBar(pulse, t.pops, t.pops),
     };
   }
 

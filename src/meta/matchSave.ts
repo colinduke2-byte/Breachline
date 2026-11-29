@@ -7,7 +7,8 @@
  *   createWorld(worldConfigFor(content, save.config, save.inputs), save.snapshot.seed)
  *   world.restore(save.snapshot)
  * plus the session's meta progress since the last award (`progress`), so tower XP and the
- * already-paid win of a Freeplay run survive a resume.
+ * already-paid win of a Freeplay run survive a resume. P5-56: the live tower XP of the match is
+ * in the snapshot (`state.towerXpPops` / `towerXpCash`, rates in `inputs.unlocks.xpRates`).
  *
  * Versions: `MATCH_SAVE_VERSION` is this record's format; the world snapshot has its own
  * `SNAPSHOT_VERSION` (src/sim/constants.ts, currently 5). World snapshots are NOT migrated: a save
@@ -46,6 +47,14 @@ export interface MatchProgress {
   cash: Record<string, number>;
   /** Support Drops already removed from the inventory (per id). */
   dropsConsumed: Record<string, number>;
+  // P5-56
+  /**
+   * Tower XP already paid into the profile per type this match (`world.towerXpEarned` at the
+   * last award: a Freeplay run's win). The next award pays earned − paid, so nothing counts
+   * twice. Absent in pre-P5-56 saves (see `MatchSession.attach`).
+   */
+  xpPaid?: Record<string, number>;
+  // end P5-56
 }
 
 export interface MatchSave {
@@ -123,4 +132,5 @@ export const emptyProgress = (): MatchProgress => ({
   pops: {},
   cash: {},
   dropsConsumed: {},
+  xpPaid: {}, // P5-56
 });

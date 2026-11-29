@@ -20,6 +20,8 @@ import type { GameContent } from '@data/schemas';
 import { hashString } from '@sim/content';
 import { MOD_FORTIFIED } from '@sim/masks';
 import { createWorld } from '@sim/world';
+import { towerXpFrom } from '@sim/towerXp'; // P5-56
+import { progression } from '@data/progression'; // P5-56
 import { botById } from './bots';
 import { Planner } from './planner';
 import { ABILITY_EVERY, BotRunner } from './policy';
@@ -80,6 +82,8 @@ export function runMatch(
   const damage: Record<string, number> = {};
   const abilities: Record<string, number> = {};
   const leaksByLane: Record<string, number> = {};
+  const popsByType: Record<string, number> = {}; // P5-56
+  const cashByType: Record<string, number> = {}; // P5-56
   const fortified = new Set<number>();
   const unitHp = new Map<string, number>();
   for (const u of c.units) unitHp.set(u.def.id, u.def.hp);
@@ -98,6 +102,12 @@ export function runMatch(
     if (fortified.delete(e.unitId)) hp *= 2;
     const key = e.towerId >= 0 ? (typeOf.get(e.towerId) ?? '(unknown)') : '(none)';
     damage[key] = (damage[key] ?? 0) + hp;
+    if (e.towerId >= 0) popsByType[key] = (popsByType[key] ?? 0) + 1; // P5-56
+  });
+  // P5-56: economy payouts per type (tower XP for Ore)
+  world.events.on('towerCash', (e) => {
+    const key = typeOf.get(e.towerId);
+    if (key !== undefined && e.amount > 0) cashByType[key] = (cashByType[key] ?? 0) + e.amount;
   });
   world.events.on('unitLeaked', (e) => {
     roundLeak += e.livesLost;
@@ -125,7 +135,16 @@ export function runMatch(
   const rounds: RoundStat[] = [];
   let reached = 0;
   let aborted = '';
+  // P5-56: uncapped tower XP per type at the end of each round played (index = round - 1)
+  const xpByRound: Record<string, number[]> = {};
+  const noCap = { ...progression.towerXp, maxPerMatch: Number.MAX_SAFE_INTEGER };
   const pushRound = (r: number, livesBefore: number, peak: number, ms: number): void => {
+    for (const k of new Set([...Object.keys(popsByType), ...Object.keys(cashByType)])) {
+      if (k.startsWith('hero:')) continue;
+      const row = (xpByRound[k] ??= []);
+      while (row.length < rounds.length) row.push(0);
+      row.push(towerXpFrom(popsByType[k] ?? 0, cashByType[k] ?? 0, noCap));
+    }
     let worth = world.state.cash;
     for (const t of world.towerList()) worth += t.state.spent;
     rounds.push({
@@ -179,7 +198,8 @@ export function runMatch(
       }
     }
     if (reached < r || over()) {
-      if (rounds[rounds.length - 1]?.round !== r) pushRound(r, livesBefore, peak, Math.round(now() - tr));
+      if (rounds[rounds.length - 1]?.round !== r)
+        pushRound(r, livesBefore, peak, Math.round(now() - tr));
       reached = r;
     }
   } else
@@ -235,6 +255,9 @@ export function runMatch(
     finalRound,
     rounds,
     damage: roundValues(damage),
+    pops: roundValues(popsByType), // P5-56
+    cash: roundValues(cashByType), // P5-56
+    xpByRound, // P5-56
     placed,
     maxTiers,
     leaksByLane,

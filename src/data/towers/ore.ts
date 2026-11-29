@@ -48,7 +48,7 @@ export const oreExtractor = defineTower({
           name: 'Ore Market',
           description: 'Sells surplus ore at the end of every round.',
           cost: 2500,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-ore-a3',
           patch: { set: { 'behaviors.main.roundEndBonus': 100 } },
         },
@@ -83,7 +83,7 @@ export const oreExtractor = defineTower({
           name: 'Investment Fund',
           description: 'A bigger vault with better interest.',
           cost: 3000,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-ore-b3',
           patch: {
             add: { 'behaviors.main.vault.interest': 0.05 },

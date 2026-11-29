@@ -13,6 +13,7 @@
 import { progression as progressionData } from '@data/progression';
 import type { GameContent } from '@data/schemas';
 import type { GameMode } from '@sim/world';
+import { towerXpFrom } from '@sim/towerXp'; // P5-56
 import { ProgressionSchema, type MedalRecord, type Profile, type Progression } from './schema';
 
 /** The validated table. Importing this module throws if `src/data/progression.ts` is invalid. */
@@ -276,6 +277,14 @@ export interface MatchOutcome extends MedalRef {
   towerPops: Readonly<Record<string, number>>;
   /** $ paid out per economy tower TYPE since the last award (tower XP source). */
   towerCash: Readonly<Record<string, number>>;
+  // P5-56
+  /**
+   * Tower XP to pay per type, already computed by the sim (`world.towerXpEarned` minus what an
+   * earlier award of the match paid). Set = used as is (pops then only feed `stats.pops`);
+   * omitted = computed from `towerPops` / `towerCash` (`towerXpGain`).
+   */
+  towerXpGained?: Readonly<Record<string, number>>;
+  // end P5-56
 }
 
 export interface TierUnlock {
@@ -372,8 +381,7 @@ export function matchShards(
 
 /** Tower XP a type earns from one match's pops and payouts (capped per match). */
 export function towerXpGain(pops: number, cash: number, t: Progression = PROGRESSION): number {
-  const x = t.towerXp;
-  return Math.min(x.maxPerMatch, Math.floor(pops * x.perPop + cash * x.perCash));
+  return towerXpFrom(pops, cash, t.towerXp); // P5-56: the sim's formula (src/sim/towerXp.ts)
 }
 
 /**
@@ -449,7 +457,7 @@ export function applyMatchOutcome(
     const p = o.towerPops[def.id] ?? 0;
     const c = o.towerCash[def.id] ?? 0;
     pops += p;
-    const g = towerXpGain(p, c, t);
+    const g = o.towerXpGained ? (o.towerXpGained[def.id] ?? 0) : towerXpGain(p, c, t); // P5-56
     if (g <= 0) continue;
     const b = towerXp[def.id] ?? 0;
     const a = b + g;

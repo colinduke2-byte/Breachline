@@ -5,13 +5,17 @@
  *
  * What is NOT here (single source of truth elsewhere):
  * - Tower / hero unlock levels: `TowerDef.unlockLevel` / `HeroDef.unlockLevel` (src/data/towers/*).
- * - T3/T4 tower-XP gates: `UpgradeDef.xpRequired` (300 / 900 on every tower).
+ * - T3/T4 tower-XP gates: `UpgradeDef.xpRequired` per tower (P5-56: 250 / 900 for the damage and
+ *   economy towers; support scale 100 / 500 Arc, 100 / 600 Drone, 100 / 800 Cryo).
  * - Difficulty shard multiplier: `DifficultyDef.shardMultiplier` (src/data/difficulties.ts).
  * - Support Drop prices: `SupportDropDef.shardCost`.
  *
  * Calibration targets (pinned by tests/meta/progression.test.ts):
  * - Every PLAN §1.7 unlock (Laser Lance at level 7) within about 10 typical games.
- * - Tower XP gates: T3 (300) after 2 games of real use, T4 (900) after 4 (`towerXp.maxPerMatch`).
+ * - P5-56 live tower XP (BTD5 style): XP earned in a match counts AT ONCE (src/sim/towerXp.ts).
+ *   A heavily used tower unlocks T3 during its first match (~round 15–25), even with no storage
+ *   (sandboxed frames), and T4 after 2–4 matches; the cap makes T4 take at least 2.
+ *   Measured with the balance runner's "Tower XP" section (docs/balance/p5-56-tower-xp.md).
  */
 export const progression = {
   maxLevel: 10,
@@ -51,8 +55,11 @@ export const progression = {
     perPop: 0.2,
     /** Tower XP per $ an economy tower of that type paid out (Ore Extractor never pops). */
     perCash: 0.1,
-    /** Cap per tower type per match (so 300 = 2 games, 900 = 4 games of real use). */
-    maxPerMatch: 250,
+    /**
+     * Cap per tower type per match. P5-56: 450 = above every T3 gate (one match can unlock T3)
+     * and at most half of a 900 T4 gate (T4 takes 2+ matches). Was 250 (T3 300 never in 1 match).
+     */
+    maxPerMatch: 450,
   },
   /** Medal kind per Standard difficulty id; Challenge wins give `challenge`. Art: medal-<kind>. */
   medals: { easy: 'bronze', medium: 'silver', hard: 'gold' } as Record<string, string>,

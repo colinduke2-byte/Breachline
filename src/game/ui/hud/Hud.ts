@@ -19,6 +19,7 @@ import type {
   UiViewModel,
   UpgradeSlotVM,
 } from '../port';
+import { towerXpText } from '../port'; // P5-56
 import { SectionTracker, type SectionKey } from './diff';
 import {
   TONE_COLORS,
@@ -543,6 +544,7 @@ export class Hud {
     );
 
     let uy = ry + 40;
+    uy = this.renderTowerXp(sel, uy); // P5-56
     if (sel.hasTargeting && sel.targetingModes.length > 0) {
       const next = nextTargetingMode(sel.targetingModes, sel.targeting);
       c.add(
@@ -599,6 +601,44 @@ export class Hud {
       }),
     );
   }
+
+  // P5-56 ---------------------------------------------------------- live tower XP widget
+  /**
+   * "Next unlock: <name>" over a thin XP bar ("140 / 300 XP") for the selected tower's type.
+   * Nothing when the VM has no `towerXp` (heroes, Unlock all). Returns the next free y.
+   */
+  private renderTowerXp(sel: SelectedTowerVM, y: number): number {
+    const xp = sel.towerXp;
+    if (!xp) return y;
+    const c = this.midC;
+    const s = this.scene;
+    const text = towerXpText(xp);
+    c.add(
+      s.add
+        .text(PAD + 2, y - 4, text.label, {
+          ...textStyle(FS_BODY - 2, xp.nextGate === null ? T.yellow : T.white, false),
+          wordWrap: { width: INNER_W - 4 },
+        })
+        .setMaxLines(1),
+    );
+    const by = y + 22;
+    const bh = 26;
+    const bar = s.add.graphics();
+    roundedBox(bar, PAD, by, INNER_W, bh, C.panelDeep, 8);
+    const frac = Math.min(1, Math.max(0, xp.progress));
+    if (frac > 0) {
+      bar.fillStyle(C.yellow, 1);
+      bar.fillRoundedRect(PAD + 3, by + 3, Math.max(10, (INNER_W - 6) * frac), bh - 6, 6);
+    }
+    c.add(bar);
+    c.add(
+      s.add
+        .text(PAD + INNER_W / 2, by + bh / 2, text.bar, textStyle(FS_BODY - 4, T.white))
+        .setOrigin(0.5),
+    );
+    return by + bh + 8;
+  }
+  // end P5-56
 
   // ---------------------------------------------------------------- hero panel (P3-33)
 

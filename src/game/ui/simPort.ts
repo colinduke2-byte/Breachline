@@ -45,6 +45,7 @@ import type {
   PhaseVM,
   SelectedTowerVM,
   ShopItemVM,
+  TowerXpVM, // P5-56
   SpeedVM,
   TargetingModeVM,
   ToastVM,
@@ -52,6 +53,7 @@ import type {
   UiViewModel,
   UpgradeSlotVM,
 } from './port';
+import { towerXpBar, xpLockText } from './port'; // P5-56
 import { REJECT_TEXT, rejectText } from './rejectText';
 import { statDeltas } from './statDeltas';
 
@@ -113,6 +115,8 @@ export class SimUiPort implements UiPort {
   private shownPops = 0;
   /** P2-02: collectable cash of the selected tower as last shown. */
   private shownCollectable = 0;
+  /** P5-56: live tower XP of the selected tower's type as last shown. */
+  private shownXp = 0;
   // Last-seen soft values (change detection without allocating).
   private seenCash = NaN;
   private seenLives = NaN;
@@ -177,6 +181,8 @@ export class SimUiPort implements UiPort {
     if (this.selectedId !== null && this.clock - this.lastPopsRefresh >= this.opts.popsRefreshMs) {
       const t = this.w.getTower(this.selectedId);
       if (t && t.state.pops !== this.shownPops) soft = true;
+      if (t && this.vm.selected?.towerXp && this.w.towerXp(t.state.type) !== this.shownXp)
+        soft = true; // P5-56: Ore earns XP from payouts, not pops
     }
     // P2-02: pickups / vault growth on the selected economy tower (no event announces them)
     if (this.selectedId !== null && this.vm.selected?.canCollect) {
@@ -361,8 +367,8 @@ export class SimUiPort implements UiPort {
       const up = t
         ? this.towerDef(t.state.type)?.paths[path].tiers[t.state.tiers[path] as number]
         : undefined;
-      if (r.reason === 'upgradeLocked' && up) {
-        return this.toast(`Needs ${up.xpRequired} tower XP`, 'error');
+      if (r.reason === 'upgradeLocked' && up && t) {
+        return this.toast(xpLockText(up.xpRequired, this.w.towerXp(t.state.type)), 'error'); // P5-56
       }
       return this.toast(rejectText(r.reason, r.detail), 'error');
     }
@@ -581,6 +587,13 @@ export class SimUiPort implements UiPort {
         markHard();
       }),
       ev.on('supportDropUsed', markHard),
+      // P5-56: an upgrade tier unlocked mid-match (live tower XP). The button enables on the
+      // rebuild; sound and the map burst listen to the same event (audio / views layers).
+      ev.on('towerUpgradeUnlocked', (e) => {
+        const tower = w.content.towers.get(e.towerType)?.def.name ?? 'Tower';
+        this.toast(`${tower}: ${e.name} unlocked!`);
+        markHard();
+      }),
     ];
   }
 
@@ -876,8 +889,18 @@ export class SimUiPort implements UiPort {
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 0),
         this.slot(st.id, def, compiled.loadouts, tiers, loadout, 1),
       ],
+      ...this.towerXpVM(def), // P5-56
     };
   }
+
+  // P5-56
+  /** `{ towerXp }` for the selection panel, or `{}` with "Unlock all" (nothing is gated). */
+  private towerXpVM(def: TowerDef): { towerXp?: TowerXpVM } {
+    if (this.w.unlocks.unlockAll) return {};
+    this.shownXp = this.w.towerXp(def.id);
+    return { towerXp: towerXpBar(def, Math.floor(this.shownXp), this.w.towerXpEarned(def.id)) };
+  }
+  // end P5-56
 
   private slot(
     towerId: number,
@@ -904,7 +927,7 @@ export class SimUiPort implements UiPort {
           break;
         case 'upgradeLocked':
           lockReason = 'needsXp';
-          lockDetail = `Needs ${up.xpRequired} tower XP`;
+          lockDetail = xpLockText(up.xpRequired, this.w.towerXp(def.id)); // P5-56: remaining XP
           break;
         case 'insufficientCash':
           break;

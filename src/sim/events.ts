@@ -184,6 +184,23 @@ export interface SimEventMap {
    */
   projectileImpact: { towerId: number; x: number; y: number; visual: string; expired: boolean };
   // ── end P3-02 ──────────────────────────────────────────────────────────────────────────
+  // P5-56
+  /**
+   * Live tower XP of `towerType` reached `xpRequired` of upgrade `path` / `tier` (1-based, 3 or 4
+   * with the standard data) DURING the match: that upgrade can now be bought. Once per (type,
+   * path, tier) per match; never with "Unlock all" or for tiers already unlocked at match start.
+   * Several can follow one pop (both paths often share a gate). `name` = the upgrade's name,
+   * `xp` = the type's live XP (`world.towerXp(type)`). UI: toast, sound, burst on that type.
+   */
+  towerUpgradeUnlocked: {
+    towerType: string;
+    path: 0 | 1;
+    tier: number;
+    name: string;
+    xp: number;
+    xpRequired: number;
+  };
+  // end P5-56
   /**
    * One per applied command, in application order. `entityId` = the id the command created
    * (tower id for `placeTower`, hero id for `placeHero`), -1 otherwise or when rejected.
@@ -327,6 +344,17 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     expired: false,
   }),
   // end P3-02
+  // P5-56
+  towerUpgradeUnlocked: () => ({
+    type: 'towerUpgradeUnlocked',
+    towerType: '',
+    path: 0,
+    tier: 0,
+    name: '',
+    xp: 0,
+    xpRequired: 0,
+  }),
+  // end P5-56
   commandResult: () => ({
     type: 'commandResult',
     seq: -1,

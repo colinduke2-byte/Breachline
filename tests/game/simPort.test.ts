@@ -149,11 +149,11 @@ describe('SimUiPort view model', () => {
     locked.port.update(16);
     expect(locked.port.getViewModel().selected!.paths[0].next).toMatchObject({
       lockReason: 'needsXp',
-      lockDetail: 'Needs 300 tower XP',
+      lockDetail: 'Needs 250 more XP', // P5-56: remaining XP (Pulse T3 = 250)
     });
     locked.port.upgrade(t, 0);
     locked.port.update(16);
-    expect(locked.port.getViewModel().toasts.at(-1)?.text).toBe('Needs 300 tower XP');
+    expect(locked.port.getViewModel().toasts.at(-1)?.text).toBe('Needs 250 more XP');
   });
 
   it('upgrade without cash toasts "Not enough cash"', () => {

@@ -237,14 +237,14 @@ describe('match XP and shards', () => {
   });
 });
 
-describe('tower XP (T3 300 / T4 900)', () => {
+describe('tower XP (P5-56: Pulse T3 250 / T4 900, cap 450 per match)', () => {
   it('pops and economy cash both count, capped per match', () => {
     expect(towerXpGain(100, 0)).toBe(20);
     expect(towerXpGain(0, 500)).toBe(50);
     expect(towerXpGain(1e6, 0)).toBe(PROGRESSION.towerXp.maxPerMatch);
   });
 
-  it('a heavily used tower opens T3 after 2 games and T4 after 4', () => {
+  it('a heavily used tower opens T3 in its first game and T4 in its second (never in one)', () => {
     let p = defaultProfile();
     const tiers: string[][] = [];
     for (let g = 0; g < 4; g++) {
@@ -252,8 +252,8 @@ describe('tower XP (T3 300 / T4 900)', () => {
       p = r.profile;
       tiers.push(r.summary.towers[0]!.tiersUnlocked.map((t) => `${t.path}:${t.tier}`));
     }
-    expect(tiers).toEqual([[], ['0:3', '1:3'], [], ['0:4', '1:4']]);
-    expect(p.towerXp['pulse-turret']).toBe(1000);
+    expect(tiers).toEqual([['0:3', '1:3'], ['0:4', '1:4'], [], []]);
+    expect(p.towerXp['pulse-turret']).toBe(4 * PROGRESSION.towerXp.maxPerMatch);
     expect(p.stats.pops).toBe(20000);
   });
 
@@ -316,7 +316,12 @@ describe('worldInputsFor', () => {
       supportDrops: { 'cash-crate': 2, removed: 4 },
     };
     expect(worldInputsFor(p, extra, 'standard', { unlockAll: false })).toEqual({
-      unlocks: { unlockAll: false, playerLevel: 3, towerXp: { 'pulse-turret': 320 } },
+      unlocks: {
+        unlockAll: false,
+        playerLevel: 3,
+        towerXp: { 'pulse-turret': 320 },
+        xpRates: { ...PROGRESSION.towerXp }, // P5-56
+      },
       research: ['k1'],
       supportDropInventory: { 'cash-crate': 2 },
     });
