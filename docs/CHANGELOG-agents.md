@@ -806,3 +806,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - New `tests/e2e/simDrive.ts` (`enqueue`, `tickUntil`) ticks the live world from the page. meta, p4-11-replace-confirm and p4-11-nonstop-resume use it. p4-25-help waits on the panel's page state, takes screenshots only with `PW_SCREENSHOTS`, and has a 180 s budget. p3-34-loadout retries the Challenges and row taps until the list or Loadout is up (likely cause: the profile isn't loaded yet on WebKit).
 - D4: `shopCardMetrics` compact layout is built from a measured Text box model (`shopTextBoxH`). Fonts go 18 to 14 px to keep the icon at 28 px or more; at 91 px (three hero rows) the icon is 25 px. Tests: tests/ui/g5-d4-shop-fit.test.ts, plus tests/e2e/g5-d4-shop-fit.spec.ts (real Phaser bounds in Sandbox). D3: the one-type decision is in PLAN §3.5 (Phase 4) and docs/balance/README.md, along with the 739aadb Gunship trim.
 - e2e on Chrome desktop + Pixel 7: 80 passed / 2 skipped. The 2 help failures were fixed and re-run green (16/16 changed specs after merging wave/5). Not verified: WebKit and Firefox (no bundled browsers here).
+
+## G5-playspec (sonnet-builder)
+- `tests/e2e/play.spec.ts`: round-1 mid-round and round-end waits, and the "~300 units" stress setup (units >= 280, first projectile), now tick the world via simDrive; only the final frame-time stats window is wall-clock.
+- `tests/e2e/p4-10-tutorial.spec.ts`: the "wait for an affordable upgrade" poll ticks 120 sim ticks per attempt instead of waiting 1 s wall-clock.
+- `simDrive.ts`: added `tickFor` and `tickUntilCond` (predicate runs in-page). hotfix-freeplay already ticked directly. No TODOs; no src edits.

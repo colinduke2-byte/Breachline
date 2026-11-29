@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotDir } from './shotDir';
+import { tickUntil, tickUntilCond } from './simDrive';
 
 /**
  * P1-03 play-through smoke: place a Pulse Turret through the real HUD (mouse on desktop, touch
@@ -142,16 +143,8 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
   await press(page, touch, START_BTN.x, START_BTN.y);
   await expect.poll(async () => (await state(page)).speed).toBe(3);
 
-  // Mid-round screenshot with units and shots on screen.
-  await expect
-    .poll(
-      async () => {
-        const s = await state(page);
-        return s.units >= 3 && s.projectiles >= 1;
-      },
-      { timeout: 30_000, intervals: [100] },
-    )
-    .toBe(true);
+  // Mid-round screenshot with units and shots on screen (sim driven, not wall-clock).
+  await tickUntilCond(page, (w) => w.units.count >= 3 && w.projectiles.count >= 1);
   await page.screenshot({ path: shot('round') });
 
   // Select the tower mid-round (tower panel with deltas), then deselect.
@@ -162,16 +155,8 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
   await press(page, touch, 640, 520);
   await expect.poll(async () => (await state(page)).selected).toBeNull();
 
-  // Round end.
-  await expect
-    .poll(
-      async () => {
-        const s = await state(page);
-        return s.round === 1 && s.phase === 'build';
-      },
-      { timeout: 110_000, intervals: [500] },
-    )
-    .toBe(true);
+  // Round end: tick the sim to the next build phase.
+  await tickUntil(page, { round: 1, phase: 'build' });
   const end = await state(page);
   expect(end.cash).toBeGreaterThan(afterBuy.cash);
 
@@ -208,9 +193,8 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
   await expect.poll(async () => (await state(page)).speed).toBe(2);
   await ff();
   await expect.poll(async () => (await state(page)).speed).toBe(3);
-  await expect
-    .poll(async () => (await state(page)).units, { timeout: 30_000, intervals: [100] })
-    .toBeGreaterThanOrEqual(280);
+  // Tick the sim until the swarm is on screen (deterministic; independent of runner fps).
+  await tickUntilCond(page, (w) => w.units.count >= 280, { chunk: 60 });
   // Two turrets through the port (same actions the HUD calls), so the window includes firing.
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -228,15 +212,10 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().towers))
     .toBe(2);
-  // G4-delta-3 M3: wait until the turrets have actually fired (a pop) before the stats window, so
-  // the printed frame time is for a firing load and not an idle-tower one on a slow runner.
-  await expect
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().projectiles), {
-      timeout: 30_000,
-      intervals: [100],
-    })
-    .toBeGreaterThan(0);
+  // G4-delta-3 M3: tick until the turrets have actually fired (a projectile exists) before the
+  // stats window, so the printed frame time is for a firing load. Only the stats window below is
+  // wall-clock.
+  await tickUntilCond(page, (w) => w.projectiles.count > 0, { chunk: 30 });
   await page.waitForTimeout(1500); // fill the 60-frame stats window at full load
   const s = await state(page);
   const stats = await page.evaluate(() =>
