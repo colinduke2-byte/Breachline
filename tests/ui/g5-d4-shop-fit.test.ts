@@ -26,7 +26,15 @@ const GEOM = {
 };
 
 const item = (id: string, isHero = false): ShopItemVM =>
-  ({ defId: id, name: id, iconKey: id, cost: 100, affordable: true, locked: false, isHero }) as ShopItemVM;
+  ({
+    defId: id,
+    name: id,
+    iconKey: id,
+    cost: 100,
+    affordable: true,
+    locked: false,
+    isHero,
+  }) as ShopItemVM;
 
 describe('G5-D2 D4: shop card text boxes', () => {
   it('the text box model matches Phaser in Chrome (14-22 px, 1 and 2 lines)', () => {

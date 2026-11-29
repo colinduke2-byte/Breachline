@@ -82,7 +82,9 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
   await shot('0-menu');
 
   await press(page, touch, HELP_BTN);
-  await expect.poll(() => helpPage(page), { timeout: 20_000 }).toMatchObject({ open: true, page: 0 });
+  await expect
+    .poll(() => helpPage(page), { timeout: 20_000 })
+    .toMatchObject({ open: true, page: 0 });
   const pages = [
     '1-controls',
     '2-damage',

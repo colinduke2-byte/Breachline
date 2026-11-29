@@ -145,7 +145,8 @@ export function firstT5Rows(results: MatchResult[]): FirstT5Row[] {
       .filter((x) => x > 0)
       .sort((a, b) => a - b);
     const count: Record<string, number> = {};
-    for (const r of rs) if (r.firstT5Tower) count[r.firstT5Tower] = (count[r.firstT5Tower] ?? 0) + 1;
+    for (const r of rs)
+      if (r.firstT5Tower) count[r.firstT5Tower] = (count[r.firstT5Tower] ?? 0) + 1;
     const wins = rs.filter(success);
     rows.push({
       bot: rs[0]!.spec.bot,

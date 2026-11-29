@@ -56,7 +56,13 @@ describe('recordMatchStats', () => {
   it('accumulates, keeps the best round, and counts a loss', () => {
     let ex = recordMatchStats(emptyExtras(), base);
     ex = recordMatchStats(ex, { ...base, result: 'lost', round: 25, countHero: true });
-    ex = recordMatchStats(ex, { ...base, difficultyId: 'hard', result: 'lost', round: 12, towerPops: {} });
+    ex = recordMatchStats(ex, {
+      ...base,
+      difficultyId: 'hard',
+      result: 'lost',
+      round: 12,
+      towerPops: {},
+    });
     expect(ex.stats.results['dustfall-mine/medium']).toEqual({ won: 1, lost: 1, bestRound: 40 });
     expect(ex.stats.results['dustfall-mine/hard']).toEqual({ won: 0, lost: 1, bestRound: 12 });
     expect(ex.stats.popsByTower['pulse-turret']).toBe(1000);
@@ -64,7 +70,12 @@ describe('recordMatchStats', () => {
   });
 
   it('a mid-match flush (result null) adds time and kills but no result', () => {
-    const ex = recordMatchStats(emptyExtras(), { ...base, result: null, towerPops: {}, countHero: false });
+    const ex = recordMatchStats(emptyExtras(), {
+      ...base,
+      result: null,
+      towerPops: {},
+      countHero: false,
+    });
     expect(ex.stats.results).toEqual({});
     expect(ex.stats.playSeconds).toBe(600);
     expect(ex.stats.heroMatches).toEqual({});
@@ -72,7 +83,13 @@ describe('recordMatchStats', () => {
 
   it('freeplayEnd raises only the best round', () => {
     let ex = recordMatchStats(emptyExtras(), base);
-    ex = recordMatchStats(ex, { ...base, result: 'freeplayEnd', round: 55, towerPops: {}, countHero: false });
+    ex = recordMatchStats(ex, {
+      ...base,
+      result: 'freeplayEnd',
+      round: 55,
+      towerPops: {},
+      countHero: false,
+    });
     expect(ex.stats.results['dustfall-mine/medium']).toEqual({ won: 1, lost: 0, bestRound: 55 });
   });
 
@@ -91,7 +108,11 @@ describe('recordMatchStats', () => {
     expect(favouriteHero(ex.stats)).toBe('vega');
     expect(favouriteTower(emptyExtras().stats)).toBeNull();
     expect(favouriteHero(emptyExtras().stats)).toBeNull();
-    const placedOnly = recordMatchStats(emptyExtras(), { ...base, towerPops: {}, placed: { 'arc-coil': 3 } });
+    const placedOnly = recordMatchStats(emptyExtras(), {
+      ...base,
+      towerPops: {},
+      placed: { 'arc-coil': 3 },
+    });
     expect(favouriteTower(placedOnly.stats)).toBe('arc-coil');
   });
 });

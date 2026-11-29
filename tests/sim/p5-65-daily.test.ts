@@ -29,7 +29,10 @@ describe('daily reward data', () => {
     expect(dailyReward.cycleDays).toBe(14);
   });
   it('rejects a bonus day outside the cycle', () => {
-    const bad = { ...dailyReward, streakBonuses: { '20': { shards: 1, drop: false, xpBoost: false } } };
+    const bad = {
+      ...dailyReward,
+      streakBonuses: { '20': { shards: 1, drop: false, xpBoost: false } },
+    };
     expect(() => DailyRewardSchema.parse(bad)).toThrow();
   });
 });

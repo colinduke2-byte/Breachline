@@ -1,5 +1,5 @@
 /**
- * G6-fix-t5 (Colin 2026-11-29, the BTD6 rule): one Tier 5 per tower type. Buying a T5 on any path
+ * G6-fix-t5 (Colin 2026-11-29): one Tier 5 per tower type. Buying a T5 on any path
  * is rejected as `tierLimit` while another tower of the same type owns a T5 (any path); selling
  * that tower frees the slot; other types are unaffected; sandbox ignores the rule; content
  * without `rules.maxT5PerType` has no limit. Also: the UI port's lock label and toast text, and

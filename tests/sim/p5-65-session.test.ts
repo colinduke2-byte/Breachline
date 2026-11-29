@@ -96,7 +96,11 @@ describe('stats from a finished match', () => {
   it('a loss counts a loss, not a win', () => {
     const st = mem();
     const lossy = { ...cfg, difficultyId: 'hard' };
-    const { world, session } = setup(st, lossy, buildMatchContent(standardContent, { finalRound: 40 }));
+    const { world, session } = setup(
+      st,
+      lossy,
+      buildMatchContent(standardContent, { finalRound: 40 }),
+    );
     // no towers: every unit leaks until the game is lost
     let guard = 0;
     while (!session.summary && guard++ < 45) playRound(world);
@@ -185,7 +189,10 @@ describe('daily XP boost token', () => {
     const base = a.session.summary!.xp.gained;
 
     const boosted = mem();
-    saveExtras({ ...emptyExtras(), daily: { lastClaim: '2026-11-01', streak: 1, boostMatches: 2 } }, boosted);
+    saveExtras(
+      { ...emptyExtras(), daily: { lastClaim: '2026-11-01', streak: 1, boostMatches: 2 } },
+      boosted,
+    );
     const b = setup(boosted);
     placePulses(b.world);
     for (let r = 0; r < 3 && !b.world.isOver; r++) playRound(b.world);
@@ -197,7 +204,10 @@ describe('daily XP boost token', () => {
 
   it('a sandbox match neither earns nor uses the boost', () => {
     const st = mem();
-    saveExtras({ ...emptyExtras(), daily: { lastClaim: '2026-11-01', streak: 1, boostMatches: 1 } }, st);
+    saveExtras(
+      { ...emptyExtras(), daily: { lastClaim: '2026-11-01', streak: 1, boostMatches: 1 } },
+      st,
+    );
     const { world } = setup(st, { ...cfg, mode: 'sandbox' });
     placePulses(world);
     playRound(world);

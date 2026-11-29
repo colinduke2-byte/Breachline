@@ -18,13 +18,19 @@ function world(): World {
   const r = validateAll(copy(standardContent), { partial: true });
   expect(r.errors).toEqual([]);
   return createWorld(
-    { content: r.content!, mapId: 'dustfall-mine', difficultyId: 'medium', rules: { infiniteCash: true } },
+    {
+      content: r.content!,
+      mapId: 'dustfall-mine',
+      difficultyId: 'medium',
+      rules: { infiniteCash: true },
+    },
     7,
   );
 }
 
 function upgrade(w: World, id: number, path: 0 | 1, n: number): void {
-  for (let i = 0; i < n; i++) expect(exec(w, { type: 'upgradeTower', towerId: id, path }).ok).toBe(true);
+  for (let i = 0; i < n; i++)
+    expect(exec(w, { type: 'upgradeTower', towerId: id, path }).ok).toBe(true);
 }
 
 describe('P2-29 Arc Coil', () => {
@@ -36,7 +42,10 @@ describe('P2-29 Arc Coil', () => {
     expect(arcCoil.cost).toBe(550);
     expect(arcCoil.unlockLevel).toBe(4);
     expect(arcCoil.base.targets).toBe('both');
-    expect(arcCoil.base.behaviors?.[0]).toMatchObject({ kind: 'chain', damage: { type: 'energy' } });
+    expect(arcCoil.base.behaviors?.[0]).toMatchObject({
+      kind: 'chain',
+      damage: { type: 'energy' },
+    });
     expect(arcCoil.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([
       ['Longer Chains', 'Capacitor', 'Storm Coil', 'Tempest'],
       ['Signal Scanner', 'Ionize', 'Overcharge Grid', 'Command Relay'],
@@ -119,7 +128,9 @@ describe('P2-29 Arc Coil', () => {
   });
 
   it('B2 Ionize applies a vulnerable status on hit', () => {
-    const t = resolveLoadout(TowerDefSchema.parse(arcCoil), [0, 2]).behaviors[0] as { onHit: { status: string }[] };
+    const t = resolveLoadout(TowerDefSchema.parse(arcCoil), [0, 2]).behaviors[0] as {
+      onHit: { status: string }[];
+    };
     expect(t.onHit.map((s) => s.status)).toContain('vulnerable');
   });
 

@@ -6,7 +6,11 @@ import { manifest } from '../../src/game/assets/manifest';
 const root = resolve(__dirname, '../..');
 const byKey = new Map(manifest.map((m) => [m.key, m]));
 const svgOf = (key: string): string => readFileSync(resolve(root, byKey.get(key)!.path), 'utf8');
-const PALETTE = '#ffffff' + JSON.stringify(JSON.parse(readFileSync(resolve(root, 'assets/palette.json'), 'utf8'))).toLowerCase();
+const PALETTE =
+  '#ffffff' +
+  JSON.stringify(
+    JSON.parse(readFileSync(resolve(root, 'assets/palette.json'), 'utf8')),
+  ).toLowerCase();
 
 const SPEC: Record<string, [number, number]> = {
   'proj-bomblet': [24, 12],
@@ -18,13 +22,16 @@ const SPEC: Record<string, [number, number]> = {
 };
 
 describe('P4-23 art polish', () => {
-  it.each(Object.entries(SPEC))('%s is in the manifest at its size and the file exists', (key, [w, h]) => {
-    const m = byKey.get(key);
-    expect(m, key).toBeDefined();
-    expect([m!.width, m!.height]).toEqual([w, h]);
-    expect(existsSync(resolve(root, m!.path))).toBe(true);
-    expect(svgOf(key)).toContain(`viewBox="0 0 ${w} ${h}"`);
-  });
+  it.each(Object.entries(SPEC))(
+    '%s is in the manifest at its size and the file exists',
+    (key, [w, h]) => {
+      const m = byKey.get(key);
+      expect(m, key).toBeDefined();
+      expect([m!.width, m!.height]).toEqual([w, h]);
+      expect(existsSync(resolve(root, m!.path))).toBe(true);
+      expect(svgOf(key)).toContain(`viewBox="0 0 ${w} ${h}"`);
+    },
+  );
 
   it.each(Object.keys(SPEC))('%s only uses palette colours', (key) => {
     for (const c of svgOf(key).match(/#[0-9a-fA-F]{6}/g) ?? [])
@@ -44,7 +51,8 @@ describe('P4-23 art polish', () => {
   });
 
   it('wired data visualKeys (cryo burst, drone gunship) point at the new art; see docs/requests.md for the audio-blocked ones', () => {
-    const src = (f: string): string => readFileSync(resolve(root, `src/data/towers/${f}.ts`), 'utf8');
+    const src = (f: string): string =>
+      readFileSync(resolve(root, `src/data/towers/${f}.ts`), 'utf8');
     expect(src('cryo')).toContain("'fx-cryo-pulse'");
     expect(src('drone')).toContain("'tower-drone-gunship'");
     for (const key of Object.keys(SPEC)) expect(byKey.has(key)).toBe(true);

@@ -3,7 +3,13 @@
  * lists, so the Phaser scene only draws. Nothing is invented here: every number comes from the
  * profile (lifetime pops, matches) or the extras (src/meta/extras.ts).
  */
-import { favouriteHero, favouriteTower, statKey, type Extras, type ResultRecord } from '@meta/extras';
+import {
+  favouriteHero,
+  favouriteTower,
+  statKey,
+  type Extras,
+  type ResultRecord,
+} from '@meta/extras';
 import { canClaim, cycleDay, streakIfClaimed } from '@meta/dailyReward';
 import type { Profile } from '@meta/schema';
 import { dailyReward } from '@data/dailyReward';
@@ -156,6 +162,9 @@ export function dailyView(ex: Pick<Extras, 'daily'>, now: number): DailyView {
     claimable,
     streak,
     text,
-    boost: n > 0 ? `XP boost: +${Math.round(dailyReward.xpBoost.bonus * 100)}% for ${n} match${n === 1 ? '' : 'es'}` : null,
+    boost:
+      n > 0
+        ? `XP boost: +${Math.round(dailyReward.xpBoost.bonus * 100)}% for ${n} match${n === 1 ? '' : 'es'}`
+        : null,
   };
 }

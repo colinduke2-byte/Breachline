@@ -64,7 +64,7 @@ describe('P5-60 Wave 5 units in the standard rounds', () => {
 
   it('the Hive Queen is a milestone at r50 and r70 (and a fortified pair at r76), alongside the classic bosses', () => {
     const queens = rounds.filter((r) => has(r.round, 'hive-queen')).map((r) => r.round);
-    expect(queens).toEqual([50, 70, 76]);
+    expect(queens).toEqual([50, 60, 70, 76]); // G6: a Queen joins the r60 Dreadnought
     expect(countOf(70, 'dreadnought')).toBe(2);
     expect(countOf(78, 'dreadnought')).toBe(4); // r78: the Titan's core, bunched
     for (const [n, boss] of [

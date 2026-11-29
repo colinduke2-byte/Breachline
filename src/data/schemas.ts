@@ -1524,7 +1524,7 @@ export const GameRulesSchema = z.object({
   liveUnitSoftCap: Int.min(1).optional(),
   // G6 begin
   /**
-   * G6-fix-t5 (Colin 2026-11-29, the BTD6 rule). At most this many towers of ONE type may own a
+   * G6-fix-t5 (Colin 2026-11-29: one ultimate per tower type). At most this many towers of ONE type may own a
    * Tier 5 (tier ≥ 5 on any path) at a time. Buying a T5 while that many towers of the type
    * already have one is rejected as `tierLimit` (src/sim/world.ts). Selling a T5 tower frees the
    * slot. Sandbox mode ignores it. Absent = no limit (pre-G6 content).

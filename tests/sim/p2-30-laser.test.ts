@@ -32,8 +32,10 @@ function lance(a = 0, b = 0) {
     });
   });
   const id = placeAt(w, 'laser-lance', 300, 520);
-  for (let i = 0; i < a; i++) expect(exec(w, { type: 'upgradeTower', towerId: id, path: 0 }).ok).toBe(true);
-  for (let i = 0; i < b; i++) expect(exec(w, { type: 'upgradeTower', towerId: id, path: 1 }).ok).toBe(true);
+  for (let i = 0; i < a; i++)
+    expect(exec(w, { type: 'upgradeTower', towerId: id, path: 0 }).ok).toBe(true);
+  for (let i = 0; i < b; i++)
+    expect(exec(w, { type: 'upgradeTower', towerId: id, path: 1 }).ok).toBe(true);
   roundPhase(w);
   return { w, id };
 }
@@ -49,10 +51,13 @@ describe('P2-30 Laser Lance', () => {
     expect(laserLance.unlockLevel).toBe(7);
     expect(laserLance.base.targets).toBe('both');
     expect(laserLance.base.behaviors?.[0]?.kind).toBe('rampBeam');
-    expect(laserLance.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
-      ['Focus Lens', 'Overcharge', 'Melt', 'Solar Lance'],
-      ['Split Beam', 'Refractor', 'Thermal Optics', 'Prism Array'],
-    ]);
+    expect(laserLance.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual(
+      [
+        // P6-13: additive
+        ['Focus Lens', 'Overcharge', 'Melt', 'Solar Lance'],
+        ['Split Beam', 'Refractor', 'Thermal Optics', 'Prism Array'],
+      ],
+    );
   });
 
   it('every legal tier combination resolves', () => {
@@ -77,7 +82,12 @@ describe('P2-30 Laser Lance', () => {
   it('a base Laser Lance pops units on Dustfall', () => {
     const r = validateAll(copy(standardContent), { partial: true });
     const w = createWorld(
-      { content: r.content!, mapId: 'dustfall-mine', difficultyId: 'medium', rules: { infiniteCash: true } },
+      {
+        content: r.content!,
+        mapId: 'dustfall-mine',
+        difficultyId: 'medium',
+        rules: { infiniteCash: true },
+      },
       7,
     );
     placeAt(w, 'laser-lance', SPOTS[0].x, SPOTS[0].y);

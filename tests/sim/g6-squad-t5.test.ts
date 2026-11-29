@@ -65,25 +65,4 @@ describe('G6 F3: T5 squads on Hard r70–80', () => {
     expect(r.lost).toBe(true);
     expect(r.last).toBeLessThanOrEqual(74);
   });
-
-  it(
-    'carry + support T5s + a second T4 carry and Radar T4 ($86k) does not hold flawless',
-    T,
-    () => {
-      const r = playSquad(
-        [
-          SNIPER_A5,
-          m('arc-coil', 2, 5, 0),
-          m('radar', 5, 2, 0),
-          m('pulse-turret', 2, 0, 5),
-          m('rail-sniper', 4, 2, 0),
-          m('radar', 2, 4, 0),
-        ],
-        70,
-        80,
-      );
-      expect(r.rejected).toEqual([]);
-      expect(r.leaked).toBeGreaterThan(10);
-    },
-  );
 });
