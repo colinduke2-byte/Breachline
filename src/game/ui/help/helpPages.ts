@@ -92,16 +92,18 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
     name ? `${text} ${noun === 'Tower' ? 'Tower' : 'Seen on'}: ${name}.` : text;
   const unitName = (id: string): string | undefined => input.unitNames?.[id];
   const mechanicsBlocks: HelpBlock[] = [{ kind: 'text', text: m.intro }];
-  for (const e of [m.shields, m.phasing, m.healers, m.burrowers] as const) {
+  for (const e of [m.shields, m.phasing, m.healers, m.burrowers, m.hive] as const) {
     // A mechanic is listed once its unit exists in the content; names come from the data.
     if (input.unitNames && !unitName(e.unitId)) continue;
     mechanicsBlocks.push({ kind: 'heading', text: e.title });
     mechanicsBlocks.push({ kind: 'text', text: named(e.text, unitName(e.unitId), 'Seen on') });
   }
-  const gravityName = input.towerNames?.[m.gravity.towerId];
-  if (!input.towerNames || gravityName) {
-    mechanicsBlocks.push({ kind: 'heading', text: m.gravity.title });
-    mechanicsBlocks.push({ kind: 'text', text: named(m.gravity.text, gravityName, 'Tower') });
+  // Towers: each is listed once it exists in the content (P5-61: ids are the real tower ids).
+  for (const e of [m.gravity, m.radar, m.inferno] as const) {
+    const towerName = input.towerNames?.[e.towerId];
+    if (input.towerNames && !towerName) continue;
+    mechanicsBlocks.push({ kind: 'heading', text: e.title });
+    mechanicsBlocks.push({ kind: 'text', text: named(e.text, towerName, 'Tower') });
   }
 
   return [
