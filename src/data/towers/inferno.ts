@@ -17,6 +17,8 @@
  * - Unlocks at player level 8 via `unlockLevel`. Numbers are first-pass; the balance runner owns
  *   the final values (guardrail: solo Inferno must not clear Medium r30,
  *   tests/sim/p5-12-inferno.test.ts).
+ * - P6-13 (paths v2): T5 for both paths (A5 Sunforge Heart: permanent flame halo, B5 Starbeam Cannon) and a third
+ *   path C, Napalm Spray (a separate `napalm` lobbed-canister behavior with long burns; C5 ember ring). 3 x 5 tiers.
  */
 import { defineTower } from '../schemas';
 

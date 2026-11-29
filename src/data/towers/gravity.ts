@@ -24,6 +24,8 @@
  *   'pull' (P5-60 integration to confirm the key).
  * - Unlocks at player level 7 (with Laser Lance): tests/ui/p3-22-profile.test.ts requires every tower
  *   to be unlocked by level 7, so a later unlock needs that test raised first (P5-60).
+ * - P6-13 (paths v2): T5 for both paths (A5 Collapse Core + Black Hole ability, B5 Dying Star) and a third
+ *   path C, Tidal Engine (a separate `tide` burst: slow, drain, Tsunami ability). 3 paths x 5 tiers.
  */
 import { defineTower } from '../schemas';
 

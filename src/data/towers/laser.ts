@@ -10,6 +10,8 @@
  *   lone boss), kill-jump, camo detection (B3), Prism Array cross-boost.
  * - Unlocks at player level 7 (PLAN §1.7) via `unlockLevel`.
  * - Tuning numbers are first-pass; the balance runner (Phase 4) owns the final values.
+ * - P6-13 (paths v2): T5 for both paths (A5 Star Piercer + Sunspear Volley, B5 Cathedral of Light) and a
+ *   third path C, Scatter Optics (a separate `scatter` beam behavior; anti-swarm). 3 paths x 5 tiers.
  */
 import { defineTower } from '../schemas';
 

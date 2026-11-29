@@ -24,6 +24,9 @@
  *   because aura buffs cannot carry `vsBoss` (only self-scope pathMods can).
  * - Deep Scan strips camo for good from every unit entering the radius (children included).
  * - Unlocks at player level 7 via `unlockLevel`. Tuning numbers are first-pass.
+ * - P6-13 (paths v2): T5 for both paths (A5 Oracle Eye + Targeting Lock, B5 Command Grid + Orbital Overdrive)
+ *   and a third path C, Electronic Warfare (a separate `jam` burst: slow, damage, stun, expose, Blackout).
+ *   Stack keys added: radar-oracle, radar-lock, radar-grid, radar-overdrive (+ unit statuses radar-jam/-scramble/-exposed, blackout).
  */
 import { defineTower } from '../schemas';
 
