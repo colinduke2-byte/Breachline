@@ -57,10 +57,10 @@ const cmap = content.maps.find((m) => m.id === 'cinder-rift')!;
 const lanePaths = cmap.lanes.map((l) => new LanePath(l));
 
 describe('Cinder Rift data', () => {
-  it('is a valid 1280x900 intermediate map, in the standard content with a manifest background', () => {
+  it('is a valid 1280x900 advanced map (re-tiered after P5-60), in the standard content with a manifest background', () => {
     expect(MapDefSchema.safeParse(map).success).toBe(true);
     expect(map.size).toEqual({ w: 1280, h: 900 });
-    expect(map.tier).toBe('intermediate');
+    expect(map.tier).toBe('advanced');
     expect(manifest.some((m) => m.key === map.backgroundKey)).toBe(true);
     expect(standardContent.maps?.some((m) => m.id === 'cinder-rift')).toBe(true);
     expect(cmap).toBeDefined();
