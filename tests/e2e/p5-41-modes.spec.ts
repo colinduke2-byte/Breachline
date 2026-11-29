@@ -60,7 +60,7 @@ test('Boss Rush: two Carriers in round 1, and a lost run is recorded', async ({ 
     version: number;
     bossRush: { rounds: number; plays: number };
   };
-  expect(parsed.version).toBe(1);
+  expect(parsed.version).toBe(2); // P5-58: P5-64 bumped MODE_RECORDS_VERSION
   expect(parsed.bossRush).toMatchObject({ rounds: 0, plays: 1 });
   expect(errors).toEqual([]);
 });
