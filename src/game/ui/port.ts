@@ -206,6 +206,8 @@ export interface UiViewModel {
      * no dividers. `hp` / `maxHp` are then the boss's TOTAL HP left over all its boss layers.
      */
     segments?: readonly number[];
+    /** P5-00: shield left as a fraction (0..1) of the live boss layers' shields; omitted = none. */
+    shield?: number;
   };
   toasts: ToastVM[];
   /** Present when phase is 'won' or 'lost'. */

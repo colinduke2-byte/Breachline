@@ -243,6 +243,32 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
       }
     }
     if (u.boss && !u.fortifiable) errors.push(`units.${u.id}: bosses must be fortifiable`);
+    // P5-00: a trail unit must exist and must not spawn trails itself (no runaway spawning)
+    if (u.spawnTrail && !unitById.has(u.spawnTrail.unit)) {
+      errors.push(`units.${u.id}: unknown spawnTrail unit "${u.spawnTrail.unit}"`);
+      childrenOk = false;
+    }
+  }
+  if (childrenOk) {
+    for (const u of c.units) {
+      if (!u.spawnTrail) continue;
+      const stack = [u.spawnTrail.unit];
+      const seen = new Set<string>();
+      while (stack.length > 0) {
+        const id = stack.pop() as string;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const v = unitById.get(id);
+        if (!v) continue;
+        if (v.spawnTrail) {
+          errors.push(
+            `units.${u.id}: spawnTrail unit "${u.spawnTrail.unit}" (via "${id}") spawns trails too`,
+          );
+          break;
+        }
+        for (const ch of v.children) stack.push(ch.unit);
+      }
+    }
   }
   if (childrenOk) {
     try {

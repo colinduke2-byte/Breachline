@@ -621,7 +621,8 @@ export class SimUiPort implements UiPort {
     const u = this.w.units;
     let hp = 0;
     for (let i = 0; i < u.count; i++) {
-      if (this.bossTypes[u.type[i] as number] === 1) hp += u.hp[i] as number;
+      if (this.bossTypes[u.type[i] as number] === 1)
+        hp += (u.hp[i] as number) + (u.shield[i] as number); // P5-00: shield changes too
     }
     return hp;
   }
@@ -981,10 +982,18 @@ export class SimUiPort implements UiPort {
     const units = w.content.units;
     let total = 0;
     let first = -1;
+    let shield = 0; // P5-00
+    let shieldMax = 0;
     for (let i = 0; i < u.count; i++) {
       const type = u.type[i] as number;
       if (this.bossTypes[type] !== 1) continue;
       if (first < 0) first = type;
+      // P5-00: boss shield ring (fraction over every live boss with a shield)
+      const sm = w.shieldMax(type);
+      if (sm > 0) {
+        shieldMax += sm;
+        shield += u.shield[i] as number;
+      }
       const scale = (u.maxHp[i] as number) / Math.max(1, units[type]?.def.hp ?? 1);
       total += (u.hp[i] as number) + (this.bossBelow[type] as number) * scale;
     }
@@ -999,7 +1008,14 @@ export class SimUiPort implements UiPort {
     }
     this.bossMax = Math.max(this.bossMax, total);
     const name = units[this.bossRoot]?.def.name ?? 'Boss';
-    return { name, hp: total, maxHp: this.bossMax, segments: this.bossSegs };
+    const vm: NonNullable<UiViewModel['boss']> = {
+      name,
+      hp: total,
+      maxHp: this.bossMax,
+      segments: this.bossSegs,
+    };
+    if (shieldMax > 0) vm.shield = shield / shieldMax; // P5-00
+    return vm;
   }
 }
 
