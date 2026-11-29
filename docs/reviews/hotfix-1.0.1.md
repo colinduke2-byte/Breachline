@@ -38,3 +38,16 @@ Notes:
 - The e2e spec fast-forwards rounds with `world.tick()` and reaches the final round by snapshot/restore, because this box renders about 1-2 frames per second and a real-time round crashed the tab after minutes. The match-end panel, the Continue press (real mouse/touch on the button) and all ticks after the match ended run on the shipped loop.
 - `playwright.config.ts` webServer timeout (120 s) was too short for the build under load; the spec was run against a manually built `vite preview` on port 5470.
 - `src/dev/ViewPreview.ts:323` still has the old loop; dev-only, no Continue button there.
+
+## Delta — 2026-11-29 (fix commit 0ab4713, `git diff e8bbb9b..0ab4713`)
+Verdict: PASS (merge to main as 1.0.1)
+
+- F1 fixed: Pops is left-aligned on its own row under the XP bar (Hud.ts:687-693), so it can no longer overlap the level line at any pop count. The e2e asserts the row is more than 40 px below the level line. The large-pops case I asked for was not added; with a full-width row it is no longer needed ("Pops 1,234,567" measured about 180 px wide).
+- F3 fixed: `formatRound` returns "41" when round > finalRound; unit test added. Its only caller is the HUD round label (Hud.ts:296).
+- F2 not addressed: accepted as a follow-up, not a merge condition. The loop guard is still covered only by the e2e, which is outside `npm run check`.
+- Residual (minor, not verified in a browser): the new row moves the hero panel content down 34 px. Ability rows are cut by the existing `y + 56 > sellY - 4` guard, so nothing can overflow onto Sell, but a hero with a 3-line next-level text, Buy XP and several abilities may show one ability row less in the panel. The overlay row still has the same buttons.
+
+Evidence:
+- Run by the reviewer at 0ab4713: `npx vitest run tests/ui tests/sim/hotfix-freeplay.test.ts --testTimeout=300000`: 20 files / 144 tests pass.
+- Reported by the Orchestrator, not re-run by the reviewer: `tests/e2e/hotfix-freeplay.spec.ts` "win, Continue (Freeplay)..." passed on desktop-chromium (fresh build, preview on port 5471, 2.6 min).
+- Not run for this delta: full `npm run check`, the pixel-7-landscape project, a screenshot of the new hero panel.
