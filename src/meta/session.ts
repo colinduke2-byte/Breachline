@@ -29,13 +29,14 @@ import {
 } from './progression';
 import { recordModeMatch, type ModeBest, type ModeStorage } from './modeRecords';
 import { xpBoostMul } from './dailyReward'; // P5-65
+import { loadExtras, markSeen, recordMatchStats, updateExtras, type ExtrasStorage } from './extras'; // P5-65
 import {
-  loadExtras,
-  markSeen,
-  recordMatchStats,
-  updateExtras,
-  type ExtrasStorage,
-} from './extras'; // P5-65
+  applyUnlocks,
+  evaluateAchievements,
+  toUnlockedLines,
+  type WithAchievements,
+} from './achievements'; // P5-66
+import { utcDay } from './dailyReward'; // P5-66
 import type { Profile } from './schema';
 import type { MetaWorldInputs } from './worldInputs';
 
@@ -114,6 +115,9 @@ export class MatchSession {
   private bossKills = 0;
   private lastTick = 0;
   private heroPending: boolean;
+  // P5-66: tower types placed this match (for "win using only X") and layers popped per unit type
+  private readonly towersUsed = new Set<string>();
+  private unitPops: Record<string, number> = {};
 
   constructor(
     private readonly host: MetaHost,
@@ -157,7 +161,10 @@ export class MatchSession {
     this.detach();
     this.world = world;
     this.types.clear();
-    for (const t of world.towerList()) this.types.set(t.state.id, t.state.type);
+    for (const t of world.towerList()) {
+      this.types.set(t.state.id, t.state.type);
+      this.towersUsed.add(t.state.type); // P5-66: a resumed match starts from what is standing
+    }
     this.bossTypes.clear();
     this.bossIds.clear();
     for (const u of world.content.units) if (u.def.boss) this.bossTypes.add(u.def.id);
@@ -167,6 +174,7 @@ export class MatchSession {
       ev.on('towerPlaced', (e) => {
         this.types.set(e.towerId, e.towerType);
         this.placed[e.towerType] = (this.placed[e.towerType] ?? 0) + 1;
+        this.towersUsed.add(e.towerType);
       }),
       ev.on('unitSpawned', (e) => {
         this.seen.add(e.unitType);
@@ -176,6 +184,7 @@ export class MatchSession {
         if (e.reason === 'destroyed' && this.bossIds.delete(e.unitId)) this.bossKills++;
       }),
       ev.on('layerPopped', (e) => {
+        this.unitPops[e.unitType] = (this.unitPops[e.unitType] ?? 0) + 1; // P5-66
         if (e.towerId < 0) return;
         const type = this.types.get(e.towerId);
         if (type !== undefined) bump(this.progress.pops, type, 1);
@@ -273,13 +282,51 @@ export class MatchSession {
       towerPops: end?.pops ?? {},
       placed: this.placed,
       bossKills: this.bossKills,
+      unitPops: this.unitPops,
       seconds,
       countHero: this.heroPending,
     };
     this.placed = {};
+    this.unitPops = {};
     this.bossKills = 0;
     this.heroPending = false;
     updateExtras((ex) => markSeen(recordMatchStats(ex, input), this.seen), this.opts.extrasStorage);
+  }
+
+  /**
+   * P5-66: evaluates the achievements after the match was folded into the extras, pays their
+   * shards and returns the summary with the unlocks attached (`WithAchievements`).
+   */
+  private withAchievements(summary: MatchEndSummary, result: MatchResultKind): MatchEndSummary {
+    const storage = this.opts.extrasStorage;
+    if (storage === null || !summary.awarded) return summary;
+    const c = this.opts.config;
+    const ex = loadExtras(storage);
+    const newly = evaluateAchievements(
+      ex,
+      {
+        mapId: c.mapId,
+        difficultyId: c.difficultyId,
+        mode: c.mode,
+        ...(c.challengeId !== undefined ? { challengeId: c.challengeId } : {}),
+        result,
+        towersUsed: [...this.towersUsed],
+      },
+      ex.achievements,
+    );
+    if (newly.length === 0) return summary;
+    const now = this.host.now();
+    const r = applyUnlocks(this.host.profile as Profile, ex, newly, utcDay(now), now);
+    this.host.commit(r.profile);
+    updateExtras(
+      (cur) => ({ ...cur, achievements: { ...cur.achievements, ...r.extras.achievements } }),
+      storage,
+    );
+    const out: MatchEndSummary & WithAchievements = {
+      ...summary,
+      achievements: toUnlockedLines(newly),
+    };
+    return out;
   }
 
   /** Quit without saving: consume the drops used, clear the save, pay nothing. Idempotent. */
@@ -357,7 +404,7 @@ export class MatchSession {
           }),
           this.opts.extrasStorage,
         );
-      this.last = summary;
+      this.last = this.withAchievements(summary, result); // P5-66
       if (result !== 'freeplayEnd') this.recordMode(result === 'won', w);
     }
     this.progress.pops = {};

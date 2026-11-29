@@ -4,6 +4,8 @@
  */
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
 import { PROGRESSION, xpForLevel, type MatchEndSummary } from '../../../meta/progression';
+import type { WithAchievements } from '../../../meta/achievements'; // P5-66
+import { unlockLine } from '../achievements/view'; // P5-66
 
 /** One stretch of the XP bar inside a single level, fractions 0..1. */
 export interface XpSegment {
@@ -81,6 +83,8 @@ export interface MatchEndRows {
   medal: { icon: string; label: string; isNew: boolean } | null;
   unlocks: { kind: 'tower' | 'hero'; id: string; name: string; level: number }[];
   tiers: TierLine[];
+  /** P5-66: "Achievement unlocked: <name>" lines (all of them; the plan caps what is drawn). */
+  achievements: string[];
 }
 
 export const ALREADY_PAID_NOTICE = 'Rewards already received';
@@ -98,6 +102,7 @@ export function matchEndRows(sum: MatchEndSummary): MatchEndRows {
       medal: null,
       unlocks: [],
       tiers: [],
+      achievements: [],
     };
   }
   const last = sum.levelUps[sum.levelUps.length - 1];
@@ -125,8 +130,16 @@ export function matchEndRows(sum: MatchEndSummary): MatchEndRows {
       : null,
     unlocks: sum.unlocks.map((u) => ({ kind: u.kind, id: u.id, name: u.name, level: u.level })),
     tiers: tierLines(sum),
+    achievements: ((sum as MatchEndSummary & WithAchievements).achievements ?? []).map((a) =>
+      unlockLine(a.name),
+    ),
   };
 }
+
+/** P5-66: achievement lines drawn on the panel before "+N more". */
+export const MAX_ACHIEVEMENT_LINES = 2;
+export const achievementRowsShown = (n: number): number =>
+  Math.min(n, MAX_ACHIEVEMENT_LINES) + (n > MAX_ACHIEVEMENT_LINES ? 1 : 0);
 
 /** Where the bar is at overall progress t (0..1): segments share time equally. */
 export function locate(segs: readonly XpSegment[], t: number): { seg: XpSegment; frac: number } {
@@ -179,6 +192,9 @@ export interface MatchEndPlan {
   unlockShown: number;
   unlockW: number;
   unlockCols: number;
+  /** P5-66: height of the unlock/tier row (the achievement lines start below it) and of the lines. */
+  bottomH: number;
+  achH: number;
   /** Final on-screen rects (scale applied). */
   panel: Rect;
   buttons: Rect[];
@@ -222,6 +238,8 @@ export function planMatchEnd(
   const unlocksH = nUnlocks > 0 ? 34 + L.unlockH + 16 : 0;
   const tiersH = tierRows > 0 ? 40 + tierRows * 34 : 0;
   const bottomH = sideBySide ? Math.max(unlocksH, tiersH) : unlocksH + tiersH;
+  const achRows = showTiles ? achievementRowsShown(rows?.achievements.length ?? 0) : 0;
+  const achH = achRows > 0 ? 12 + achRows * 34 : 0;
   const noticeH = rows && !rows.awarded ? 70 : 0;
   const h =
     L.pad +
@@ -230,6 +248,7 @@ export function planMatchEnd(
     noticeH +
     (showTiles ? 132 + L.tileH + 20 : 0) +
     bottomH +
+    achH +
     (L.buttonH + 24) +
     L.pad -
     8;
@@ -260,6 +279,8 @@ export function planMatchEnd(
     unlockShown: fit.shown,
     unlockW: fit.cw,
     unlockCols: unlockColW,
+    bottomH,
+    achH,
     panel: fin({ x: cx - L.panelW / 2, y: top, w: L.panelW, h }),
     buttons: buttonsNominal.map(fin),
     buttonsNominal,
