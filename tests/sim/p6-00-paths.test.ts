@@ -1,5 +1,5 @@
 /**
- * P6-00: upgrade paths v2 (2–3 paths × 4–5 tiers, BTD6 crosspath rule): the rule, the shape-aware
+ * P6-00: upgrade paths v2 (2–3 paths × 4–5 tiers, crosspath rule): the rule, the shape-aware
  * tier index, schema/validation, the 3×5 reference tower in a real world (crosspath rejects, XP
  * gates on T3/T4/T5, snapshot round trip, tiers migration) and the balance bot's path order.
  */

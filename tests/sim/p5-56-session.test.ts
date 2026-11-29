@@ -172,7 +172,7 @@ describe('P5-56 MatchSession pays live tower XP once', () => {
     expect(meta.profile.towerXp[PULSE]).toBe(world.towerXpEarned(PULSE));
   });
 
-  // P5-56 Orchestrator decision: quitting pays the tower XP earned so far (like BTD5), once
+  // P5-56 Orchestrator decision: quitting pays the tower XP earned so far, once
   it('abandon (quit / Restart) pays tower XP only, exactly once', () => {
     const host = new FakeHost();
     host.profile = { ...host.profile, towerXp: { [PULSE]: 40 } };

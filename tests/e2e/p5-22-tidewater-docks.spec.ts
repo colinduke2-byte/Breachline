@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P5-22: start a Standard match on Tidewater Docks, place towers in the hull-plate pockets, start round 1 at 3x and assert no page errors and no rejected commands. `PW_SCREENSHOTS=1` writes
@@ -19,7 +20,7 @@ test('Tidewater Docks: starts a match, towers go in the pockets, rounds run with
   });
   const shot =
     process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium'
-      ? 'docs/screens/p5-22-tidewater-docks-desktop.png'
+      ? shotDir('docs/screens/p5-22-tidewater-docks-desktop.png')
       : info.outputPath(`${info.project.name}-tidewater-docks.png`);
 
   await page.goto('/?map=tidewater-docks&difficulty=medium&mode=standard&touch=0');

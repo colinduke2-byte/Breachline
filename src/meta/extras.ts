@@ -256,35 +256,45 @@ function defaultStorage(): ExtrasStorage | null {
   }
 }
 
+// G5-F3 begin: in-memory fallback for the default (omitted) storage when localStorage throws or
+// is absent (the sandboxed artifact frame), so one page load behaves normally. An explicitly
+// passed storage (tests, `null`) never touches it.
+let memoryText: string | null = null;
+
+/** Test hook: forget the in-memory fallback. */
+export function resetExtrasMemory(): void {
+  memoryText = null;
+}
+// G5-F3 end
+
 /** Reads the extras (empty when missing or unreadable). */
-export function loadExtras(storage: ExtrasStorage | null = defaultStorage()): Extras {
+export function loadExtras(storage?: ExtrasStorage | null): Extras {
+  const fallback = storage === undefined; // G5-F3
+  const st = fallback ? defaultStorage() : storage;
   try {
-    const text = storage?.getItem(EXTRAS_KEY);
+    const text = st?.getItem(EXTRAS_KEY) ?? (fallback ? memoryText : null); // G5-F3
     return text ? migrateExtras(JSON.parse(text)) : emptyExtras();
   } catch {
-    return emptyExtras();
+    return fallback && memoryText ? migrateExtras(JSON.parse(memoryText)) : emptyExtras(); // G5-F3
   }
 }
 
 /** Writes the extras; false when nothing was persisted (private mode, quota). */
-export function saveExtras(
-  ex: Readonly<Extras>,
-  storage: ExtrasStorage | null = defaultStorage(),
-): boolean {
+export function saveExtras(ex: Readonly<Extras>, storage?: ExtrasStorage | null): boolean {
+  const fallback = storage === undefined; // G5-F3
+  const st = fallback ? defaultStorage() : storage;
   try {
-    if (!storage) return false;
-    storage.setItem(EXTRAS_KEY, JSON.stringify(ex));
+    if (!st) throw new Error('no storage');
+    st.setItem(EXTRAS_KEY, JSON.stringify(ex));
     return true;
   } catch {
+    if (fallback) memoryText = JSON.stringify(ex); // G5-F3: kept for this page load
     return false;
   }
 }
 
 /** Load, change and save in one go; returns the new value. */
-export function updateExtras(
-  fn: (ex: Extras) => Extras,
-  storage: ExtrasStorage | null = defaultStorage(),
-): Extras {
+export function updateExtras(fn: (ex: Extras) => Extras, storage?: ExtrasStorage | null): Extras {
   const next = fn(loadExtras(storage));
   saveExtras(next, storage);
   return next;

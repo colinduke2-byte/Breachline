@@ -1,5 +1,5 @@
 /**
- * Tower Labs (P5-63, BTD5 "Specialty Buildings"): one Lab per tower type, five levels bought with
+ * Tower Labs (P5-63): one Lab per tower type, five levels bought with
  * Shards. Every level is a small permanent buff to that tower type (about 3%); level 5 is the
  * Lab's perk, a stronger stat bundle (the existing buff primitives only: range, rate, damage and
  * pierce; there is no cost-discount or "extra shot" primitive, see docs/requests.md P5-63).

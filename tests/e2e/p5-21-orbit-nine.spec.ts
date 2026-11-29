@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P5-21: start a Standard match on Orbit Nine, place towers in the hull-plate pockets, start round 1 at 3x and assert no page errors and no rejected commands. `PW_SCREENSHOTS=1` writes
@@ -19,7 +20,7 @@ test('Orbit Nine: starts a match, towers go in the pockets, rounds run without e
   });
   const shot =
     process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium'
-      ? 'docs/screens/p5-21-orbit-nine-desktop.png'
+      ? shotDir('docs/screens/p5-21-orbit-nine-desktop.png')
       : info.outputPath(`${info.project.name}-orbit-nine.png`);
 
   await page.goto('/?map=orbit-nine&difficulty=medium&mode=standard&touch=0');

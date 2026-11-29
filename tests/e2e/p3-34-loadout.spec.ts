@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P3-34: Menu -> MapSelect -> Loadout (pick a hero) -> Game shows the hero card; a Challenge
@@ -103,7 +104,7 @@ const loadoutState = (page: Page) =>
 
 async function shot(page: Page, name: string, project: string) {
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p3-34-${name}-${project}.png` });
+    await page.screenshot({ path: shotDir(`docs/screens/p3-34-${name}-${project}.png`) });
 }
 
 test('loadout: pick a hero, start, the hero card is in the shop', async ({ page }, info) => {

@@ -11,7 +11,7 @@
  *
  * Freeplay: the win is paid at `gameWon` (`progress.awarded`); a later `gameLost` pays only the
  * extra rounds ('freeplayEnd'). Quitting without saving = `abandon()` (drops used are consumed;
- * P5-56: the tower XP earned so far is paid, like BTD5, nothing else). Leaving without
+ * P5-56: the tower XP earned so far is paid, nothing else). Leaving without
  * `abandon()` keeps the last round-end save for "Continue"; a new match that replaces that save
  * pays its tower XP (`MetaService.beginNewMatch` → `quitTowerXpFromSave`).
  *
@@ -410,7 +410,7 @@ export class MatchSession {
 
   /**
    * Quit without saving (also Restart): pay the tower XP earned since the last award (P5-56,
-   * Orchestrator decision: like BTD5), consume the drops used, clear the save. No match XP,
+   * Orchestrator decision: as with a normal quit), consume the drops used, clear the save. No match XP,
    * shards or medal. Idempotent; the `matchId:quit` token stops a second payment.
    */
   abandon(): void {

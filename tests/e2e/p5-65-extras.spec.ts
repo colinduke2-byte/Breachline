@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BESTIARY_UI as B } from '../../src/game/ui/bestiary/config';
 import { STATS_UI as S } from '../../src/game/ui/stats/config';
+import { shotDir } from './shotDir';
 
 /**
  * P5-65 screens: Stats (with the daily crate button), the daily crate opening, and the Bestiary.
@@ -45,9 +46,7 @@ async function activeScenes(page: Page): Promise<string[]> {
 }
 
 async function waitScene(page: Page, key: string): Promise<void> {
-  await expect
-    .poll(() => activeScenes(page), { timeout: 30_000, intervals: [100] })
-    .toContain(key);
+  await expect.poll(() => activeScenes(page), { timeout: 30_000, intervals: [100] }).toContain(key);
 }
 
 /** Starts a lazy scene from the Menu once the idle prefetch has registered it. */
@@ -87,7 +86,9 @@ async function setup(page: Page, extras: unknown): Promise<void> {
 
 const tagOf = (name: string): string => (name === 'pixel-7-landscape' ? 'pixel7' : 'desktop');
 
-test('stats screen shows the lifetime numbers and goes back to the menu', async ({ page }, info) => {
+test('stats screen shows the lifetime numbers and goes back to the menu', async ({
+  page,
+}, info) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -96,7 +97,9 @@ test('stats screen shows the lifetime numbers and goes back to the menu', async 
   await page.goto('/');
   await openLazy(page, 'Stats');
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p5-65-${tagOf(info.project.name)}-stats.png` });
+    await page.screenshot({
+      path: shotDir(`docs/screens/p5-65-${tagOf(info.project.name)}-stats.png`),
+    });
   // the scene has drawn its panels (children beyond the backdrop) and no crate button (claimed)
   const kids = await page.evaluate(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -130,12 +133,15 @@ test('daily crate: open it from Stats, get shards, the streak starts, a second c
   await press(page, touch, 800, 480);
   await page.waitForTimeout(900);
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p5-65-${tagOf(info.project.name)}-crate.png` });
+    await page.screenshot({
+      path: shotDir(`docs/screens/p5-65-${tagOf(info.project.name)}-crate.png`),
+    });
   await press(page, touch, 800, 696);
   await page.waitForTimeout(500);
   expect(await shards()).toBeGreaterThan(before);
   const daily = await page.evaluate(
-    (k) => JSON.parse(localStorage.getItem(k) ?? '{}').daily as { lastClaim: string; streak: number },
+    (k) =>
+      JSON.parse(localStorage.getItem(k) ?? '{}').daily as { lastClaim: string; streak: number },
     EXTRAS_KEY,
   );
   expect(daily.streak).toBe(1);
@@ -163,25 +169,39 @@ test('bestiary: silhouettes for unmet units, details for met ones, Towers tab, b
     page.evaluate(() => (window as any).__breachline.scene.getScene('Bestiary').state);
   expect(await state()).toEqual({ tab: 'units', page: 0, selected: 0 });
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p5-65-${tagOf(info.project.name)}-bestiary.png` });
+    await page.screenshot({
+      path: shotDir(`docs/screens/p5-65-${tagOf(info.project.name)}-bestiary.png`),
+    });
   // select the 2nd tile (a met unit), then the 16th (not met)
   const tile = (i: number): [number, number] => [
     B.grid.x + B.grid.pad + (i % B.grid.cols) * (B.grid.tile + B.grid.gap) + B.grid.tile / 2,
-    B.grid.y + B.grid.pad + Math.floor(i / B.grid.cols) * (B.grid.tile + B.grid.gap) + B.grid.tile / 2,
+    B.grid.y +
+      B.grid.pad +
+      Math.floor(i / B.grid.cols) * (B.grid.tile + B.grid.gap) +
+      B.grid.tile / 2,
   ];
   await press(page, touch, ...tile(1));
   expect((await state()).selected).toBe(1);
   await press(page, touch, ...tile(15));
   expect((await state()).selected).toBe(15);
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p5-65-${tagOf(info.project.name)}-bestiary-unmet.png` });
+    await page.screenshot({
+      path: shotDir(`docs/screens/p5-65-${tagOf(info.project.name)}-bestiary-unmet.png`),
+    });
   // Towers tab
-  await press(page, touch, B.tabs.x + B.tabs.w + B.tabs.gap + B.tabs.w / 2, B.tabs.y + B.tabs.h / 2);
+  await press(
+    page,
+    touch,
+    B.tabs.x + B.tabs.w + B.tabs.gap + B.tabs.w / 2,
+    B.tabs.y + B.tabs.h / 2,
+  );
   expect(await state()).toEqual({ tab: 'towers', page: 0, selected: 0 });
   await press(page, touch, ...tile(10)); // a wave-5 tower (11th)
   expect((await state()).selected).toBe(10);
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p5-65-${tagOf(info.project.name)}-bestiary-towers.png` });
+    await page.screenshot({
+      path: shotDir(`docs/screens/p5-65-${tagOf(info.project.name)}-bestiary-towers.png`),
+    });
   await press(page, touch, B.back.x + B.back.w / 2, B.back.y + B.back.h / 2);
   await waitScene(page, 'Menu');
   expect(errors).toEqual([]);
