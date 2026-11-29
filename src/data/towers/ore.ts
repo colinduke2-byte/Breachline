@@ -175,7 +175,7 @@ export const oreExtractor = defineTower({
           },
         },
         {
-          name: 'Shaped Charges',
+          name: 'Blast Caps',
           description: 'Bigger blasts, set off more often and from further away.',
           cost: 900,
           patch: {

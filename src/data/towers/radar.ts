@@ -197,7 +197,7 @@ export const radarArray = defineTower({
         {
           name: 'Satellite Uplink',
           description:
-            'Gains an ability: every tower on the map gains range and camo detection for a while.',
+            'Gains an ability: every attack tower on the map gains a big range boost for a while.',
           cost: 3000,
           xpRequired: 0, // P5-56: ungated (see header)
           visualKey: 'tower-radar-b4',
@@ -206,7 +206,7 @@ export const radarArray = defineTower({
               {
                 id: 'satellite-uplink',
                 name: 'Satellite Uplink',
-                description: 'Every tower gains range and sees camo units for a while.',
+                description: 'Every attack tower gains a big range boost for a while.', // Colin: no global camo
                 cooldown: 60,
                 iconKey: 'ability-satellite-uplink',
                 effects: [
@@ -216,10 +216,9 @@ export const radarArray = defineTower({
                     buff: {
                       stackKey: 'satellite-uplink',
                       priority: 4,
-                      mul: { range: 1.25 },
-                      grantCamo: true,
+                      mul: { range: 1.4 }, // Colin 2026-11-29: range only (was ×1.25 + global camo)
                     },
-                    duration: 10,
+                    duration: 12,
                   },
                 ],
               },
@@ -266,7 +265,7 @@ export const radarArray = defineTower({
       ],
     },
     // P6-13: path C, Electronic Warfare. A second behavior (`jam`, an instant pulse) that hits every
-    // enemy in the scan radius: slows, then stuns, then strips defences. There is no shield-strip
+    // unit in the scan radius: slows, then stuns, then strips defences. There is no shield-strip
     // primitive, so "strips shields" is the closest expressible version: energy damage that
     // is amplified by a vulnerable mark (shields absorb damage first and every hit restarts their
     // recharge delay, so a steady jam keeps them down). Request filed in docs/requests.md.
@@ -276,7 +275,7 @@ export const radarArray = defineTower({
       tiers: [
         {
           name: 'Signal Jammer',
-          description: 'Adds a pulse that slows every enemy in the scan.',
+          description: 'Adds a pulse that slows every unit in the scan.',
           cost: 300,
           patch: {
             addBehavior: [
@@ -292,7 +291,7 @@ export const radarArray = defineTower({
         },
         {
           name: 'Static Burst',
-          description: 'The jam hurts enemies and comes faster.',
+          description: 'The jam hurts units and comes faster.',
           cost: 600,
           patch: {
             set: { 'behaviors.jam.damage': { amount: 1, type: 'energy' } },
@@ -301,7 +300,7 @@ export const radarArray = defineTower({
         },
         {
           name: 'Signal Scrambler',
-          description: 'Briefly stuns ordinary enemies caught in the jam.',
+          description: 'Briefly stuns ordinary units caught in the jam.',
           cost: 1500,
           xpRequired: 0, // ungated (Radar XP_GATES 0/0)
           visualKey: 'tower-radar-c3',
@@ -316,7 +315,7 @@ export const radarArray = defineTower({
         {
           name: 'Shield Breaker',
           description:
-            'The jam tears through shields and leaves enemies exposed to extra damage from every tower.',
+            'The jam tears through shields and leaves units exposed to extra damage from every tower.',
           cost: 3600,
           xpRequired: 0,
           visualKey: 'tower-radar-c4',
@@ -333,7 +332,7 @@ export const radarArray = defineTower({
         {
           name: 'Blackout Field',
           description:
-            'Constant crushing interference. Gains an ability: a total blackout that freezes ordinary enemies in place and cripples bosses.',
+            'Constant crushing interference. Gains an ability: a total blackout that freezes ordinary units in place and cripples bosses.',
           cost: 9000,
           xpRequired: 0,
           visualKey: 'tower-radar-c5',
@@ -345,7 +344,7 @@ export const radarArray = defineTower({
                 id: 'blackout',
                 name: 'Blackout',
                 description:
-                  'Every ordinary enemy on the map is stopped in place for a few seconds; bosses are slowed hard and exposed.',
+                  'Every ordinary unit on the map is stopped in place for a few seconds; bosses are slowed hard and exposed.',
                 cooldown: 80,
                 iconKey: 'ability-blackout',
                 effects: [

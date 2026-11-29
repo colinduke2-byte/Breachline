@@ -181,7 +181,7 @@ describe('P5-11 auras and stack keys', () => {
     expect(keys.size).toBe(6);
   });
 
-  it('B4 Satellite Uplink: every attack tower gets +25% range and camo sight for 10 s', () => {
+  it('B4 Satellite Uplink: every attack tower gets +40% range (no camo; Colin) for 12 s', () => {
     const w = arena5();
     const radar = placeAt(w, 'radar', 400, 380);
     const faraway = placeAt(w, 'gun', 1100, 300);
@@ -191,10 +191,10 @@ describe('P5-11 auras and stack keys', () => {
       true,
     );
     w.tick();
-    expect(buffs(w, faraway).rangeMul).toBeCloseTo(1.25);
-    expect(buffs(w, faraway).grantCamo).toBe(true);
+    expect(buffs(w, faraway).rangeMul).toBeCloseTo(1.4);
+    expect(buffs(w, faraway).grantCamo).toBe(false);
     roundPhase(w);
-    run(w, 60 * 10 + 5);
+    run(w, 60 * 12 + 5);
     expect(buffs(w, faraway).grantCamo).toBe(false);
     expect(buffs(w, faraway).rangeMul).toBe(1);
   });
