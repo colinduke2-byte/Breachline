@@ -89,6 +89,36 @@ export const laserLance = defineTower({
             ],
           },
         },
+        // P6-13
+        {
+          name: 'Star Piercer',
+          description:
+            'The beam reaches searing power and hits much harder. Gains an ability: a volley of sunspears that smites the strongest enemies in range.',
+          cost: 20000,
+          xpRequired: 1800,
+          visualKey: 'tower-laser-a5',
+          patch: {
+            add: { 'behaviors.main.maxScale': 8, 'behaviors.main.damage.amount': 1 },
+            mul: { 'behaviors.main.rampTime': 0.7 },
+            addAbility: [
+              {
+                id: 'sunspear',
+                name: 'Sunspear Volley',
+                description: 'Calls down sunspears on the strongest enemies in range.',
+                cooldown: 70,
+                iconKey: 'ability-sunspear',
+                effects: [
+                  {
+                    effect: 'strike',
+                    area: { area: 'strongest', count: 6, bossOnly: false },
+                    damage: { amount: 90, type: 'energy', vsBoss: 1 },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        // end P6-13
       ],
     },
     {
@@ -122,7 +152,95 @@ export const laserLance = defineTower({
           visualKey: 'tower-laser-b4',
           patch: { set: { 'behaviors.main.beams': 5, 'behaviors.main.crossBoost': 0.1 } },
         },
+        // P6-13
+        {
+          name: 'Cathedral of Light',
+          description:
+            'A great crown of beams locks onto many enemies at once, each strengthening the others even more.',
+          cost: 18000,
+          xpRequired: 1800,
+          visualKey: 'tower-laser-b5',
+          patch: {
+            set: { 'behaviors.main.beams': 9, 'behaviors.main.crossBoost': 0.15 },
+            mul: { 'behaviors.main.interval': 0.8 },
+          },
+        },
+        // end P6-13
       ],
     },
+    // P6-13: path C, Scatter Optics. A second, separate instant beam that sweeps a line of units
+    // (anti-swarm), covering the Laser Lance's one real weakness. All patches touch only the
+    // `scatter` behavior (plus the tower's range), so every cross-path combination stays legal.
+    {
+      name: 'Scatter Optics',
+      tiers: [
+        {
+          name: 'Diffuser Lens',
+          description: 'Adds a second, wide beam that cuts through a line of enemies.',
+          cost: 400,
+          patch: {
+            addBehavior: [
+              {
+                kind: 'beam',
+                id: 'scatter',
+                interval: 1.2,
+                length: 200,
+                width: 14,
+                pierce: 4,
+                damage: { amount: 1, type: 'energy' },
+                visualKey: 'proj-laser-beam',
+              },
+            ],
+          },
+        },
+        {
+          name: 'Wide Aperture',
+          description: 'The scatter beam is wider and strikes more enemies.',
+          cost: 700,
+          patch: {
+            add: { 'behaviors.scatter.width': 10, 'behaviors.scatter.pierce': 4 },
+          },
+        },
+        {
+          name: 'Fan Emitter',
+          description: 'The scatter beam fires much more often.',
+          cost: 1700,
+          xpRequired: 300,
+          visualKey: 'tower-laser-c3',
+          patch: {
+            mul: { 'behaviors.scatter.interval': 0.55 },
+            add: { 'behaviors.scatter.pierce': 4 },
+          },
+        },
+        {
+          name: 'Spectral Splitter',
+          description: 'Scatter hits are stronger and mark enemies to take extra damage from all sources.',
+          cost: 4200,
+          xpRequired: 900,
+          visualKey: 'tower-laser-c4',
+          patch: {
+            add: { 'behaviors.scatter.damage.amount': 1 },
+            append: {
+              'behaviors.scatter.onHit': [
+                { status: 'vulnerable', bonusDamage: 1, duration: 2, stackKey: 'prism-mark' },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Spectrum Storm',
+          description:
+            'The scatter beam becomes a near-continuous curtain of light that slices through huge crowds.',
+          cost: 19000,
+          xpRequired: 1800,
+          visualKey: 'tower-laser-c5',
+          patch: {
+            mul: { 'behaviors.scatter.interval': 0.4 },
+            add: { 'behaviors.scatter.damage.amount': 2, 'behaviors.scatter.pierce': 30, 'behaviors.scatter.width': 8 },
+          },
+        },
+      ],
+    },
+    // end P6-13
   ],
 });

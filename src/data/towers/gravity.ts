@@ -143,6 +143,47 @@ export const gravityWell = defineTower({
             ],
           },
         },
+        // P6-13
+        {
+          name: 'Collapse Core',
+          description:
+            'The well drags and crushes harder and cycles faster. Gains an ability: a black hole that drags everything nearby back along the road and crushes it.',
+          cost: 22000,
+          xpRequired: 1800,
+          visualKey: 'tower-gravity-a5',
+          patch: {
+            add: { 'behaviors.main.distance': 25, 'behaviors.main.damage.amount': 2 },
+            mul: { 'behaviors.main.interval': 0.75 },
+            addAbility: [
+              {
+                id: 'black-hole',
+                name: 'Black Hole',
+                description:
+                  'Opens a black hole that repeatedly drags every unit in a huge radius back along the road, crushing them. Bosses are dragged less.',
+                cooldown: 90,
+                iconKey: 'ability-black-hole',
+                effects: [
+                  {
+                    effect: 'addBehavior',
+                    duration: 6,
+                    behavior: {
+                      kind: 'pull',
+                      id: 'black-hole-pull',
+                      interval: 0.5,
+                      range: 320,
+                      distance: 28,
+                      bossMul: 0.25,
+                      regrabCooldown: 0.6,
+                      damage: { amount: 4, type: 'energy' },
+                      visualKey: 'fx-gravity-pulse',
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        // end P6-13
       ],
     },
     {
@@ -198,7 +239,133 @@ export const gravityWell = defineTower({
             ],
           },
         },
+        // P6-13
+        {
+          name: 'Dying Star',
+          description:
+            'The implosion is far wider, far more frequent and devastating, and leaves survivors badly exposed.',
+          cost: 24000,
+          xpRequired: 1800,
+          visualKey: 'tower-gravity-b5',
+          patch: {
+            mul: { 'behaviors.singularity.interval': 0.5 },
+            add: {
+              'behaviors.singularity.range': 55,
+              'behaviors.singularity.damage.amount': 10,
+              range: 40,
+            },
+            append: {
+              'behaviors.singularity.statuses': [
+                { status: 'vulnerable', bonusDamage: 2, duration: 6, stackKey: 'dying-star' },
+              ],
+            },
+          },
+        },
+        // end P6-13
       ],
     },
+    // P6-13: path C, Tidal Engine. A second behavior (`tide`, an instant field pulse) that slows
+    // and drains everything in range. It never touches `main` (the pull), so paths A and B
+    // combine freely with it. The tide's slow lasts 2.5 s+ and uses its own stackKey; it is
+    // independent of the pull's regrab immunity (it does not move units).
+    {
+      name: 'Tidal Engine',
+      tiers: [
+        {
+          name: 'Tidal Pulse',
+          description: 'Adds a field pulse that slows every enemy in range.',
+          cost: 350,
+          patch: {
+            addBehavior: [
+              {
+                kind: 'burst',
+                id: 'tide',
+                interval: 2.5,
+                status: { status: 'slow', factor: 0.8, duration: 3, stackKey: 'tidal-current' },
+                visualKey: 'fx-gravity-pulse',
+              },
+            ],
+          },
+        },
+        {
+          name: 'Undertow',
+          description: 'The tide slows enemies much more.',
+          cost: 650,
+          patch: { mul: { 'behaviors.tide.status.factor': 0.8 } },
+        },
+        {
+          name: 'Riptide',
+          description: 'The tide also drains enemies over time.',
+          cost: 1600,
+          xpRequired: 300,
+          visualKey: 'tower-gravity-c3',
+          patch: {
+            append: {
+              'behaviors.tide.statuses': [
+                {
+                  status: 'burn',
+                  duration: 3,
+                  tickInterval: 0.5,
+                  damage: { amount: 1, type: 'energy' },
+                  stackKey: 'tidal-drain',
+                },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Maelstrom Current',
+          description: 'The tide strikes harder, pulses faster and reaches further.',
+          cost: 4500,
+          xpRequired: 900,
+          visualKey: 'tower-gravity-c4',
+          patch: {
+            set: { 'behaviors.tide.damage': { amount: 1, type: 'energy' } },
+            mul: { 'behaviors.tide.interval': 0.6 },
+            add: { range: 30 },
+          },
+        },
+        {
+          name: 'Tsunami Engine',
+          description:
+            'The tide hits much harder. Gains an ability: a tsunami that slows and drains every enemy on the map.',
+          cost: 20000,
+          xpRequired: 1800,
+          visualKey: 'tower-gravity-c5',
+          patch: {
+            add: { 'behaviors.tide.damage.amount': 2 },
+            mul: { 'behaviors.tide.interval': 0.7 },
+            addAbility: [
+              {
+                id: 'tsunami',
+                name: 'Tsunami',
+                description: 'A wave of tidal force slows and drains every enemy on the map for a while.',
+                cooldown: 60,
+                iconKey: 'ability-tsunami',
+                effects: [
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: { status: 'slow', factor: 0.4, duration: 6, stackKey: 'tsunami' },
+                  },
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'burn',
+                      duration: 6,
+                      tickInterval: 0.5,
+                      damage: { amount: 4, type: 'energy' },
+                      stackKey: 'tsunami',
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    // end P6-13
   ],
 });
