@@ -173,7 +173,7 @@ export const gravityWell = defineTower({
                       range: 320,
                       distance: 28,
                       bossMul: 0.25,
-                      regrabCooldown: 0.6,
+                      regrabCooldown: 0.5,
                       damage: { amount: 4, type: 'energy' },
                       visualKey: 'fx-gravity-pulse',
                     },
