@@ -39,6 +39,7 @@ describe('cash formatting', () => {
     expect(formatCount(1234567)).toBe('1,234,567');
     expect(formatCount(-4)).toBe('0');
     expect(formatRound(23, 60)).toBe('23/60');
+    expect(formatRound(41, 40)).toBe('41'); // hotfix 1.0.1: freeplay
   });
 });
 

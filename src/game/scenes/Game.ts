@@ -412,12 +412,14 @@ export class GameScene extends Phaser.Scene {
     this.effects.update(time);
     this.towerFx.update(time);
 
-    const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || world.isOver;
+    // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
+    const over = world.isOver && !world.hasPendingCommands;
+    const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || over;
     if (!paused) {
       const n = this.stepper.advance(delta, world.state.speed);
       if (n > 0) {
         const t0 = performance.now();
-        for (let i = 0; i < n && !world.isOver; i++) world.tick();
+        for (let i = 0; i < n && (i === 0 || !world.isOver); i++) world.tick();
         this.overlay.addSimTime(performance.now() - t0);
         this.port.afterTicks();
       }
