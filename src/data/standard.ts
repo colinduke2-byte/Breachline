@@ -30,6 +30,9 @@ import { oreExtractor } from './towers/ore';
 import { scatterNode } from './towers/scatter';
 import { railSniper } from './towers/sniper';
 // end towers (Wave 2.1) imports
+// towers (P5) imports
+import { infernoProjector } from './towers/inferno';
+// end towers (P5) imports
 import { units } from './units';
 // heroes (P3-30) imports
 import { commanderRook } from './heroes/rook';
@@ -63,6 +66,9 @@ export const standardContent: GameContentInput = {
     oreExtractor,
     laserLance,
     // end towers (Wave 2.1)
+    // towers (P5): append only
+    infernoProjector,
+    // end towers (P5)
   ],
   // heroes (P3-30)
   heroes: [commanderRook, vega],
