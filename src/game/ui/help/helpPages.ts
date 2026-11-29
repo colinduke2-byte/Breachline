@@ -39,6 +39,9 @@ export interface HelpInput {
   guide: ThreatGuide;
   challenges: readonly { name: string; description: string }[];
   regenInterval: number;
+  /** P5-53: display names by id, so the mechanics page can name the matching unit or tower. */
+  unitNames?: Readonly<Record<string, string>>;
+  towerNames?: Readonly<Record<string, string>>;
 }
 
 export function defaultHelpInput(): HelpInput {
@@ -51,6 +54,8 @@ export function defaultHelpInput(): HelpInput {
     guide: buildThreatGuide(content),
     challenges,
     regenInterval: rules.regenInterval,
+    unitNames: Object.fromEntries((standardContent.units ?? []).map((u) => [u.id, u.name])),
+    towerNames: Object.fromEntries((standardContent.towers ?? []).map((t) => [t.id, t.name])),
   };
 }
 
@@ -81,6 +86,23 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
   }
 
   const regenSeconds = `${input.regenInterval} second${input.regenInterval === 1 ? '' : 's'}`;
+
+  const m = H.mechanics;
+  const named = (text: string, name: string | undefined, noun: 'Seen on' | 'Tower'): string =>
+    name ? `${text} ${noun === 'Tower' ? 'Tower' : 'Seen on'}: ${name}.` : text;
+  const unitName = (id: string): string | undefined => input.unitNames?.[id];
+  const mechanicsBlocks: HelpBlock[] = [{ kind: 'text', text: m.intro }];
+  for (const e of [m.shields, m.phasing, m.healers, m.burrowers] as const) {
+    // A mechanic is listed once its unit exists in the content; names come from the data.
+    if (input.unitNames && !unitName(e.unitId)) continue;
+    mechanicsBlocks.push({ kind: 'heading', text: e.title });
+    mechanicsBlocks.push({ kind: 'text', text: named(e.text, unitName(e.unitId), 'Seen on') });
+  }
+  const gravityName = input.towerNames?.[m.gravity.towerId];
+  if (!input.towerNames || gravityName) {
+    mechanicsBlocks.push({ kind: 'heading', text: m.gravity.title });
+    mechanicsBlocks.push({ kind: 'text', text: named(m.gravity.text, gravityName, 'Tower') });
+  }
 
   return [
     {
@@ -147,7 +169,10 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
       title: 'Regen and bosses',
       blocks: [
         { kind: 'heading', text: H.regen.title },
-        { kind: 'text', text: `${H.regen.text} A regen unit regrows a layer every ${regenSeconds}.` },
+        {
+          kind: 'text',
+          text: `${H.regen.text} A regen unit regrows a layer every ${regenSeconds}.`,
+        },
         { kind: 'heading', text: H.bosses.title },
         {
           kind: 'text',
@@ -155,6 +180,10 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
         },
       ],
     },
+    // Only once at least one of the new mechanics exists in the content.
+    ...(mechanicsBlocks.length > 1
+      ? [{ id: 'mechanics', title: 'New threats', blocks: mechanicsBlocks }]
+      : []),
     {
       id: 'modes',
       title: 'Modes',
