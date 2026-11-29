@@ -166,7 +166,10 @@ async function touchHold(
   p: { x: number; y: number },
   ms: number,
 ): Promise<void> {
-  if (browser === 'chromium') {
+  // iPhone/WebKit projects come from `devices[...]` with `defaultBrowserType`, so `use.browserName`
+  // is unset there: ask the live browser instead of trusting the caller's guess.
+  const engine = page.context().browser()?.browserType().name() ?? browser;
+  if (engine === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
     const pt = [{ x: p.x, y: p.y, id: 1 }];
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
