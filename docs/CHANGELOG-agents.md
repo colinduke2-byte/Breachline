@@ -648,3 +648,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Tests: tests/sim/p5-21-orbit-nine.test.ts (17), tests/e2e/p5-21-orbit-nine.spec.ts. tests/balance/cli.test.ts now counts maps from the bundle instead of a literal 3.
 - TODO: `tier: "expert"` is not in the schema (ships as `advanced`); MapSelect's hardcoded MAPS list needs `orbitNine` (P5-53 paging). Both in docs/requests.md.
 - P5-54 follow-ups: merged wave/5; TowerViews applies P5-50 `recoilFor` via `setRecoilSource` (Game.ts must wire it, see requests.md); refreshed the 5 bases (distinct silhouettes: octagon, round, hex, square, 12-gon) and base-t2 rims, added T4 power cores to a4/b4 heads; key helpers now take any path count (c1/c2 ready); mod art snapped to palette.json.
+
+## P5-15 Drone Bay rework (sonnet-builder, p5/drone)
+- Data only in `src/data/towers/drone.ts`: cost $850 -> $700, wider and faster patrol (radius 130, range 170, interval 0.55), Twin Drones $350, Gunship x0.85, Spectre +60 speed (still 3 drones), Strafing dmg 3 / cd 40, Orbital radius 110 / cd 50.
+- Balance (docs/balance/p5-15-drone.md): drone-air now reaches r80 on Dustfall and Verdant and wins Cinder Rift 1/2; generalist unchanged; no mixed run over 15% Drone. Left as caveat: the drones-only bot's wins are ~70-80% Drone, and Dustfall is not yet a win.
+- Tests: tests/sim/p5-15-drone-rework.test.ts; p2-20-drone cost assert updated to 700. No TODOs. Balance tip: worktrees with a shared node_modules symlink collide on the balance bundle cache.

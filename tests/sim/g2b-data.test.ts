@@ -28,7 +28,7 @@ const TABLE: Record<string, { cost: number; unlock: number }> = {
   'missile-battery': { cost: 600, unlock: 2 },
   'cryo-emitter': { cost: 400, unlock: 3 },
   'arc-coil': { cost: 550, unlock: 4 },
-  'drone-bay': { cost: 850, unlock: 5 },
+  'drone-bay': { cost: 700, unlock: 5 },
   'ore-extractor': { cost: 1000, unlock: 6 },
   'laser-lance': { cost: 750, unlock: 7 },
 };
