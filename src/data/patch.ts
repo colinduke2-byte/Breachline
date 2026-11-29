@@ -3,7 +3,8 @@
  *
  * The semantics are documented on `UpgradePatchSchema` in `./schemas.ts` and are frozen:
  *  1. structural ops (removeBehavior → addBehavior → removeAbility → addAbility), canonical order
- *     A1..A4 then B1..B4; both paths touching the same behavior/ability id is an error
+ *     A1..A4 then B1..B4 (P6-00: then C1..C5; 5-tier paths add T5); two paths touching the same
+ *     behavior/ability id is an error
  *  2. per stat path, by PREFIX: a `set` of K at tier t discards the same upgrade path's earlier
  *     ops on K and beneath it (`K.…`); re-adding/removing behavior or ability X discards the same
  *     path's earlier ops under `behaviors.X.` / `abilities.X.`; the same stat path set from both
@@ -18,7 +19,10 @@
  * `applyPathMods` is the lenient runtime variant used for self-buff `pathMods`: it never throws.
  */
 import {
-  MAX_TIER,
+  LEGACY_PATH_TIERS,
+  MAX_OPEN_PATHS,
+  MAX_PATHS,
+  MIN_PATHS,
   SECONDARY_PATH_CAP,
   TowerLoadoutSchema,
   type StatMods,
@@ -31,22 +35,100 @@ export class PatchError extends Error {
   override name = 'PatchError';
 }
 
-export type Tiers = readonly [number, number];
+// P6-00 begin: N paths × M tiers
+/**
+ * Owned tier per upgrade path, `[a, b]` or `[a, b, c]` (P6-00). Its length is the tower's path
+ * count (`def.paths.length`); a missing entry reads as 0.
+ */
+export type Tiers = readonly number[];
+/** Upgrade path index: 0 = A, 1 = B, 2 = C. */
+export type PathIndex = 0 | 1 | 2;
+/** Tier count of every path of a tower, e.g. `[4, 4]` (original content) or `[5, 5, 5]`. */
+export type PathShape = readonly number[];
+/** The shape of the original 2 paths × 4 tiers content (default of `isLegalTiers`). */
+export const LEGACY_SHAPE: PathShape = Object.freeze([LEGACY_PATH_TIERS, LEGACY_PATH_TIERS]);
 
-/** Index into the 5×5 combination table returned by `resolveAllLoadouts`. */
-export const tierIndex = (tiers: Tiers): number => tiers[0] * (MAX_TIER + 1) + tiers[1];
-
-/** True if a tier pair obeys the 2×4 rule (one path up to 4, the other at most 2). */
-export function isLegalTiers(tiers: Tiers): boolean {
-  const [a, b] = tiers;
-  if (a < 0 || b < 0 || a > MAX_TIER || b > MAX_TIER) return false;
-  return Math.min(a, b) <= SECONDARY_PATH_CAP;
+/** Tier count per path of a tower definition. */
+export function pathShape(def: { paths: readonly { tiers: readonly unknown[] }[] }): number[] {
+  return def.paths.map((p) => p.tiers.length);
 }
+
+/** Radix of `tierIndex` for a shape: the highest tier count + 1 (5 for 2×4, 6 for 5-tier). */
+export function tierBase(shape: PathShape): number {
+  let m = 0;
+  for (let i = 0; i < shape.length; i++) m = Math.max(m, shape[i] as number);
+  return m + 1;
+}
+
+/**
+ * Index into the combination table of `resolveAllLoadouts`: `tiers` read as a number in radix
+ * `base` (`tierBase(shape)`), path A most significant. For 2×4 content (base 5) this is the old
+ * `a × 5 + b`. Allocation-free.
+ */
+export function tierIndex(tiers: Tiers, base: number): number {
+  let i = 0;
+  for (let p = 0; p < tiers.length; p++) i = i * base + (tiers[p] as number);
+  return i;
+}
+
+/** Size of the combination table for a shape (`base ^ paths`). */
+export function tierTableSize(shape: PathShape): number {
+  const base = tierBase(shape);
+  let n = 1;
+  for (let p = 0; p < shape.length; p++) n *= base;
+  return n;
+}
+
+/**
+ * True if `tiers` obey the crosspath rule for `shape` (see `MAX_TIER` in schemas.ts): every
+ * path within its tier count, at most two paths open, at most one above T2. Default shape:
+ * 2 paths × 4 tiers (then this is exactly the old 2×4 rule). Allocation-free.
+ */
+export function isLegalTiers(tiers: Tiers, shape: PathShape = LEGACY_SHAPE): boolean {
+  if (tiers.length !== shape.length || tiers.length < MIN_PATHS || tiers.length > MAX_PATHS) {
+    return false;
+  }
+  let open = 0;
+  let over = 0;
+  for (let p = 0; p < tiers.length; p++) {
+    const t = tiers[p] as number;
+    if (!Number.isInteger(t) || t < 0 || t > (shape[p] as number)) return false;
+    if (t > 0) open++;
+    if (t > SECONDARY_PATH_CAP) over++;
+  }
+  return open <= MAX_OPEN_PATHS && over <= 1;
+}
+
+/**
+ * Every tier combination of a shape in `tierIndex` order (legal or not; the table has
+ * `tierTableSize(shape)` entries, combos with a tier beyond a path's count are included and
+ * illegal). Compile time only (allocates).
+ */
+export function tierCombos(shape: PathShape): number[][] {
+  const base = tierBase(shape);
+  const n = shape.length;
+  const out: number[][] = [];
+  const total = tierTableSize(shape);
+  for (let i = 0; i < total; i++) {
+    const t = new Array<number>(n);
+    let r = i;
+    for (let p = n - 1; p >= 0; p--) {
+      t[p] = r % base;
+      r = Math.floor(r / base);
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+/** Path letter for ids, art keys and labels: 0 → 'a', 1 → 'b', 2 → 'c'. */
+export const PATH_LETTERS = ['a', 'b', 'c'] as const;
 
 interface Patchable {
   base: TowerLoadout;
-  paths: readonly [UpgradePath, UpgradePath];
+  paths: readonly UpgradePath[];
 }
+// P6-00 end
 
 /**
  * Optional trace filled by resolution: for each patch object, the stat paths whose ops were
@@ -358,10 +440,19 @@ export function applyPatches(
  * `resolveLoadout`.
  */
 export function resolveLoadoutRaw(def: Patchable, tiers: Tiers, trace?: PatchTrace): TowerLoadout {
-  if (!isLegalTiers(tiers)) throw new PatchError(`illegal tiers [${tiers.join(',')}]`);
+  // P6-00: any path count; canonical order A1..An, B1..Bn, C1..Cn. A short `tiers` (e.g. `[0, 0]`
+  // or `[t, 0]` from pre-P6 callers on a 3-path tower) reads missing paths as 0.
+  if (tiers.length < def.paths.length) {
+    const padded = tiers.slice();
+    while (padded.length < def.paths.length) padded.push(0);
+    tiers = padded;
+  }
+  if (!isLegalTiers(tiers, pathShape(def))) {
+    throw new PatchError(`illegal tiers [${tiers.join(',')}]`);
+  }
   const patches: UpgradePatch[] = [];
   const pathOf: number[] = [];
-  for (let p = 0; p < 2; p++) {
+  for (let p = 0; p < def.paths.length; p++) {
     const path = def.paths[p] as UpgradePath;
     for (let t = 0; t < (tiers[p] as number); t++) {
       patches.push(path.tiers[t]!.patch);
@@ -387,15 +478,13 @@ export function resolveLoadout(def: Patchable, tiers: Tiers, trace?: PatchTrace)
   return parseLoadout(resolveLoadoutRaw(def, tiers, trace), `[${tiers.join(',')}]`);
 }
 
-/** Every legal combination, indexed by `tierIndex`; illegal combos are `null`. */
+/**
+ * Every legal combination, indexed by `tierIndex(tiers, tierBase(pathShape(def)))`; illegal
+ * combos are `null`. 2×4: 25 entries (a outer, b inner, as before P6-00); 3×5: 216 (64 legal).
+ */
 export function resolveAllLoadouts(def: Patchable): (TowerLoadout | null)[] {
-  const out: (TowerLoadout | null)[] = [];
-  for (let a = 0; a <= MAX_TIER; a++) {
-    for (let b = 0; b <= MAX_TIER; b++) {
-      out.push(isLegalTiers([a, b]) ? resolveLoadout(def, [a, b]) : null);
-    }
-  }
-  return out;
+  const shape = pathShape(def);
+  return tierCombos(shape).map((t) => (isLegalTiers(t, shape) ? resolveLoadout(def, t) : null));
 }
 
 /** Recursively freeze a value (compiled loadouts are shared by every tower of a type/tier). */

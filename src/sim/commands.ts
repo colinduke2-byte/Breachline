@@ -12,7 +12,7 @@ import type { ModifierKey, TargetingMode } from '@data/schemas';
 
 export type Command =
   | { type: 'placeTower'; towerType: string; x: number; y: number }
-  | { type: 'upgradeTower'; towerId: number; path: 0 | 1 }
+  | { type: 'upgradeTower'; towerId: number; path: 0 | 1 | 2 /* P6-00: path C */ }
   | { type: 'sellTower'; towerId: number }
   | { type: 'setTargeting'; towerId: number; mode: TargetingMode }
   /** `towerId` is the tower or hero instance owning the ability. x/y for point abilities. */

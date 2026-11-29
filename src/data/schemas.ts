@@ -868,8 +868,9 @@ export type AbilityDefInput = z.input<typeof AbilityDefSchema>;
  * An upgrade is a data patch applied to a tower's LOADOUT.
  *
  * Resolution (frozen, see `src/data/patch.ts`): the effective loadout is a pure function of
- * (TowerDef, tierA, tierB), NOT of purchase order, so UI previews, saves and replays agree.
- * Patches are taken in canonical order A1..A4 then B1..B4.
+ * (TowerDef, tierA, tierB[, tierC]), NOT of purchase order, so UI previews, saves and replays
+ * agree. Patches are taken in canonical order A1..A4 then B1..B4 (P6-00: A1..A5, B1..B5, C1..C5;
+ * "both upgrade paths" below means "two different upgrade paths").
  *  1. Structural ops: removeBehavior → addBehavior → removeAbility → addAbility.
  *     Both upgrade paths touching (removing or adding) the same behavior/ability id is an error.
  *  2. Per stat path, within ONE upgrade path: tiers are bought in order, so a `set` of path K at
@@ -929,24 +930,61 @@ export const UpgradeDefSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
   cost: NonNegInt,
-  /** Tower XP needed before this tier can be bought (T3/T4 gating). 0 = always available. */
+  /** Tower XP needed before this tier can be bought (T3/T4/T5 gating). 0 = always available. */
   xpRequired: NonNegInt.default(0),
   patch: UpgradePatchSchema,
-  /** Tower art swaps at T3/T4. */
+  /**
+   * Tower art swaps (turret head) at T3+: `<tower visualKey>-<a|b|c><tier>`, e.g. `tower-laser-a3`,
+   * `tower-laser-a5`, `tower-laser-c4` (P6-00 convention; src/game/input/placement.ts).
+   */
   visualKey: z.string().min(1).optional(),
 });
 export type UpgradeDef = z.infer<typeof UpgradeDefSchema>;
 
-/** Structural rule constants (not balance): 2 paths × 4 tiers, the non-main path caps at 2. */
-export const PATH_COUNT = 2;
-export const MAX_TIER = 4;
+// P6-00 begin: upgrade paths v2 (N paths × M tiers, BTD6-style crosspath rule; Colin 2026-11-29).
+/**
+ * Structural rule constants (not balance). A tower has 2 or 3 upgrade paths of 4 or 5 tiers
+ * each (`src/data/patch.ts` `isLegalTiers`, `src/sim/upgrades.ts` `canUpgrade`):
+ *  - every path's tier ≤ that path's tier count;
+ *  - at most `MAX_OPEN_PATHS` (2) paths are above 0, so with 3 paths one always stays at 0;
+ *  - at most ONE path is above `SECONDARY_PATH_CAP` (2): the main path goes to its top tier,
+ *    the second open path stops at T2 (5-2-0, 2-0-5, 0-2-4; never 3-3-0 or 1-1-1).
+ * For the original 2 paths × 4 tiers this is exactly the old 2×4 rule (4/2, 2/4, 3/2; not 3/3).
+ */
+export const MIN_PATHS = 2;
+export const MAX_PATHS = 3;
+/** Fewest tiers a path may have (the original content). */
+export const MIN_PATH_TIERS = 4;
+/** Most tiers a path may have (T5 "ultimates"). */
+export const MAX_TIER = 5;
+/** Tier count of the original 2×4 content; the default shape of `isLegalTiers`/`canUpgrade`. */
+export const LEGACY_PATH_TIERS = 4;
 export const SECONDARY_PATH_CAP = 2;
+/** At most this many paths may be above tier 0 at once. */
+export const MAX_OPEN_PATHS = 2;
+/** @deprecated P6-00: towers have 2 or 3 paths (`def.paths.length`); kept for old imports. */
+export const PATH_COUNT = 2;
 
+/**
+ * One upgrade path: 4 tiers (original content) or 5 (T5 ultimates, Wave 6). A tuple with a rest
+ * element (not a union of tuples) so zod reports a wrong tier count at `paths.N.tiers`.
+ */
 export const UpgradePathSchema = z.object({
   name: z.string().min(1),
-  tiers: z.tuple([UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema]),
+  tiers: z
+    .tuple(
+      [UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema],
+      UpgradeDefSchema,
+    )
+    .refine((t) => t.length <= MAX_TIER, { message: `at most ${MAX_TIER} tiers per path` }),
 });
 export type UpgradePath = z.infer<typeof UpgradePathSchema>;
+/** 2 paths (A, B) or 3 (A, B, C). Path ids are their index; upgrade "ids" are (path, tier). */
+export const UpgradePathsSchema = z
+  .tuple([UpgradePathSchema, UpgradePathSchema], UpgradePathSchema)
+  .refine((p) => p.length <= MAX_PATHS, { message: `at most ${MAX_PATHS} upgrade paths` });
+export type UpgradePaths = z.infer<typeof UpgradePathsSchema>;
+// P6-00 end
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Towers
@@ -981,7 +1019,7 @@ export const TowerDefSchema = z.object({
   targetingModes: z.array(TargetingModeSchema).default([...TARGETING_MODES]),
   defaultTargeting: TargetingModeSchema.default('first'),
   base: TowerLoadoutSchema,
-  paths: z.tuple([UpgradePathSchema, UpgradePathSchema]),
+  paths: UpgradePathsSchema, // P6-00: 2 or 3 paths
   visualKey: z.string().min(1),
 });
 export type TowerDef = z.infer<typeof TowerDefSchema>;

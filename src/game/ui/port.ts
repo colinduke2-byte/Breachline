@@ -36,12 +36,39 @@ export interface StatDeltaVM {
   higherIsBetter: boolean;
 }
 
+// P6-00 begin: upgrade paths v2 (2 or 3 paths × 4 or 5 tiers)
+/** Upgrade path index: 0 = A, 1 = B, 2 = C. */
+export type PathIndexVM = 0 | 1 | 2;
+/**
+ * Why the next tier of a path can't be bought right now (P6-00), null = buyable:
+ * - `crosspath`: the upgrade rule forbids it (`crosspathState` says whether `closed` or `capped`)
+ * - `xp`: needs more tower XP (`xpRequired`)
+ * - `cash`: can't afford it yet
+ * - `maxed`: top tier owned (then `next` is null too)
+ * - `locked`: anything else (challenge rules, phase...), `lockDetail` has the text
+ */
+export type UpgradeLockVM = null | 'crosspath' | 'xp' | 'cash' | 'maxed' | 'locked';
+// P6-00 end
+
 export interface UpgradeSlotVM {
-  path: 0 | 1;
-  /** 0-based tier index of the NEXT upgrade (0..3), or 4 when the path is maxed. */
+  path: PathIndexVM;
+  /** 0-based tier index of the NEXT upgrade (0..maxTier-1), or `maxTier` when the path is maxed. */
   nextTier: number;
-  /** Number of filled pips (0..4). */
+  /** Number of filled pips (0..maxTier). */
   owned: number;
+  // P6-00 begin (optional so older fakes keep compiling; the real adapters always set them)
+  /** Pip count of this path: its tier count (4 or 5). Absent = 4. */
+  maxTier?: number;
+  /** The path's name from data ("Overcharge"). */
+  pathName?: string;
+  /** Same as `next.lock`, or `maxed` / null when there is no next tier (always set by adapters). */
+  lock?: UpgradeLockVM;
+  /**
+   * Crosspath state of this path: `closed` = two other paths are open, so this one stays at 0;
+   * `capped` = another path is past T2, so this one stops here; null = open.
+   */
+  crosspath?: null | 'closed' | 'capped';
+  // P6-00 end
   next: null | {
     name: string;
     description: string;
@@ -51,6 +78,14 @@ export interface UpgradeSlotVM {
     lockReason: null | 'pathCapped' | 'needsXp' | 'locked' | 'maxed';
     lockDetail?: string;
     deltas: StatDeltaVM[];
+    // P6-00 begin
+    /** The tier this card buys, 1-based (T1..T5). */
+    tier?: number;
+    /** Tower XP this tier needs (0 = none); compare with `towerXp`. */
+    xpRequired?: number;
+    /** P6-00 lock reason (`lockReason` is the pre-P6 field, kept for the current HUD). */
+    lock?: UpgradeLockVM;
+    // P6-00 end
   };
 }
 
@@ -82,8 +117,16 @@ export interface SelectedTowerVM {
   canCollect: boolean;
   /** Cash waiting to be collected (pickups + vault), whole dollars. 0 when `!canCollect`. */
   collectable: number;
-  /** For a hero (P3-02) both slots have `next: null`: heroes level up instead (see `hero`). */
-  paths: [UpgradeSlotVM, UpgradeSlotVM];
+  /**
+   * One slot per upgrade path, in path order (P6-00: 2 or 3; index = `slot.path`).
+   * For a hero (P3-02) there are 2 slots with `next: null`: heroes level up instead (see `hero`).
+   */
+  paths: [UpgradeSlotVM, UpgradeSlotVM] | [UpgradeSlotVM, UpgradeSlotVM, UpgradeSlotVM];
+  /**
+   * P6-00: this tower type's tower XP (gates `next.xpRequired`); absent for heroes. P5-56: LIVE
+   * (profile start XP + XP earned this match), whole.
+   */
+  towerXp?: number;
   /** P3-02: set when the selection is a hero. Show level, XP bar and Buy XP instead of paths. */
   hero?: HeroPanelVM;
   // P5-56
@@ -92,12 +135,12 @@ export interface SelectedTowerVM {
    * for heroes and when "Unlock all" is on (nothing is gated). Show a bar and "Next unlock:
    * <name> at <nextGate> XP" (`towerXpText`).
    */
-  towerXp?: TowerXpVM;
+  xpBar?: TowerXpVM;
   // end P5-56
 }
 
 // P5-56
-/** Live tower-XP bar of the selected tower's type (`SelectedTowerVM.towerXp`). Raw numbers. */
+/** Live tower-XP bar of the selected tower's type (`SelectedTowerVM.xpBar`). Raw numbers. */
 export interface TowerXpVM {
   /** Live XP: profile XP at match start + XP earned this match, whole. */
   xp: number;
@@ -265,7 +308,7 @@ export interface UiActions {
   /** Touch flow: confirm/cancel the pending ghost (the ✓ / ✕ buttons). */
   confirmPlacement(): void;
   selectTower(towerId: number | null): void;
-  upgrade(towerId: number, path: 0 | 1): void;
+  upgrade(towerId: number, path: PathIndexVM): void; // P6-00: 0 | 1 | 2
   sell(towerId: number): void;
   setTargeting(towerId: number, mode: TargetingModeVM): void;
   /** Start the next round when in build; otherwise cycle speed 1→2→3→1. */

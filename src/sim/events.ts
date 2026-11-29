@@ -96,7 +96,13 @@ export interface SimEventMap {
     lane: string;
   };
   towerPlaced: { towerId: number; towerType: string; x: number; y: number; cost: number };
-  towerUpgraded: { towerId: number; towerType: string; path: 0 | 1; tier: number; cost: number };
+  towerUpgraded: {
+    towerId: number;
+    towerType: string;
+    path: 0 | 1 | 2 /* P6-00 */;
+    tier: number;
+    cost: number;
+  };
   towerSold: { towerId: number; towerType: string; refund: number };
   projectileFired: {
     towerId: number;
@@ -186,15 +192,15 @@ export interface SimEventMap {
   // ── end P3-02 ──────────────────────────────────────────────────────────────────────────
   // P5-56
   /**
-   * Live tower XP of `towerType` reached `xpRequired` of upgrade `path` / `tier` (1-based, 3 or 4
-   * with the standard data) DURING the match: that upgrade can now be bought. Once per (type,
+   * Live tower XP of `towerType` reached `xpRequired` of upgrade `path` / `tier` (1-based: 3 or 4
+   * on 2×4 towers, also 5 on P6-00 3×5 towers) DURING the match: that upgrade can now be bought. Once per (type,
    * path, tier) per match; never with "Unlock all" or for tiers already unlocked at match start.
    * Several can follow one pop (both paths often share a gate). `name` = the upgrade's name,
    * `xp` = the type's live XP (`world.towerXp(type)`). UI: toast, sound, burst on that type.
    */
   towerUpgradeUnlocked: {
     towerType: string;
-    path: 0 | 1;
+    path: 0 | 1 | 2 /* P6-00: path C on 3-path towers */;
     tier: number;
     name: string;
     xp: number;

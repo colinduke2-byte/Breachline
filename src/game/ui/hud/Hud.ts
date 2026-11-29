@@ -18,9 +18,20 @@ import type {
   UiPort,
   UiViewModel,
   UpgradeSlotVM,
+  PathIndexVM, // P6-00
 } from '../port';
 import { towerXpText } from '../port'; // P5-56
 import { SectionTracker, type SectionKey } from './diff';
+// P6-00: 2 or 3 upgrade path cards
+import {
+  CARD_TOP_H,
+  PATH_ACCENTS,
+  pathCardContent,
+  pathCardRects,
+  pathLockText,
+  pipLayout,
+  slotPipCount,
+} from './upgradePanel3';
 import {
   TONE_COLORS,
   bannerExpanded,
@@ -35,7 +46,6 @@ import {
   formatCount,
   formatDelta,
   formatRound,
-  lockReasonText,
   nextTargetingMode,
   pipStates,
   speedGlyph,
@@ -148,7 +158,7 @@ export class Hud {
   /** A pager tap asked for a shop redraw (done in `update`, never in the input callback). */
   private midForce = false;
   private readonly hold = new HoldRepeater();
-  private holdTarget: { towerId: number; path: 0 | 1 } | null = null;
+  private holdTarget: { towerId: number; path: PathIndexVM } | null = null; // P6-00: 0 | 1 | 2
   private readonly sellGuard = new SellGuard();
   private sellFor: number | null = null;
   private readonly speedMem: SpeedMemory;
@@ -330,12 +340,12 @@ export class Hud {
     return fired;
   }
 
-  private buyUpgrade(sel: SelectedTowerVM, path: 0 | 1): void {
+  private buyUpgrade(sel: SelectedTowerVM, path: PathIndexVM): void {
     if (this.consumeHoldFired()) return;
     this.port.upgrade(sel.towerId, path);
   }
 
-  private startHold(sel: SelectedTowerVM, path: 0 | 1): void {
+  private startHold(sel: SelectedTowerVM, path: PathIndexVM): void {
     this.holdTarget = { towerId: sel.towerId, path };
     this.hold.start(this.scene.time.now);
   }
@@ -802,7 +812,7 @@ export class Hud {
       uy += 52;
     }
 
-    // The two next-upgrade cards are stacked, each full width (readable at 22 px).
+    // The next-upgrade cards are stacked, each full width (readable at 22 px).
     const sellY = MID_BOTTOM - 48;
     this.renderUpgradePanel(c, sel, uy, sellY - 6);
 
@@ -826,10 +836,10 @@ export class Hud {
   // P5-56 ---------------------------------------------------------- live tower XP widget
   /**
    * "Next unlock: <name>" over a thin XP bar ("140 / 300 XP") for the selected tower's type.
-   * Nothing when the VM has no `towerXp` (heroes, Unlock all). Returns the next free y.
+   * Nothing when the VM has no `xpBar` (heroes, Unlock all). Returns the next free y.
    */
   private renderTowerXp(sel: SelectedTowerVM, y: number): number {
-    const xp = sel.towerXp;
+    const xp = sel.xpBar;
     if (!xp) return y;
     const c = this.midC;
     const s = this.scene;
@@ -862,7 +872,7 @@ export class Hud {
   // end P5-56
   /**
    * P5-53: the upgrade panel between `top` and `bottom` (panel-local y). It is the one swap point
-   * for the upgrade UI: a 3-path (3-column) panel replaces this method and keeps `renderPath`'s
+   * for the upgrade UI (P6-00: 2 or 3 stacked cards via upgradePanel3.ts); it keeps `renderPath`'s
    * contract (one card per `sel.paths` slot; buying goes through `buyUpgrade` / `startHold`).
    */
   private renderUpgradePanel(
@@ -871,11 +881,13 @@ export class Hud {
     top: number,
     bottom: number,
   ): void {
-    const cardH = Math.floor((bottom - top - CARD_GAP) / 2);
+    // P6-00 begin: 2 or 3 stacked path cards (upgradePanel3.ts); 3 paths = compact cards
+    const rects = pathCardRects(sel.paths.length, PAD, top, bottom, INNER_W, CARD_GAP);
     for (const slot of sel.paths) {
-      const y = top + slot.path * (cardH + CARD_GAP);
-      this.renderPath(c, sel, slot, PAD, y, INNER_W, cardH);
+      const r = rects[slot.path];
+      if (r) this.renderPath(c, sel, slot, r.x, r.y, r.w, r.h, r.compact);
     }
+    // P6-00 end
   }
 
   // ---------------------------------------------------------------- hero panel (P3-33)
@@ -1090,21 +1102,25 @@ export class Hud {
     y: number,
     w: number,
     h: number,
+    compact = false, // P6-00
   ): void {
     const s = this.scene;
-    const accent = slot.path === 0 ? C.cyan : C.orange;
+    // P6-00 begin: per-path accent, 4 or 5 pips
+    const accent = PATH_ACCENTS[slot.path] ?? C.cyan;
     const g = s.add.graphics();
     roundedBox(g, x, y, w, h, C.panelFill, 12, C.ink);
     g.lineStyle(2, accent, 1);
     g.strokeRoundedRect(x + 3, y + 3, w - 6, h - 6, 10);
-    const topH = 44;
-    pipStates(slot.owned).forEach((on, i) => {
-      const px = x + 20 + i * 27;
+    const topH = CARD_TOP_H;
+    const pips = pipLayout(slotPipCount(slot), w, 156);
+    pipStates(slot.owned, slotPipCount(slot)).forEach((on, i) => {
+      const px = x + (pips.xs[i] ?? 20);
       g.fillStyle(on ? accent : C.panelDeep, 1);
-      g.fillCircle(px, y + 8 + topH / 2, 9);
+      g.fillCircle(px, y + 8 + topH / 2, pips.radius);
       g.lineStyle(OUTLINE_W, C.ink, 1);
-      g.strokeCircle(px, y + 8 + topH / 2, 9);
+      g.strokeCircle(px, y + 8 + topH / 2, pips.radius);
     });
+    // P6-00 end
     c.add(g);
 
     const next = slot.next;
@@ -1117,7 +1133,7 @@ export class Hud {
       return;
     }
     const inner = w - 20;
-    const reason = lockReasonText(next);
+    const reason = pathLockText(slot); // P6-00: closed vs capped
     const btnW = 156;
     const btnX = x + w - btnW - 8;
     const btnY = y + 8;
@@ -1164,17 +1180,19 @@ export class Hud {
       ...textStyle(FS_BODY, T.white),
       wordWrap: { width: inner },
     });
-    name.setMaxLines(2);
+    name.setMaxLines(compact ? 1 : 2); // P6-00
     c.add(name);
     cy += name.height + 2;
 
     // Delta rows (label left, "from → to" right) are laid out from the bottom; the description
     // flexes into the space between.
     const rowH = FS_BODY + 4;
-    const deltaH = next.deltas.length * rowH;
+    const fit = pathCardContent(slot, { h, compact }, rowH); // P6-00
+    const shown = next.deltas.slice(0, fit.maxDeltas);
+    const deltaH = shown.length * rowH;
     const bottomY = y + h - 8;
     let dy = bottomY - deltaH;
-    for (const d of next.deltas) {
+    for (const d of shown) {
       const val = s.add
         .text(x + w - 10, dy, formatDelta(d), textStyle(FS_BODY, TONE_COLORS[deltaTone(d)]))
         .setOrigin(1, 0);
@@ -1186,6 +1204,7 @@ export class Hud {
       c.add([label, val]);
       dy += rowH;
     }
+    if (!fit.showDescription) return; // P6-00: compact 3-path cards
     const descRoom = bottomY - deltaH - 4 - cy;
     const lineH = FS_BODY - 2;
     const desc = s.add.text(x + 10, cy, next.description, {

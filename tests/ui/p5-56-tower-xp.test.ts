@@ -87,7 +87,7 @@ describe('P5-56 tower XP helpers', () => {
     const id = m.debugPlace('pulse-turret', 400, 300);
     m.selectTower(id);
     m.debugPops(id, 120);
-    expect(m.getViewModel().selected!.towerXp).toMatchObject({ xp: 120, prevGate: 0 });
+    expect(m.getViewModel().selected!.xpBar).toMatchObject({ xp: 120, prevGate: 0 });
   });
 });
 
@@ -112,7 +112,7 @@ describe('P5-56 SimUiPort', () => {
     port.selectTower(id);
     port.update(16);
     let sel = port.getViewModel().selected!;
-    expect(sel.towerXp).toMatchObject({ xp: 0, earned: 0, prevGate: 0 });
+    expect(sel.xpBar).toMatchObject({ xp: 0, earned: 0, prevGate: 0 });
     expect(sel.paths[0].next).toMatchObject({
       lockReason: 'needsXp',
       lockDetail: `Needs ${T3.xpRequired} more XP`,
@@ -125,7 +125,7 @@ describe('P5-56 SimUiPort', () => {
     expect(toasts).toContain(`${pulse.name}: ${T3.name} unlocked!`);
     sel = port.getViewModel().selected!;
     expect(sel.paths[0].next!.lockReason).toBeNull();
-    expect(sel.towerXp!.xp).toBeGreaterThanOrEqual(T3.xpRequired);
+    expect(sel.xpBar!.xp).toBeGreaterThanOrEqual(T3.xpRequired);
   });
 
   it('"Unlock all": no bar', () => {
@@ -136,6 +136,6 @@ describe('P5-56 SimUiPort', () => {
     tick();
     port.selectTower(port.world.towerList().at(-1)!.state.id);
     port.update(16);
-    expect(port.getViewModel().selected!.towerXp).toBeUndefined();
+    expect(port.getViewModel().selected!.xpBar).toBeUndefined();
   });
 });

@@ -313,7 +313,11 @@ export interface TowerState {
   type: string;
   x: number;
   y: number;
-  tiers: [number, number];
+  /**
+   * P6-00: owned tier per upgrade path; length = the tower's path count (2 or 3), so 2-path
+   * towers serialize exactly as before. Heroes keep [0, 0]. `restore` pads short arrays with 0.
+   */
+  tiers: number[];
   targeting: TargetingMode;
   /** Total cash paid (base + upgrades), for refunds. */
   spent: number;
@@ -504,8 +508,8 @@ class TowerRuntime implements TowerSelf {
   get targeting(): TargetingMode {
     return this.state.targeting;
   }
-  get tiers(): readonly [number, number] {
-    return this.state.tiers;
+  get tiers(): readonly number[] {
+    return this.state.tiers; // P6-00: length 2 or 3
   }
   get footprint(): number {
     return this.hero ? this.hero.footprint : (this.compiled as CompiledTower).def.footprint;
@@ -805,7 +809,7 @@ export class World {
         if (req < before || req > xp) continue;
         const e = this.events.push('towerUpgradeUnlocked');
         e.towerType = type;
-        e.path = p as 0 | 1;
+        e.path = p as 0 | 1 | 2;
         e.tier = k + 1;
         e.name = tiers[k]!.name;
         e.xp = xp;
@@ -1106,6 +1110,7 @@ export class World {
     }
     const compiled = this.towerDef(ts.type);
     if (!compiled) throw new Error(`snapshot references unknown tower "${ts.type}"`);
+    migrateTiers(ts, compiled.shape.length); // P6-00
     return new TowerRuntime(ts, compiled, this.loadoutFor(compiled, ts.tiers, mask));
   }
 
@@ -1113,8 +1118,10 @@ export class World {
   private loadoutFor(compiled: CompiledTower, tiers: Tiers, mask = 0): TowerLoadout {
     const l =
       mask === 0
-        ? compiled.loadouts[tierIndex(tiers)]
-        : this.content.variants.towers.get(compiled.def.id)?.table[tierIndex(tiers)]?.[mask];
+        ? compiled.loadouts[tierIndex(tiers, compiled.tierBase)] // P6-00: per-tower radix
+        : this.content.variants.towers.get(compiled.def.id)?.table[
+            tierIndex(tiers, compiled.tierBase)
+          ]?.[mask];
     if (!l) throw new Error(`illegal tiers [${tiers.join(',')}]/${mask} for ${compiled.def.id}`);
     return l;
   }
@@ -1174,11 +1181,13 @@ export class World {
       case 'upgradeTower': {
         const t = this.findTower(cmd.towerId);
         if (!t) return reject('towerNotFound');
-        if (cmd.path !== 0 && cmd.path !== 1) return reject('invalidCommand');
         if (!t.compiled) return reject('invalidCommand'); // P3-02: heroes level up instead
-        const c = canUpgrade(t.state.tiers, cmd.path);
+        // P6-00: any path of this tower's shape (0..paths-1), BTD6 crosspath rule
+        if (!Number.isInteger(cmd.path) || cmd.path < 0 || cmd.path >= t.compiled.shape.length)
+          return reject('invalidCommand');
+        const c = canUpgrade(t.state.tiers, cmd.path, t.compiled.shape);
         if (!c.ok) return reject(c.reason);
-        const up = t.compiled.def.paths[cmd.path].tiers[t.state.tiers[cmd.path]];
+        const up = t.compiled.def.paths[cmd.path]?.tiers[t.state.tiers[cmd.path] ?? 0]; // P6-00
         if (!up) return reject('maxTier');
         const xp = this.towerXp(t.state.type); // P5-56: live XP
         if (!this.unlocks.unlockAll && up.xpRequired > xp) return reject('upgradeLocked');
@@ -1306,13 +1315,14 @@ export class World {
       case 'placeTower': {
         const compiled = this.towerDef(cmd.towerType) as CompiledTower;
         const price = this.price(compiled.def.cost);
-        const loadout = this.loadoutFor(compiled, [0, 0]);
+        const zero = new Array<number>(compiled.shape.length).fill(0); // P6-00: 2 or 3 paths
+        const loadout = this.loadoutFor(compiled, zero);
         const ts: TowerState = {
           id: s.nextTowerId++,
           type: compiled.def.id,
           x: cmd.x,
           y: cmd.y,
-          tiers: [0, 0],
+          tiers: zero,
           targeting: compiled.def.defaultTargeting,
           spent: price,
           placedEpoch: s.epoch,
@@ -1344,11 +1354,11 @@ export class World {
       case 'upgradeTower': {
         const t = this.findTower(cmd.towerId) as TowerRuntime;
         const compiled = t.compiled as CompiledTower; // validate() rejects heroes
-        const up = compiled.def.paths[cmd.path].tiers[t.state.tiers[cmd.path]];
+        const up = compiled.def.paths[cmd.path]?.tiers[t.state.tiers[cmd.path] ?? 0]; // P6-00
         if (!up) return;
         const price = this.price(up.cost);
-        const tiers: [number, number] = [...t.state.tiers];
-        tiers[cmd.path]++;
+        const tiers = t.state.tiers.slice(); // P6-00: 2 or 3 paths
+        tiers[cmd.path] = (tiers[cmd.path] ?? 0) + 1;
         const next = this.loadoutFor(compiled, tiers, t.state.variant ?? 0);
         this.swapLoadout(t, next);
         t.state.tiers = tiers;
@@ -1358,7 +1368,7 @@ export class World {
         e.towerId = t.state.id;
         e.towerType = t.state.type;
         e.path = cmd.path;
-        e.tier = tiers[cmd.path];
+        e.tier = tiers[cmd.path] as number;
         e.cost = price;
         return;
       }
@@ -3973,3 +3983,20 @@ export class World {
 export function createWorld(config: WorldConfig, seed: number): World {
   return new World(config, seed);
 }
+
+// P6-00 begin
+/**
+ * Snapshot migration for upgrade paths v2: a tower saved before it had a third path (or any
+ * tiers array shorter than the tower's path count) is padded with 0; a longer one is an error
+ * unless the extra entries are 0. In place; restore time only.
+ */
+export function migrateTiers(ts: { tiers: number[]; type: string }, paths: number): void {
+  if (!Array.isArray(ts.tiers)) ts.tiers = [];
+  while (ts.tiers.length < paths) ts.tiers.push(0);
+  if (ts.tiers.length > paths) {
+    if (ts.tiers.slice(paths).some((t) => t !== 0))
+      throw new Error(`snapshot tower "${ts.type}" has tiers for ${ts.tiers.length} paths`);
+    ts.tiers.length = paths;
+  }
+}
+// P6-00 end

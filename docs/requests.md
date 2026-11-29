@@ -145,6 +145,15 @@ TowerViews / Game.ts: pass the effects instance (or a `(id) => Offset` callback)
 `TowerViews.draw` and set `head.setPosition(x + off.x, y + off.y)` each frame (the base stays
 put). Tuning is `COMBAT_FX.recoil` in effectsConfig.ts. TODO(P5-50): until then the muzzle streak
 is the only shot feedback.
+
+## P6-00 (opus-engineer): upgrade paths v2 integration points outside the card
+- **CLAUDE.md golden rule 5 / PLAN §1.4 (Orchestrator, with Colin):** not edited by P6-00 (agents don't change CLAUDE.md). Proposed text for rule 5: "**Upgrade rule:** 2 or 3 paths × 4 or 5 tiers. At most two paths above T0; at most one above T2 (5-2-0, 2-0-5, 0-2-4). Enforced in sim (`src/sim/upgrades.ts`), not UI."
+- **HUD (P5-53 owner):** `Hud.renderTower` / `renderPath` now take 2 or 3 path cards through `src/game/ui/hud/upgradePanel3.ts` (fenced `// P6-00` blocks in Hud.ts: the card loop, accent/pips, lock text, compact mode). When P5-53 reworks the panel, keep calling `pathCardRects(sel.paths.length, …)`, `pipLayout(slotPipCount(slot), …)`, `pathCardContent` and `pathLockText`; iterate `sel.paths` (length 2|3), never `[0]`/`[1]` only. New VM fields: `slot.maxTier`, `pathName`, `lock`, `crosspath`, `next.tier`, `next.xpRequired`, `next.lock`, `sel.towerXp`. Mock preview: `mockPort.debugPaths(3)`.
+- **TowerViews (P5-54 owner):** `TowerViews.draw` tracks only `tierA`/`tierB` and passes `[v.tierA, v.tierB]` to `towerHeadKey`, so path C upgrades never change the art. Track `st.tiers` (e.g. a joined key) and use `towerHeadKeyResolved(vk, def.paths, st.tiers, exists)` + `towerModKeysN(vk, st.tiers)` (src/game/input/placement.ts, P6-00 block); `resolveTowerLayers`/`towerModKeys` from P5-54 should take `readonly number[]` and loop all paths (`tierModArtKey(vk, p, n)` gives `-mod-c1/c2`).
+- **Effects (P5-50 owner):** `COMBAT_FX.upgrade.pipColors[path]` has 2 entries; path C falls back to white. Add a third colour (HUD uses 0xc77dff for C).
+- **Match end (owner of src/game/ui/matchEnd):** `pathLetter(path: 0 | 1)` returns 'B' for path C; `TierUnlock.path` in src/meta/progression.ts is typed `0 | 1` (`pi as 0 | 1`). Widen to `0 | 1 | 2` and return 'C'.
+- **Help / threat guide (owner of src/game/ui/help):** `threatGuide.stages` lists A1..A4 / B1..B4 only (`p < 2`, `t <= 4`). It no longer crashes on 3-path towers (short tiers read as 0), but path C and T5 are missing: loop `def.paths` and `path.tiers.length`.
+- **Tutorial:** `ownedTotal` sums `paths[0]` and `paths[1]` only; sum all `sel.paths`.
 ## P5-52 (sonnet-builder): wire the new audio (Game scene, Credits)
 - **Map music** (`src/game/scenes/Game.ts`, not owned by P5-52): replace `pickMusicMode('game', ...)` with `musicModeForMap(mapId, alive)` from `@audio/index` (both the initial `setMusicMode` and `onBossChange`). `cinder-rift` -> `cinder`, `orbit-nine` -> `orbit`, others `game`, boss alive -> `boss`.
 - **Boss theme layer**: in `onBossChange` also call `this.audio.setBossLayer(alive)` (it fades in/out over whatever track plays; also call `setBossLayer(false)` on scene shutdown).
@@ -261,3 +270,4 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **Challenge list now has 8 rows** (5 visible): paging request above still applies.
 - **Map unlock by tier:** no map-locking mechanism exists (all maps are open), so nothing was added; towers unlock through `unlockLevel` (Gravity Well 7, Radar Array 7, Inferno 8).
 - **Fixed (help, owned):** the P5-53 mechanics page used tower id `gravity`, but the real id is `gravity-well`, so the Gravity pull entry was silently dropped from the real help page.
+- Status (P6-00 follow-up, after the wave/5 63ed671 merge): done for TowerViews (tracks path C, `resolveTowerLayers` now uses `towerHeadKeyResolved`; `towerModKeysN` = `towerModKeys`), Effects third pip colour, match-end `pathLetter`/`TierUnlock.path`, threatGuide (all paths × tiers) and Tutorial `ownedTotal`. HUD: the 3-card panel lives in P5-53's `renderUpgradePanel`. Open: CLAUDE.md rule 5 text (Orchestrator/Colin).

@@ -236,7 +236,7 @@ export function runMatch(
   for (const t of world.towerList()) {
     if (t.state.hero) continue;
     const prev = maxTiers[t.state.type];
-    const cur = `${t.state.tiers[0]}/${t.state.tiers[1]}`;
+    const cur = t.state.tiers.join('/'); // P6-00: "a/b" or "a/b/c"
     if (!prev || tierRank(cur) > tierRank(prev)) maxTiers[t.state.type] = cur;
   }
   const heat: Record<string, number[]> = {};
@@ -277,8 +277,12 @@ const cpuMsSince = (c0: NodeJS.CpuUsage): number => {
 };
 
 const tierRank = (s: string): number => {
-  const [a, b] = s.split('/').map(Number) as [number, number];
-  return Math.max(a, b) * 10 + Math.min(a, b);
+  // P6-00: any path count; main tier × 10 + second tier (2 paths: unchanged)
+  const t = s
+    .split('/')
+    .map(Number)
+    .sort((x, y) => y - x);
+  return (t[0] ?? 0) * 10 + (t[1] ?? 0);
 };
 
 const roundValues = (r: Record<string, number>): Record<string, number> => {
