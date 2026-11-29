@@ -24,6 +24,7 @@ import {
   rampThickness,
 } from './fxMath';
 import { HazardViews } from './HazardViews';
+import { motionPrefs } from '../ui/transitions'; // P5-58
 import { SupportFx } from './SupportFx';
 
 type Img = Phaser.GameObjects.Image;
@@ -41,6 +42,7 @@ const K_PULL = 8;
 const K_IMPLODE = 9;
 const K_CONE = 10;
 const K_FIRE_RING = 11;
+const K_UNLOCK = 12; // P5-56 tier unlocked: a ring on each tower of the type
 
 /** A lazily-grown pool of Images sharing one texture (and blend mode). */
 class ImagePool {
@@ -313,6 +315,25 @@ export class TowerFx {
         const parts = C.abilities[e.abilityId];
         if (parts) for (const p of parts) this.ability(p, e.x, e.y);
       }),
+      // P5-58 (P5-56): a tier unlocked mid-match: a ring on every tower of that type (not on Low)
+      ev.on('towerUpgradeUnlocked', (e) => {
+        if (this.reducedEffects || !this.world) return;
+        const u = C.unlockRing;
+        for (const t of this.world.towerList())
+          if (t.state.type === e.towerType)
+            this.add(
+              K_UNLOCK,
+              u.ms,
+              t.state.x,
+              t.state.y,
+              t.state.x,
+              t.state.y,
+              u.radius,
+              t.state.id,
+              u.color,
+              0,
+            );
+      }),
       // P3-32: point drops reuse the strike parts (the orbital column)
       ev.on('supportDropUsed', (e) => {
         const parts = C.drops[e.dropId];
@@ -333,7 +354,7 @@ export class TowerFx {
    * pull, implosion, cone, fire ring); debug / screenshots.
    */
   activeByKind(): number[] {
-    const out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     for (let i = 0; i < this.n; i++) out[this.kind[i] as number]!++;
     return out;
   }
@@ -517,6 +538,9 @@ export class TowerFx {
           break;
         case K_RING:
           this.drawRing(x0, y0, v, 0.1, t, 0.9, col);
+          break;
+        case K_UNLOCK: // P5-58: Reduce motion fades it in place (start fraction 1 = no growth)
+          this.drawRing(x0, y0, v, motionPrefs().reduce ? 1 : 0.4, t, C.unlockRing.alpha, col);
           break;
         case K_RAMP: {
           const th = rampThickness(v, C.ramp.thicknessMin, C.ramp.thicknessMax);

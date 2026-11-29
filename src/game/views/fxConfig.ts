@@ -89,6 +89,8 @@ export const TOWER_FX = {
     /** The art's flame spans ±40 px of 96 at full length: its width scale per tan(angle/2). */
     minWidth: 24,
   },
+  /** P5-56 `towerUpgradeUnlocked`: a ring on every tower of the type (off on Low; static on Reduce motion). */
+  unlockRing: { ms: 650, radius: 46, alpha: 0.9, color: 0xffd84a },
   lowAlpha: 0.6,
   lowLifeScale: 0.7,
   // end P5-58

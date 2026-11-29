@@ -103,3 +103,9 @@ export const UNIT_SOUND_FALLBACK = {
 } as const satisfies Record<string, PresetName>;
 /** Optional `unitShieldHit` event (not in P5-00's list; see docs/requests.md): shield absorbed a hit. */
 export const SHIELD_HIT_SOUND: PresetName = 'aegisHit';
+
+/**
+ * P5-58 (P5-56): `towerUpgradeUnlocked` (a tier unlocked mid-match by live tower XP). Reuses the
+ * rising ability-charge preset; `attachSimAudio` plays it at most once per frame's tick batch.
+ */
+export const UPGRADE_UNLOCK_SOUND: PresetName = 'abilityCharge';
