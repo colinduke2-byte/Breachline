@@ -136,6 +136,8 @@ export interface MatchResult {
   placed: Record<string, number>;
   /** Highest tiers reached per tower type, "a/b". */
   maxTiers: Record<string, string>;
+  /** P6-60: every copy's tiers at the end ("a/b/c"), per tower type, purchase order. */
+  builds?: Record<string, string[]>;
   /** Lives lost per lane id. */
   leaksByLane: Record<string, number>;
   /**

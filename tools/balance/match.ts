@@ -243,6 +243,9 @@ export function runMatch(
     const cur = t.state.tiers.join('/'); // P6-00: "a/b" or "a/b/c"
     if (!prev || tierRank(cur) > tierRank(prev)) maxTiers[t.state.type] = cur;
   }
+  const builds: Record<string, string[]> = {}; // P6-60: per-copy builds (path C / T5 use)
+  for (const t of world.towerList())
+    if (!t.state.hero) (builds[t.state.type] ??= []).push(t.state.tiers.join('/'));
   const heat: Record<string, number[]> = {};
   c.lanes.forEach((l, i) => (heat[l.id] = Array.from(heatArr[i]!, (v) => Math.round(v))));
   // A runaway match counts as lost in the round it ran away (a phone would not survive it either).
@@ -264,6 +267,7 @@ export function runMatch(
     xpByRound, // P5-56
     placed,
     maxTiers,
+    builds,
     leaksByLane,
     heat,
     milestones: { ...runner.milestones },

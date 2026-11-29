@@ -111,7 +111,34 @@ export interface Analysis {
   walls: WallRound[];
   /** Runs stopped by the live-unit cap. */
   runaways: Runaway[];
+  /** P6-60: per scope, how many winning runs used each 3-path tower's path C and each T5. */
+  pathUse: PathUse[];
   targets: TargetCheck[];
+}
+
+/** P6-60: path C and T5 use by winning runs (from `MatchResult.builds`). */
+export interface PathUse {
+  scope: string;
+  winningRuns: number;
+  /** tower → winning runs that placed it / used its path C (any copy C ≥ 1) / had a T5 per path. */
+  towers: Record<string, { runs: number; pathC: number; t5: [number, number, number] }>;
+}
+
+/** P6-60: path C / T5 use over `runs` (runs without `builds` count by `maxTiers`). */
+export function pathUse(scope: string, runs: MatchResult[]): PathUse {
+  const towers: PathUse['towers'] = {};
+  for (const r of runs) {
+    const builds =
+      r.builds ?? Object.fromEntries(Object.entries(r.maxTiers).map(([k, v]) => [k, [v]]));
+    for (const [t, list] of Object.entries(builds)) {
+      const e = (towers[t] ??= { runs: 0, pathC: 0, t5: [0, 0, 0] });
+      e.runs++;
+      const tiers = list.map((s) => s.split('/').map(Number));
+      if (tiers.some((x) => (x[2] ?? 0) > 0)) e.pathC++;
+      for (let p = 0; p < 3; p++) if (tiers.some((x) => x[p] === 5)) e.t5[p]!++;
+    }
+  }
+  return { scope, winningRuns: runs.length, towers };
 }
 
 /** Won, or (partial run) survived every round it was asked to play. */
@@ -335,9 +362,14 @@ export function analyze(
     for (const t of Object.keys(r.placed))
       if (boughtBy[t] && !boughtBy[t].includes(r.spec.bot)) boughtBy[t].push(r.spec.bot);
 
+  const pathUses = scopes
+    .filter((s) => s.scope === 'all' || !s.scope.includes(' '))
+    .map((s) => pathUse(s.scope, s.runs));
+
   return {
     boughtBy,
     runaways,
+    pathUse: pathUses,
     groups,
     dominance,
     winningShare,
