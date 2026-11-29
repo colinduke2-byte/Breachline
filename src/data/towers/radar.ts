@@ -27,6 +27,9 @@
  * - P5-56: T3/T4 have `xpRequired: 0`. Tower XP comes only from a type's own pops and economy
  *   payouts, and the Radar has neither, so any gate would lock its T3/T4 forever. Gating it
  *   needs an "assist XP" source first (docs/requests.md).
+ * - P6-13 (paths v2): T5 for both paths (A5 Oracle Eye + Targeting Lock, B5 Command Grid + Orbital Overdrive)
+ *   and a third path C, Electronic Warfare (a separate `jam` burst: slow, damage, stun, expose, Blackout).
+ *   Stack keys added: radar-oracle, radar-lock, radar-grid, radar-overdrive (+ unit statuses radar-jam/-scramble/-exposed, blackout).
  */
 import { defineTower } from '../schemas';
 
@@ -96,6 +99,44 @@ export const radarArray = defineTower({
           visualKey: 'tower-radar-a4',
           patch: { set: { 'behaviors.scan.strip': true }, add: { range: 30 } },
         },
+        // P6-13
+        {
+          name: 'Oracle Eye',
+          description:
+            'A vast all-seeing dish: attack towers across a wide area hit much harder, and the scan reaches far. Gains an ability: a targeting lock that sharply boosts every attack tower on the map for a while.',
+          cost: 16000,
+          xpRequired: 0, // ungated like T3/T4 (no XP source on paths A/B)
+          visualKey: 'tower-radar-a5',
+          patch: {
+            addBehavior: [
+              {
+                kind: 'aura',
+                id: 'oracle',
+                selector: { scope: 'radius', radius: 320, categories: ['attack'] },
+                buff: { stackKey: 'radar-oracle', priority: 5, mul: { damage: 1.25 } },
+              },
+            ],
+            add: { range: 50 },
+            addAbility: [
+              {
+                id: 'targeting-lock',
+                name: 'Targeting Lock',
+                description: 'Every attack tower on the map deals much more damage for a while.',
+                cooldown: 70,
+                iconKey: 'ability-targeting-lock',
+                effects: [
+                  {
+                    effect: 'buffTowers',
+                    selector: { scope: 'global', categories: ['attack'] },
+                    buff: { stackKey: 'radar-lock', priority: 6, mul: { damage: 1.75 } },
+                    duration: 8,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        // end P6-13
       ],
     },
     {
@@ -185,7 +226,167 @@ export const radarArray = defineTower({
             ],
           },
         },
+        // P6-13
+        {
+          name: 'Command Grid',
+          description:
+            'Every attack tower on the map is linked to the grid for a lasting range and fire-rate boost. Gains an ability: an orbital overdrive that makes every attack tower fire far faster for a while.',
+          cost: 15000,
+          xpRequired: 0, // ungated like T3/T4 (no XP source on paths A/B)
+          visualKey: 'tower-radar-b5',
+          patch: {
+            addBehavior: [
+              {
+                kind: 'aura',
+                id: 'grid',
+                selector: { scope: 'global', categories: ['attack'] },
+                buff: { stackKey: 'radar-grid', priority: 5, mul: { range: 1.08, rate: 1.08 } },
+              },
+            ],
+            addAbility: [
+              {
+                id: 'orbital-overdrive',
+                name: 'Orbital Overdrive',
+                description: 'Every attack tower on the map fires much faster for a while.',
+                cooldown: 75,
+                iconKey: 'ability-orbital-overdrive',
+                effects: [
+                  {
+                    effect: 'buffTowers',
+                    selector: { scope: 'global', categories: ['attack'] },
+                    buff: { stackKey: 'radar-overdrive', priority: 6, mul: { rate: 1.6 } },
+                    duration: 8,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        // end P6-13
       ],
     },
+    // P6-13: path C, Electronic Warfare. A second behavior (`jam`, an instant pulse) that hits every
+    // enemy in the scan radius: slows, then stuns, then strips defences. There is no shield-strip
+    // primitive, so "strips shields" is the closest expressible version: energy damage that
+    // is amplified by a vulnerable mark (shields absorb damage first and every hit restarts their
+    // recharge delay, so a steady jam keeps them down). Request filed in docs/requests.md.
+    // Only touches the `jam` behavior, so it never collides with Intel/Uplink.
+    {
+      name: 'Electronic Warfare',
+      tiers: [
+        {
+          name: 'Signal Jammer',
+          description: 'Adds a pulse that slows every enemy in the scan.',
+          cost: 300,
+          patch: {
+            addBehavior: [
+              {
+                kind: 'burst',
+                id: 'jam',
+                interval: 4,
+                status: { status: 'slow', factor: 0.8, duration: 3, stackKey: 'radar-jam' },
+                visualKey: 'fx-radar-jam',
+              },
+            ],
+          },
+        },
+        {
+          name: 'Static Burst',
+          description: 'The jam hurts enemies and comes faster.',
+          cost: 600,
+          patch: {
+            set: { 'behaviors.jam.damage': { amount: 1, type: 'energy' } },
+            mul: { 'behaviors.jam.interval': 0.8 },
+          },
+        },
+        {
+          name: 'Signal Scrambler',
+          description: 'Briefly stuns ordinary enemies caught in the jam.',
+          cost: 1500,
+          xpRequired: 0, // ungated (Radar XP_GATES 0/0)
+          visualKey: 'tower-radar-c3',
+          patch: {
+            append: {
+              'behaviors.jam.statuses': [
+                { status: 'stun', duration: 0.6, appliesTo: 'nonBoss', stackKey: 'radar-scramble' },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Shield Breaker',
+          description:
+            'The jam tears through shields and leaves enemies exposed to extra damage from every tower.',
+          cost: 3600,
+          xpRequired: 0,
+          visualKey: 'tower-radar-c4',
+          patch: {
+            add: { 'behaviors.jam.damage.amount': 2 },
+            mul: { 'behaviors.jam.interval': 0.75 },
+            append: {
+              'behaviors.jam.statuses': [
+                { status: 'vulnerable', bonusDamage: 1, duration: 4, stackKey: 'radar-exposed' },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Blackout Field',
+          description:
+            'Constant crushing interference. Gains an ability: a total blackout that freezes ordinary enemies in place and cripples bosses.',
+          cost: 16000,
+          xpRequired: 0,
+          visualKey: 'tower-radar-c5',
+          patch: {
+            add: { 'behaviors.jam.damage.amount': 4, range: 40 },
+            mul: { 'behaviors.jam.interval': 0.6 },
+            addAbility: [
+              {
+                id: 'blackout',
+                name: 'Blackout',
+                description:
+                  'Every ordinary enemy on the map is stopped in place for a few seconds; bosses are slowed hard and exposed.',
+                cooldown: 80,
+                iconKey: 'ability-blackout',
+                effects: [
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'stun',
+                      duration: 3,
+                      appliesTo: 'nonBoss',
+                      stackKey: 'blackout',
+                    },
+                  },
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'slow',
+                      factor: 0.4,
+                      duration: 5,
+                      appliesTo: 'boss',
+                      stackKey: 'blackout',
+                    },
+                  },
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'vulnerable',
+                      bonusDamage: 2,
+                      duration: 5,
+                      stackKey: 'blackout',
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    // end P6-13
   ],
 });

@@ -57,6 +57,14 @@ export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   // Wave 5 towers
   'phoenix-furnace': 'abilityBarrage',
   'event-horizon': 'abilityFreeze',
+  // P6-13
+  sunspear: 'abilityStrike',
+  'black-hole': 'abilityFreeze',
+  tsunami: 'abilityFreeze',
+  'targeting-lock': 'abilityCharge',
+  'orbital-overdrive': 'abilityBarrage',
+  blackout: 'abilityZap',
+  // end P6-13
 };
 export const DEFAULT_ABILITY: PresetName = 'abilityZap';
 
