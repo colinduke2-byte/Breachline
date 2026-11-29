@@ -165,6 +165,7 @@ describe('G3 F6', () => {
       graphics: 'high',
       autoStart: false,
       unlockAll: false,
+      reduceMotion: null, // P5-58: null = follow the OS
     });
     expect(
       sanitizeSettings({
@@ -181,6 +182,7 @@ describe('G3 F6', () => {
       graphics: 'high',
       autoStart: false,
       unlockAll: true,
+      reduceMotion: null, // P5-58
     });
     expect(sanitizeSettings({ musicVolume: NaN, sfxVolume: Infinity, graphics: 'low' })).toEqual({
       ...DEFAULT_SETTINGS,

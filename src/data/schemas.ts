@@ -254,17 +254,23 @@ export type BuffInput = z.input<typeof BuffSchema>;
  *           range upgrades needs no second patch)
  *   radius  towers within `radius` px (required), measured center to center
  *   global  every tower (research nodes must use this)
+ *   point   P5-58: ONE tower, the one nearest the player-chosen point among those within
+ *           `radius` px (required) of it that pass the filters (ties: earliest placed). Only in
+ *           `buffTowers` effects of abilities / Support Drops with `targeting: 'point'`; never in
+ *           auras or research. The source tower is skipped unless `includeSelf`. `useAbility` /
+ *           `useSupportDrop` is rejected `targetRequired` when no tower qualifies (nothing is
+ *           spent). Juno's Overclock.
  */
 export const TowerSelectorSchema = z
   .object({
-    scope: z.enum(['self', 'range', 'radius', 'global']),
+    scope: z.enum(['self', 'range', 'radius', 'global', 'point']), // P5-58: + point
     radius: Px.optional(),
     towerIds: z.array(IdSchema).optional(),
     categories: z.array(TowerCategorySchema).optional(),
     includeSelf: z.boolean().default(false),
   })
-  .refine((s) => (s.scope === 'radius') === (s.radius !== undefined), {
-    message: '`radius` is required for scope "radius" and only allowed there',
+  .refine((s) => (s.scope === 'radius' || s.scope === 'point') === (s.radius !== undefined), {
+    message: '`radius` is required for scopes "radius" and "point" and only allowed there',
     path: ['radius'],
   });
 export type TowerSelector = z.infer<typeof TowerSelectorSchema>;
@@ -1139,7 +1145,7 @@ export const MapDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
   flavor: z.string().min(1),
-  tier: z.enum(['beginner', 'intermediate', 'advanced']),
+  tier: z.enum(['beginner', 'intermediate', 'advanced', 'expert']), // P5-58: + expert (Orbit Nine)
   /** Play-area size in logical px (1280×900 in v1.0). */
   size: z.object({ w: z.number().positive(), h: z.number().positive() }),
   lanes: z.array(LaneDefSchema).min(2),
@@ -1266,6 +1272,11 @@ export const RuleModifiersSchema = z.object({
   noLifeGain: z.boolean().default(false),
   /** P3-02: no hero this match (`placeHero` is rejected `towerLocked`). */
   heroesDisabled: z.boolean().default(false),
+  /**
+   * P5-58 (Daily "Fast units"): unit speed × this, on top of freeplay / late scaling. Applies to
+   * every unit (bosses included) for the whole match.
+   */
+  unitSpeedMul: z.number().positive().default(1),
 });
 export type RuleModifiers = z.infer<typeof RuleModifiersSchema>;
 export type RuleModifiersInput = z.input<typeof RuleModifiersSchema>;
@@ -1284,6 +1295,18 @@ export const ChallengeDefSchema = z.object({
   rules: RuleModifiersSchema,
   /** P3-02 (additive): banner / map-select icon. */
   iconKey: z.string().min(1).optional(),
+  /**
+   * P5-58: match-level overrides of the difficulty for this challenge (Boss Rush). Each field
+   * replaces the difficulty's own value; the difficulty still supplies everything else (price
+   * multiplier, lives unless `rules.livesOverride`). With `roundSet`, the map's `roundPressure`
+   * does not apply (it tunes the Standard rounds) and `lateScaling` is dropped when it would
+   * start at or past the challenge's final round. Meta: `shardMultiplier` replaces the
+   * difficulty's in the shard award.
+   */
+  roundSet: IdSchema.optional(),
+  startCash: NonNegInt.optional(),
+  finalRound: Int.min(1).optional(),
+  shardMultiplier: Multiplier.optional(),
 });
 export type ChallengeDef = z.infer<typeof ChallengeDefSchema>;
 export type ChallengeDefInput = z.input<typeof ChallengeDefSchema>;
@@ -1297,6 +1320,13 @@ export type ChallengeDefInput = z.input<typeof ChallengeDefSchema>;
  *   startLives     + lives at match start (P3-02; ignored with `livesOverride` / `noLifeGain`)
  *   livesPerRound  + lives at every round end (Core regen; reason 'research')
  *   roundBonus     + cash on every end-of-round bonus (P3-02)
+ * P5-58 (Command branch). Multipliers of several owned nodes MULTIPLY (two ×0.95 = ×0.9025):
+ *   heroXpMul           × hero XP EARNED (round ends and cash spent; `buyHeroXp` still buys
+ *                       exactly to the next level)
+ *   abilityCooldownMul  × the cooldown an ability goes on after use (towers and heroes; not
+ *                       `initialCooldown`). Below 1 = faster.
+ *   supportDropPowerMul × Support Drop strength: `strike` damage and `trackHazard` pops (rounded
+ *                       half up, at least 1). Cash and lives drops are unchanged (economy).
  */
 export const ResearchEffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('towerBuff'), selector: TowerSelectorSchema, buff: BuffSchema }),
@@ -1304,13 +1334,18 @@ export const ResearchEffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('livesPerRound'), add: NonNegInt }),
   z.object({ effect: z.literal('startLives'), add: NonNegInt }), // P3-02
   z.object({ effect: z.literal('roundBonus'), add: NonNegInt }), // P3-02
+  // P5-58
+  z.object({ effect: z.literal('heroXpMul'), mul: z.number().positive().max(4) }),
+  z.object({ effect: z.literal('abilityCooldownMul'), mul: z.number().positive().max(1) }),
+  z.object({ effect: z.literal('supportDropPowerMul'), mul: z.number().positive().max(4) }),
+  // end P5-58
 ]);
 export type ResearchEffect = z.infer<typeof ResearchEffectSchema>;
 export const ResearchNodeDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
   description: z.string().min(1),
-  branch: z.enum(['kinetic', 'ordnance', 'tech', 'logistics']),
+  branch: z.enum(['kinetic', 'ordnance', 'tech', 'logistics', 'command']), // P5-58: + command
   cost: Int.min(1).default(1),
   requires: z.array(IdSchema).default([]),
   effects: z.array(ResearchEffectSchema).min(1),
@@ -1505,6 +1540,11 @@ export const ProgressionSchema = z
     medals: z.record(z.string(), z.string().min(1)),
     challengeUnlockDifficulty: z.string().min(1),
     supportDropMaxOwned: z.number().int().positive(),
+    /**
+     * P5-62 / P5-58 (folded in): extra research points, `pointsPerMap` for every map won on a
+     * Standard difficulty whose medal kind is `medalKind` (once per map).
+     */
+    researchBonus: z.object({ medalKind: z.string().min(1), pointsPerMap: NonNegInt }),
   })
   .refine((p) => p.levelXp.length === p.maxLevel - 1, 'levelXp needs maxLevel - 1 entries')
   .refine(
@@ -1532,6 +1572,10 @@ export const SettingsSchema = z.preprocess(
     graphics: z.enum(['low', 'high']).catch('high'),
     autoStart: z.boolean().catch(false),
     unlockAll: z.boolean().catch(false),
+    // P5-58: Reduce motion. null = follow the OS `prefers-reduced-motion` (the default, resolved
+    // by the game layer: `effectiveReduceMotion` in src/meta/settings.ts); true/false = the
+    // player's choice, which wins over the OS.
+    reduceMotion: z.boolean().nullable().catch(null),
   }),
 );
 export type SettingsData = z.output<typeof SettingsSchema>;

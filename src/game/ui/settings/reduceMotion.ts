@@ -1,22 +1,26 @@
 /**
  * P5-53: the "Reduce motion" accessibility setting (P5-51 reads it via `isReduceMotion()`).
  *
- * TODO(P5-00/Opus): this belongs in `SettingsSchema` (src/data/schemas.ts) and `Settings`
- * (src/meta/settings.ts) next to `graphics`; both are Opus-owned, so the request is in
- * docs/requests.md. Until then it persists under its own localStorage key. When the schema field
- * lands, make `isReduceMotion` read `store.get().reduceMotion` and delete this storage.
- * Defaults to the OS "prefers-reduced-motion" setting until the player picks a value.
+ * P5-58: the value now lives in `Settings.reduceMotion` (src/data/schemas.ts `SettingsSchema`,
+ * src/meta/settings.ts): null = follow the OS `prefers-reduced-motion`, a boolean = the player's
+ * choice. This class is a thin adapter over the settings storage; it keeps no copy of its own,
+ * so it can never disagree with a `SettingsStore` elsewhere (every read and write goes through a
+ * fresh store over the same storage). The pre-P5-58 key `breachline.reduceMotion.v1` is migrated
+ * by `SettingsStore` on load (`LEGACY_REDUCE_MOTION_KEY`).
  */
-export const REDUCE_MOTION_KEY = 'breachline.reduceMotion.v1';
+import {
+  LEGACY_REDUCE_MOTION_KEY,
+  SettingsStore,
+  effectiveReduceMotion,
+  type StorageLike,
+} from '@meta/settings';
+
+/** @deprecated P5-58: the old storage key, read once by the settings migration. */
+export const REDUCE_MOTION_KEY = LEGACY_REDUCE_MOTION_KEY;
 
 type Listener = (on: boolean) => void;
 
-interface Store {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-function defaultStorage(): Store | null {
+function defaultStorage(): StorageLike | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {
@@ -24,7 +28,7 @@ function defaultStorage(): Store | null {
   }
 }
 
-function osPrefers(): boolean {
+export function osPrefersReducedMotion(): boolean {
   try {
     return (
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -35,34 +39,22 @@ function osPrefers(): boolean {
 }
 
 export class ReduceMotionSetting {
-  private value: boolean | null = null;
   private readonly listeners = new Set<Listener>();
 
   constructor(
-    private readonly storage: Store | null = defaultStorage(),
-    private readonly fallback: () => boolean = osPrefers,
-  ) {
-    try {
-      const raw = storage?.getItem(REDUCE_MOTION_KEY);
-      if (raw === '1') this.value = true;
-      else if (raw === '0') this.value = false;
-    } catch {
-      /* unreadable: use the OS preference */
-    }
-  }
+    private readonly storage: StorageLike | null = defaultStorage(),
+    private readonly fallback: () => boolean = osPrefersReducedMotion,
+  ) {}
 
+  /** The value in effect: the stored choice, else the OS preference. */
   get(): boolean {
-    return this.value ?? this.fallback();
+    return effectiveReduceMotion(new SettingsStore(this.storage).get(), this.fallback());
   }
 
+  /** Store the player's choice in the settings (other fields are re-read, never overwritten). */
   set(on: boolean): void {
     const before = this.get();
-    this.value = on;
-    try {
-      this.storage?.setItem(REDUCE_MOTION_KEY, on ? '1' : '0');
-    } catch {
-      /* not persisted */
-    }
+    new SettingsStore(this.storage).set({ reduceMotion: on });
     if (before !== on) for (const fn of [...this.listeners]) fn(on);
   }
 
@@ -74,6 +66,6 @@ export class ReduceMotionSetting {
 
 const shared = new ReduceMotionSetting();
 
-/** The shared setting (the panel writes it, motion code reads `isReduceMotion()`). */
+/** The shared setting (motion code reads `isReduceMotion()`). */
 export const sharedReduceMotion = (): ReduceMotionSetting => shared;
 export const isReduceMotion = (): boolean => shared.get();

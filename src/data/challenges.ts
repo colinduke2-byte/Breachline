@@ -55,6 +55,11 @@ export const challenges = defineChallenges([
       'Only bosses, in escalating combos, from Carriers to Titans. Rich start, no mercy.',
     difficulty: BOSS_RUSH.difficultyId,
     iconKey: 'medal-challenge',
-    rules: {},
+    // P5-58: match-level overrides (no own difficulty any more)
+    roundSet: BOSS_RUSH.roundSetId,
+    finalRound: BOSS_RUSH.finalRound,
+    startCash: BOSS_RUSH.match.startCash,
+    shardMultiplier: BOSS_RUSH.match.shardMultiplier,
+    rules: { livesOverride: BOSS_RUSH.match.lives },
   },
 ]);

@@ -10,9 +10,11 @@ import { nodeDepths } from '../../src/game/ui/research/layout';
 describe('research content (P3-21)', () => {
   it('keeps the original 20 nodes (5 per branch) unchanged, so old saves and presets hold', () => {
     // P5-62 grew the tree to 40 active nodes (10 per branch); the P3-21 ids and effects stay.
-    expect(research).toHaveLength(40);
+    // P5-58: plus the Command branch (and the Wave 5 tower-gated nodes)
+    const base = research.filter((n) => n.branch !== 'command' && !/-1[1-9]$/.test(n.id));
+    expect(base).toHaveLength(40);
     for (const b of ['kinetic', 'ordnance', 'tech', 'logistics'] as const) {
-      expect(research.filter((n) => n.branch === b)).toHaveLength(10);
+      expect(base.filter((n) => n.branch === b)).toHaveLength(10);
       for (let i = 1; i <= 5; i++) expect(research.some((n) => n.id === `${b}-${i}`)).toBe(true);
     }
     const cost = (id: string) => research.find((n) => n.id === id)?.cost;
@@ -37,7 +39,7 @@ describe('research content (P3-21)', () => {
     expect(depth.size).toBe(research.length); // a cycle would drop nodes
     for (const n of research) expect(depth.get(n.id)).toBeGreaterThanOrEqual(0);
     // one root per branch, capstones deepest
-    expect(research.filter((n) => n.requires.length === 0)).toHaveLength(4);
+    expect(research.filter((n) => n.requires.length === 0)).toHaveLength(5); // P5-58: + command
   });
 
   it('every buff has its own stackKey, so research stacks', () => {

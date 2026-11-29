@@ -217,7 +217,7 @@ describe('MatchSession records mode results', () => {
   it('a lost Boss Rush is recorded with rounds survived and sim time', () => {
     const cfg: MatchConfig = {
       mapId: 'dustfall-mine',
-      difficultyId: 'boss-rush',
+      difficultyId: BOSS_RUSH.difficultyId, // P5-58
       mode: 'challenge',
       challengeId: 'boss-rush',
     };
@@ -279,7 +279,7 @@ describe('MatchSession records mode results', () => {
     expect(st.data.size).toBe(0);
     const cfg: MatchConfig = {
       mapId: 'dustfall-mine',
-      difficultyId: 'boss-rush',
+      difficultyId: BOSS_RUSH.difficultyId, // P5-58
       mode: 'challenge',
       challengeId: 'boss-rush',
     };

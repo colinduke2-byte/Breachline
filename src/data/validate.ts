@@ -16,6 +16,8 @@
  *   no camo/regen/flying on bosses), lane legality
  * - research `towerBuff` uses scope `global` and no `pathMods`; support drops use no
  *   source-tower effects (`signalBehavior`, `addBehavior`, `buffTowers` scope self/range)
+ * - P5-58: `buffTowers` scope `point` needs `targeting: 'point'`; never on an aura
+ * - P5-58: a challenge's `roundSet` / `finalRound` override: the set exists and has the rounds
  * - difficulties/challenges/research/maps reference things that exist
  *
  * Use it in tests and at boot. It never throws on bad data; it returns all errors at once.
@@ -90,7 +92,8 @@ function namePath(l: TowerLoadout, msg: string): string {
 
 const needsPoint = (e: Effect): boolean =>
   e.effect === 'trackHazard' ||
-  ((e.effect === 'strike' || e.effect === 'applyStatus') && e.area.area === 'point');
+  ((e.effect === 'strike' || e.effect === 'applyStatus') && e.area.area === 'point') ||
+  (e.effect === 'buffTowers' && e.selector.scope === 'point'); // P5-58
 
 function checkAbilityTargeting(
   errors: string[],
@@ -136,6 +139,9 @@ function checkLoadout(errors: string[], where: string, l: TowerLoadout): void {
   checkUniqueIds(errors, `${where}.abilities`, l.abilities);
   // G2a F4.3: a volley must end before the next interval
   for (const b of r.data.behaviors) {
+    // P5-58: scope "point" needs a chosen point, which an aura never has
+    if (b.kind === 'aura' && b.selector.scope === 'point')
+      errors.push(`${where}.behaviors.${b.id}.selector: scope "point" is not allowed on an aura`);
     if ((b.kind === 'projectile' || b.kind === 'chain') && b.volley) {
       if ((b.volley.shots - 1) * b.volley.spacing >= b.interval) {
         errors.push(
@@ -399,6 +405,17 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
       errors.push(`challenges.${ch.id}: unknown difficulty "${ch.difficulty}"`);
     for (const t of ch.rules.allowedTowers ?? []) {
       if (!towerIds.has(t)) errors.push(`challenges.${ch.id}: unknown tower "${t}"`);
+    }
+    // P5-58: match-level round set override
+    if (ch.roundSet !== undefined || ch.finalRound !== undefined) {
+      const d = c.difficulties.find((x) => x.id === ch.difficulty);
+      const setId = ch.roundSet ?? d?.roundSet;
+      const rs = c.roundSets.find((r) => r.id === setId);
+      const fin = ch.finalRound ?? d?.finalRound ?? 0;
+      if (ch.roundSet !== undefined && !rs)
+        errors.push(`challenges.${ch.id}: unknown round set "${ch.roundSet}"`);
+      else if (rs && !opts.partial && rs.rounds.length < fin)
+        errors.push(`challenges.${ch.id}: finalRound ${fin} > ${rs.rounds.length} rounds`);
     }
   }
   const researchIds = new Set(c.research.map((r) => r.id));

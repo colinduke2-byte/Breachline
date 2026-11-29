@@ -153,8 +153,10 @@ describe('DroneViews', () => {
           prevY: keys.map(() => 0),
           dirX: keys.map(() => 1),
           dirY: keys.map(() => 0),
+          tower: keys.map(() => 1), // P5-58: the owning tower (variant art)
         };
       },
+      getTower: () => undefined, // P5-58
     };
     const v = new DroneViews(scene as never);
     v.setWorld(world as never);

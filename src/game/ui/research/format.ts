@@ -42,6 +42,17 @@ export function effectLine(e: Effect, names: ReadonlyMap<string, string>): strin
       return `${e.add >= 0 ? '+' : '-'}$${Math.abs(e.add)} starting cash`;
     case 'livesPerRound':
       return `+${e.add} ${e.add === 1 ? 'life' : 'lives'} at the end of every round`;
+    // P5-58: the other research effect kinds (Command branch and P3-02)
+    case 'startLives':
+      return `+${e.add} starting ${e.add === 1 ? 'life' : 'lives'}`;
+    case 'roundBonus':
+      return `+$${e.add} on every end-of-round bonus`;
+    case 'heroXpMul':
+      return `${pct(e.mul)} hero XP gained`;
+    case 'abilityCooldownMul':
+      return `${pct(e.mul)} ability cooldowns`;
+    case 'supportDropPowerMul':
+      return `${pct(e.mul)} Support Drop power`;
     case 'towerBuff': {
       const parts: string[] = [];
       const add: StatMap = e.buff.add;

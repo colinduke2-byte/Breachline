@@ -19,6 +19,8 @@ import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
 import { BossExplosions } from './BossExplosions';
 import { UnitOverlays, overlayMask } from './UnitOverlays';
+import { SoftShadows } from './SoftShadows'; // P5-58
+import { UnitFx } from './UnitFx'; // P5-58
 import { STATUS_BIT, VIEWS } from './viewsConfig';
 
 const HALF_PI = Math.PI / 2;
@@ -43,10 +45,19 @@ export class UnitViews {
   private bossType: boolean[] = [];
   private readonly overlays: UnitOverlays;
   private readonly explosions: BossExplosions;
+  // P5-58: shield ring / break flash / heal pulse, soft ground shadows, drawn slot geometry
+  private readonly fx: UnitFx;
+  private readonly shadows: SoftShadows;
+  private drawX = new Float64Array(64);
+  private drawY = new Float64Array(64);
+  private drawSize = new Float64Array(64);
+  // end P5-58
 
   constructor(private readonly scene: Phaser.Scene) {
     this.overlays = new UnitOverlays(scene);
     this.explosions = new BossExplosions(scene);
+    this.fx = new UnitFx(scene); // P5-58
+    this.shadows = new SoftShadows(scene, VIEWS.shadow.unitDepth);
   }
 
   /** Resolve textures for a (new) world's unit types. */
@@ -62,11 +73,19 @@ export class UnitViews {
     this.spriteMods.fill(-1);
     this.overlays.setWorld(world);
     this.explosions.setWorld(world);
+    this.fx.setWorld(world, () => this.scene.time.now); // P5-58
   }
 
   /** P4-02 Graphics Low: forwarded to the overlays (no drop shadows, no regen pulse). */
   setReducedEffects(on: boolean): void {
     this.overlays.setReducedEffects(on);
+    this.fx.setReducedEffects(on); // P5-58
+    this.shadows.setEnabled(!on);
+  }
+
+  /** P5-58: Reduce motion (shield-break flash and heal pulse fade in place). */
+  setReduceMotion(on: boolean): void {
+    this.fx.setReduceMotion(on);
   }
 
   /** Number of unit sprites drawn last frame (debug overlay). */
@@ -80,6 +99,7 @@ export class UnitViews {
     const n = u.count;
     const now = this.scene.time.now;
     this.ensure(n);
+    this.shadows.begin(); // P5-58
     for (let i = 0; i < n; i++) {
       const s = this.sprites[i] as Phaser.GameObjects.Image;
       const id = u.id[i] as number;
@@ -128,6 +148,11 @@ export class UnitViews {
       const cy = py + dy * alpha;
       s.setPosition(cx, cy);
       if (!s.visible) s.setVisible(true);
+      // P5-58: slot geometry for UnitFx; ground units get a soft shadow (flying ones have theirs)
+      this.drawX[i] = cx;
+      this.drawY[i] = cy;
+      this.drawSize[i] = s.displayWidth;
+      if (!(mods & MOD_FLYING)) this.shadows.place(cx, cy, s.displayWidth);
       const stage = this.bossType[type]
         ? this.overlays.stageFor(type, (u.hp[i] as number) / Math.max(1, u.maxHp[i] as number))
         : -1;
@@ -154,11 +179,15 @@ export class UnitViews {
     this.overlays.hideRange(n, this.visible);
     this.visible = n;
     this.explosions.update(now);
+    this.shadows.end(); // P5-58
+    this.fx.draw(world, this.drawX, this.drawY, this.drawSize, n, now);
   }
 
   destroy(): void {
     this.overlays.destroy();
     this.explosions.destroy();
+    this.fx.destroy(); // P5-58
+    this.shadows.destroy();
     for (const s of this.sprites) s.destroy();
     this.sprites.length = 0;
   }
@@ -173,6 +202,9 @@ export class UnitViews {
       this.spriteSlow = growI8(this.spriteSlow, cap);
       this.spriteId = growF64(this.spriteId, cap, -1);
       this.spriteAngle = growF64(this.spriteAngle, cap, 0);
+      this.drawX = growF64(this.drawX, cap, 0); // P5-58
+      this.drawY = growF64(this.drawY, cap, 0);
+      this.drawSize = growF64(this.drawSize, cap, 0);
     }
     while (this.sprites.length < n) {
       const s = this.scene.add.image(-100, -100, '__MISSING');

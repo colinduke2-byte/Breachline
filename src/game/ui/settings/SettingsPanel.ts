@@ -8,14 +8,15 @@
 import type Phaser from 'phaser';
 import { C, FONT, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
-import type { SettingsStore } from '../../../meta/settings';
+import { effectiveReduceMotion, type SettingsStore } from '../../../meta/settings'; // P5-58
 import { SETTINGS_UI as U, settingsButtonRects } from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
 import type { SaveCodeMeta } from './saveCodeFlow';
 import { closeDialogs } from './saveCodeDialog';
 import { copySaveCode, openImportDialog } from './saveCodeUi';
 import { openHelpPanel, type HelpPanelHandle } from '../help';
-import { sharedReduceMotion } from './reduceMotion';
+import { osPrefersReducedMotion, sharedReduceMotion } from './reduceMotion';
+import { applySettingsToMotion } from '../transitions'; // P5-58
 import { setTutorialDone } from '../tutorial/store';
 
 export interface SettingsPanelOptions {
@@ -191,15 +192,18 @@ export class SettingsPanel {
       () => st.get().unlockAll,
       (v) => st.set({ unlockAll: v }),
     );
-    // P5-53: Reduce motion (P5-51 reads it through isReduceMotion()).
-    const motion = sharedReduceMotion();
+    // P5-53: Reduce motion. P5-58: written through this panel's store (Settings.reduceMotion),
+    // so a later volume/graphics change can't write a stale value back; motion prefs follow live.
     this.toggle(
       root,
       x0,
       rowY(5),
       'Reduce motion',
-      () => motion.get(),
-      (v) => motion.set(v),
+      () => effectiveReduceMotion(st.get(), osPrefersReducedMotion()),
+      (v) => {
+        st.set({ reduceMotion: v });
+        applySettingsToMotion(st.get());
+      },
     );
     // P4-25: How to play (both contexts) and Replay tutorial (menu only).
     this.actionRow(root, x0, rowY(U.actionRowIndex), 'How to play', 'Open', () => {

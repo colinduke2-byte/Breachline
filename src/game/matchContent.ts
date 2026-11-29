@@ -9,6 +9,13 @@
  * - `stressUnits` (dev, `?stress=N`): replaces round 1 with N tightly spaced units, for the
  *   frame-time check (PLAN §2.5 perf sanity).
  */
+import {
+  dailyAvailOf,
+  dailyFor,
+  dailySeed,
+  parseDailyId,
+  withDailyChallenge,
+} from '@data/modes/daily'; // P5-58
 import { createRoundGenerator } from '@data/roundgen';
 import type { GameContent, GameContentInput, RoundDef } from '@data/schemas';
 import { loadContent } from '@data/validate';
@@ -152,6 +159,39 @@ export function matchConfigFromParams(
           ? 'standard'
           : base.mode,
   };
+}
+
+// ── P5-58: Daily Challenge hooks (P5-41) ────────────────────────────────────────────────────
+
+/**
+ * `matchConfigFromParams` that also resolves `?challenge=daily-YYYY-MM-DD`: the day's challenge
+ * is generated into the content first (`withDailyChallenge`), and it plays on the day's map
+ * unless `&map=` says otherwise. Any other params behave exactly like `matchConfigFromParams`.
+ */
+export function matchConfigFromParamsWithDaily(
+  params: URLSearchParams,
+  base: GameContentInput,
+): MatchConfig {
+  const id = params.get('challenge') ?? undefined;
+  const content = withDailyChallenge(base, id);
+  const cfg = matchConfigFromParams(params, content);
+  const key = parseDailyId(cfg.challengeId);
+  if (key !== null && !params.has('map')) cfg.mapId = dailyFor(key, dailyAvailOf(base)).mapId;
+  return cfg;
+}
+
+/** The raw bundle a match on `cfg` needs: `base` plus the day's challenge for a Daily. */
+export const contentForMatch = (base: GameContentInput, cfg: Readonly<MatchConfig>) =>
+  withDailyChallenge(base, cfg.challengeId);
+
+/**
+ * The fixed seed of a Daily match (`dailySeed`, the same for everyone that day), or null for any
+ * other match. A Daily never moves to a new seed on Restart (same day = same match); an explicit
+ * `?seed=` still wins (the caller checks it first).
+ */
+export function dailySeedOf(cfg: Readonly<MatchConfig>): number | null {
+  const key = parseDailyId(cfg.challengeId);
+  return key === null ? null : dailySeed(key);
 }
 
 /**

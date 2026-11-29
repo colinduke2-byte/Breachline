@@ -1069,6 +1069,9 @@ function aimRadius(a: Pick<AbilityDef, 'effects'>, track: number): number {
       return fx.area.radius;
     if (fx.effect === 'strike' && fx.area.area === 'line') return fx.area.width / 2;
     if (fx.effect === 'trackHazard') return track;
+    // P5-58: point-scope tower buff (Juno Overclock): the pick radius
+    if (fx.effect === 'buffTowers' && fx.selector.scope === 'point')
+      return fx.selector.radius ?? 24;
   }
   return 24;
 }

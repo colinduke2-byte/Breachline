@@ -4,9 +4,7 @@
  * (the drone behavior). She makes nearby towers pierce further instead of fire faster, so she
  * complements Rook rather than replacing him. All numbers first-pass; kept deliberately below
  * Rook's own damage so she cannot out-carry him.
- * TODO(P5-40): Overclock should be point-targeted at ONE tower. No primitive exists for that
- * (`buffTowers` selectors are anchored on the source), so it buffs towers in Juno's range. See
- * docs/requests.md.
+ * P5-58: Overclock is point-targeted at ONE attack tower (`buffTowers` scope `point`).
  */
 import { defineHero } from '../schemas';
 
@@ -53,19 +51,22 @@ export const juno = defineHero({
     },
     {
       xp: 460,
-      description: 'Overclock: nearby towers fire at double rate for 10 seconds.',
+      description: 'Overclock: one chosen tower fires at double rate for 10 seconds.',
       patch: {
         addAbility: [
           {
             id: 'overclock',
             name: 'Overclock',
-            description: 'Towers in reach fire at double rate for 10 seconds.',
-            cooldown: 75,
+            description: 'Tap an attack tower: it fires at double rate for 10 seconds.',
+            // P5-58: one tower instead of every tower in reach, so a shorter cooldown (was 75)
+            cooldown: 50,
             iconKey: 'ability-overclock',
+            targeting: 'point',
             effects: [
               {
                 effect: 'buffTowers',
-                selector: { scope: 'range', categories: ['attack'] },
+                // P5-58: the attack tower nearest the tap, within 60 px of it (anywhere on the map)
+                selector: { scope: 'point', radius: 60, categories: ['attack'] },
                 duration: 10,
                 buff: { stackKey: 'overclock', priority: 1, mul: { rate: 2 } },
               },

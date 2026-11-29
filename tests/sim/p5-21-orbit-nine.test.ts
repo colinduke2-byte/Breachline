@@ -1,5 +1,5 @@
 /**
- * P5-21: Orbit Nine (expert-feel map, schema tier `advanced`). Three docking-arm ground lanes
+ * P5-21: Orbit Nine (schema tier `expert`, P5-58). Three docking-arm ground lanes
  * that units alternate between, an air lane through the central atrium, a big no-build reactor,
  * tight hull-plate build space.
  *
@@ -85,8 +85,8 @@ describe('Orbit Nine map data', () => {
     expect(standardContent.maps?.some((m) => m.id === 'orbit-nine')).toBe(true);
     expect(manifest.some((m) => m.key === orbitNine.backgroundKey)).toBe(true);
     expect(orbitNine.flavor).toBe("Station Nine stopped answering. Its airlocks didn't.");
-    // `expert` is not a schema tier; it ships as the hardest tier there is (docs/requests.md).
-    expect(orbitNine.tier).toBe('advanced');
+    // P5-58: `expert` is a schema tier now.
+    expect(orbitNine.tier).toBe('expert');
   });
 
   it('has ground-0, ground-1, ground-2 and an air lane, all points in bounds', () => {
@@ -249,6 +249,8 @@ describe('Orbit Nine placement and coverage', { timeout: 60_000 }, () => {
   it('every anti-air tower can be placed in range of at least 300 px of the air lane', () => {
     for (const t of towers) {
       if (t.base.targets === 'ground' || t.base.range < 100 || t.base.range >= 1000) continue;
+      // P5-58: only attack towers (the Radar's 265 px `both` is a reveal radius, not a gun)
+      if (t.category !== 'attack') continue;
       const cand = spots(t.footprint, t.allowPadZones);
       const best = Math.max(
         ...cand.map(([x, y]) => laneInRange(air.points as Pt[], x, y, t.base.range)),

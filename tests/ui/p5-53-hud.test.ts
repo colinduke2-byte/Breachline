@@ -27,6 +27,7 @@ import {
 } from '../../src/game/ui/loadout/mapPaging';
 import { heroRowLayout } from '../../src/game/ui/loadout/model';
 import { REDUCE_MOTION_KEY, ReduceMotionSetting } from '../../src/game/ui/settings/reduceMotion';
+import { SETTINGS_KEY } from '@meta/settings'; // P5-58
 import { SETTINGS_UI, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
 import type { AbilityVM, ShopItemVM } from '../../src/game/ui/port';
 
@@ -302,7 +303,9 @@ describe('P5-53 Reduce motion', () => {
     expect(a.s.get()).toBe(true);
     a.s.set(false);
     expect(a.s.get()).toBe(false);
-    expect(a.store.get(REDUCE_MOTION_KEY)).toBe('0');
+    // P5-58: stored in the settings object (the old key is only read by the migration)
+    expect(a.store.get(REDUCE_MOTION_KEY)).toBeUndefined();
+    expect(JSON.parse(a.store.get(SETTINGS_KEY)!).reduceMotion).toBe(false);
     const b = new ReduceMotionSetting(
       { getItem: (k) => a.store.get(k) ?? null, setItem: () => undefined },
       () => true,

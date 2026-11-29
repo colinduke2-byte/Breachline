@@ -90,7 +90,8 @@ describe('P5-52 presets', () => {
   }, 30_000);
 
   it('covers the content ids from WAVE5 (towers, units, boss)', () => {
-    for (const k of ['gravity:burst', 'radar:burst', 'inferno:beam'])
+    for (const k of ['gravity-well:pull', 'gravity-well:burst', 'inferno:cone'])
+      // P5-58
       expect(PRESET_NAMES).toContain(TOWER_FX_SOUNDS[k] as PresetName);
     const units = [
       ...Object.keys(UNIT_SOUNDS.shieldBreak),
@@ -139,12 +140,14 @@ describe('P5-52 events', () => {
 
   it('new tower fx pick the new sounds by tower type', () => {
     const { fire } = harness();
-    fire('towerPlaced', { towerId: 1, towerType: 'gravity' });
+    // P5-58: the real tower ids and the fx kinds their behaviors emit
+    fire('towerPlaced', { towerId: 1, towerType: 'gravity-well' });
     fire('towerPlaced', { towerId: 2, towerType: 'radar' });
     fire('towerPlaced', { towerId: 3, towerType: 'inferno' });
-    expect(fire('towerFx', { towerId: 1, fx: 'burst', value: 0 })).toEqual(['gravityPull']);
+    expect(fire('towerFx', { towerId: 1, fx: 'pull', value: 0 })).toEqual(['gravityPull']);
+    expect(fire('towerFx', { towerId: 1, fx: 'burst', value: 0 })).toEqual(['gravityHum']);
     expect(fire('towerFx', { towerId: 2, fx: 'burst', value: 0 })).toEqual(['radarPing']);
-    expect(fire('towerFx', { towerId: 3, fx: 'beam', value: 0 })).toEqual(['infernoLoop']);
+    expect(fire('towerFx', { towerId: 3, fx: 'cone', value: 60 })).toEqual(['infernoLoop']);
   });
 });
 
