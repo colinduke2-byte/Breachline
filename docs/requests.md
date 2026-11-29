@@ -125,3 +125,7 @@ Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-
 tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
+
+## P5-54 (tier art)
+- `src/game/scenes/Game.ts`: after `this.towers = new TowerViews(this)` call `this.towers.setReducedEffects(this.settings.get().graphics === 'low')` (and on settings change) so the T4 glow is static on Graphics Low. TowerViews already honours `prefers-reduced-motion`.
+- `src/game/assets/entries.ts`: I appended a marked "tier art (P5-54)" block (20 mod overlays + 5 base-t2 entries); outside my owned paths but required by the atlas. New towers (P5-55, Stage B) should add `tower-<id>-mod-{a1,a2,b1,b2}` / `-base-t2` the same way; TowerViews picks them up automatically, and also needs an accent in `TIER_ART.accent`.
