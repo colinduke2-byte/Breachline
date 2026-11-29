@@ -211,3 +211,9 @@ Adding `gravity-well` to the standard bundle trips four contract tests outside P
 
 ## P5-13 (Aegis/Phantom): dynamic shield ring in UnitViews
 The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws nothing for it (only the P5-00 phased alpha). Please add a ring or fade of the baked hex bubble keyed on shield fraction (and a break flash on `unitShieldBreak`). Aegis art already has a static hex bubble.
+
+## P5-23 Crystal Caverns
+- **Expert tier (schemas.ts, Opus).** `tier: "expert"` is not valid; Crystal Caverns ships as `advanced` (same note as Orbit Nine).
+- **MapSelect list (P5-53)** and `tools/map-editor/editor.ts` `MAP_IDS`: add `crystalCaverns` (exported from `@data/standard`) or derive from `standardContent.maps`.
+- **Map music (Game.ts / P5-52):** `musicModeForMap` has no entry for `crystal-caverns` (falls back to `game`).
+- **Edits outside owned paths:** `src/game/assets/entries.ts` (one manifest line in a marker block) and `src/game/views/Ambient.ts` (a `crystal` theme block plus one `AMBIENT_MAP_THEME` line; the theme table entry is more than one line, but fenced and additive).
