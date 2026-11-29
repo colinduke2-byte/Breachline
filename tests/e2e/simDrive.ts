@@ -81,3 +81,53 @@ export async function tickUntil(
     if (spent >= maxTicks) throw new Error(`no ${JSON.stringify(target)} in ${spent} ticks: ${JSON.stringify(at)}`);
   }
 }
+
+/** Tick exactly `n` sim ticks (stops early if the match ends). Returns ticks run. */
+export async function tickFor(page: Page, n: number): Promise<number> {
+  return page.evaluate((count) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const w = (window as any).__breachlineTest.world;
+    let i = 0;
+    for (; i < count && !w.isOver; i++) w.tick();
+    return i;
+  }, n);
+}
+
+/**
+ * Tick until `done(world)` holds (checked after every tick; `done` runs in the page, so it must be
+ * self-contained). Throws after `maxTicks` (default 60 sim-seconds) or when the match ends first.
+ */
+export async function tickUntilCond(
+  page: Page,
+  done: (world: any) => boolean, // eslint-disable-line @typescript-eslint/no-explicit-any
+  opts: { chunk?: number; maxTicks?: number } = {},
+): Promise<number> {
+  const chunk = opts.chunk ?? 300;
+  const maxTicks = opts.maxTicks ?? 60 * 60;
+  let spent = 0;
+  for (;;) {
+    const r = await page.evaluate(
+      ({ src, n }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const w = (window as any).__breachlineTest.world;
+        const f = new Function('w', `return (${src})(w);`) as (w: unknown) => boolean;
+        let i = 0;
+        let hit = false;
+        for (; i < n && !w.isOver; i++) {
+          w.tick();
+          if (f(w)) {
+            hit = true;
+            i++;
+            break;
+          }
+        }
+        return { hit, ran: i, over: w.isOver as boolean };
+      },
+      { src: done.toString(), n: chunk },
+    );
+    spent += r.ran;
+    if (r.hit) return spent;
+    if (r.over) throw new Error(`match ended after ${spent} ticks before the condition held`);
+    if (spent >= maxTicks) throw new Error(`condition not met in ${spent} ticks`);
+  }
+}

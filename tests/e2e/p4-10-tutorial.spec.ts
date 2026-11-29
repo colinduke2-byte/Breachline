@@ -3,6 +3,7 @@ import { towerPanelRects } from '../../src/game/ui/hud/towerPanelLayout';
 import { pathCardRects } from '../../src/game/ui/hud/upgradePanel3';
 import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
 import { shotDir } from './shotDir';
+import { tickFor } from './simDrive';
 
 /**
  * P4-10: the tutorial appears on a fresh profile's first Easy Dustfall game, can be completed
@@ -163,10 +164,11 @@ test('tutorial: fresh profile, complete all five steps, never again', async ({ p
   await expect
     .poll(
       async () => {
+        await tickFor(page, 120); // 2 sim-seconds of pops per attempt, no wall-clock wait
         await press(page, touch, UPGRADE_1.x, UPGRADE_1.y);
         return (await tut(page)).step;
       },
-      { timeout: 60_000, intervals: [1000] },
+      { timeout: 60_000, intervals: [200] },
     )
     .toBe('target');
   await shot('6-target');
