@@ -23,6 +23,13 @@
  *   offsetting group k's delay by k/g of its spacing. Lanes are 'auto'.
  * Bosses never get camo/regen/flying (validateAll's rule), so every generated round validates.
  *
+ * P5-60 special group: with `specialUnits` set, `specialShare` of the budget is held back from
+ *   the regular groups and spent on one more group of a unit drawn uniformly from that list (ids
+ *   not in the roster are skipped), with its own camo/regen/flying rolls; count =
+ *   clamp(floor(budget × specialShare / rbe), 1, maxCount). Its draws come after the regular
+ *   groups'. This is how the light Wave 5 mechanic units (Aegis, Phantom, Mender, Burrower) reach
+ *   freeplay at all: the heaviest-fit rule above only ever picks units near the group's share.
+ *
  * Authoring helpers (tools/round-gen.ts, balance reports): `rbeBudget`, `roundRbe`,
  * `countForBudget`. They take PARSED data (`UnitDef[]`, `RoundDef`).
  */
@@ -69,6 +76,9 @@ export function countForBudget(
   return Math.max(1, Math.floor(budget / unitRbe(computeRbe(units), u, fortified)));
 }
 
+/** A ground-only burrower (segment phase): never rolled `flying` (P5-60; Burrower is ground only). */
+const burrows = (u: UnitDef): boolean => u.phase?.mode === 'segments';
+
 /** Seed for round r: a 32-bit mix of the match seed and the round (Knuth multiplicative). */
 const roundSeed = (seed: number, round: number): number =>
   (Math.imul(round, 0x9e3779b1) ^ (seed >>> 0)) >>> 0;
@@ -83,7 +93,9 @@ export function createRoundGenerator(units: readonly UnitDef[]): RoundGenerator 
   return (round, rules, seed) => {
     const g = genRules(rules);
     const rng = new Rng(roundSeed(seed, round));
-    const budget = rbeBudget(round, rules);
+    const specials = (g.specialUnits ?? []).filter((id) => rbe.has(id));
+    const specialShare = specials.length > 0 ? (g.specialShare ?? 0) : 0;
+    const budget = rbeBudget(round, rules) * (1 - specialShare);
     const nGroups = rng.int(g.groupsMin, g.groupsMax + 1);
     const share = budget / nGroups;
     const duration = Math.min(g.durationMax, g.durationBase + g.durationPerRound * round);
@@ -107,7 +119,7 @@ export function createRoundGenerator(units: readonly UnitDef[]): RoundGenerator 
       if (!unit.boss) {
         if (camo) mods.push('camo');
         if (regen) mods.push('regen');
-        if (flying) mods.push('flying');
+        if (flying && !burrows(unit)) mods.push('flying');
       }
       if (fortified && unit.fortifiable) mods.push('fortified');
       const count = Math.min(g.maxCount, Math.max(1, Math.floor(share / rbeOf(unit))));
@@ -117,6 +129,35 @@ export function createRoundGenerator(units: readonly UnitDef[]): RoundGenerator 
         count,
         spacing,
         delay: (spacing * k) / nGroups,
+        modifiers: mods,
+        lane: 'auto',
+      });
+    }
+    if (specialShare > 0) {
+      const id = specials[rng.int(0, specials.length)] as string;
+      const unit = units.find((u) => u.id === id) as UnitDef;
+      const camo = rng.chance(g.camoChance);
+      const regen = rng.chance(g.regenChance);
+      const flying = rng.chance(g.flyingChance);
+      const mods: ModifierKey[] = [];
+      if (!unit.boss) {
+        if (camo) mods.push('camo');
+        if (regen) mods.push('regen');
+        if (flying && !burrows(unit)) mods.push('flying');
+      }
+      const count = Math.min(
+        g.maxCount,
+        Math.max(
+          1,
+          Math.floor((rbeBudget(round, rules) * specialShare) / unitRbe(rbe, unit, false)),
+        ),
+      );
+      const spacing = count > 1 ? duration / count : 0;
+      groups.push({
+        unit: unit.id,
+        count,
+        spacing,
+        delay: spacing / 2,
         modifiers: mods,
         lane: 'auto',
       });

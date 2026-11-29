@@ -50,6 +50,7 @@ export function fakeResult(
     hash: 'x',
     ms: 1,
     cpuMs: 1,
+    simSeconds: 600,
   };
 }
 

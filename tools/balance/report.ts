@@ -40,6 +40,11 @@ const SHORT: Record<string, string> = {
   'laser-lance': 'Laser',
   'hero:commander-rook': 'Rook',
   'hero:vega': 'Vega',
+  // P5-60
+  'gravity-well': 'Gravity',
+  radar: 'Radar',
+  inferno: 'Inferno',
+  'hero:juno': 'Juno',
 };
 const short = (t: string): string => SHORT[t] ?? t;
 
@@ -114,6 +119,23 @@ export function renderMarkdown(
         );
     L.push('');
   }
+
+  // ── match length (P5-60, G4 F8 tail) ─────────────────────────────────────────────────────
+  L.push('## Match length', '');
+  L.push(
+    'Median simulated round time per match in minutes at 1× speed, over the winning runs of every bot',
+    '(build phases excluded: a player spends those freely). PLAN §1.10 aims for Medium at 45–60 min',
+    'of play including build time. Per-bot values are in Details.',
+    '',
+  );
+  L.push(`| map · difficulty | ${sections.map((s) => s.loadout).join(' | ')} |`);
+  L.push(`|---|${sections.map(() => '---').join('|')}|`);
+  for (const map of meta.maps)
+    for (const d of meta.difficulties)
+      L.push(
+        `| ${map} · ${d} | ${sections.map((sec) => cellLength(sec.analysis, map, d)).join(' | ')} |`,
+      );
+  L.push('');
 
   // ── targets ──────────────────────────────────────────────────────────────────────────────
   L.push('## Targets (PLAN §3.5)', '');
@@ -250,6 +272,16 @@ export function renderMarkdown(
   return L.join('\n');
 }
 
+/** Median minutes over the winning groups of a cell ("31 min (wins)"), or of all groups. */
+function cellLength(a: Analysis, map: string, d: string): string {
+  const gs = a.groups.filter((g) => g.map === map && g.difficulty === d);
+  if (gs.length === 0) return '';
+  const wins = gs.filter((g) => g.durationOfWins);
+  const pool = (wins.length ? wins : gs).map((g) => g.durationMin).sort((x, y) => x - y);
+  const med = pool[(pool.length - 1) >> 1]!;
+  return wins.length ? `${med.toFixed(0)} min` : `(${med.toFixed(0)} min, no wins)`;
+}
+
 /** "Scatter (bought by naive)": an unused tower means little if no strategy buys it. */
 function unusedText(towers: string[], a: Analysis): string {
   if (towers.length === 0) return 'none';
@@ -263,8 +295,8 @@ function unusedText(towers: string[], a: Analysis): string {
 
 function renderCell(L: string[], gs: GroupStats[]): void {
   L.push(
-    '| bot | wins | reached (median) | lives left | worst round (mean lost) | milestones | top damage | worth r20 / r40 / r60 / r80 | leaks by lane | peak units |',
-    '|---|---|---|---|---|---|---|---|---|---|',
+    '| bot | wins | reached (median) | lives left | worst round (mean lost) | milestones | top damage | worth r20 / r40 / r60 / r80 | leaks by lane | peak units | length |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
   );
   for (const x of gs) {
     const ms = Object.entries(x.milestones)
@@ -279,7 +311,8 @@ function renderCell(L: string[], gs: GroupStats[]): void {
     L.push(
       `| ${x.bot} | ${x.wins}/${x.runs} | r${x.medianReached} | ${pct(x.livesLeft)} | ` +
         `${x.worstRound.round ? `r${x.worstRound.round} (${x.worstRound.lost.toFixed(1)})` : '—'} | ${ms || '—'} | ` +
-        `${topShare(x.damageShare)} | ${worth} | ${leaks || '—'} | ${x.peakUnits.units} (r${x.peakUnits.round}) |`,
+        `${topShare(x.damageShare)} | ${worth} | ${leaks || '—'} | ${x.peakUnits.units} (r${x.peakUnits.round}) | ` +
+        `${x.durationMin.toFixed(1)} min${x.durationOfWins ? '' : ' (lost)'} |`,
     );
   }
   L.push('');

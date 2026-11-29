@@ -39,7 +39,8 @@ export const progression = {
     /** Extra XP for a win. */
     winBonus: 200,
     /** XP multiplier by difficulty id (missing id = 1). */
-    difficultyMul: { easy: 1, medium: 1.25, hard: 1.5 } as Record<string, number>,
+    // breach (P5-64 row, filled by P5-60): twice Hard's step over Medium.
+    difficultyMul: { easy: 1, medium: 1.25, hard: 1.5, breach: 2 } as Record<string, number>,
     /** Extra multiplier in Challenge mode. */
     challengeMul: 1.5,
     /** XP per Freeplay round survived past the final round (paid when the run ends). */
@@ -51,7 +52,8 @@ export const progression = {
     /** Base shards for a win, before the multiplier. */
     winBonus: 30,
     /** Flat bonus for the FIRST win of a map × difficulty (Standard), by difficulty id. */
-    firstWin: { easy: 40, medium: 60, hard: 100 } as Record<string, number>,
+    // breach (P5-64 row, filled by P5-60).
+    firstWin: { easy: 40, medium: 60, hard: 100, breach: 200 } as Record<string, number>,
     /** Flat bonus for the first win of a map × challenge. */
     challengeFirstWin: 120,
     /** Shards per Freeplay round survived past the final round, before the multiplier. */

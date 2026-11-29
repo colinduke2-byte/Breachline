@@ -184,5 +184,22 @@ describe('balance report rendering (P4-01)', () => {
     expect(md).toContain('| m · hard | r26 |');
     expect(md).toContain('| none | m | hard | r26 | 3/3 |'); // the death round is a wall
     expect(md).toContain('Pulse (bought by a)'); // fakeResult places a Pulse
+    expect(md).toContain('## Match length');
+    expect(md).toContain('| m · hard | (10 min, no wins) |'); // simSeconds 600, nobody won
+  });
+});
+
+describe('match length (P5-60, G4 F8 tail)', () => {
+  it('is the median round time of the winning runs, else of every run', () => {
+    const won = (seed: number, s: number) => ({
+      ...fakeResult({ seed, losses: clean(80), won: true }),
+      simSeconds: s,
+    });
+    const lost = { ...fakeResult({ seed: 9, losses: [...clean(19), 100] }), simSeconds: 60 };
+    expect(groupStats([won(1, 3000), won(2, 3600), won(3, 4200), lost])).toMatchObject({
+      durationMin: 60,
+      durationOfWins: true,
+    });
+    expect(groupStats([lost])).toMatchObject({ durationMin: 1, durationOfWins: false });
   });
 });

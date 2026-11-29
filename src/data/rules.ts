@@ -45,5 +45,8 @@ export const rules: GameRules = {
     regenChance: 0.3,
     flyingChance: 0.2,
     fortifiedChance: 0.5,
+    // P5-60: the Wave 5 mechanic units get 12% of every freeplay round (one extra group).
+    specialUnits: ['aegis', 'phantom', 'mender', 'burrower'],
+    specialShare: 0.12,
   },
 };

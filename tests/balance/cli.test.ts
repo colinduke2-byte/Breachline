@@ -88,6 +88,11 @@ describe('balance CLI (P4-01)', () => {
     expect(() => parseArgs(['--frobnicate'])).toThrow(/unknown option/);
   });
 
+  it('--merge takes a comma list of earlier result files (P5-60)', () => {
+    expect(parseArgs(['--merge', 'a.json, b.json']).merge).toEqual(['a.json', 'b.json']);
+    expect(parseArgs([]).merge).toBeUndefined();
+  });
+
   it('every research preset is a legal build within the point budget', () => {
     const nodes = new Map(content.research.map((n) => [n.id, n]));
     for (const [name, ids] of Object.entries(RESEARCH_PRESETS)) {

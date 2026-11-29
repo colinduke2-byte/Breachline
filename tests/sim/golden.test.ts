@@ -120,7 +120,10 @@ const GOLDEN = {
   // P5-56: 84865b76 → 79869c64, shape only: the snapshot gained the live tower-XP counters
   // `state.towerXpPops` ({ 'pulse-turret': 153 }, = the run's 153 pops) and `towerXpCash` ({}).
   // With those two fields stripped the hash is exactly '84865b76'. Every number is unchanged.
-  hash: '79869c64',
+  // P5-60: 79869c64 → c24c6ebc, content hash only: `rules.roundgen` gained the freeplay
+  // `specialUnits` / `specialShare` and Hard's `lateScaling` numbers changed (this run is Medium,
+  // no freeplay). Cash, lives, pops, leaks and ticks are unchanged.
+  hash: 'c24c6ebc',
   cash: 468,
   lives: 136,
   pops: 153,

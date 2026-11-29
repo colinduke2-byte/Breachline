@@ -139,6 +139,11 @@ export interface MatchResult {
   abilities: Record<string, number>;
   /** Snapshot hash at the end (determinism check). */
   hash: string;
+  /**
+   * P5-60 (G4 F8 tail): simulated round time of the whole match in seconds at 1× speed (ticks
+   * while a round runs / 60). Build phases are not in it (a player spends them freely).
+   */
+  simSeconds: number;
   /** Wall-clock ms for the whole match. */
   ms: number;
   /** CPU ms (user + system) of the match: steadier than `ms` on a shared machine. */
