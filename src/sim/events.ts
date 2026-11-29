@@ -96,7 +96,13 @@ export interface SimEventMap {
     lane: string;
   };
   towerPlaced: { towerId: number; towerType: string; x: number; y: number; cost: number };
-  towerUpgraded: { towerId: number; towerType: string; path: 0 | 1; tier: number; cost: number };
+  towerUpgraded: {
+    towerId: number;
+    towerType: string;
+    path: 0 | 1 | 2 /* P6-00 */;
+    tier: number;
+    cost: number;
+  };
   towerSold: { towerId: number; towerType: string; refund: number };
   projectileFired: {
     towerId: number;
