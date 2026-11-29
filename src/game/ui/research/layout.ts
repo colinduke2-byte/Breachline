@@ -1,6 +1,10 @@
-/** Pure layout of the research tree: rows come from `requires` depth, columns from the branch. */
+/**
+ * Pure layout of the research tree. Rows come from `requires` depth; each branch is drawn alone
+ * (a tab per branch), centred in the viewport, and scrolls vertically when it is taller than the
+ * viewport. Positions are in viewport CONTENT coordinates (0,0 = the viewport's top-left).
+ */
 import type { ResearchNodeDef } from '@data/schemas';
-import { BRANCHES, RESEARCH_UI } from './config';
+import { RESEARCH_UI } from './config';
 
 export interface NodePos {
   id: string;
@@ -29,25 +33,44 @@ export function nodeDepths(nodes: readonly ResearchNodeDef[]): Map<string, numbe
   return depth;
 }
 
-/** Node centres. Siblings in the same (branch, row) are spread symmetrically around the column. */
+/**
+ * Node centres. Siblings in the same (branch, row) are spread symmetrically around the viewport
+ * centre, in content order. Every branch uses the same x range, so callers lay out one branch at
+ * a time (`layoutBranch`) or all of them (they overlap across branches by design).
+ */
 export function layoutResearch(nodes: readonly ResearchNodeDef[]): Map<string, NodePos> {
   const depth = nodeDepths(nodes);
   const out = new Map<string, NodePos>();
-  const { columns, firstRowY, rowPitch, pairDx } = RESEARCH_UI;
-  BRANCHES.forEach((b, col) => {
-    const cx = columns.x + columns.pitch / 2 + col * columns.pitch;
-    const inBranch = nodes.filter((n) => n.branch === b.id);
-    const rows = new Map<number, ResearchNodeDef[]>();
-    for (const n of inBranch) {
-      const r = depth.get(n.id) ?? 0;
-      rows.set(r, [...(rows.get(r) ?? []), n]);
-    }
-    for (const [row, list] of rows) {
-      list.forEach((n, i) => {
-        const dx = (i - (list.length - 1) / 2) * 2 * pairDx;
-        out.set(n.id, { id: n.id, x: cx + dx, y: firstRowY + row * rowPitch, row });
-      });
-    }
-  });
+  const { viewport, firstRowY, rowPitch, pairDx } = RESEARCH_UI;
+  const cx = viewport.w / 2;
+  const groups = new Map<string, ResearchNodeDef[]>();
+  for (const n of nodes) {
+    const key = `${n.branch}:${depth.get(n.id) ?? 0}`;
+    groups.set(key, [...(groups.get(key) ?? []), n]);
+  }
+  for (const list of groups.values()) {
+    list.forEach((n, i) => {
+      const row = depth.get(n.id) ?? 0;
+      const dx = (i - (list.length - 1) / 2) * 2 * pairDx;
+      out.set(n.id, { id: n.id, x: cx + dx, y: firstRowY + row * rowPitch, row });
+    });
+  }
   return out;
+}
+
+/** Height of the scrollable content of one branch (last row + label + padding). */
+export function branchContentHeight(
+  nodes: readonly ResearchNodeDef[],
+  branch: string,
+  pos: ReadonlyMap<string, NodePos> = layoutResearch(nodes),
+): number {
+  let maxY = 0;
+  for (const n of nodes) if (n.branch === branch) maxY = Math.max(maxY, pos.get(n.id)?.y ?? 0);
+  return maxY + RESEARCH_UI.nodeSize / 2 + 70 + RESEARCH_UI.bottomPad;
+}
+
+/** Clamp a scroll offset to [0, content - viewport]. */
+export function clampScroll(scroll: number, contentHeight: number): number {
+  const max = Math.max(0, contentHeight - RESEARCH_UI.viewport.h);
+  return Math.min(max, Math.max(0, scroll));
 }

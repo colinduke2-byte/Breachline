@@ -106,7 +106,8 @@ describe('levels', () => {
   });
   it('levelProgress gives the bar, null span at max', () => {
     expect(levelProgress(400)).toEqual({ level: 2, into: 100, span: 450 });
-    expect(levelProgress(9000).span).toBeNull();
+    expect(levelProgress(9000).span).toBe(2100); // P5-62: level 10 is no longer the cap
+    expect(levelProgress(1e6).span).toBeNull();
   });
 });
 

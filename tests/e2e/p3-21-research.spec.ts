@@ -45,6 +45,25 @@ interface Snap {
   available: number;
 }
 
+const tab = (i: number): [number, number] => [
+  U.tabs.x + i * U.tabs.pitch + U.tabs.w / 2,
+  U.tabs.y + U.tabs.h / 2,
+];
+
+const scene = `window.__breachline.scene.getScene('Research')`;
+async function branchOf(page: Page): Promise<string> {
+  return page.evaluate(`${scene}.branch`) as Promise<string>;
+}
+async function scrollOf(page: Page): Promise<number> {
+  return page.evaluate(`${scene}.scroll`) as Promise<number>;
+}
+async function nodeXY(page: Page, id: string): Promise<{ x: number; y: number }> {
+  return page.evaluate(`${scene}.nodeScreenPos(${JSON.stringify(id)})`) as Promise<{
+    x: number;
+    y: number;
+  }>;
+}
+
 async function snap(page: Page): Promise<Snap> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,8 +77,8 @@ async function snap(page: Page): Promise<Snap> {
   });
 }
 
-test('research scene: select, buy, reset with confirm, back', async ({ page }, info) => {
-  test.setTimeout(90_000);
+test('research scene: tabs, pan, buy, respec with confirm, back', async ({ page }, info) => {
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const touch = info.project.use.hasTouch === true;
@@ -76,11 +95,13 @@ test('research scene: select, buy, reset with confirm, back', async ({ page }, i
   await press(page, touch, RESEARCH_BTN.x, RESEARCH_BTN.y);
   await waitScene(page, 'Research');
   await expect
-    .poll(() =>
-      page.evaluate(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        () => !!(window as any).__breachline.scene.getScene('Research').model,
-      ),
+    .poll(
+      () =>
+        page.evaluate(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          () => !!(window as any).__breachline.scene.getScene('Research').model,
+        ),
+      { timeout: 60_000 },
     )
     .toBe(true);
   await page.waitForTimeout(300);
@@ -96,29 +117,58 @@ test('research scene: select, buy, reset with confirm, back', async ({ page }, i
   });
   expect((await snap(page)).available).toBe(4);
 
-  // The default selection is Calibrated Barrels; buy it, then a locked node says why.
+  // The default selection is Calibrated Barrels; buy it.
   await press(page, touch, BUY.x, BUY.y);
   expect((await snap(page)).research).toEqual(['kinetic-1']);
   await press(page, touch, 1100 - 0, 100); // empty area: no effect
   await shot('bought-one');
-  // Forward Depot (logistics root) then Core Regenerator
-  const nodeXY = (col: number, row: number) => ({
-    x: U.columns.x + U.columns.pitch / 2 + col * U.columns.pitch,
-    y: U.firstRowY + row * U.rowPitch,
-  });
-  const logi = nodeXY(3, 0);
+
+  // Branch tabs: Logistics, then pick the root and Core Regen with real clicks.
+  await press(page, touch, ...tab(3));
+  expect(await branchOf(page)).toBe('logistics');
+  const logi = await nodeXY(page, 'logistics-1');
   await press(page, touch, logi.x, logi.y);
   expect((await snap(page)).selected).toBe('logistics-1');
   await press(page, touch, BUY.x, BUY.y);
-  const regen = nodeXY(3, 1);
-  await press(page, touch, regen.x - U.pairDx, regen.y);
+  const regen = await nodeXY(page, 'logistics-2');
+  await press(page, touch, regen.x, regen.y);
   expect((await snap(page)).selected).toBe('logistics-2');
   await press(page, touch, BUY.x, BUY.y);
   expect((await snap(page)).research).toEqual(['kinetic-1', 'logistics-1', 'logistics-2']);
-  // A locked capstone: buying is refused, nothing changes.
-  const cap = nodeXY(2, 3);
+
+  // Pan: dragging the tree scrolls it (and does not select a node); the wheel works too.
+  await press(page, touch, ...tab(2));
+  expect(await branchOf(page)).toBe('tech');
+  expect(await scrollOf(page)).toBe(0);
+  if (!touch) {
+    const box = (await page.locator('#game canvas').boundingBox())!;
+    const sx = box.x + (600 * box.width) / 1600;
+    const sy = (y: number) => box.y + (y * box.height) / 900;
+    const before = (await snap(page)).selected;
+    await page.mouse.move(sx, sy(760));
+    await page.mouse.down();
+    await page.mouse.move(sx, sy(600), { steps: 6 });
+    await page.mouse.move(sx, sy(400), { steps: 6 });
+    await page.mouse.up();
+    expect(await scrollOf(page)).toBeGreaterThan(100);
+    expect((await snap(page)).selected).toBe(before);
+    await page.mouse.move(sx, sy(500));
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(100);
+  } else {
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__breachline.scene.getScene('Research').setScroll(1e6);
+    });
+  }
+  const maxScroll = await scrollOf(page);
+  expect(maxScroll).toBeGreaterThan(100);
+  // A locked capstone: selecting works, buying is refused, nothing changes.
+  const cap = await nodeXY(page, 'tech-10');
+  expect(cap.y).toBeGreaterThan(U.viewport.y);
+  expect(cap.y).toBeLessThan(U.viewport.y + U.viewport.h);
   await press(page, touch, cap.x, cap.y);
-  expect((await snap(page)).selected).toBe('tech-5');
+  expect((await snap(page)).selected).toBe('tech-10');
   await press(page, touch, BUY.x, BUY.y);
   expect((await snap(page)).research).toHaveLength(3);
   await shot('tree');

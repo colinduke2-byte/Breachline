@@ -2,6 +2,7 @@
 import type { ResearchNodeDef } from '@data/schemas';
 import {
   buyResearch,
+  legalResearch,
   canBuyResearch,
   researchPoints,
   resetResearch,
@@ -46,6 +47,35 @@ export class ResearchModel {
     if (reason === 'owned') return 'owned';
     if (reason === 'notEnoughPoints') return 'unaffordable';
     return 'locked';
+  }
+
+  /** Nodes of one branch, in content order. */
+  branchNodes(branch: string): ResearchNodeDef[] {
+    return this.nodes.filter((n) => n.branch === branch);
+  }
+
+  /** Owned / total node counts and points spent for a branch tab. */
+  branchSummary(branch: string): { owned: number; total: number; spent: number } {
+    const list = this.branchNodes(branch);
+    const own = list.filter((n) => this.host.profile.research.includes(n.id));
+    return {
+      owned: own.length,
+      total: list.length,
+      spent: own.reduce((s, n) => s + n.cost, 0),
+    };
+  }
+
+  /**
+   * Refund what the tree no longer allows (removed nodes, broken chains, over-budget saves).
+   * Returns the number of node ids dropped. Call once when the screen opens.
+   */
+  sync(): number {
+    const p = this.host.profile;
+    const legal = legalResearch(p, { research: [...this.nodes] });
+    const kept = p.research.filter((id) => legal.includes(id));
+    if (kept.length === p.research.length) return 0;
+    this.host.commit({ ...p, research: kept, updatedAt: this.host.now() });
+    return p.research.length - kept.length;
   }
 
   /** Names of the required nodes that are not owned yet. */
