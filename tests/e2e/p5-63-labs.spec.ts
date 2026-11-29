@@ -30,7 +30,7 @@ test('buy Lab levels, then the buff shows on a tower in a Standard match only', 
   page,
 }, info) => {
   test.setTimeout(150_000);
-  const touch = info.project.name.includes('pixel');
+  const touch = info.project.use.hasTouch === true;
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 

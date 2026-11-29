@@ -20,3 +20,9 @@ export const SELL_CONFIRM = { aboveCash: 1000, windowMs: 3000 } as const;
 
 /** localStorage key of the remembered game speed (1, 2 or 3). */
 export const SPEED_MEMORY_KEY = 'breachline.hud.speed.v1';
+
+/**
+ * G6-D: upgrade-detail gestures (detailGesture.ts). A mouse hover within `ghostMouseMs` of a touch
+ * is treated as the browser's emulated mouse after a tap and never peeks the detail.
+ */
+export const DETAIL_GESTURE = { ghostMouseMs: 1000 } as const;
