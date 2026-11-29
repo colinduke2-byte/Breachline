@@ -7,11 +7,15 @@
  * frozen / burn / stun (status), vulnerable (P2-31: purple silhouette behind the unit), and the boss damage stage (`unit-<boss>-dmg-0..2`).
  * Depth rule: overlays sit at the unit's depth + `depthOffset` (< 1) so a flying unit and its
  * overlays always draw above every ground unit and its overlays.
+ *
+ * P5-30 Graphics Low: only the boss damage stage is drawn (`LITE_MASK`); every other tell becomes
+ * a tint on the unit sprite (`liteTint`, applied by UnitViews). Sprites of one kind are created
+ * `POOLS.overlayChunk` slots at a time, so pool growth queues a display-list sort rarely.
  */
 import type Phaser from 'phaser';
-import { MOD_CAMO, MOD_FLYING, MOD_REGEN } from '@sim/masks';
+import { MOD_CAMO, MOD_FLYING, MOD_FORTIFIED, MOD_REGEN } from '@sim/masks';
 import type { World } from '@sim/world';
-import { DEPTHS } from '../config';
+import { DEPTHS, GRAPHICS_LOW, POOLS } from '../config';
 import { STATUS_BIT, VIEWS } from './viewsConfig';
 
 const O = VIEWS.overlay;
@@ -28,6 +32,8 @@ const K_STUN = 6;
 const K_DMG = 7;
 const K_VULN = 8;
 const KINDS = 9;
+/** P5-30 Graphics Low: the only overlay kind still drawn (boss damage stage). */
+export const LITE_MASK = 1 << K_DMG;
 const FX_KEYS = ['fx-camo', 'fx-regen', 'fx-flying', '', 'fx-frozen', 'fx-burn', 'fx-stun', '', ''];
 
 /** Boss damage stage for a HP fraction: -1 = none, else 0..thresholds.length-1. Pure. */
@@ -51,6 +57,56 @@ export function overlayMask(mods: number, status: number, dmgStage: number): num
   return m;
 }
 
+/**
+ * Depth of overlay kind `k` for a unit drawn at `unitDepth` (ground = DEPTHS.units, flying = +1).
+ * The vulnerable silhouette sits behind the unit (above the flying-shadow layer). Pure.
+ */
+export function kindDepth(k: number, unitDepth: number): number {
+  const d = unitDepth + O.depthOffset;
+  switch (k) {
+    case K_SHADOW:
+      return O.shadowDepth;
+    case K_REGEN:
+      return d + 0.1;
+    case K_THRUST:
+      return d - 0.1;
+    case K_FROZEN:
+    case K_BURN:
+    case K_STUN:
+      return d + 0.2;
+    case K_VULN:
+      return unitDepth - 0.5;
+    case K_DMG:
+      return d + 0.05;
+    default:
+      return d;
+  }
+}
+
+/**
+ * P5-30 Graphics Low: the single tint a unit sprite gets in place of its overlays, or -1 for
+ * none (clearTint). First match wins: frozen, stun, burn, vulnerable, fortified (slow-blended),
+ * slow, regen. Camo stays an alpha and flying a size, so neither needs a tint. Pure.
+ */
+export function liteTint(mods: number, status: number): number {
+  const L = GRAPHICS_LOW.tint;
+  if (status & STATUS_BIT.frozen) return L.frozen;
+  if (status & STATUS_BIT.stun) return L.stun;
+  if (status & STATUS_BIT.burn) return L.burn;
+  if (status & STATUS_BIT.vulnerable) return L.vulnerable;
+  if (mods & MOD_FORTIFIED) return status & STATUS_BIT.slow ? O.slowFortifiedTint : O.fortifiedTint;
+  if (status & STATUS_BIT.slow) return O.slowTint;
+  if (mods & MOD_REGEN) return L.regen;
+  return -1;
+}
+
+/** The High-mode unit tint (fortified / slow only; the rest are overlays), -1 for none. Pure. */
+export function fullTint(mods: number, status: number): number {
+  const slow = status & STATUS_BIT.slow;
+  if (mods & MOD_FORTIFIED) return slow ? O.slowFortifiedTint : O.fortifiedTint;
+  return slow ? O.slowTint : -1;
+}
+
 export class UnitOverlays {
   private readonly pools: (Img | undefined)[][] = Array.from({ length: KINDS }, () => []);
   private shown = new Int32Array(64);
@@ -60,21 +116,24 @@ export class UnitOverlays {
   /** Per unit type: damage overlay textures (null for non-boss or missing art). */
   private dmgKeys: (readonly string[] | null)[] = [];
   private fxOk: boolean[] = [];
-  /** P4-02 Graphics Low: no flying drop shadows, no regen pulse animation. */
+  /** P5-30 Graphics Low: only the boss damage stage is drawn (`LITE_MASK`). */
   private reduced = false;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  /** P4-02: Graphics Low drops the cosmetic-only overlays (the gameplay tells stay). */
+  /**
+   * P5-30: Graphics Low hides every overlay but the boss damage stage (UnitViews tints the unit
+   * instead). Switching back to High redraws the overlays on the next `update`.
+   */
   setReducedEffects(on: boolean): void {
     this.reduced = on;
     if (!on) return;
-    const bit = 1 << K_SHADOW;
     for (let i = 0; i < this.shown.length; i++) {
-      if ((this.shown[i] as number) & bit) {
-        this.pools[K_SHADOW]![i]?.setVisible(false);
-        this.shown[i] = (this.shown[i] as number) & ~bit;
-      }
+      const had = this.shown[i] as number;
+      const drop = had & ~LITE_MASK;
+      if (drop === 0) continue;
+      for (let k = 0; k < KINDS; k++) if (drop & (1 << k)) this.pools[k]![i]?.setVisible(false);
+      this.shown[i] = had & LITE_MASK;
     }
   }
 
@@ -111,7 +170,7 @@ export class UnitOverlays {
     nowMs: number,
   ): void {
     this.ensure(i);
-    if (this.reduced) want &= ~(1 << K_SHADOW);
+    if (this.reduced) want &= LITE_MASK;
     const had = this.shown[i] as number;
     if (want === 0 && had === 0) return;
     for (let k = 0; k < KINDS; k++) {
@@ -139,11 +198,10 @@ export class UnitOverlays {
       let px = x;
       let py = y;
       let sz = size;
-      let depth = unitDepth + O.depthOffset;
+      const depth = kindDepth(k, unitDepth);
       if (k === K_SHADOW) {
         px += O.shadowDx;
         py += O.shadowDy;
-        depth = O.shadowDepth;
         sz = size * 0.9;
       } else if (k === K_REGEN) {
         sz = Math.min(O.regenMaxPx, Math.max(O.regenMinPx, size * O.regenSizeFrac));
@@ -153,18 +211,12 @@ export class UnitOverlays {
         sz *= pulse;
         px += size * 0.36;
         py -= size * 0.36;
-        depth += 0.1;
       } else if (k === K_THRUST) {
         sz = size * O.thrusterScale;
-        depth -= 0.1;
       } else if (k >= K_FROZEN && k <= K_STUN) {
         sz = size * O.statusScale;
-        depth += 0.2;
       } else if (k === K_VULN) {
         sz = size * O.vulnerableScale;
-        depth = unitDepth - 0.5; // behind the unit (and above the flying shadow layer)
-      } else if (k === K_DMG) {
-        depth += 0.05;
       }
       s.setPosition(px, py);
       s.setDisplaySize(sz, sz);
@@ -225,17 +277,23 @@ export class UnitOverlays {
 
   private sprite(k: number, i: number): Img {
     const pool = this.pools[k]!;
-    let s = pool[i];
-    if (!s) {
-      const key =
-        k === K_SHADOW || k === K_DMG || k === K_VULN ? '__MISSING' : (FX_KEYS[k] as string);
-      s = this.scene.add.image(-100, -100, key).setVisible(false);
-      s.setDepth(DEPTHS.units);
-      if (k === K_SHADOW) s.setTint(0x000000).setAlpha(O.shadowAlpha);
-      if (k === K_VULN) s.setTint(O.vulnerableTint).setAlpha(O.vulnerableAlpha);
-      if (k >= K_FROZEN && k <= K_STUN) s.setAlpha(O.statusAlpha);
-      pool[i] = s;
+    const s = pool[i];
+    if (s) return s;
+    // P5-30: create the whole chunk around slot i in one go (one depth sort, not one per slot).
+    const chunk = POOLS.overlayChunk;
+    const end = (Math.floor(i / chunk) + 1) * chunk;
+    const key =
+      k === K_SHADOW || k === K_DMG || k === K_VULN ? '__MISSING' : (FX_KEYS[k] as string);
+    for (let j = Math.floor(i / chunk) * chunk; j < end; j++) {
+      if (pool[j]) continue;
+      const im = this.scene.add.image(-100, -100, key).setVisible(false);
+      // Thrusters only exist on flying units; every other kind is created at its ground depth.
+      im.setDepth(kindDepth(k, k === K_THRUST ? DEPTHS.units + 1 : DEPTHS.units));
+      if (k === K_SHADOW) im.setTint(0x000000).setAlpha(O.shadowAlpha);
+      if (k === K_VULN) im.setTint(O.vulnerableTint).setAlpha(O.vulnerableAlpha);
+      if (k >= K_FROZEN && k <= K_STUN) im.setAlpha(O.statusAlpha);
+      pool[j] = im;
     }
-    return s;
+    return pool[i] as Img;
   }
 }

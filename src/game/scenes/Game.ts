@@ -10,10 +10,11 @@ import type { MatchEndSummary } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
 import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
-import { DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
+import { AUTO_GRAPHICS, DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
+import { AutoGraphics, effectiveGraphicsLow, type AutoGraphicsSession } from '../loop/autoGraphics'; // P5-30
 import { LowTierDetector } from '../loop/lowTier';
 import { FixedStepper } from '../loop/stepper';
 import {
@@ -44,6 +45,8 @@ const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDispl
 
 /** P4-02: the Graphics: Low suggestion is shown at most once per page load. */
 let lowTierSuggested = false;
+/** P5-30: Graphics Auto's decision, kept across matches for the page load. */
+const autoGfxSession: AutoGraphicsSession = { low: false, drops: 0 };
 
 /** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
 export interface GameSceneData {
@@ -70,6 +73,15 @@ export interface GameTestHook {
     active: boolean;
     step: string | null;
     buttons: ReturnType<Tutorial['buttons']>;
+  };
+  /** P5-30: graphics setting, whether the views run Low, Auto's state, drawn overlay sprites. */
+  graphics(): {
+    setting: Settings['graphics'];
+    low: boolean;
+    autoActive: boolean;
+    autoDrops: number;
+    lastP95: number;
+    overlays: number;
   };
 }
 
@@ -111,6 +123,10 @@ export class GameScene extends Phaser.Scene {
   private cleanup: (() => void)[] = [];
   /** P4-02: suggests Graphics: Low after a slow first few seconds (PLAN §2.5). */
   private lowTier: LowTierDetector | null = null;
+  /** P5-30: Graphics Auto (null under automation without `?autogfx=1`). */
+  private autoGfx: AutoGraphics | null = null;
+  /** P5-30: performance.now() of the previous frame (real frame interval). */
+  private lastFrameAt = 0;
 
   /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
   private matchConfig: MatchConfig | null = null;
@@ -228,13 +244,20 @@ export class GameScene extends Phaser.Scene {
     this.projectiles = new ProjectileViews(this);
     this.drones = new DroneViews(this);
     this.pickups = new PickupViews(this, (id) => this.port.collect(id));
-    this.effects = new Effects(this, this.settings.get().graphics === 'low');
-    this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
+    // P5-30: Auto runs unless automated (e2e is software GL); `?autogfx=1` forces it on.
+    this.autoGfx =
+      !navigator.webdriver || params.get('autogfx') === '1'
+        ? new AutoGraphics(AUTO_GRAPHICS, autoGfxSession)
+        : null;
+    const low = this.graphicsLow();
+    this.effects = new Effects(this, low);
+    this.towerFx = new TowerFx(this, low);
     this.ghost = new GhostView(this);
-    this.units.setReducedEffects(this.settings.get().graphics === 'low'); // P4-02
-    // P4-02: no suggestion under automation (e2e runs on software GL) or when already Low.
+    this.applyGraphics(); // P5-30: units + projectiles
+    // P4-02: no suggestion under automation (e2e runs on software GL); P5-30: only for a manual
+    // High (Auto decides by itself, Low is already low).
     this.lowTier =
-      lowTierSuggested || navigator.webdriver || this.settings.get().graphics === 'low'
+      lowTierSuggested || navigator.webdriver || this.settings.get().graphics !== 'high'
         ? null
         : new LowTierDetector(LOW_TIER);
 
@@ -379,6 +402,14 @@ export class GameScene extends Phaser.Scene {
         step: this.tutorial?.stepId ?? null,
         buttons: this.tutorial?.buttons() ?? null,
       }),
+      graphics: () => ({
+        setting: this.settings.get().graphics,
+        low: this.graphicsLow(),
+        autoActive: this.autoGfx !== null,
+        autoDrops: this.autoGfx?.drops ?? 0,
+        lastP95: this.autoGfx?.lastP95 ?? -1,
+        overlays: this.units.overlaysDrawn,
+      }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -395,7 +426,13 @@ export class GameScene extends Phaser.Scene {
 
   private frame(time: number, delta: number): void {
     const world = this.port.world;
-    if (this.lowTier?.feed(delta)) {
+    // P5-30: the real frame interval (as FrameOverlay measures it). Phaser's `delta` (and, in
+    // this container, even `loop.rawDelta`) stays near 16.7 ms at a few fps, so the P4-02
+    // detector and Auto never saw a slow frame with it.
+    const nowMs = performance.now();
+    const rawDelta = this.lastFrameAt > 0 ? nowMs - this.lastFrameAt : delta;
+    this.lastFrameAt = nowMs;
+    if (this.lowTier?.feed(rawDelta)) {
       lowTierSuggested = true;
       if (this.settings.get().graphics !== 'low') this.port.toast(LOW_TIER.toast);
     }
@@ -404,6 +441,16 @@ export class GameScene extends Phaser.Scene {
     this.towerFx.update(time);
 
     const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || world.isOver;
+    // P5-30: Graphics Auto measures running rounds only (build phase and pauses are light).
+    if (this.autoGfx && !paused && world.state.phase === 'round') {
+      if (this.settings.get().graphics === 'auto') {
+        const sw = this.autoGfx.feed(rawDelta);
+        if (sw) {
+          this.applyGraphics();
+          if (sw === 'low') this.port.toast(AUTO_GRAPHICS.toast);
+        }
+      }
+    }
     if (!paused) {
       const n = this.stepper.advance(delta, world.state.speed);
       if (n > 0) {
@@ -568,12 +615,22 @@ export class GameScene extends Phaser.Scene {
   private applySettings(st: Readonly<Settings>, changed: readonly (keyof Settings)[]): void {
     if (changed.includes('musicVolume')) this.audio.setMusicVolume(st.musicVolume);
     if (changed.includes('sfxVolume')) this.audio.setSfxVolume(st.sfxVolume);
-    if (changed.includes('graphics')) {
-      this.effects.setReducedEffects(st.graphics === 'low');
-      this.towerFx.setReducedEffects(st.graphics === 'low');
-      this.units.setReducedEffects(st.graphics === 'low'); // P4-02
-    }
+    if (changed.includes('graphics')) this.applyGraphics(); // P5-30
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
+  }
+
+  /** P5-30: whether the views run Graphics Low (chosen, or Auto has dropped). */
+  private graphicsLow(): boolean {
+    return effectiveGraphicsLow(this.settings.get().graphics, this.autoGfx?.low ?? false);
+  }
+
+  /** P5-30: push the effective graphics level into every view (idempotent, live). */
+  private applyGraphics(): void {
+    const low = this.graphicsLow();
+    this.effects?.setReducedEffects(low);
+    this.towerFx?.setReducedEffects(low);
+    this.units.setReducedEffects(low);
+    this.projectiles.setReducedEffects(low);
   }
 
   private installPauses(): void {

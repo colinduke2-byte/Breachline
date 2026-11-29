@@ -12,14 +12,18 @@
  * new type). Modifier tells (P2-22): camo = 50% alpha + dashed ring, regen = pulsing pip, flying =
  * larger + thrusters + shadow and drawn above ground units, fortified = tint; boss damage stages
  * and status overlays come from `UnitOverlays`, boss explosions from `BossExplosions`.
+ *
+ * P5-30 Graphics Low ("lite"): each unit is ONE sprite. Overlays are off (except a boss's damage
+ * stage) and the tells become a tint (`liteTint`). The pool is presized (`POOLS.units`) and grows
+ * in `POOLS.growChunk` steps, so adding sprites (a full display-list sort each) is rare.
  */
 import type Phaser from 'phaser';
-import { MOD_CAMO, MOD_FLYING, MOD_FORTIFIED } from '@sim/masks';
+import { MOD_CAMO, MOD_FLYING } from '@sim/masks';
 import type { World } from '@sim/world';
-import { DEPTHS, FEEL } from '../config';
+import { DEPTHS, FEEL, POOLS } from '../config';
 import { BossExplosions } from './BossExplosions';
-import { UnitOverlays, overlayMask } from './UnitOverlays';
-import { STATUS_BIT, VIEWS } from './viewsConfig';
+import { UnitOverlays, fullTint, liteTint, overlayMask } from './UnitOverlays';
+import { VIEWS } from './viewsConfig';
 
 const HALF_PI = Math.PI / 2;
 const CAMO_ALPHA = VIEWS.overlay.camoAlpha;
@@ -31,7 +35,10 @@ export class UnitViews {
   private spriteId = new Float64Array(64).fill(-1);
   private spriteAngle = new Float64Array(64);
   private spriteMods = new Int32Array(64).fill(-1);
-  private spriteSlow = new Int8Array(64);
+  /** Tint last applied per slot (-1 = cleared, -2 = unknown). */
+  private spriteTint = new Int32Array(64).fill(-2);
+  /** P5-30 Graphics Low: one sprite per unit, tells as tints. */
+  private lite = false;
   private visible = 0;
   /** Per unit type: texture key and display size. */
   private keys: string[] = [];
@@ -43,6 +50,7 @@ export class UnitViews {
   constructor(private readonly scene: Phaser.Scene) {
     this.overlays = new UnitOverlays(scene);
     this.explosions = new BossExplosions(scene);
+    this.ensure(POOLS.units); // P5-30: presized, see the header
   }
 
   /** Resolve textures for a (new) world's unit types. */
@@ -56,13 +64,21 @@ export class UnitViews {
     this.spriteType.fill(-1);
     this.spriteId.fill(-1);
     this.spriteMods.fill(-1);
+    this.spriteTint.fill(-2);
     this.overlays.setWorld(world);
     this.explosions.setWorld(world);
   }
 
-  /** P4-02 Graphics Low: forwarded to the overlays (no drop shadows, no regen pulse). */
+  /** P5-30 Graphics Low: single-sprite units (overlays off, tells as tints). Live switch. */
   setReducedEffects(on: boolean): void {
+    this.lite = on;
     this.overlays.setReducedEffects(on);
+    this.spriteTint.fill(-2); // re-tint every slot on the next draw
+  }
+
+  /** Number of visible overlay sprites (perf harness / tests). */
+  get overlaysDrawn(): number {
+    return this.overlays.visibleCount;
   }
 
   /** Number of unit sprites drawn last frame (debug overlay). */
@@ -82,7 +98,6 @@ export class UnitViews {
       const type = u.type[i] as number;
       const mods = u.mods[i] as number;
       const status = sm[i] ?? 0;
-      const slow = status & STATUS_BIT.slow ? 1 : 0;
       const x = u.x[i] as number;
       const y = u.y[i] as number;
       const px = u.prevX[i] as number;
@@ -96,19 +111,20 @@ export class UnitViews {
         s.setTexture(this.keys[type] ?? '__MISSING');
         this.spriteMods[i] = -1; // force a size refresh
       }
-      if (this.spriteMods[i] !== mods || this.spriteSlow[i] !== slow) {
+      if (this.spriteMods[i] !== mods) {
         this.spriteMods[i] = mods;
-        this.spriteSlow[i] = slow;
         const size = (this.sizes[type] ?? 32) * (mods & MOD_FLYING ? FLYING_SCALE : 1);
         s.setDisplaySize(size, size);
         s.setAlpha(mods & MOD_CAMO ? CAMO_ALPHA : 1);
-        if (mods & MOD_FORTIFIED) {
-          s.setTint(slow ? VIEWS.overlay.slowFortifiedTint : VIEWS.overlay.fortifiedTint);
-        } else if (slow) s.setTint(VIEWS.overlay.slowTint);
-        else s.clearTint();
         // G4 F4: setDepth always queues a full sort of the display list; only call it on change.
         const depth = mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units;
         if (s.depth !== depth) s.setDepth(depth);
+      }
+      const tint = this.lite ? liteTint(mods, status) : fullTint(mods, status);
+      if (this.spriteTint[i] !== tint) {
+        this.spriteTint[i] = tint;
+        if (tint < 0) s.clearTint();
+        else s.setTint(tint);
       }
       const dx = x - px;
       const dy = y - py;
@@ -158,16 +174,19 @@ export class UnitViews {
 
   private ensure(n: number): void {
     if (n <= this.sprites.length) return;
-    if (n > this.spriteType.length) {
+    const target = Math.max(n, this.sprites.length + POOLS.growChunk);
+    if (target > this.spriteType.length) {
       let cap = this.spriteType.length;
-      while (cap < n) cap *= 2;
+      while (cap < target) cap *= 2;
       this.spriteType = growI32(this.spriteType, cap, -1);
       this.spriteMods = growI32(this.spriteMods, cap, -1);
-      this.spriteSlow = growI8(this.spriteSlow, cap);
+      this.spriteTint = growI32(this.spriteTint, cap, -2);
       this.spriteId = growF64(this.spriteId, cap, -1);
       this.spriteAngle = growF64(this.spriteAngle, cap, 0);
     }
-    while (this.sprites.length < n) {
+    // P5-30: grow in chunks (each add queues a depth sort of the whole display list).
+    const want = Math.max(n, this.sprites.length + POOLS.growChunk);
+    while (this.sprites.length < want) {
       const s = this.scene.add.image(-100, -100, '__MISSING');
       s.setDepth(DEPTHS.units).setVisible(false);
       this.sprites.push(s);
@@ -177,12 +196,6 @@ export class UnitViews {
 
 function growI32(a: Int32Array, cap: number, fill: number): Int32Array<ArrayBuffer> {
   const b = new Int32Array(cap).fill(fill);
-  b.set(a);
-  return b;
-}
-
-function growI8(a: Int8Array, cap: number): Int8Array<ArrayBuffer> {
-  const b = new Int8Array(cap);
   b.set(a);
   return b;
 }

@@ -73,17 +73,29 @@ other apps first. Charge above 50 % or plug in: Low Power Mode and a worn batter
      the number to compare with the desktop table in `docs/CHANGELOG-agents.md`.
    - `sim` and `update`: the simulation and the whole scene update inside `cpu`.
    - the unit and projectile counts on the last line.
-4. **Try Graphics Low.** The pause button (it opens Settings) -> Graphics: Low, resume, and read
-   the overlay again at the same moment of the round. Low turns off glows, particles, drop shadows
-   and the regen pulse.
+4. **Try Graphics Low, then Auto.** The pause button (it opens Settings) -> Graphics: Low,
+   resume, and read the overlay again at the same moment of the round. Since P5-30, Low draws
+   every unit as one sprite (status and modifier tells become a tint: icy = frozen, yellow =
+   stunned, orange = burning, purple = vulnerable, green = regen; camo stays see-through and
+   flyers stay larger), caps the drawn projectiles at 96, and keeps the P4-02 cuts (fewer
+   particles and glows, no shake). Then pick **Auto** (the default since P5-30): it starts on
+   High and, during a round, switches to Low with a "Graphics: Auto switched to Low" toast when
+   the slowest 5% of frames over 3 s are slower than about 30 fps. It goes back to High after
+   9 s at about 50 fps or better, at most once per page load. Note whether and when the toast
+   appeared.
 5. **Record** in the table below (one row per graphics setting) and tell the orchestrator. If
-   High misses 16.7 ms per frame while Low makes it, the follow-up is to default this device tier
-   to Low instead of only showing the "Graphics: Low" toast.
+   High misses 16.7 ms per frame and Low makes it, Auto is doing its job; if Auto switches on a
+   phone that felt smooth (or never switches on one that stutters), give the frame ms you saw so
+   the thresholds in `AUTO_GRAPHICS` (src/game/config.ts) can be tuned.
+
+Desktop harness (P5-30): `PW_CHANNEL=chrome PW_PORT=5430 PERF_THROTTLE=4 PERF_ONLY=hard3xAB,hard3xAuto npx playwright test -c tests/perf/playwright.perf.config.ts`.
+`hard3xAB` switches High and Low every 6 s on the same swarm (12 slices; `PERF_AB=slices,ms`), so the Low/High ratio is not skewed by other load on the machine; `hard3xAuto` checks that Auto drops to Low. The results are in docs/CHANGELOG-agents.md (P5-30).
 
 | date | device / iOS | link | map, round, speed | graphics | units | frame ms | cpu ms avg / max | sim ms |
 |---|---|---|---|---|---|---|---|---|
 | | iPhone 13 / | | | High | | | | |
 | | iPhone 13 / | | | Low | | | | |
+| | iPhone 13 / | | | Auto (toast? when?) | | | | |
 
 ### Safari Web Inspector (Mac), for a frame-by-frame view
 1. iPhone: Settings -> Apps -> Safari -> Advanced -> turn on **Web Inspector**.
