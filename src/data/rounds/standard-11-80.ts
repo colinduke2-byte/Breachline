@@ -569,7 +569,7 @@ export const standardRounds11to80: RoundDefInput[] = [
       { unit: 'prism', count: 6, spacing: 0.35, delay: 18 },
       { unit: 'hybrid', count: 14, spacing: 0.25, delay: 28 },
       { unit: 'aegis', count: 4, spacing: 1.5, delay: 34 },
-      { unit: 'swarmer', count: 20, spacing: 0.12, delay: 40 },
+      { unit: 'swarmer', count: 20, spacing: 0.12, delay: 44 },
     ],
   },
   {

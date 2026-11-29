@@ -117,7 +117,10 @@ const GOLDEN = {
   // G4-fix-balance-2: b27995dc → 84865b76, content hash only: the Hard difficulty gained
   // `lateScaling`. With that field removed from src/data/difficulties.ts the hash is exactly
   // 'b27995dc' (this run is Medium, rounds 1–5). Every number is unchanged.
-  hash: '84865b76',
+  // P5-60: 84865b76 → e93a827e, content hash only: `rules.roundgen` gained the freeplay
+  // `specialUnits` / `specialShare` and Hard's `lateScaling` numbers changed (this run is Medium,
+  // no freeplay). Cash, lives, pops, leaks and ticks are unchanged.
+  hash: 'e93a827e',
   cash: 468,
   lives: 136,
   pops: 153,

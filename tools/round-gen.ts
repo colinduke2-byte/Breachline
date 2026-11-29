@@ -422,7 +422,7 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('hybrid', 14, 0.25, 28),
     h('racer', 24, 0.8, 8, FLY, 'air'),
     h('aegis', 4, 1.5, 34),
-    h('swarmer', 20, 0.12, 40),
+    h('swarmer', 20, 0.12, 44),
   ],
   // r56 signature: flying Hybrid/Prism wave across both lanes.
   56: [
