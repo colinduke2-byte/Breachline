@@ -124,7 +124,8 @@ export interface TowerSelf {
   readonly x: number;
   readonly y: number;
   readonly targeting: TargetingMode;
-  readonly tiers: readonly [number, number];
+  /** P6-00: owned tier per upgrade path, length 2 or 3 (was a pair). */
+  readonly tiers: readonly number[];
   /** Effective loadout for the tower's tiers (frozen). `range`, `camoDetection`, `targets`. */
   readonly loadout: TowerLoadout;
   /** Combined generic buffs currently applying (src/sim/buffs.ts). Neutral when unbuffed. */

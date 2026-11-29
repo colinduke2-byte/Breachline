@@ -2,7 +2,7 @@
  * Compiles validated `GameContent` for one match (map + difficulty) into index-based tables the
  * hot paths can use without string lookups. Runs once at `createWorld`; allocation is fine here.
  */
-import { deepFreeze, resolveAllLoadouts } from '@data/patch';
+import { deepFreeze, pathShape, resolveAllLoadouts, tierBase } from '@data/patch'; // P6-00
 import { computeRbe } from '@data/rbe';
 import type {
   DifficultyDef,
@@ -36,10 +36,16 @@ export interface CompiledUnit {
 export interface CompiledTower {
   readonly def: TowerDef;
   /**
-   * Indexed by `tierIndex([a, b])`; null for illegal combos. DEEP-FROZEN: every tower of this
-   * type and tier shares the same object, so nothing may mutate it (a write throws).
+   * Indexed by `tierIndex(tiers, tierBase)`; null for illegal combos. DEEP-FROZEN: every tower of
+   * this type and tier shares the same object, so nothing may mutate it (a write throws).
    */
   readonly loadouts: readonly (TowerLoadout | null)[];
+  // P6-00 begin
+  /** Tier count per upgrade path (`[4, 4]`, `[5, 5, 5]`, ...); its length is the path count. */
+  readonly shape: readonly number[];
+  /** Radix of `tierIndex` for this tower (`tierBase(shape)`: 5 for 2×4, 6 with any 5-tier path). */
+  readonly tierBase: number;
+  // P6-00 end
 }
 
 /**
@@ -213,7 +219,13 @@ export function compileContent(
   }));
 
   const towers = new Map(
-    content.towers.map((t) => [t.id, { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)) }]),
+    content.towers.map((t): [string, CompiledTower] => {
+      const shape = Object.freeze(pathShape(t)); // P6-00
+      return [
+        t.id,
+        { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)), shape, tierBase: tierBase(shape) },
+      ];
+    }),
   );
   // P2-01
   const variants = compileVariants(

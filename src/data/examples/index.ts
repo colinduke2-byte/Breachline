@@ -36,6 +36,8 @@ import { exampleChallenges } from './challenges';
 import { exampleDamageHero, exampleHeroes, exampleSupportHero } from './hero-patterns';
 import { exampleResearch } from './research-patterns';
 import { exampleSupportDrops } from './support-drops';
+// P6-00
+import { exampleTriPathTower } from './tri-path-tower';
 
 export {
   exampleMap,
@@ -72,6 +74,8 @@ export {
   exampleResearch,
   exampleSupportDrops,
   exampleSupportHero,
+  // P6-00
+  exampleTriPathTower,
 };
 
 export const exampleContent: GameContentInput = {
@@ -144,3 +148,14 @@ export const exampleContentP3: GameContentInput = {
   challenges: exampleChallenges,
 };
 // end P3-02
+
+// P6-00
+/**
+ * `exampleContent` plus the 3 paths × 5 tiers reference tower (upgrade paths v2). Separate so the
+ * golden replay's content hash is unchanged. Validated in tests/sim/p6-00-paths.test.ts.
+ */
+export const exampleContentP6: GameContentInput = {
+  ...exampleContent,
+  towers: [...(exampleContent.towers ?? []), exampleTriPathTower],
+};
+// end P6-00

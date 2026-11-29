@@ -4,7 +4,7 @@
  * Shape errors come from zod; meaning errors come from here:
  * - unique ids per collection
  * - unit children exist and the child graph has no cycles
- * - towers: exactly 2 paths × 4 tiers; every legal tier combination resolves (stat paths exist,
+ * - towers: 2 or 3 paths × 4 or 5 tiers (P6-00); every legal tier combination resolves (stat paths exist,
  *   types match, no cross-path set or structural conflicts) and the WHOLE resolved loadout
  *   re-parses against `TowerLoadoutSchema` with no unknown fields; `optional` patch entries are
  *   used by their patch and apply somewhere; per combination: unique behavior/ability ids,
@@ -26,13 +26,18 @@ import {
   applyPatches,
   hasStatPath,
   isLegalTiers,
+  pathShape,
   resolveLoadoutRaw,
+  tierCombos,
   type PatchTrace,
 } from './patch';
 import { RbeError, computeRbe } from './rbe';
 import {
   GameContentSchema,
+  MAX_PATHS,
   MAX_TIER,
+  MIN_PATHS,
+  MIN_PATH_TIERS,
   TowerLoadoutSchema,
   type AbilityDef,
   type Effect,
@@ -180,12 +185,20 @@ function pushDistinct(errors: string[], seen: Set<string>, key: string, msg: str
 
 function checkTower(errors: string[], t: TowerDef): void {
   const where = `towers.${t.id}`;
-  if (t.paths.length !== 2) errors.push(`${where}: must have exactly 2 upgrade paths`);
+  // P6-00: 2–3 paths of 4–5 tiers (zod enforces it too; this keeps the message readable)
+  if (t.paths.length < MIN_PATHS || t.paths.length > MAX_PATHS)
+    errors.push(`${where}: must have ${MIN_PATHS}–${MAX_PATHS} upgrade paths`);
   t.paths.forEach((p, i) => {
-    if (p.tiers.length !== MAX_TIER) errors.push(`${where}.paths.${i}: must have exactly 4 tiers`);
+    if (p.tiers.length < MIN_PATH_TIERS || p.tiers.length > MAX_TIER)
+      errors.push(`${where}.paths.${i}: must have ${MIN_PATH_TIERS}–${MAX_TIER} tiers`);
     p.tiers.forEach((u, ti) =>
       checkOptionalDeclared(errors, `${where}.paths.${i}.tiers.${ti}`, u.patch),
     );
+    // XP gates may not go down along a path (a later tier never needs less XP)
+    for (let ti = 1; ti < p.tiers.length; ti++) {
+      if ((p.tiers[ti]?.xpRequired ?? 0) < (p.tiers[ti - 1]?.xpRequired ?? 0))
+        errors.push(`${where}.paths.${i}.tiers.${ti}: xpRequired lower than the tier before`);
+    }
   });
   if (t.targetingModes.length > 0 && !t.targetingModes.includes(t.defaultTargeting)) {
     errors.push(`${where}: defaultTargeting "${t.defaultTargeting}" not in targetingModes`);
@@ -195,20 +208,19 @@ function checkTower(errors: string[], t: TowerDef): void {
   const seen = new Set<string>();
   const trace: PatchTrace = new Map();
   let resolvedAll = true;
-  for (let a = 0; a <= MAX_TIER; a++) {
-    for (let b = 0; b <= MAX_TIER; b++) {
-      if (!isLegalTiers([a, b])) continue;
-      const at = a === 0 && b === 0 ? `${where}.base` : `${where}[${a},${b}]`;
-      try {
-        const l = resolveLoadoutRaw(t, [a, b], trace);
-        const sub: string[] = [];
-        checkLoadout(sub, at, l);
-        for (const e of sub) pushDistinct(errors, seen, e.slice(at.length), e);
-      } catch (e) {
-        if (!(e instanceof PatchError)) throw e;
-        resolvedAll = false;
-        pushDistinct(errors, seen, e.message, `${at}: ${e.message}`);
-      }
+  const shape = pathShape(t); // P6-00
+  for (const tiers of tierCombos(shape)) {
+    if (!isLegalTiers(tiers, shape)) continue;
+    const at = tiers.every((x) => x === 0) ? `${where}.base` : `${where}[${tiers.join(',')}]`;
+    try {
+      const l = resolveLoadoutRaw(t, tiers, trace);
+      const sub: string[] = [];
+      checkLoadout(sub, at, l);
+      for (const e of sub) pushDistinct(errors, seen, e.slice(at.length), e);
+    } catch (e) {
+      if (!(e instanceof PatchError)) throw e;
+      resolvedAll = false;
+      pushDistinct(errors, seen, e.message, `${at}: ${e.message}`);
     }
   }
   if (resolvedAll) {
