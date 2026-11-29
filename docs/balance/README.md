@@ -93,6 +93,53 @@ Across both loadouts:
 - Drone-heavy matches are the slowest to simulate (about 5.9 s CPU for a Hard match with under 500
   live units, against 2.9 s for the generalist), which may help the perf pass.
 
+## Wave 5 integration (2026-11-29, P5-60, content hash `896725fe` in [p5-final.md](p5-final.md))
+
+This is the full matrix: 7 maps × 3 difficulties × both loadouts × 12 bots × 4 seeds = 2,016 matches.
+Breach is in [p5-final-breach.md](p5-final-breach.md). The G4 M1 note on stale hashes no longer
+applies: both files carry the shipped hash. A new **Match length** table gives median round time at
+1× (build phases excluded): Easy 21–32 min, Medium 39–56 min, Hard 61–82 min.
+
+- **New units in the rounds** (`tools/round-gen.ts`, shared by every difficulty): Aegis from r30,
+  Phantom r34 (hand-placed debut), Mender r39, Burrower r42 (after Easy's final round), and Hive
+  Queen bosses at r50, r70 (beside two Dreadnoughts) and r76 (a fortified pair, Hard only). Light,
+  heavy units such as the Mender use error diffusion in place of `max(1, ...)` rounding, and the
+  RBE a debut's `introMin` adds is taken off the other groups. Freeplay gets the four mechanic
+  units through a new `roundgen.specialUnits` group (12% of each round).
+- **Bots**: `furnace` (Inferno + Gravity + Radar + Sniper, Juno) and `spotter` (the generalist's
+  build with Radar + Gravity in place of Arc/Cryo, Juno). Radar and Juno use the planner's new
+  **support placement**: spots are scored by the share of attack-tower value in range plus half
+  the lane score. Every new tower and Juno appear in winning Hard runs on every map: Gravity and
+  Radar in 38/144 `default` wins, Inferno in 10 (on 5 maps). Each stays below 1%, 1% and 47% of a
+  run's damage, so there is no dominance flag.
+- **Late curve (Colin's note)**: Hard `lateScaling` now runs r64 +1.5% HP / +0.9% speed per round
+  (was r72 +4% / +2%). The boss checks are graded: r76 has 2 fortified Queens, and r78 has 4
+  Dreadnoughts bunched together, the Titan's cascade without its shell. A diagnostic run showed
+  that r80 deaths come from that cascade leaking, not from the shell. Hard runs that reach r80
+  lose, per run, 4.6 lives in r64–79 and 0.5 at r80 (`none`), and 2.5 and 5.7 (`default`). Titan
+  deaths across all Hard runs: 1 (`none`) and 9 (`default`) of 336 each. The pressure
+  moved into the r70s, and r72 (hand-authored, trimmed 15% for the earlier ramp) is now the most
+  common late death round: 22–24 per loadout, mostly laser-boss (no camo answer) and bulwark. The
+  `none` generalist on Hard: Dustfall 4/4 at 54% lives (was 68%), Verdant 4/4 at 71% (was 77%), so
+  Hard is a little harder for it. Bots never bank cash, so the late cash glut is not visible
+  here: worth at r76 is about $100k for every winner on every map.
+- **Map tiers** (Hard `none` generalist, wins and mean lives): Dustfall 4/4 54%, Tidewater Docks
+  (beginner) 4/4 76%, Verdant 4/4 71%, Orbit Nine (advanced) 2/4 29%, Cinder Rift (intermediate)
+  2/4 16%, Crystal Caverns (advanced) 1/4 15%, Rimeholm 0/4. Tidewater, Orbit Nine and Crystal
+  sit at their tier. **Cinder Rift plays like an advanced map.** Cutting its Hard
+  `roundPressure` to 0.78 made it worse (fewer units means less cash: the generalist died at r40),
+  so 0.85 stays. Either re-tier it to advanced or change its lanes (the P5-20 owner). Its leaks
+  come in r20–27.
+- **Targets missed**: Rimeholm (by design, as before). Crystal Caverns Hard `none` (generalist 1/4,
+  the advanced-map pattern). Hard `default` "no win with one type > 80%" on 5 maps: drone-air wins
+  with Drone Bay at 81% in 7 runs. This came with P5-15's Drone Bay rework (its card noted 70–80%),
+  not with the rounds. Next lever: drone-air's `ordnance` preset, or a small trim of a Drone path.
+- **Breach** (1 life, `noLifeGain`, default loadout, 4 seeds): Dustfall generalist 1/4 and
+  bulwark 1/4, Tidewater generalist 1/4 and bulwark 1/4. The target (best bot ≥ 1/4 on a beginner
+  map) is met without tuning. Most deaths come at r13–r32 on the first leak.
+- **Tooling**: the balance bundle is per worktree (`.cache/`). `--merge` combines chunk JSONs.
+  `MatchResult.simSeconds` and the Match length table are new.
+
 ## Verdant lane edit (2026-11-28, G4-fix-verdant, content hash `11490303` in [g4-after-3.md](g4-after-3.md))
 
 Verdant Hollow's ground lane lost its final hook (tail `[1000,140],[1000,520],[880,520],[880,380],[1280,380]`
