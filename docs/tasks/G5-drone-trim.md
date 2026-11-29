@@ -1,0 +1,6 @@
+# G5-drone-trim: no one-type wins (drone-air)
+- **Tier:** sonnet-builder · **Owns:** `src/data/towers/drone.ts` (numbers only), `tools/balance/bots/*` (the drone-air bot's research preset only, if you choose that lever), `tests/sim/p5-15-*`, `tests/sim/p2-20-*`, `docs/balance/g5-drone-trim.md`
+- **Context (docs/balance/p5-final.md):** after the P5-15 rework, drone-air wins Hard `default` on 5 maps with Drone Bay at 81% of damage (7 runs). The target is **no one-type wins**: drone-air may reach r80 or win rarely, but a winning run must not be over 60–70% Drone. Keep Colin's ask that Drone Bay is a good, useful placement: the generalist's Drone share and win rate must not drop meaningfully.
+- **Lever:** a small path trim (~3–5%, e.g. Spectre speed or Gunship interval or Hive numbers), or drone-air's research preset. Try one lever at a time.
+- **Measure:** `npm run balance -- --map dustfall-mine,tidewater-docks,verdant-hollow --difficulty hard --bots drone-air,generalist,spotter --seeds 2 --loadout default`. The bundle cache is per worktree in `.cache/`. Write a before/after table to docs/balance/g5-drone-trim.md.
+`npm run check` green. Changelog. Commit on `g5/drone`. Never commit node_modules.
