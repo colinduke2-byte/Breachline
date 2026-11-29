@@ -121,11 +121,6 @@ export const TUTORIAL_UI = {
     heroRowH: 96,
     startY: 772,
     startH: 72,
-    /** Selected-tower panel: targeting button y, upgrade cards top (with targeting). */
-    targetY: 290,
-    targetH: 48,
-    upgradeTop: 346,
-    upgradeBottom: 708,
   },
 } as const;
 

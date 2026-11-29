@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
+import { shotDir } from './shotDir';
 
 /**
  * P2-23 menu flow: Menu -> Map select -> Medium Dustfall -> game loads, back navigation, Quit to
@@ -81,7 +82,7 @@ test('menu -> map select -> Medium Dustfall -> game; back; quit to menu; sandbox
     >;
     const t = reviewed[info.project.name];
     return t
-      ? `docs/screens/p2-23-${t}-${name}.png`
+      ? shotDir(`docs/screens/p2-23-${t}-${name}.png`)
       : info.outputPath(`${info.project.name}-${name}.png`);
   };
 

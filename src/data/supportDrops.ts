@@ -60,7 +60,7 @@ export const supportDrops = defineSupportDrops([
     iconKey: 'drop-cash-crate',
     effects: [{ effect: 'grantCash', amount: 500 }],
   },
-  // P5-65 (BTD5 "special agents" style). Costs stay at or above 45 so a typical Medium win (about
+  // P5-65. Costs stay at or above 45 so a typical Medium win (about
   // 135 shards) still buys at most two of the cheapest drop.
   {
     id: 'turret-pod',

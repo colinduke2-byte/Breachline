@@ -15,6 +15,7 @@ import {
   allowedModifiers,
   chooseLane,
   clampRound,
+  laneChipLayout,
   normalizeSpawn,
   toggleModifier,
   type SpawnRequest,
@@ -97,12 +98,14 @@ export class SandboxPanel {
     );
     if (!this.open) return;
 
+    // G5 F6: a map with 3+ lanes wraps its chips onto a second row, so the panel grows by one row
+    const ph = p.h + (info.lanes.length > 2 ? 48 + gap : 0);
     const g = s.add.graphics();
-    roundedBox(g, p.x, p.y, p.w, p.h, C.panelFill, 20, C.yellow);
+    roundedBox(g, p.x, p.y, p.w, ph, C.panelFill, 20, C.yellow);
     this.root.add(g);
     // swallow clicks on the panel body
     this.root.add(
-      s.add.rectangle(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, 0xffffff, 0.001).setInteractive(),
+      s.add.rectangle(p.x + p.w / 2, p.y + ph / 2, p.w, ph, 0xffffff, 0.001).setInteractive(),
     );
 
     const x = p.x + pad;
@@ -175,15 +178,16 @@ export class SandboxPanel {
     // Lane chips
     head('Lane');
     const lanes = allowedLanes(unit, info.lanes);
-    const cw = (w - gap * (lanes.length - 1)) / Math.max(1, lanes.length);
+    const chips = laneChipLayout(lanes.length, w, gap); // G5 F6: wraps, never overlaps
     lanes.forEach((li, i) => {
       const on = this.req.lane === li;
+      const cr = chips.rects[i] ?? { x: 0, y: 0, w, h: 48 };
       this.root.add(
         makeButton(s, {
-          x: x + i * (cw + gap),
-          y,
-          w: cw,
-          h: 48,
+          x: x + cr.x,
+          y: y + cr.y,
+          w: cr.w,
+          h: cr.h,
           label: info.lanes[li]?.id ?? String(li),
           fontSize: FS_BODY - 2,
           fill: on ? C.cyan : C.panelDeep,
@@ -196,7 +200,7 @@ export class SandboxPanel {
         }),
       );
     });
-    y += 48 + gap;
+    y += chips.total + gap;
 
     this.root.add(
       makeButton(s, {

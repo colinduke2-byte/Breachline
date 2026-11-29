@@ -1,5 +1,5 @@
 /**
- * REFERENCE EXAMPLE (P6-00): a fake tower with 3 paths × 5 tiers (upgrade paths v2, BTD6-style).
+ * REFERENCE EXAMPLE (P6-00): a fake tower with 3 paths × 5 tiers (upgrade paths v2).
  * Copy this shape for Wave 6 content (P6-1x): add path C as the THIRD entry of `paths` and a
  * fifth tier to paths A and B. Numbers are placeholders.
  *

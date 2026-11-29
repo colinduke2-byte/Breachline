@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { RESEARCH_UI as U } from '../../src/game/ui/research/config';
+import { shotDir } from './shotDir';
 
 /**
  * P3-21 research scene: Menu -> Research -> buy nodes with real clicks/taps -> reset with confirm
@@ -85,7 +86,7 @@ test('research scene: tabs, pan, buy, respec with confirm, back', async ({ page 
   const tag = info.project.name === 'pixel-7-landscape' ? 'pixel7' : 'desktop';
   const shot = async (name: string): Promise<void> => {
     if (process.env.PW_SCREENSHOTS)
-      await page.screenshot({ path: `docs/screens/p3-21-${tag}-${name}.png` });
+      await page.screenshot({ path: shotDir(`docs/screens/p3-21-${tag}-${name}.png`) });
   };
 
   await page.goto('/');

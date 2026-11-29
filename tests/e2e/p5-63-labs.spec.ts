@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LABS_UI as U } from '../../src/game/ui/labs/config';
+import { shotDir } from './shotDir';
 
 /**
  * P5-63 Tower Labs: open the Labs scene (no Menu button yet, see docs/requests.md), give Shards,
@@ -68,7 +69,7 @@ test('buy Lab levels, then the buff shows on a tower in a Standard match only', 
   expect(await page.evaluate(`${scene}.host.profile.shards`)).toBe(500 - 25 - 45);
   expect(U.detail.x).toBeGreaterThan(0);
   if (process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium') {
-    await page.screenshot({ path: 'docs/screens/p5-63-labs.png' });
+    await page.screenshot({ path: shotDir('docs/screens/p5-63-labs.png') });
   }
 
   // persisted: wait for the write, then a Standard match (fresh document)

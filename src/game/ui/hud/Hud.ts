@@ -29,9 +29,11 @@ import {
   pathCardContent,
   pathCardRects,
   pathLockText,
+  pathNameLines,
   pipLayout,
   slotPipCount,
 } from './upgradePanel3';
+import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
 import {
   TONE_COLORS,
   bannerExpanded,
@@ -73,7 +75,7 @@ import {
 } from './abilityBar';
 import { HoldRepeater } from './holdRepeat';
 import { SellGuard } from './sellConfirm';
-import { shopHotkeys, shopPageLayout, shopPageOf } from './shopLayout';
+import { shopCardMetrics, shopHotkeys, shopPageLayout, shopPageOf } from './shopLayout';
 import { SpeedMemory, nextSpeed, type SpeedChoice } from './speedMemory';
 import {
   makeBadge,
@@ -115,6 +117,7 @@ const BOTTOM_Y = 770;
 const CARD_W = 93;
 const CARD_H = 180;
 const CARD_GAP = 8;
+const PANEL_GEO = { midY: MID_Y, midBottom: MID_BOTTOM, pad: 12, innerW: 296, cardGap: CARD_GAP };
 const HERO_ROW_H = 96; // F5: the hero card is a full-width row above the 3-column grid
 const CARD_WIDE_MIN = 150;
 const CONFIRM_SIZE = 56;
@@ -563,27 +566,28 @@ export class Hud {
         g.strokeRoundedRect(1.5, 1.5, cw - 3, ch - 3, 13);
       }
       const wide = hero && cw > CARD_WIDE_MIN;
-      const icon = makeIcon(s, item.iconKey, hero ? 60 : 52, item.locked || !item.affordable);
-      icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : hero ? 58 : 46);
+      const m = shopCardMetrics(ch, hero); // G5 F6: content scales with the card height
+      const icon = makeIcon(s, item.iconKey, m.iconSize, item.locked || !item.affordable);
+      icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : m.iconY);
       card.add(icon);
       // Hero: full-width row, icon left, name (wrapped, never clipped) and cost on the right.
       if (hero) card.add(this.heroTag(wide ? 50 : cw / 2, 4));
       const nameX = wide ? 100 + (cw - 100) / 2 : cw / 2;
       const nameW = wide ? cw - 100 - 8 : cw - 6;
       const name = s.add
-        .text(nameX, wide ? 6 : hero ? 90 : 78, item.name, {
-          ...textStyle(FS_BODY, T.white),
+        .text(nameX, wide ? 6 : m.nameY, item.name, {
+          ...textStyle(wide ? FS_BODY : m.nameFont, T.white),
           align: 'center',
           wordWrap: { width: nameW },
         })
         .setOrigin(0.5, 0)
-        .setMaxLines(2);
+        .setMaxLines(wide ? 2 : m.nameLines);
       card.add(name);
       if (item.locked) {
         card.add(this.padlock(cw - 20, 20));
         card.add(
           s.add
-            .text(nameX, ch - 18, item.lockLabel ?? 'Locked', textStyle(FS_BODY, T.orange))
+            .text(nameX, m.costY, item.lockLabel ?? 'Locked', textStyle(m.costFont, T.orange))
             .setOrigin(0.5),
         );
       } else {
@@ -591,9 +595,9 @@ export class Hud {
           s.add
             .text(
               nameX,
-              ch - 18,
+              m.costY,
               formatCash(item.cost),
-              textStyle(FS_BODY, item.affordable ? T.yellow : T.red),
+              textStyle(m.costFont, item.affordable ? T.yellow : T.red),
             )
             .setOrigin(0.5),
         );
@@ -762,14 +766,15 @@ export class Hud {
         .setOrigin(1, 0.5),
     );
 
-    let uy = ry + 40;
-    uy = this.renderTowerXp(sel, uy); // P5-56
-    if (sel.hasTargeting && sel.targetingModes.length > 0) {
+    // G5 F1: row positions come from the shared pure layout (the tutorial rings use it too)
+    const L = towerPanelRects(towerPanelFlags(sel), PANEL_GEO);
+    this.renderTowerXp(sel, ry + 40); // P5-56
+    if (L.target && sel.hasTargeting && sel.targetingModes.length > 0) {
       const next = nextTargetingMode(sel.targetingModes, sel.targeting);
       c.add(
         makeButton(s, {
           x: PAD,
-          y: uy,
+          y: L.target.y,
           w: INNER_W,
           h: 48,
           label: `Target: ${TARGET_LABEL[sel.targeting]}  ▸`,
@@ -778,14 +783,13 @@ export class Hud {
           onClick: () => this.port.setTargeting(sel.towerId, next),
         }),
       );
-      uy += 56;
     }
     // P2-02 (G1 F6): economy towers with pickups or a vault
-    if (sel.canCollect) {
+    if (sel.canCollect && L.collectY !== null) {
       c.add(
         makeButton(s, {
           x: PAD,
-          y: uy - 4,
+          y: L.collectY,
           h: 48,
           w: Math.floor((INNER_W - 8) / 2),
           label: `Collect ${formatCash(sel.collectable)}`,
@@ -798,7 +802,7 @@ export class Hud {
       c.add(
         makeButton(s, {
           x: PAD + Math.ceil((INNER_W + 8) / 2),
-          y: uy - 4,
+          y: L.collectY,
           h: 48,
           w: Math.floor((INNER_W - 8) / 2),
           label: 'Collect all',
@@ -809,12 +813,11 @@ export class Hud {
           onClick: () => this.port.collectAll(),
         }),
       );
-      uy += 52;
     }
 
     // The next-upgrade cards are stacked, each full width (readable at 22 px).
-    const sellY = MID_BOTTOM - 48;
-    this.renderUpgradePanel(c, sel, uy, sellY - 6);
+    const sellY = L.sellY;
+    this.renderUpgradePanel(c, sel, L.cardsTop, L.cardsBottom);
 
     c.add(
       makeButton(s, {
@@ -1180,7 +1183,7 @@ export class Hud {
       ...textStyle(FS_BODY, T.white),
       wordWrap: { width: inner },
     });
-    name.setMaxLines(compact ? 1 : 2); // P6-00
+    name.setMaxLines(pathNameLines(h, compact)); // P6-00 / G5 F6
     c.add(name);
     cy += name.height + 2;
 

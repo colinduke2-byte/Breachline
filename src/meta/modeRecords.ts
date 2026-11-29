@@ -157,26 +157,37 @@ function defaultStorage(): ModeStorage | null {
   }
 }
 
+// G5-F3 begin: in-memory fallback for the default (omitted) storage, as in extras.ts.
+let memoryText: string | null = null;
+
+/** Test hook: forget the in-memory fallback. */
+export function resetModeRecordsMemory(): void {
+  memoryText = null;
+}
+// G5-F3 end
+
 /** Reads the records (empty board when missing or unreadable). */
-export function loadModeRecords(storage: ModeStorage | null = defaultStorage()): ModeRecords {
+export function loadModeRecords(storage?: ModeStorage | null): ModeRecords {
+  const fallback = storage === undefined; // G5-F3
+  const st = fallback ? defaultStorage() : storage;
   try {
-    const text = storage?.getItem(MODE_RECORDS_KEY);
+    const text = st?.getItem(MODE_RECORDS_KEY) ?? (fallback ? memoryText : null); // G5-F3
     return text ? migrateModeRecords(JSON.parse(text)) : emptyModeRecords();
   } catch {
-    return emptyModeRecords();
+    return fallback && memoryText ? migrateModeRecords(JSON.parse(memoryText)) : emptyModeRecords(); // G5-F3
   }
 }
 
 /** Writes the records; false when nothing was persisted (private mode, quota). */
-export function saveModeRecords(
-  rec: Readonly<ModeRecords>,
-  storage: ModeStorage | null = defaultStorage(),
-): boolean {
+export function saveModeRecords(rec: Readonly<ModeRecords>, storage?: ModeStorage | null): boolean {
+  const fallback = storage === undefined; // G5-F3
+  const st = fallback ? defaultStorage() : storage;
   try {
-    if (!storage) return false;
-    storage.setItem(MODE_RECORDS_KEY, JSON.stringify(rec));
+    if (!st) throw new Error('no storage');
+    st.setItem(MODE_RECORDS_KEY, JSON.stringify(rec));
     return true;
   } catch {
+    if (fallback) memoryText = JSON.stringify(rec); // G5-F3: kept for this page load
     return false;
   }
 }
@@ -188,7 +199,7 @@ export function saveModeRecords(
 export function recordModeMatch(
   challengeId: string | undefined,
   result: ModeResult,
-  storage: ModeStorage | null = defaultStorage(),
+  storage?: ModeStorage | null,
 ): { best: ModeBest; improved: boolean } | null {
   const bossRush = challengeId === BOSS_RUSH.challengeId;
   const deflation = challengeId === DEFLATION.challengeId;

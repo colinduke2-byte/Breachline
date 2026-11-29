@@ -1225,7 +1225,7 @@ export class World {
         const t = this.findTower(cmd.towerId);
         if (!t) return reject('towerNotFound');
         if (!t.compiled) return reject('invalidCommand'); // P3-02: heroes level up instead
-        // P6-00: any path of this tower's shape (0..paths-1), BTD6 crosspath rule
+        // P6-00: any path of this tower's shape (0..paths-1), crosspath rule
         if (!Number.isInteger(cmd.path) || cmd.path < 0 || cmd.path >= t.compiled.shape.length)
           return reject('invalidCommand');
         const c = canUpgrade(t.state.tiers, cmd.path, t.compiled.shape);

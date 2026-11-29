@@ -947,7 +947,7 @@ export const UpgradeDefSchema = z.object({
 });
 export type UpgradeDef = z.infer<typeof UpgradeDefSchema>;
 
-// P6-00 begin: upgrade paths v2 (N paths × M tiers, BTD6-style crosspath rule; Colin 2026-11-29).
+// P6-00 begin: upgrade paths v2 (N paths × M tiers, crosspath rule; Colin 2026-11-29).
 /**
  * Structural rule constants (not balance). A tower has 2 or 3 upgrade paths of 4 or 5 tiers
  * each (`src/data/patch.ts` `isLegalTiers`, `src/sim/upgrades.ts` `canUpgrade`):

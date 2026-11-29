@@ -460,8 +460,9 @@ export class MapSelectScene extends Phaser.Scene {
     c.add(
       this.add
         .text(
-          GAME_WIDTH - btn.margin - btn.w / 2,
-          btn.y + btn.h + 14,
+          // G5 F6: beside the title row (left of the next arrow), not over the planet art below
+          GAME_WIDTH - btn.margin - btn.w - 56,
+          btn.y + btn.h / 2,
           `${this.page + 1}/${pages}`,
           textStyle(FS_BODY, T.white),
         )

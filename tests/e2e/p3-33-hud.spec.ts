@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P3-33: hero card, hero panel, Support Drops row and challenge banner on the HUD preview scene
@@ -22,7 +23,7 @@ type Preview = {
 function shotPath(tag: string, projectName: string, outputPath: (n: string) => string): string {
   const project = projectName === 'desktop-chromium' ? 'desktop' : 'pixel7';
   return process.env.PW_SCREENSHOTS
-    ? `docs/screens/p3-33-${tag}-${project}.png`
+    ? shotDir(`docs/screens/p3-33-${tag}-${project}.png`)
     : outputPath(`p3-33-${tag}-${project}.png`);
 }
 

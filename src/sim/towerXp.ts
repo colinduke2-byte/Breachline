@@ -1,5 +1,5 @@
 /**
- * P5-56: live tower XP (BTD5 style: upgrades unlock DURING a match). Pure helpers shared by the
+ * P5-56: live tower XP (upgrades unlock DURING a match). Pure helpers shared by the
  * sim (`World`), the meta layer (`towerXpGain`) and the balance runner, so all three use ONE
  * formula. No Phaser, no DOM, no allocations.
  *

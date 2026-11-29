@@ -12,7 +12,7 @@
  *
  * Calibration targets (pinned by tests/meta/progression.test.ts):
  * - Every PLAN §1.7 unlock (Laser Lance at level 7) within about 10 typical games.
- * - P5-56 live tower XP (BTD5 style): XP earned in a match counts AT ONCE (src/sim/towerXp.ts).
+ * - P5-56 live tower XP: XP earned in a match counts AT ONCE (src/sim/towerXp.ts).
  *   A heavily used tower unlocks T3 during its first match (~round 15–25), even with no storage
  *   (sandboxed frames), and T4 after 2–4 matches; the cap makes T4 take at least 2.
  *   Measured with the balance runner's "Tower XP" section (docs/balance/p5-56-tower-xp.md).

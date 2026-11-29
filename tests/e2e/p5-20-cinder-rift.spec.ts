@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P5-20: a Standard match starts on Cinder Rift, a Pulse Turret goes down through the sim, round 1
@@ -58,7 +59,7 @@ test('starts a Standard match on Cinder Rift and plays round 1', async ({ page }
   await page.screenshot({
     path:
       process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium'
-        ? 'docs/screens/p5-20-cinder-rift-desktop.png'
+        ? shotDir('docs/screens/p5-20-cinder-rift-desktop.png')
         : info.outputPath(`p5-20-cinder-rift-${info.project.name}.png`),
   });
   const units = await page.evaluate(

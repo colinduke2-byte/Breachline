@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P5-23: start a Standard match on Crystal Caverns, place towers in the crystal pockets, start round 1 at 3x and assert no page errors and no rejected commands. `PW_SCREENSHOTS=1` writes
@@ -19,7 +20,7 @@ test('Crystal Caverns: starts a match, towers go in the pockets, rounds run with
   });
   const shot =
     process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium'
-      ? 'docs/screens/p5-23-crystal-caverns-desktop.png'
+      ? shotDir('docs/screens/p5-23-crystal-caverns-desktop.png')
       : info.outputPath(`${info.project.name}-crystal-caverns.png`);
 
   await page.goto('/?map=crystal-caverns&difficulty=medium&mode=standard&touch=0');

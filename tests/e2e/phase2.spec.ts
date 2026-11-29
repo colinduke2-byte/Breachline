@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * G2b F7: Phase 2 towers on the two new maps, in Sandbox. For each map: boot a sandbox match
@@ -106,7 +107,7 @@ for (const plan of PLANS) {
     });
     const shot = (name: string): string =>
       process.env.PW_SCREENSHOTS && info.project.name === 'desktop-chromium'
-        ? `docs/screens/g2b-${plan.tag}-${name}.png`
+        ? shotDir(`docs/screens/g2b-${plan.tag}-${name}.png`)
         : info.outputPath(`${info.project.name}-${plan.tag}-${name}.png`);
 
     await page.goto(`/?map=${plan.map}&difficulty=medium&mode=sandbox&touch=0`);
