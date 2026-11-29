@@ -103,13 +103,40 @@ export interface ShopCardMetrics {
   costFont: number;
 }
 
-/** Full-size card (pre-G5 numbers) at/above `full`, the compact layout at/below `compact`. */
-export const SHOP_CARD_FIT = { full: 150, compact: 100 } as const;
+/** Full-size card (pre-G5 numbers) at/above `full`, the compact layout below it. */
+export const SHOP_CARD_FIT = {
+  full: 150,
+  compact: 100,
+  /** G5-D2 D4: compact name / cost font range (px) and the icon size the font shrinks for. */
+  maxFont: 18,
+  minFont: 14,
+  minIcon: 28,
+  maxIcon: 52,
+  /** Gaps: card top to icon, icon to name, cost box to card bottom. */
+  padTop: 3,
+  iconGap: 1,
+  padBottom: 2,
+} as const;
+
+/**
+ * G5-D2 D4: height (px) of a HUD `textStyle(font)` Text box with `lines` lines (stroke 4,
+ * lineSpacing -6). Matches Phaser's measured box in Chrome for 14-22 px bold system-ui
+ * (one line = ceil(1.2 × font) + 5, each further line adds that minus 6), so a layout that keeps
+ * these boxes apart cannot overlap on screen.
+ */
+export function shopTextBoxH(font: number, lines: number): number {
+  const one = Math.ceil(1.2 * font) + 5;
+  return lines * one - (lines - 1) * 6;
+}
 
 /**
  * Card content that scales with the card: the full layout (icon 52, 2 name lines, 22 px) for tall
- * cards, a compact layout (small icon, 18 px name, tight cost line) when Sandbox's hero rows
- * squeeze the grid. Everything lies inside `[0, h]` and the parts never overlap (unit-tested).
+ * cards (>= `SHOP_CARD_FIT.full`) and hero rows; below that a compact layout built from the text
+ * box model (`shopTextBoxH`): the cost box sits on the card bottom, a two-line name box right above
+ * it, the icon fills what is left. When the icon would drop under `minIcon`, the name and cost
+ * fonts shrink (down to `minFont`) to give it room. Everything lies inside `[0, h]` and the boxes
+ * never overlap (unit-tested in tests/ui/g5-d4-shop-fit.test.ts; Sandbox's three hero rows give
+ * h = 91).
  */
 export function shopCardMetrics(h: number, hero = false): ShopCardMetrics {
   if (h >= SHOP_CARD_FIT.full || hero) {
@@ -123,17 +150,19 @@ export function shopCardMetrics(h: number, hero = false): ShopCardMetrics {
       costFont: 22,
     };
   }
-  const t = Math.min(
-    1,
-    Math.max(0, (h - SHOP_CARD_FIT.compact) / (SHOP_CARD_FIT.full - SHOP_CARD_FIT.compact)),
-  );
-  const iconSize = Math.round(28 + 24 * t);
-  const nameFont = 18;
-  const iconY = 3 + iconSize / 2;
-  const nameY = Math.round(iconY + iconSize / 2 + 1);
-  const costY = h - 10;
-  const costFont = 18;
-  const room = costY - costFont / 2 - nameY;
-  const nameLines = Math.max(1, Math.min(2, Math.floor(room / (nameFont + 2))));
-  return { iconSize, iconY, nameY, nameFont, nameLines, costY, costFont };
+  const F = SHOP_CARD_FIT;
+  // Largest font in [minFont, maxFont] that leaves the icon at least minIcon (else minFont).
+  const iconRoom = (f: number): number =>
+    h - F.padBottom - shopTextBoxH(f, 1) - shopTextBoxH(f, 2) - F.iconGap - F.padTop;
+  let font: number = F.maxFont;
+  while (font > F.minFont && iconRoom(font) < F.minIcon) font--;
+  const costTop = h - F.padBottom - shopTextBoxH(font, 1);
+  const nameY = costTop - shopTextBoxH(font, 2);
+  const icon = iconRoom(font);
+  const iconSize = Math.max(0, Math.min(F.maxIcon, icon));
+  // A capped icon leaves spare room: the name follows the icon, the cost stays on the bottom.
+  const iconY = F.padTop + iconSize / 2;
+  const nameTop = Math.min(nameY, F.padTop + iconSize + F.iconGap);
+  const costY = costTop + shopTextBoxH(font, 1) / 2;
+  return { iconSize, iconY, nameY: nameTop, nameFont: font, nameLines: 2, costY, costFont: font };
 }

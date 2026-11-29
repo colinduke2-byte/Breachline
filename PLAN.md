@@ -453,6 +453,7 @@ breachline/
   - data-only tuning passes driven by the runner reports (many iterations, which is cheap on Sonnet)
   - 5-step tutorial, juice and polish, icons/manifest, README for friends
 - **Fable:** G4 reviews the balance reports (is Hard fair? any dominant tower?), performance numbers, PWA test results, and does a final plan audit
+- **Balance target, one-type wins (Orchestrator decision, G5 D3, 2026-11-29):** "no win where one tower type does more than 80% of the damage" applies to **mixed builds** (generalist, spotter, furnace and the other multi-tower bots). Single-tower bots such as `drone-air` are a Drone build by design: they may reach r80 and **win rarely** on Hard `default` (about 1 in 4 runs per cell or less), and such a win counts as a known issue, not a missed target. A tower that dominates mixed builds is still a finding.
 - ✅ **Done when:** **G4 PASS**, the site is deployed, and friends can install it and play
 
 #### Phase 5: Stretch
