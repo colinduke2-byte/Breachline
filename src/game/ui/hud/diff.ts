@@ -59,8 +59,8 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
     ]),
     bottom: JSON.stringify([vm.phase, vm.speed, vm.autoStart]),
     // G6-fix-ui (G6 F5 hot spot): the bar draws one button per ability GROUP, so only what a
-    // group shows counts. Keyed per tower, 25 T5 towers with abilities rebuilt (and re-baked)
-    // the bar whenever ANY tower's cooldown crossed a step.
+    // group shows counts, and the cooldown sweep is redrawn live (Hud.drawAbilityRings). Keyed
+    // per tower with readiness, 25 T5 towers rebuilt and re-baked the bar many times a second.
     abilities: JSON.stringify(
       groupAbilities(vm.abilities).map((g) => [
         g.abilityId,
@@ -68,8 +68,7 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
         g.iconKey,
         g.needsPoint,
         g.towerId,
-        g.ready,
-        quantize(g.readiness, READINESS_STEPS),
+        g.ready, // the sweep itself (readiness) is a live Graphics: not part of the signature
         g.readyCount,
         g.total,
       ]),

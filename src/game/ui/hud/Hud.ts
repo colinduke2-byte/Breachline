@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
-import { bakeGraphics, bakeTree } from '../bake';
+import { NO_BAKE, bakeGraphics, bakeTree } from '../bake';
 import { MatchEndPanel } from '../matchEnd';
 import type {
   HeroPanelVM,
@@ -79,6 +79,7 @@ import {
 } from './theme';
 import {
   ABILITY_BAR,
+  abilityBarCapacity,
   abilityButtonX,
   abilityHotkey,
   groupAbilities,
@@ -182,6 +183,9 @@ export class Hud {
   private shownCollectAll = -1;
   // G6-fix-ui begin: upgrade detail popover state
   private readonly detailC: Container;
+  /** Live cooldown sweeps of the abilities bar, and the VM version they show. */
+  private ringG: Phaser.GameObjects.Graphics | null = null;
+  private ringVersion = -1;
   /** Open detail: which tower / path, and pinned (tap / click) vs hover (mouse over the card). */
   private detail: { towerId: number; path: PathIndexVM; pinned: boolean } | null = null;
   /** The detail changed in an input callback; redrawn in `update` (never inside the callback). */
@@ -341,6 +345,9 @@ export class Hud {
     if ((vm.collectAllTotal ?? 0) !== this.shownCollectAll) this.renderCollectAll(vm);
     if (this.midForce) this.renderMid(vm);
     this.detailTick(vm); // G6-fix-ui
+    if (vm.version !== this.ringVersion && this.ringG && vm.abilities.length > 0) {
+      this.drawAbilityRings(groupAbilities(vm.abilities).slice(0, abilityBarCapacity()));
+    }
     // Remembered speed: only right after a round starts, press the speed button until it matches.
     // Once matched (or the player takes over) it never fights later speed changes.
     if (vm.phase !== this.lastPhase) {
@@ -1531,24 +1538,30 @@ export class Hud {
     c.removeAll(true);
     const s = this.scene;
     const size = ABILITY_BAR.size;
-    groupAbilities(vm.abilities).forEach((a, i) => {
+    // G6-fix-ui: at most the buttons that fit the play area; static parts baked, the cooldown
+    // sweeps in ONE live Graphics redrawn on VM changes (drawAbilityRings), so a cooldown step no
+    // longer rebuilds + re-bakes the whole bar (G6 F5 hot spot with many T5 abilities).
+    const groups = groupAbilities(vm.abilities).slice(0, abilityBarCapacity());
+    const cy0 = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
+    const base = s.add.graphics();
+    groups.forEach((_, i) => {
       const cx = abilityButtonX(i);
-      const cy = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
-      const g = s.add.graphics();
-      g.fillStyle(C.panelFill, 1);
-      g.fillCircle(cx, cy, size / 2);
-      g.lineStyle(OUTLINE_W, C.ink, 1);
-      g.strokeCircle(cx, cy, size / 2);
-      // cooldown sweep ring (clockwise from 12 o'clock)
-      const r = size / 2 - 5;
-      g.lineStyle(6, C.panelDeep, 1);
-      g.strokeCircle(cx, cy, r);
-      g.lineStyle(6, a.ready ? C.orange : C.cyan, 1);
-      g.beginPath();
-      const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.001, a.readiness));
-      g.arc(cx, cy, r, -Math.PI / 2, end, false);
-      g.strokePath();
-      c.add(g);
+      base.fillStyle(C.panelFill, 1);
+      base.fillCircle(cx, cy0, size / 2);
+      base.lineStyle(OUTLINE_W, C.ink, 1);
+      base.strokeCircle(cx, cy0, size / 2);
+      base.lineStyle(6, C.panelDeep, 1);
+      base.strokeCircle(cx, cy0, size / 2 - 5);
+    });
+    c.add(base);
+    const rings = s.add.graphics();
+    rings.setData(NO_BAKE, true);
+    c.add(rings);
+    this.ringG = rings;
+    this.drawAbilityRings(groups);
+    groups.forEach((a, i) => {
+      const cx = abilityButtonX(i);
+      const cy = cy0;
       const icon = makeIcon(s, a.iconKey, 42, !a.ready);
       icon.setPosition(cx, cy);
       c.add(icon);
@@ -1595,6 +1608,25 @@ export class Hud {
       });
       hit.on('pointerup', () => this.useAbility(a));
       c.add(hit);
+    });
+  }
+
+  /** G6-fix-ui: cooldown sweep rings (clockwise from 12 o'clock) into the live `ringG`. */
+  private drawAbilityRings(groups: readonly AbilityGroup[]): void {
+    const g = this.ringG;
+    if (!g || !g.active) return;
+    this.ringVersion = this.vm.version;
+    g.clear();
+    const size = ABILITY_BAR.size;
+    const cy = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
+    const r = size / 2 - 5;
+    groups.forEach((a, i) => {
+      const cx = abilityButtonX(i);
+      g.lineStyle(6, a.ready ? C.orange : C.cyan, 1);
+      g.beginPath();
+      const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.001, a.readiness));
+      g.arc(cx, cy, r, -Math.PI / 2, end, false);
+      g.strokePath();
     });
   }
 

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { supportDrops } from '@data/supportDrops';
-import { ABILITY_BAR } from '@game/ui/hud/abilityBar';
+import { ABILITY_BAR, abilityBarCapacity } from '@game/ui/hud/abilityBar';
 import { sectionSignatures } from '@game/ui/hud/diff';
 import { CORNER, cornerLayout, rectsOverlap, type Rect } from '@game/ui/hud/cornerLayout';
 import { GAME_HEIGHT, MIN_TOUCH_TARGET, PLAY_AREA } from '@game/layout';
@@ -75,5 +75,16 @@ describe('abilities bar signature (G6 F5 hot spot)', () => {
     // the ready count changes what the badge shows: rebuild
     const c = sectionSignatures({ abilities: [ab(1, 1), ab(2, 1), ab(3, 0.9)] } as never);
     expect(c.abilities).not.toBe(a.abilities);
+  });
+});
+
+describe('abilities bar capacity', () => {
+  it('shows only the buttons that fit left of the side panel (at least the 6 hotkeyed)', () => {
+    const n = abilityBarCapacity();
+    expect(n).toBeGreaterThanOrEqual(ABILITY_BAR.hotkeys.length);
+    const last = cornerLayout(n, false, 0).abilities.at(-1)!;
+    expect(last.x + last.w).toBeLessThanOrEqual(PLAY_AREA.x + PLAY_AREA.w);
+    const over = cornerLayout(n + 1, false, 0).abilities.at(-1)!;
+    expect(over.x + over.w + ABILITY_BAR.margin).toBeGreaterThan(PLAY_AREA.x + PLAY_AREA.w);
   });
 });
