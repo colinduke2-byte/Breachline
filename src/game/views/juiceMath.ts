@@ -4,10 +4,7 @@ import { JUICE } from './juiceConfig';
 const clamp01 = (t: number): number => (t < 0 ? 0 : t > 1 ? 1 : t);
 
 /** Every `milestoneEvery`-th round gets the flourish. */
-export function isMilestoneRound(
-  round: number,
-  every: number = JUICE.round.milestoneEvery,
-): boolean {
+export function isMilestoneRound(round: number, every: number = JUICE.round.milestoneEvery): boolean {
   return round > 0 && round % every === 0;
 }
 
@@ -16,9 +13,7 @@ export function roundBannerText(round: number): string {
 }
 
 export function clearedBannerText(bonus: number): string {
-  return bonus > 0
-    ? `Round cleared  +$${Math.round(bonus).toLocaleString('en-US')}`
-    : 'Round cleared';
+  return bonus > 0 ? `Round cleared  +$${Math.round(bonus).toLocaleString('en-US')}` : 'Round cleared';
 }
 
 /**
@@ -102,20 +97,16 @@ export function deathFrame(ms: number, low: boolean, reduce: boolean): DeathFram
     const k = (ms - D.flashStartMs) / D.flashMs;
     flash = D.flashAlpha * (1 - k);
   }
-  const debris = low || ms < D.debrisStartMs ? -1 : clamp01((ms - D.debrisStartMs) / D.debrisMs);
+  const debris =
+    low || ms < D.debrisStartMs ? -1 : clamp01((ms - D.debrisStartMs) / D.debrisMs);
   const end = low ? D.crackMs + 240 : D.totalMs;
   const inFlash = !low && ms >= D.flashStartMs && ms < D.flashStartMs + D.flashMs;
-  const stage: DeathStage =
-    ms >= end ? 'done' : inFlash ? 'flash' : debris >= 0 ? 'debris' : 'crack';
+  const stage: DeathStage = ms >= end ? 'done' : inFlash ? 'flash' : debris >= 0 ? 'debris' : 'crack';
   return { stage, crack, flash, debris };
 }
 
 /** Debris piece `i` of `n` at progress t: position offset from the death point, deterministic. */
-export function debrisAt(
-  i: number,
-  n: number,
-  t: number,
-): { dx: number; dy: number; alpha: number } {
+export function debrisAt(i: number, n: number, t: number): { dx: number; dy: number; alpha: number } {
   const D = JUICE.death;
   const ang = (i / Math.max(1, n)) * Math.PI * 2 + (i % 3) * 0.37;
   const sp = D.debrisSpeed * (0.55 + ((i * 37) % 11) / 20);

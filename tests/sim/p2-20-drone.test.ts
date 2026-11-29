@@ -48,9 +48,7 @@ describe('P2-20 Drone Bay', () => {
     for (let a = 0; a <= 4; a++)
       for (let b = 0; b <= 4; b++) {
         if (a > 2 && b > 2) continue;
-        expect(resolveLoadout(TowerDefSchema.parse(droneBay), [a, b]).behaviors[0]!.kind).toBe(
-          'drone',
-        );
+        expect(resolveLoadout(TowerDefSchema.parse(droneBay), [a, b]).behaviors[0]!.kind).toBe('drone');
       }
   });
 

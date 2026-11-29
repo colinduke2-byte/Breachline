@@ -54,10 +54,7 @@ describe('P5-12 Inferno Projector data', () => {
     expect(infernoProjector.base.targets).toBe('ground');
     expect(infernoProjector.base.camoDetection ?? false).toBe(false);
     expect(infernoProjector.base.behaviors?.[0]?.kind).toBe('cone');
-    expect(
-      infernoProjector.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name)),
-    ).toEqual([
-      // P6-13: additive
+    expect(infernoProjector.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
       ['Hotter Mix', 'Long Nozzle', 'White Flame', 'Phoenix Furnace'],
       ['Wide Spray', 'Slag', 'Thermite', 'Meltdown Lance'],
     ]);
@@ -119,9 +116,8 @@ describe('P5-12 Inferno Projector behavior', () => {
 
   it('White Flame (A3): burning units are marked vulnerable with the immunities removed', () => {
     const l = resolveLoadout(def, [3, 0]);
-    const statuses = (
-      l.behaviors[0] as { statuses: { status: string; removeImmunity?: string[] }[] }
-    ).statuses;
+    const statuses = (l.behaviors[0] as { statuses: { status: string; removeImmunity?: string[] }[] })
+      .statuses;
     expect(statuses.find((s) => s.status === 'vulnerable')?.removeImmunity).toEqual([
       'cryo',
       'blast',
@@ -137,9 +133,9 @@ describe('P5-12 Inferno Projector behavior', () => {
     // one unit on each side of the tower: the 45 degree cone only reaches one of them
     const front = spawn(w, 'tank', 260);
     const back = spawn(w, 'tank', 340);
-    expect(exec(w, { type: 'useAbility', towerId: id, abilityId: 'phoenix-furnace' }).ok).toBe(
-      true,
-    );
+    expect(
+      exec(w, { type: 'useAbility', towerId: id, abilityId: 'phoenix-furnace' }).ok,
+    ).toBe(true);
     run(w, 20);
     expect(hp(w, front)).toBeLessThan(1000);
     expect(hp(w, back)).toBeLessThan(1000);
@@ -198,9 +194,9 @@ describe('P5-12 balance guardrail', () => {
     const content = loadContent(copyJson(standardContent), { partial: true });
     const w = createWorld({ content, mapId: 'dustfall-mine', difficultyId: 'medium' }, 2026);
     const tdef = content.towers.find((t) => t.id === 'inferno')!;
-    const lane = content.maps
-      .find((m) => m.id === 'dustfall-mine')!
-      .lanes.find((l) => l.kind === 'ground')!;
+    const lane = content.maps.find((m) => m.id === 'dustfall-mine')!.lanes.find(
+      (l) => l.kind === 'ground',
+    )!;
     const samples: { x: number; y: number }[] = [];
     for (let i = 0; i + 1 < lane.points.length; i++) {
       const [ax, ay] = lane.points[i]!;
@@ -271,9 +267,7 @@ describe('P5-12 balance guardrail', () => {
       return cmds;
     };
     const res = playRounds(w, 30, before);
-    console.info(
-      `solo inferno medium: lost=${res.lost} rounds=${res.rows.length} lives=${res.lives}`,
-    );
+    console.info(`solo inferno medium: lost=${res.lost} rounds=${res.rows.length} lives=${res.lives}`);
     expect(res.lost).toBe(true);
   });
 });

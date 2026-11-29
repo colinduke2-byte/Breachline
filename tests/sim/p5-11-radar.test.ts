@@ -53,13 +53,10 @@ describe('P5-11 Radar Array data', () => {
     expect(radarArray.cost).toBe(450);
     expect(radarArray.category).toBe('support');
     expect(radarArray.base.behaviors).toEqual([{ kind: 'reveal', id: 'scan' }]);
-    expect(radarArray.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual(
-      [
-        // P6-13: additive
-        ['Long Sweep', 'Target Painter', 'Weak-Point Scan', 'Deep Scan'],
-        ['Signal Boost', 'Fire Control', 'Network', 'Satellite Uplink'],
-      ],
-    );
+    expect(radarArray.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
+      ['Long Sweep', 'Target Painter', 'Weak-Point Scan', 'Deep Scan'],
+      ['Signal Boost', 'Fire Control', 'Network', 'Satellite Uplink'],
+    ]);
   });
 
   it('every legal tier combination resolves; 3/3 style combos are rejected in sim', () => {

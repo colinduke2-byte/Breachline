@@ -125,11 +125,7 @@ describe('schema and validation', () => {
     const c = loadContent(copy(standardContent));
     expect(c.towers.length).toBeGreaterThanOrEqual(9);
     // P6-1x: towers are either the legacy 2x4 or paths v2 3x5 (never a mix)
-    for (const t of c.towers)
-      expect([
-        [4, 4],
-        [5, 5, 5],
-      ]).toContainEqual(pathShape(t));
+    for (const t of c.towers) expect([[4, 4], [5, 5, 5]]).toContainEqual(pathShape(t));
     // the wave-5 towers too
     for (const id of ['gravity-well', 'radar', 'inferno'])
       expect(c.towers.map((t) => t.id)).toContain(id);

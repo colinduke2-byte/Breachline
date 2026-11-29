@@ -156,8 +156,8 @@ export class BossExplosions {
     if (this.crackG) return;
     const s = this.scene;
     this.crackG = s.add.graphics().setDepth(DJ.depth).setVisible(false);
-    this.flashR = s.add
-      .rectangle(640, 450, 1280, 900, 0xffffff, 1)
+    this.flashR = s
+      .add.rectangle(640, 450, 1280, 900, 0xffffff, 1)
       .setDepth(DJ.depth + 1)
       .setVisible(false);
     for (let i = 0; i < SLOTS * DJ.debrisCount; i++) {
@@ -232,9 +232,7 @@ export class BossExplosions {
         for (let k = 0; k < DJ.debrisCount; k++) {
           const d = debrisAt(k, DJ.debrisCount, f.debris);
           const r = this.debris[i * DJ.debrisCount + k] as Phaser.GameObjects.Rectangle;
-          r.setPosition(sl.x + d.dx, sl.y + d.dy)
-            .setAlpha(d.alpha)
-            .setRotation(k + f.debris * 4);
+          r.setPosition(sl.x + d.dx, sl.y + d.dy).setAlpha(d.alpha).setRotation(k + f.debris * 4);
           r.setVisible(true);
         }
       }

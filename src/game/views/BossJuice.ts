@@ -107,15 +107,7 @@ export class BossBarFx {
       this.chunkFrom[i] = ch.from;
       this.chunkTo[i] = ch.to;
     }
-    this.ghost = ghostStep(
-      this.ghost,
-      frac,
-      this.prev,
-      deltaMs,
-      BJ.ghostHoldMs,
-      BJ.ghostPerSec,
-      reduce,
-    );
+    this.ghost = ghostStep(this.ghost, frac, this.prev, deltaMs, BJ.ghostHoldMs, BJ.ghostPerSec, reduce);
     this.prev = frac;
     this.draw(now, frac, reduce);
   }
@@ -217,10 +209,7 @@ export class BossWarning {
       .setScrollFactor(0)
       .setAlpha(0)
       .setVisible(false);
-    this.reticle = scene.add
-      .graphics()
-      .setDepth(W.depth - 2)
-      .setVisible(false);
+    this.reticle = scene.add.graphics().setDepth(W.depth - 2).setVisible(false);
   }
 
   setWorld(world: World): void {

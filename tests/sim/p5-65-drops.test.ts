@@ -16,13 +16,8 @@ import { roundPhase } from './p2-01-helpers';
 
 const NEW = ['turret-pod', 'emp-burst', 'bounty-beacon'];
 const content = loadContent(copy(standardContent), { partial: true });
-const mk = (
-  inv: Record<string, number> = { 'turret-pod': 3, 'emp-burst': 3, 'bounty-beacon': 3 },
-): World =>
-  createWorld(
-    { content, mapId: 'dustfall-mine', difficultyId: 'medium', supportDropInventory: inv },
-    1,
-  );
+const mk = (inv: Record<string, number> = { 'turret-pod': 3, 'emp-burst': 3, 'bounty-beacon': 3 }): World =>
+  createWorld({ content, mapId: 'dustfall-mine', difficultyId: 'medium', supportDropInventory: inv }, 1);
 const def = (id: string) => supportDrops.find((d) => d.id === id)!;
 
 describe('data', () => {
@@ -77,8 +72,7 @@ describe('EMP Burst', () => {
 
   it('counts against the inventory (3 per match)', () => {
     const w = mk({ 'emp-burst': 5 });
-    for (let i = 0; i < 3; i++)
-      expect(exec(w, { type: 'useSupportDrop', dropId: 'emp-burst' }).ok).toBe(true);
+    for (let i = 0; i < 3; i++) expect(exec(w, { type: 'useSupportDrop', dropId: 'emp-burst' }).ok).toBe(true);
     expect(exec(w, { type: 'useSupportDrop', dropId: 'emp-burst' }).ok).toBe(false);
     expect(w.state.supportDropsUsed['emp-burst']).toBe(3);
   });

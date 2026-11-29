@@ -17,43 +17,20 @@ const size = (keys: string[], w: number, h: number): void => {
 };
 const P3 = [
   ...HEROES.flatMap((h) => [
-    `hero-${h}`,
-    `hero-${h}-head`,
-    `hero-${h}-l4`,
-    `hero-${h}-l7`,
-    `hero-${h}-l10`,
-    `hero-${h}-portrait`,
+    `hero-${h}`, `hero-${h}-head`, `hero-${h}-l4`, `hero-${h}-l7`, `hero-${h}-l10`, `hero-${h}-portrait`,
   ]),
   ...['rally', 'airstrike', 'overload-beam', 'orbital-lance'].map((a) => `ability-${a}`),
-  ...['spike-strip', 'orbital-strike', 'shield-patch', 'cash-crate'].flatMap((d) => [
-    `drop-${d}`,
-    `world-${d}`,
-  ]),
+  ...['spike-strip', 'orbital-strike', 'shield-patch', 'cash-crate'].flatMap((d) => [`drop-${d}`, `world-${d}`]),
   ...['kinetic', 'ordnance', 'tech', 'logistics'].map((b) => `research-${b}`),
-  'research-node-locked',
-  'research-node-available',
-  'research-node-owned',
-  'medal-bronze',
-  'medal-silver',
-  'medal-gold',
-  'medal-challenge',
-  'medal-empty',
-  'icon-shard',
-  'icon-xp',
-  'badge-level',
+  'research-node-locked', 'research-node-available', 'research-node-owned',
+  'medal-bronze', 'medal-silver', 'medal-gold', 'medal-challenge', 'medal-empty',
+  'icon-shard', 'icon-xp', 'badge-level',
 ];
 
 describe('P3-10 art', () => {
   it.each(HEROES)('%s: 96x96 base, head, level variants and portrait', (h) => {
     size(
-      [
-        `hero-${h}`,
-        `hero-${h}-head`,
-        `hero-${h}-l4`,
-        `hero-${h}-l7`,
-        `hero-${h}-l10`,
-        `hero-${h}-portrait`,
-      ],
+      [`hero-${h}`, `hero-${h}-head`, `hero-${h}-l4`, `hero-${h}-l7`, `hero-${h}-l10`, `hero-${h}-portrait`],
       96,
       96,
     );
@@ -71,18 +48,10 @@ describe('P3-10 art', () => {
   });
 
   it('ability icons are 48x48', () =>
-    size(
-      ['rally', 'airstrike', 'overload-beam', 'orbital-lance'].map((a) => `ability-${a}`),
-      48,
-      48,
-    ));
+    size(['rally', 'airstrike', 'overload-beam', 'orbital-lance'].map((a) => `ability-${a}`), 48, 48));
 
   it('Support Drop icons are 48x48 and have world sprites', () => {
-    size(
-      ['spike-strip', 'orbital-strike', 'shield-patch', 'cash-crate'].map((d) => `drop-${d}`),
-      48,
-      48,
-    );
+    size(['spike-strip', 'orbital-strike', 'shield-patch', 'cash-crate'].map((d) => `drop-${d}`), 48, 48);
     size(['world-spike-strip'], 64, 32);
     size(['world-orbital-strike'], 96, 96);
     size(['world-shield-patch'], 64, 64);
@@ -90,11 +59,7 @@ describe('P3-10 art', () => {
   });
 
   it('research: 4 branch icons and 3 node frame states', () => {
-    size(
-      ['kinetic', 'ordnance', 'tech', 'logistics'].map((b) => `research-${b}`),
-      48,
-      48,
-    );
+    size(['kinetic', 'ordnance', 'tech', 'logistics'].map((b) => `research-${b}`), 48, 48);
     const f = ['locked', 'available', 'owned'].map((s) => {
       size([`research-node-${s}`], 64, 64);
       return svgOf(`research-node-${s}`);

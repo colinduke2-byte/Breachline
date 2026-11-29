@@ -64,11 +64,7 @@ export class RoundJuice {
     });
     this.round = mk(R.fontPx, R.textColor, R.bannerY);
     this.cleared = mk(R.clearedFontPx, R.clearedColor, R.clearedY);
-    this.ring = scene.add
-      .graphics()
-      .setDepth(R.depth - 1)
-      .setScrollFactor(0)
-      .setVisible(false);
+    this.ring = scene.add.graphics().setDepth(R.depth - 1).setScrollFactor(0).setVisible(false);
     this.vignette = scene.add
       .image(PLAY_AREA.w / 2, PLAY_AREA.h / 2, ensureVignette(scene))
       .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
@@ -153,11 +149,7 @@ export class RoundJuice {
         continue;
       }
       const f = bannerFrame(t, R.slidePx, reduce);
-      b.text
-        .setVisible(true)
-        .setAlpha(f.alpha)
-        .setScale(f.scale)
-        .setY(b.restY + f.dy);
+      b.text.setVisible(true).setAlpha(f.alpha).setScale(f.scale).setY(b.restY + f.dy);
     }
     // milestone ring
     if (this.ringStart !== -Infinity) {

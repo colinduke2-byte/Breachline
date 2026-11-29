@@ -77,10 +77,8 @@ export async function tickUntil(
     spent += r.ran;
     const at = { round: r.round, phase: r.phase, tick: r.tick };
     if (r.done) return at;
-    if (r.over)
-      throw new Error(`match ended before ${JSON.stringify(target)}: ${JSON.stringify(at)}`);
-    if (spent >= maxTicks)
-      throw new Error(`no ${JSON.stringify(target)} in ${spent} ticks: ${JSON.stringify(at)}`);
+    if (r.over) throw new Error(`match ended before ${JSON.stringify(target)}: ${JSON.stringify(at)}`);
+    if (spent >= maxTicks) throw new Error(`no ${JSON.stringify(target)} in ${spent} ticks: ${JSON.stringify(at)}`);
   }
 }
 

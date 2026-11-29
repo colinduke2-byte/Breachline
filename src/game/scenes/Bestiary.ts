@@ -143,19 +143,10 @@ export class BestiaryScene extends Phaser.Scene {
     const units = this.tab === 'units' ? this.units() : [];
     const towers = this.tab === 'towers' ? this.towers() : [];
     if (this.tab === 'units')
-      this.text(
-        x + 2 * (w + gap) + 10,
-        y + h / 2,
-        seenSummary(units),
-        textStyle(FS_BODY, T.grey, false),
-      ).setOrigin(0, 0.5);
+      this.text(x + 2 * (w + gap) + 10, y + h / 2, seenSummary(units), textStyle(FS_BODY, T.grey, false)).setOrigin(0, 0.5);
 
     const total = this.tab === 'units' ? units.length : towers.length;
-    const pg = paginate(
-      Array.from({ length: total }, (_, i) => i),
-      this.page,
-      BESTIARY_PAGE_SIZE,
-    );
+    const pg = paginate(Array.from({ length: total }, (_, i) => i), this.page, BESTIARY_PAGE_SIZE);
     this.page = pg.page;
     this.selected = Math.min(this.selected, Math.max(0, total - 1));
     this.renderGrid(pg.items, units, towers);
@@ -184,16 +175,7 @@ export class BestiaryScene extends Phaser.Scene {
       const ty = g.y + g.pad + row * (g.tile + g.gap);
       const on = entryIdx === this.selected;
       const box = this.add.graphics();
-      roundedBox(
-        box,
-        tx,
-        ty,
-        g.tile,
-        g.tile,
-        on ? C.cyanDark : C.panelDeep,
-        14,
-        on ? C.cyan : C.ink,
-      );
+      roundedBox(box, tx, ty, g.tile, g.tile, on ? C.cyanDark : C.panelDeep, 14, on ? C.cyan : C.ink);
       this.ui.add(box);
       const key = this.tab === 'units' ? units[entryIdx]?.spriteKey : towers[entryIdx]?.iconKey;
       if (key && this.textures.exists(key)) {
@@ -236,12 +218,7 @@ export class BestiaryScene extends Phaser.Scene {
       );
     if (page > 0) mk(gx + 20, 'Prev', page - 1);
     if (page < pages - 1) mk(gx + B.grid.w - w - 20, 'Next', page + 1);
-    this.text(
-      gx + B.grid.w / 2,
-      y + h / 2,
-      `${page + 1} / ${pages}`,
-      textStyle(FS_BODY, T.grey, false),
-    ).setOrigin(0.5);
+    this.text(gx + B.grid.w / 2, y + h / 2, `${page + 1} / ${pages}`, textStyle(FS_BODY, T.grey, false)).setOrigin(0.5);
   }
 
   private spriteBig(key: string, x: number, y: number, size: number, hidden: boolean): void {
@@ -257,12 +234,7 @@ export class BestiaryScene extends Phaser.Scene {
     this.panel(d.x, d.y, d.w, d.h);
     if (!u) return;
     this.spriteBig(u.spriteKey, d.x + 110, d.y + 120, 150, !u.seen);
-    this.text(
-      d.x + 220,
-      d.y + 80,
-      u.name,
-      textStyle(FS_BIG + 10, u.seen ? T.white : T.grey),
-    ).setOrigin(0, 0.5);
+    this.text(d.x + 220, d.y + 80, u.name, textStyle(FS_BIG + 10, u.seen ? T.white : T.grey)).setOrigin(0, 0.5);
     if (!u.seen) {
       this.text(d.x + 220, d.y + 140, 'Not met yet. Face it in a match to learn more.', {
         ...textStyle(FS_BODY, T.grey, false),
@@ -270,8 +242,7 @@ export class BestiaryScene extends Phaser.Scene {
       }).setOrigin(0, 0.5);
       return;
     }
-    if (u.boss)
-      this.text(d.x + 220, d.y + 126, 'BOSS', textStyle(FS_BODY, T.red)).setOrigin(0, 0.5);
+    if (u.boss) this.text(d.x + 220, d.y + 126, 'BOSS', textStyle(FS_BODY, T.red)).setOrigin(0, 0.5);
     const rows: [string, string][] = [
       ['Layers', `${u.layers} (outer layer ${u.hp} HP)`],
       ['Speed', speedLabel(u.speed)],
@@ -303,32 +274,17 @@ export class BestiaryScene extends Phaser.Scene {
     if (!t) return;
     this.spriteBig(t.iconKey, d.x + 100, d.y + 100, 130, false);
     this.text(d.x + 190, d.y + 62, t.name, textStyle(FS_BIG + 8, T.white)).setOrigin(0, 0.5);
-    this.text(
-      d.x + 190,
-      d.y + 108,
-      `${t.role}  |  $${t.cost}`,
-      textStyle(FS_BODY, T.cyan),
-    ).setOrigin(0, 0.5);
+    this.text(d.x + 190, d.y + 108, `${t.role}  |  $${t.cost}`, textStyle(FS_BODY, T.cyan)).setOrigin(0, 0.5);
     this.text(d.x + 30, d.y + 190, t.flavor, {
       ...textStyle(FS_BODY - 2, T.grey, false),
       wordWrap: { width: d.w - 60 },
     }).setOrigin(0, 0.5);
     let y = d.y + 260;
     t.paths.forEach((p, i) => {
-      this.text(
-        d.x + 30,
-        y,
-        `Path ${i === 0 ? 'A' : 'B'}: ${p.name}`,
-        textStyle(FS_BODY, T.orange),
-      ).setOrigin(0, 0.5);
+      this.text(d.x + 30, y, `Path ${i === 0 ? 'A' : 'B'}: ${p.name}`, textStyle(FS_BODY, T.orange)).setOrigin(0, 0.5);
       y += 38;
       p.tiers.forEach((name, ti) => {
-        this.text(
-          d.x + 50,
-          y,
-          `T${ti + 1}  ${name}`,
-          textStyle(FS_BODY - 3, T.white, false),
-        ).setOrigin(0, 0.5);
+        this.text(d.x + 50, y, `T${ti + 1}  ${name}`, textStyle(FS_BODY - 3, T.white, false)).setOrigin(0, 0.5);
         y += 32;
       });
       y += 22;

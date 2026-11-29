@@ -46,26 +46,15 @@ export const DailyRewardSchema = z
   .refine((d) => d.bonusWeights.drop + d.bonusWeights.xpBoost + d.bonusWeights.none > 0, {
     message: 'bonusWeights must not all be zero',
   })
-  .refine(
-    (d) => Object.keys(d.streakBonuses).every((k) => Number(k) >= 2 && Number(k) <= d.cycleDays),
-    {
-      message: 'streakBonuses keys must lie within 2..cycleDays',
-    },
-  );
+  .refine((d) => Object.keys(d.streakBonuses).every((k) => Number(k) >= 2 && Number(k) <= d.cycleDays), {
+    message: 'streakBonuses keys must lie within 2..cycleDays',
+  });
 export type DailyReward = z.infer<typeof DailyRewardSchema>;
 
 export const dailyReward: DailyReward = DailyRewardSchema.parse({
   baseShards: 40,
   bonusWeights: { none: 50, drop: 30, xpBoost: 20 },
-  dropIds: [
-    'spike-strip',
-    'orbital-strike',
-    'shield-patch',
-    'cash-crate',
-    'turret-pod',
-    'emp-burst',
-    'bounty-beacon',
-  ],
+  dropIds: ['spike-strip', 'orbital-strike', 'shield-patch', 'cash-crate', 'turret-pod', 'emp-burst', 'bounty-beacon'],
   xpBoost: { bonus: 0.5, matches: 3 },
   cycleDays: 14,
   streakBonuses: {
