@@ -191,3 +191,123 @@ export function writeSvg(o: string[], file: string): void {
   writeFileSync(resolve(root, file), o.join('\n') + '\n');
   console.log(`wrote ${file}`);
 }
+
+// ---------------------------------------------------------------------------------------------
+// P5-57 finish helpers: soft ambient-occlusion, lane edge detailing, worn ruts and colour grade.
+// All deterministic given the caller's seeded `rnd`.
+// ---------------------------------------------------------------------------------------------
+
+/** `<defs>` fragment: a soft blob gradient (`#ao`) and a blur filter (`#soft`). Add inside <defs>. */
+export const FX_DEFS = `<radialGradient id="ao" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#0b1226" stop-opacity="0.42"/><stop offset="0.55" stop-color="#0b1226" stop-opacity="0.2"/><stop offset="1" stop-color="#0b1226" stop-opacity="0"/></radialGradient>
+  <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>`;
+
+/** Soft contact-shadow blob under a prop of radius r sitting at (x,y) (its base). */
+export function ao(o: string[], x: number, y: number, r: number, k = 1): void {
+  o.push(
+    `<ellipse cx="${f(x + r * 0.15)}" cy="${f(y + r * 0.55)}" rx="${f(r * 1.7)}" ry="${f(r * 0.85)}" fill="url(#ao)" opacity="${k}"/>`,
+  );
+}
+
+/** Blurred drop shadow for a blocked polygon, plus a tighter dark contact ring. */
+export function softPolyShadow(o: string[], poly: readonly Pt[]): void {
+  o.push(
+    `<polygon points="${pts(scaled(poly, 1.06, 10, 16))}" fill="#0b1226" opacity="0.34" filter="url(#soft)"/>`,
+  );
+  o.push(
+    `<polygon points="${pts(scaled(poly, 1.02, 3, 5))}" fill="#0b1226" opacity="0.22" stroke="#0b1226" stroke-width="10" stroke-linejoin="round" stroke-opacity="0.12"/>`,
+  );
+}
+
+/** Per-vertex offset of a polyline by `d` px to the left of travel (mitre-averaged normals). */
+export function offsetLine(line: readonly Pt[], d: number): Pt[] {
+  return line.map((p, i) => {
+    const a = line[Math.max(0, i - 1)]!;
+    const b = line[Math.min(line.length - 1, i + 1)]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] - ((b[1] - a[1]) / len) * d, p[1] + ((b[0] - a[0]) / len) * d] as Pt;
+  });
+}
+
+export interface EdgeStyle {
+  /** Edge stone / curb colours. */
+  stone: string;
+  stoneLight: string;
+  /** Shape: 'pebble' (rounded stones), 'curb' (alternating blocks) or 'bank' (snow/moss lumps). */
+  kind: 'pebble' | 'curb' | 'bank';
+  outline: string;
+  /** Wheel-rut colour. */
+  rut: string;
+  /** Sparse accent (flowers, rust bolts, ice glints). */
+  accent?: string;
+}
+
+/**
+ * Detail along both edges of a ground lane (stones or curbs sitting on the border) and two faint
+ * worn tracks inside the surface. Drawn after the lane so it sits on top of the border but never
+ * inside the walkable centre, keeping the path readable.
+ */
+export function laneEdge(o: string[], lane: LaneJson, rnd: () => number, st: EdgeStyle): void {
+  const hw = lane.halfWidth ?? 0;
+  const edge = hw + 8; // centre of the border band
+  // worn tracks
+  for (const side of [-1, 1]) {
+    const rut = offsetLine(lane.points, side * hw * 0.42);
+    o.push(
+      `<path d="${pathD(rut)}" fill="none" stroke="${st.rut}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="46 22 18 30" opacity="0.2"/>`,
+    );
+  }
+  for (let i = 0; i + 1 < lane.points.length; i++) {
+    const a = lane.points[i]!;
+    const b = lane.points[i + 1]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ux = (b[0] - a[0]) / len;
+    const uy = (b[1] - a[1]) / len;
+    const ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+    for (const side of [-1, 1]) {
+      let s = 18 + rnd() * 10;
+      while (s < len - 18) {
+        s += 20 + rnd() * 16;
+        if (rnd() < 0.18) continue;
+        const off = edge + (rnd() - 0.5) * 4;
+        const x = a[0] + ux * s - uy * side * off;
+        const y = a[1] + uy * s + ux * side * off;
+        const r = 4 + rnd() * 3.5;
+        if (st.kind === 'curb') {
+          o.push(
+            `<rect x="${f(-r * 1.5)}" y="${f(-r * 0.7)}" width="${f(r * 3)}" height="${f(r * 1.4)}" rx="1.5" transform="translate(${f(x)} ${f(y)}) rotate(${f(ang)})" fill="${rnd() < 0.5 ? st.stone : st.stoneLight}" stroke="${st.outline}" stroke-width="2"/>`,
+          );
+        } else if (st.kind === 'bank') {
+          o.push(
+            `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(r * 1.5)}" ry="${f(r * 1.1)}" fill="${st.stone}" stroke="${st.outline}" stroke-width="2" opacity="0.95"/>`,
+          );
+          o.push(
+            `<ellipse cx="${f(x - r * 0.3)}" cy="${f(y - r * 0.35)}" rx="${f(r * 0.8)}" ry="${f(r * 0.45)}" fill="${st.stoneLight}"/>`,
+          );
+        } else {
+          o.push(
+            `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(r * 1.2)}" ry="${f(r)}" fill="${st.stone}" stroke="${st.outline}" stroke-width="2"/>`,
+          );
+          o.push(
+            `<circle cx="${f(x - r * 0.35)}" cy="${f(y - r * 0.35)}" r="${f(r * 0.3)}" fill="${st.stoneLight}"/>`,
+          );
+        }
+        if (st.accent && rnd() < 0.1)
+          o.push(
+            `<circle cx="${f(x + uy * side * 9)}" cy="${f(y - ux * side * 9)}" r="3" fill="${st.accent}"/>`,
+          );
+      }
+    }
+  }
+}
+
+/**
+ * Subtle colour grade: a vertical tint (top, bottom colours) and a soft corner vignette. Kept light
+ * (max ~0.2) so the path and build areas stay readable. Call last, before closing the svg.
+ */
+export function grade(o: string[], w: number, h: number, top: string, bottom: string): void {
+  o.push(
+    `<defs><linearGradient id="gradeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}" stop-opacity="0.16"/><stop offset="1" stop-color="${bottom}" stop-opacity="0.16"/></linearGradient><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#0b1226" stop-opacity="0"/><stop offset="1" stop-color="#0b1226" stop-opacity="0.26"/></radialGradient></defs>`,
+  );
+  o.push(`<rect width="${w}" height="${h}" fill="url(#gradeV)"/>`);
+  o.push(`<rect width="${w}" height="${h}" fill="url(#vig)"/>`);
+}

@@ -653,3 +653,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Art: octagonal furnace base, flared-funnel head + fuel tank, 4 heads, 4 mods, base-t2, fx cone/ring, ability icon; registered in entries.ts (fenced `P5-12`), atlas rebuilt; sheet docs/screens/p5-12-tiers-sheet.png.
 - Tests tests/sim/p5-12-inferno.test.ts (13); solo bot (Dustfall Medium, copies + T1-T3 upgrades, no ability use) loses at r18, so it is far from a one-tower solution. No team balance run (runner has no inferno policy; P5-60).
 - TODO: Thermite has no vs-Plated/shield multiplier primitive (requests.md); cone/ring fx assets exist but TowerFx drawing of `cone` is P5-50/60; shop/unlock UI for level 8 untested.
+
+## P5-57 Overall visual polish (sonnet-builder, p5/visual)
+- Maps: gen tools gained soft AO, blurred blocked-area shadows, lane edge stones/curbs/snow banks with worn ruts, a colour grade + vignette and new props (cacti/ribs/crystals, flowers/logs, pines/ice crystals); the three backgrounds regenerated. Path and blocked zones still read clearly.
+- `src/game/views/Ambient.ts` (new, one `installAmbient` line in Game.ts): pooled, themed particles (dust motes + dust devil, fireflies + fronds, snow + aurora, ember/orbit/generic defaults via `AMBIENT_MAP_THEME`), max 60 sprites, off on Graphics Low, reduced under prefers-reduced-motion (no new setting exists).
+- 14 base unit SVGs: shade crescent, rim light, brows (expressions); 7 disc icons, medals and shard share a shade + gloss finish. Menu backdrop: parallax tower/unit silhouettes and twinkling stars (baked textures, tilePosition scroll).
+- TODO: tower/unit drop shadows filed in docs/requests.md (not my files); unit pop-* debris art left unchanged.

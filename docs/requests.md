@@ -182,3 +182,6 @@ Also: mod keys follow `tower-<id>-mod-<a1|a2|b1|b2>` and `tower-<id>-base-t2` in
 ## From P5-12 (Inferno Projector)
 - Optional primitive: a `vsShield`/`vsPlated` damage multiplier on `DamageSpec` (or burn). Thermite (B3) currently doubles the burn against every unit instead of Plated/shields only. Not blocking.
 - TowerFx should draw `fx: 'cone'` with `fx-inferno-cone` (value = angle) and the Furnace ring with `fx-inferno-ring`; keys are registered.
+
+## P5-57 (sonnet-builder): soft drop shadows under towers and units
+Owners of `TowerViews` (P5-54) and `UnitViews` (P5-30). Suggested approach: one shared blob texture (a soft dark radial-gradient ellipse, e.g. a 64 px canvas texture created once like the FX sheet), and one pooled Image per tower and per unit slot, depth just below the sprite (towers 9, units 19), alpha ~0.3, display size ~1.1x the sprite footprint and squashed to 55% height, offset +3 px down. Position it with the sprite each frame (no allocation), hide it with the sprite, and skip it on Graphics Low. The map backgrounds already carry soft AO under props, so keep the tower shadow subtle.
