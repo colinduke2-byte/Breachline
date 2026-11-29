@@ -178,3 +178,7 @@ Also: mod keys follow `tower-<id>-mod-<a1|a2|b1|b2>` and `tower-<id>-base-t2` in
 - **Map editor and balance tooling.** `tools/map-editor/editor.ts` `MAP_IDS` does not list `orbit-nine`. The balance CLI picks the map up from the bundle automatically.
 - **Edits outside the card's owned paths:** `src/game/assets/entries.ts` (one manifest line, `bg-orbit-nine`, needed for the background to load and for the manifest test) and `tests/balance/cli.test.ts` (map count no longer hardcoded to 3).
 - P5-54 applied the P5-50 recoil in TowerViews via `setRecoilSource`. Game.ts must wire it: `this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now))` (right after both are created). Until then no recoil shows. The kick is skipped on Low / Reduce motion (static flag) and Effects already returns zero on Low.
+
+## From P5-12 (Inferno Projector)
+- Optional primitive: a `vsShield`/`vsPlated` damage multiplier on `DamageSpec` (or burn). Thermite (B3) currently doubles the burn against every unit instead of Plated/shields only. Not blocking.
+- TowerFx should draw `fx: 'cone'` with `fx-inferno-cone` (value = angle) and the Furnace ring with `fx-inferno-ring`; keys are registered.

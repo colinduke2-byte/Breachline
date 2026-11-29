@@ -275,6 +275,22 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
   e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
   // end P4-23
+  // P5-12 inferno art (fenced)
+  e('tower-inferno', 'towers/inferno-base.svg', 96, 96),
+  e('tower-inferno-head', 'towers/inferno-head-base.svg', 96, 96),
+  e('tower-inferno-a3', 'towers/inferno-head-a3.svg', 96, 96),
+  e('tower-inferno-a4', 'towers/inferno-head-a4.svg', 96, 96),
+  e('tower-inferno-b3', 'towers/inferno-head-b3.svg', 96, 96),
+  e('tower-inferno-b4', 'towers/inferno-head-b4.svg', 96, 96),
+  e('tower-inferno-mod-a1', 'towers/inferno-mod-a1.svg', 96, 96),
+  e('tower-inferno-mod-a2', 'towers/inferno-mod-a2.svg', 96, 96),
+  e('tower-inferno-mod-b1', 'towers/inferno-mod-b1.svg', 96, 96),
+  e('tower-inferno-mod-b2', 'towers/inferno-mod-b2.svg', 96, 96),
+  e('tower-inferno-base-t2', 'towers/inferno-base-t2.svg', 96, 96),
+  e('fx-inferno-cone', 'fx/fx-inferno-cone.svg', 96, 96),
+  e('fx-inferno-ring', 'fx/fx-inferno-ring.svg', 96, 96),
+  e('ability-phoenix-furnace', 'ui/ability-phoenix-furnace.svg', 48, 48),
+  // end P5-12
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */
