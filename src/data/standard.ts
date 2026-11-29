@@ -7,6 +7,9 @@
  * Same shape as `./examples/index.ts`.
  */
 import { challenges } from './challenges';
+// challenges (P5-61) imports
+import { graveyardShiftDifficulty, graveyardShiftRounds } from './challenges';
+// end challenges (P5-61) imports
 import { difficulties } from './difficulties';
 // maps (P5) imports
 import cinderRiftJson from './maps/cinder-rift.json';
@@ -66,7 +69,7 @@ export { pulseTurret, standardRounds, units };
 export const standardContent: GameContentInput = {
   rules,
   // modes (P5-41): the Boss Rush difficulty
-  difficulties: [...difficulties, ...modeDifficulties],
+  difficulties: [...difficulties, ...modeDifficulties, graveyardShiftDifficulty], // P5-61
   // end modes (P5-41)
   units,
   towers: [
@@ -92,7 +95,7 @@ export const standardContent: GameContentInput = {
   heroes: [commanderRook, vega, juno],
   // end heroes (P3-30)
   // modes (P5-41): the Boss Rush round set
-  roundSets: [standardRounds, ...modeRoundSets],
+  roundSets: [standardRounds, ...modeRoundSets, graveyardShiftRounds], // P5-61
   // end modes (P5-41)
   research, // P3-21
   // support drops (P3-31)
