@@ -683,3 +683,10 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Art: `assets/svg/units/unit-{mender,burrower}*.svg` (+2 pop frames) and `unit-hive-queen*.svg` (208 px body, 3 crack overlays, 4 pop frames: amber egg-sac abdomen, green carapace, gold crest, red eyes); registered in `entries.ts` (`// units (P5-14)`), atlas rebuilt. Boss Rush: Hive Queen guests at r15 (+30 s) and r25 (fortified, +20 s).
 - Tests: `tests/sim/p5-14-enemies2.test.ts` (RBE, heal limits incl. bosses/radius/no cash, burrow windows by lane fraction, trail cap + determinism + snapshot restore, children, fortified).
 - TODO: no "max 4 targets" or "priority target" field exists on healAura/UnitDef (every unit in radius heals; targeting is per-tower), left as is, noted in the report. Hive Queen solo round r30 waits for a longer Boss Rush.
+
+## P5-23 Crystal Caverns (sonnet-builder)
+- New advanced map `crystal-caverns` (`src/data/maps/crystal-caverns.json`): two weaving ground lanes (3,050 / 3,130 px) that run parallel for stretches and cross each other 3 times on purpose (no self-crossings), a skylight air lane, 6 irregular crystal clusters, 2 Drone Bay pads, shared 120-180 px exit tail. Flavor "The crystals hum when they come."
+- Background from `tools/gen-crystal-caverns-bg.ts` using the P5-57 helpers (AO, lane edge detail, colour grade); `crystal` ambient theme added to `Ambient.ts`; manifest line in `entries.ts`; marker block in `standard.ts`.
+- Tests: `tests/sim/p5-23-crystal-caverns.test.ts` (geometry, crossings, placement for all towers, lane coverage, svg sync), `tests/e2e/p5-23-crystal-caverns.spec.ts` (port 5323).
+- Balance (2 seeds, loadout none): easy 6/10 bots win, medium 4 strategies win, hard generalist 1/2 (21/100 lives), naive dies r26. All PLAN targets met; `roundPressure` 0.9/0.95/1.0 unchanged from first guess.
+- TODO / requests (docs/requests.md): `expert` tier, MapSelect list, map-editor MAP_IDS, Game.ts music mode for the map.
