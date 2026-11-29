@@ -19,6 +19,8 @@ Colin (2026-11-28): more towers, enemies, upgrades and maps, plus anything else 
 - Maps: `cinder-rift`, `orbit-nine`
 - Hero: `juno`
 
+**Added 00:26 (Colin):** P5-15 Drone Bay rework. Hotfix 1.0.1 (freeplay continue + hero pops) on main.
+
 **Added 00:05 (Colin: "anything else that would make it feel like a more full game like btd5, more upgrades for research and other things"):**
 - P5-62 Research 2.0 · P5-63 Tower Labs · P5-64 Breach difficulty, Deflation and medals · P5-65 daily crate, stats, bestiary, Support Drops
 - P5-22 Tidewater Docks and P5-23 Crystal Caverns maps
