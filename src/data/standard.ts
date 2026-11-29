@@ -31,6 +31,9 @@ import { scatterNode } from './towers/scatter';
 import { railSniper } from './towers/sniper';
 // end towers (Wave 2.1) imports
 import { units } from './units';
+// modes (P5-41) imports
+import { modeDifficulties, modeRoundSets } from './modes';
+// end modes (P5-41) imports
 // heroes (P3-30) imports
 import { commanderRook } from './heroes/rook';
 import { vega } from './heroes/vega';
@@ -50,7 +53,9 @@ export { pulseTurret, standardRounds, units };
 
 export const standardContent: GameContentInput = {
   rules,
-  difficulties,
+  // modes (P5-41): the Boss Rush difficulty
+  difficulties: [...difficulties, ...modeDifficulties],
+  // end modes (P5-41)
   units,
   towers: [
     pulseTurret,
@@ -68,7 +73,9 @@ export const standardContent: GameContentInput = {
   // heroes (P3-30)
   heroes: [commanderRook, vega, juno],
   // end heroes (P3-30)
-  roundSets: [standardRounds],
+  // modes (P5-41): the Boss Rush round set
+  roundSets: [standardRounds, ...modeRoundSets],
+  // end modes (P5-41)
   research, // P3-21
   // support drops (P3-31)
   supportDrops,

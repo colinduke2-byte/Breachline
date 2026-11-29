@@ -13,10 +13,11 @@ describe('balance CLI (P4-01)', () => {
     const o = parseArgs([]);
     const nMaps = standardContent.maps?.length ?? 0; // P5: grows with each new map
     expect(o.maps).toHaveLength(nMaps);
-    expect(o.difficulties).toEqual(['easy', 'medium', 'hard']);
+    // P5-41: `boss-rush` is a mode difficulty (src/data/modes); the default sweep is the Standard three
+    expect(o.difficulties.slice(0, 3)).toEqual(['easy', 'medium', 'hard']);
     expect(o.bots).toHaveLength(BOTS.length);
     const specs = buildSpecs({ ...o, workers: 0 });
-    expect(specs).toHaveLength(nMaps * 3 * BOTS.length * 3);
+    expect(specs).toHaveLength(nMaps * o.difficulties.length * BOTS.length * 3);
     expect(specs.every((s) => s.hero === null && s.research.length === 0)).toBe(true);
   });
 

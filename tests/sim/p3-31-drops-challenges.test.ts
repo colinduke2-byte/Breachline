@@ -26,7 +26,15 @@ describe('standard content', () => {
     const r = validateAll(copy(standardContent), { partial: true });
     expect(r.errors).toEqual([]);
     expect(r.content!.supportDrops).toHaveLength(4);
-    expect(r.content!.challenges).toHaveLength(5);
+    // 5 v1.0 Challenges + Boss Rush (P5-41); later Wave 5 cards may add more
+    expect(r.content!.challenges.length).toBeGreaterThanOrEqual(6);
+    expect(r.content!.challenges.slice(0, 5).map((c) => c.id)).toEqual([
+      'restricted-arsenal',
+      'double-plating',
+      'nonstop',
+      'zero-tolerance',
+      'austerity',
+    ]);
   });
 
   it('drops: max 3 each, art keys, only Cash Crate is barred from challenges', () => {
@@ -149,7 +157,12 @@ describe('each challenge', () => {
 
 describe('challenge restrictions', () => {
   it('rejects Cash Crate in a challenge, allows the others (not Shield Patch under Zero Tolerance)', () => {
-    const w = mk({ mode: 'challenge', challenge: 'austerity', difficultyId: 'hard', supportDropInventory: ALL });
+    const w = mk({
+      mode: 'challenge',
+      challenge: 'austerity',
+      difficultyId: 'hard',
+      supportDropInventory: ALL,
+    });
     expect(why(w.check({ type: 'useSupportDrop', dropId: 'cash-crate' }))).toBe(
       'supportDropUnavailable',
     );

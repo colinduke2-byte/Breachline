@@ -33,3 +33,7 @@ Colin (2026-11-28): more towers, enemies, upgrades and maps, plus anything else 
 - Tower recoil wired in TowerViews (P5-54)
 - Labs and Stats/Bestiary Menu buttons (P5-63/65 requests)
 - Full `npm run check` once the box is quiet
+- Daily Challenge hooks in Game.ts / matchConfigFromParams (`withDailyChallenge`, `dailySeed`, no seed increment on Restart) (P5-41)
+- Challenge-level round set + start cash so Boss Rush doesn't need its own difficulty; `unitSpeedMul` rule for the "Fast units" daily (P5-41 requests → Opus)
+- Challenge list paging (Boss Rush is the 6th row) + `drawDailyCard` in MapSelect (→ P5-53 or integration)
+- Juno Overclock point-target single-tower selector (P5-40 request → Opus, optional)

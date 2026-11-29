@@ -12,6 +12,7 @@
  * Listeners copy what they need from the pooled payloads (events.ts rule) and never mutate the
  * world. Per-pop cost: one Map lookup and one counter increment.
  */
+import { TICK_RATE } from '@sim/constants';
 import type { World } from '@sim/world';
 import {
   emptyProgress,
@@ -22,9 +23,11 @@ import {
 import {
   applyMatchOutcome,
   consumeSupportDrops,
+  roundsSurvived,
   type MatchEndSummary,
   type MatchResultKind,
 } from './progression';
+import { recordModeMatch, type ModeBest, type ModeStorage } from './modeRecords';
 import type { Profile } from './schema';
 import type { MetaWorldInputs } from './worldInputs';
 
@@ -49,6 +52,11 @@ export interface MatchSessionOptions {
   matchId?: string;
   /** Called once per award (win, loss, Freeplay end) with the summary to show. */
   onSummary?: (summary: MatchEndSummary) => void;
+  /**
+   * P5-41: where Boss Rush / Daily best scores go. Omitted = localStorage when there is one
+   * (none in Node tests = nothing recorded); null = never record.
+   */
+  modeRecordStorage?: ModeStorage | null;
 }
 
 const bump = (rec: Record<string, number>, key: string, n: number): void => {
@@ -82,6 +90,7 @@ export class MatchSession {
   private readonly autosave: boolean;
   private finished = false;
   private last: MatchEndSummary | null = null;
+  private lastMode: { best: ModeBest; improved: boolean } | null = null;
   /** G3 F4: stable across resumes (stored in the save). */
   readonly matchId: string;
 
@@ -103,6 +112,11 @@ export class MatchSession {
   /** The latest award's summary (null until the match ends or is won). */
   get summary(): MatchEndSummary | null {
     return this.last;
+  }
+
+  /** P5-41: the Boss Rush / Daily best after the latest award (null for other matches). */
+  get modeRecord(): { best: ModeBest; improved: boolean } | null {
+    return this.lastMode;
   }
 
   /** True after a loss or `abandon()`: the session no longer saves or pays. */
@@ -183,6 +197,20 @@ export class MatchSession {
     return true;
   }
 
+  /** P5-41: a finished Boss Rush / Daily match goes on the local board (sim time, not wall time). */
+  private recordMode(won: boolean, w: World): void {
+    const rounds = roundsSurvived({
+      result: won ? 'won' : 'lost',
+      round: w.state.round,
+      finalRound: w.content.difficulty.finalRound,
+    });
+    this.lastMode = recordModeMatch(
+      this.opts.config.challengeId,
+      { rounds, seconds: w.state.tick / TICK_RATE, won },
+      this.opts.modeRecordStorage, // undefined = the default (localStorage when there is one)
+    );
+  }
+
   /** Quit without saving: consume the drops used, clear the save, pay nothing. Idempotent. */
   abandon(): void {
     if (this.finished) return;
@@ -244,6 +272,7 @@ export class MatchSession {
       }
       this.consumeDrops();
       this.last = summary;
+      if (result !== 'freeplayEnd') this.recordMode(result === 'won', w);
     }
     this.progress.pops = {};
     this.progress.cash = {};
