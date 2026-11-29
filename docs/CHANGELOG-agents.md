@@ -789,3 +789,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Balance: full 2,016-match matrix in docs/balance/p5-final.md, plus Breach in p5-final-breach.md (met: generalist and bulwark 1/4 on Dustfall and Tidewater). Findings are in docs/balance/README.md. Misses: Rimeholm (as before), Crystal Hard `none` 1/4, drone-air at 81% Drone (from P5-15), and Cinder Rift plays advanced. Breach progression rows: `difficultyMul.breach = 2`, `firstWin.breach = 200`.
 - Golden: snapshot hash 79869c64 → c24c6ebc (content hash only, numbers unchanged). Value pins updated: g2b-rounds-p4-21 (r76 is a boss round now). New tests: tests/sim/p5-60-rounds.test.ts, plus balance tests for support placement, match length and `--merge`.
 - Suggested Sonnet cards: (1) Cinder Rift re-tier to advanced, or a lane pass, against the p5-final numbers. (2) A camo answer in the laser-boss bot (it dies at r72 on every map) so the r72 signal is cleaner. (3) A leak-averse Breach bot (an over-built early defence) to make Breach measurements less noisy. (4) A Drone path trim of about 3% (or a different research preset for drone-air) to bring one-type wins under 80%.
+
+## G5-drone-trim (sonnet-builder, g5/drone)
+- Gunship interval mul 0.85 -> 0.89 in `src/data/towers/drone.ts` (one lever, one iteration).
+- 2-seed slice (3 maps, Hard, default loadout): drone-air wins 4/6 -> 2/6; generalist and spotter unchanged (6/6). Details in `docs/balance/g5-drone-trim.md`.
+- No TODOs; Spectre speed and drone-air research preset left untouched as reserve levers.
