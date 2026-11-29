@@ -805,3 +805,25 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Balance: full 2,016-match matrix in docs/balance/p5-final.md, plus Breach in p5-final-breach.md (met: generalist and bulwark 1/4 on Dustfall and Tidewater). Findings are in docs/balance/README.md. Misses: Rimeholm (as before), Crystal Hard `none` 1/4, drone-air at 81% Drone (from P5-15), and Cinder Rift plays advanced. Breach progression rows: `difficultyMul.breach = 2`, `firstWin.breach = 200`.
 - Golden: snapshot hash 79869c64 → c24c6ebc (content hash only, numbers unchanged). Value pins updated: g2b-rounds-p4-21 (r76 is a boss round now). New tests: tests/sim/p5-60-rounds.test.ts, plus balance tests for support placement, match length and `--merge`.
 - Suggested Sonnet cards: (1) Cinder Rift re-tier to advanced, or a lane pass, against the p5-final numbers. (2) A camo answer in the laser-boss bot (it dies at r72 on every map) so the r72 signal is cleaner. (3) A leak-averse Breach bot (an over-built early defence) to make Breach measurements less noisy. (4) A Drone path trim of about 3% (or a different research preset for drone-air) to bring one-type wins under 80%.
+
+## G5-drone-trim (sonnet-builder, g5/drone)
+- Gunship interval mul 0.85 -> 0.89 in `src/data/towers/drone.ts` (one lever, one iteration).
+- 2-seed slice (3 maps, Hard, default loadout): drone-air wins 4/6 -> 2/6; generalist and spotter unchanged (6/6). Details in `docs/balance/g5-drone-trim.md`.
+- No TODOs; Spectre speed and drone-air research preset left untouched as reserve levers.
+
+## G5-D1 Hard r78 runaway (opus-engineer, g5/d1)
+- Root cause, from an instrumented replay of furnace s3: Mender self-replication, not the Dreadnoughts. `healAura` grew units toward `origin`, and P4-03 resets `origin` at splits of regen units only, so the other Menders healed a popped Mender's Prism children back into full Menders. Inside the held pack, 242 → 10k+ live units in 5 s.
+- Fix: a heal never grows a unit into a split layer (`buildSplitTable` in src/sim/modifiers.ts, `healPulse` guard in world.ts, fenced `// G5-D1`). Safety net: `rules.liveUnitSoftCap` 2500. Over it, round spawns wait (`WorldState.spawnHold`, optional) and so do due trail spawns; nothing is skipped and RBE/cash stay exact. Both contract additions are flagged in docs/tasks/G5-D1.md.
+- Results: the repro peaks at 146 live units (was 10,211) and seed 3 now wins r80. The 2-seed Hard slice (Dustfall, Orbit Nine, Cinder Rift, 12 bots, 72 runs) has no runaways, max 425 live units. Golden c24c6ebc → dca10523 (content hash only). Tests: tests/sim/g5-d1-heal-split.test.ts, g5-d1-soft-cap.test.ts.
+- Suggested Sonnet cards: (1) a runner "soft cap hit" flag plus a matrix assertion (docs/requests.md); (2) the D3 re-run should include Mender rounds, because Menders got slightly weaker; (3) re-baseline the perf harness hard3x case.
+
+## G5-D2 (opus-engineer, g5/d2)
+- Cause of the red CI Chromium e2e: test timing, not a render slowdown. Round-1 idle fps on local software-GL Chrome is the same on main and wave/5 (~14). Two things stretch a wall-clock round: Phaser clamps delta to 16.7 ms for its first 120 frames, so at ~10 fps the sim runs at fps/60 of real time; and the P5-53 remembered speed presses 3x back to 1x on a fresh profile when a round starts (wave/5: 35 ticks/s against 75 on main).
+- New `tests/e2e/simDrive.ts` (`enqueue`, `tickUntil`) ticks the live world from the page. meta, p4-11-replace-confirm and p4-11-nonstop-resume use it. p4-25-help waits on the panel's page state, takes screenshots only with `PW_SCREENSHOTS`, and has a 180 s budget. p3-34-loadout retries the Challenges and row taps until the list or Loadout is up (likely cause: the profile isn't loaded yet on WebKit).
+- D4: `shopCardMetrics` compact layout is built from a measured Text box model (`shopTextBoxH`). Fonts go 18 to 14 px to keep the icon at 28 px or more; at 91 px (three hero rows) the icon is 25 px. Tests: tests/ui/g5-d4-shop-fit.test.ts, plus tests/e2e/g5-d4-shop-fit.spec.ts (real Phaser bounds in Sandbox). D3: the one-type decision is in PLAN §3.5 (Phase 4) and docs/balance/README.md, along with the 739aadb Gunship trim.
+- e2e on Chrome desktop + Pixel 7: 80 passed / 2 skipped. The 2 help failures were fixed and re-run green (16/16 changed specs after merging wave/5). Not verified: WebKit and Firefox (no bundled browsers here).
+
+## G5-playspec (sonnet-builder)
+- `tests/e2e/play.spec.ts`: round-1 mid-round and round-end waits, and the "~300 units" stress setup (units >= 280, first projectile), now tick the world via simDrive; only the final frame-time stats window is wall-clock.
+- `tests/e2e/p4-10-tutorial.spec.ts`: the "wait for an affordable upgrade" poll ticks 120 sim ticks per attempt instead of waiting 1 s wall-clock.
+- `simDrive.ts`: added `tickFor` and `tickUntilCond` (predicate runs in-page). hotfix-freeplay already ticked directly. No TODOs; no src edits.

@@ -1,0 +1,4 @@
+# G5-playspec: convert remaining wall-clock e2e waits to simDrive
+- **Tier:** sonnet-builder · **Owns:** `tests/e2e/**` (not src)
+- G5-D2 added `tests/e2e/simDrive.ts` (`enqueue`, `tickUntil`). Convert `tests/e2e/play.spec.ts` ("frame time with ~300 units", which needs ≥ 280 live units) and any other spec that waits wall-clock time for rounds or units (grep for long `expect.poll` timeouts and round waits) to tick the world deterministically. Keep each test's intent; frame-time measurement may still use wall clock *after* the unit count is reached.
+- Chrome e2e desktop + pixel-7 green for the specs you touch (`npm run build`; `npx vite preview --port 5483 --strictPort &`; `PW_CHANNEL=chrome PW_PORT=5483 ... --workers=1`). `npm run check` green. Changelog. Commit on `g5/playspec`. Never commit node_modules.

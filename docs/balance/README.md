@@ -134,6 +134,14 @@ applies: both files carry the shipped hash. A new **Match length** table gives m
   the advanced-map pattern). Hard `default` "no win with one type > 80%" on 5 maps: drone-air wins
   with Drone Bay at 81% in 7 runs. This came with P5-15's Drone Bay rework (its card noted 70–80%),
   not with the rounds. Next lever: drone-air's `ordnance` preset, or a small trim of a Drone path.
+- **Drone trim and the one-type target (G5 D3, 2026-11-29):** commit 739aadb trims Gunship (Swarm
+  T3) interval ×0.85 → ×0.89 (about 4.7% less fire rate on path A from T3). On a 2-seed Hard
+  `default` slice of Dustfall, Tidewater and Verdant ([g5-drone-trim.md](g5-drone-trim.md))
+  drone-air wins went 4/6 → 2/6 (a win is still ~80% Drone damage); generalist and spotter are
+  unchanged at 6/6. The golden did not need a re-pin. **Orchestrator decision:** the "no win with
+  one type > 80%" target applies to mixed builds; single-tower bots such as drone-air may win
+  rarely (PLAN §3.5, Phase 4). drone-air ships as a known issue; a 4-seed confirmation is D3's
+  re-run (this report's numbers predate the trim and the Cinder Rift re-tier, hash `896725fe`).
 - **Breach** (1 life, `noLifeGain`, default loadout, 4 seeds): Dustfall generalist 1/4 and
   bulwark 1/4, Tidewater generalist 1/4 and bulwark 1/4. The target (best bot ≥ 1/4 on a beginner
   map) is met without tuning. Most deaths come at r13–r32 on the first leak.
