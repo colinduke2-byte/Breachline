@@ -44,6 +44,7 @@ export const RAMP_DETUNE_CENTS = 1200;
 /** `abilityUsed.abilityId` → sound (one per ability id in the nine towers). */
 export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   tempest: 'abilityZap',
+  'satellite-uplink': 'abilityCharge', // P5-11
   'absolute-zero': 'abilityFreeze',
   orbital: 'abilityStrike',
   bunker: 'abilityStrike',

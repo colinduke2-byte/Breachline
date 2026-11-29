@@ -93,6 +93,12 @@ export const TOWER_FX = {
       { kind: 'flash', ms: 300, color: 0xfff6d8, alpha: 0.5 },
     ],
     tempest: [{ kind: 'flash', ms: 260, color: 0xf2fbff, alpha: 0.7 }],
+    // P5-11
+    'satellite-uplink': [
+      { kind: 'flash', ms: 240, color: 0xb9ffe0, alpha: 0.3 },
+      { kind: 'ring', ms: 900, radius: 900, color: 0x52e6a0 },
+    ],
+    // end P5-11
     'absolute-zero': [
       { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
       { kind: 'ring', ms: 800, radius: 900, color: 0xbfeaff },

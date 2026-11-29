@@ -236,6 +236,20 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
   e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
   // end P4-23
+  // P5-11 radar art
+  e('tower-radar', 'towers/radar-base.svg', 96, 96),
+  e('tower-radar-head', 'towers/radar-head-base.svg', 96, 96),
+  e('tower-radar-a3', 'towers/radar-head-a3.svg', 96, 96),
+  e('tower-radar-a4', 'towers/radar-head-a4.svg', 96, 96),
+  e('tower-radar-b3', 'towers/radar-head-b3.svg', 96, 96),
+  e('tower-radar-b4', 'towers/radar-head-b4.svg', 96, 96),
+  e('tower-radar-mod-a1', 'towers/radar-mod-a1.svg', 96, 96),
+  e('tower-radar-mod-a2', 'towers/radar-mod-a2.svg', 96, 96),
+  e('tower-radar-mod-b1', 'towers/radar-mod-b1.svg', 96, 96),
+  e('tower-radar-mod-b2', 'towers/radar-mod-b2.svg', 96, 96),
+  e('tower-radar-base-t2', 'towers/radar-base-t2.svg', 96, 96),
+  e('ability-satellite-uplink', 'towers/radar-ability-uplink.svg', 48, 48),
+  // end P5-11
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */
