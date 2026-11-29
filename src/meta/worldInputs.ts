@@ -6,7 +6,8 @@
  *
  * - `unlocks`: player level (shop `locked`, sim `towerLocked`) and per-tower XP (`xpRequired`
  *   T3/T4 gating, sim `upgradeLocked`). The "Unlock all" setting sets `unlockAll`.
- * - `research`: owned node ids in content order (`researchForMatch`), → `WorldConfig.research`.
+ * - `research`: owned node ids in content order (`researchForMatch`), → `WorldConfig.research`;
+ *   plus the Tower Lab level nodes when Labs are on (P5-63, src/data/labs.ts).
  * - `supportDropInventory`: owned drop counts; the sim caps uses at min(owned, maxPerMatch) and
  *   rejects drops not allowed in Challenges.
  * - Sandbox gets `{}`: the sim default (everything unlocked, no research, no drops).
@@ -15,6 +16,7 @@
  * SAME inputs it started with (later level-ups don't change a running match).
  */
 import type { GameMode, Unlocks } from '@sim/world';
+import { labNodeIdsFor, type LabLevels } from './labs'; // P5-63
 import { researchForMatch, type ProgressionContent } from './progression';
 import type { Profile } from './schema';
 
@@ -34,6 +36,13 @@ export function worldInputsFor(
   content: Pick<ProgressionContent, 'research' | 'supportDrops'>,
   mode: GameMode,
   settings: { unlockAll: boolean },
+  /**
+   * P5-63: Tower Lab levels to apply (`MetaService.labs`), already gated by the match's mode and
+   * Loadout toggle (`labsEnabled` in src/game/matchContent.ts). Omitted = Labs off. Their
+   * `lab-<tower>-<n>` node ids are appended to `research` (the existing buff input path, stored in
+   * the match save, so a resumed match keeps them).
+   */
+  labs?: LabLevels,
 ): MetaWorldInputs {
   if (mode === 'sandbox') return {};
   const inventory: Record<string, number> = {};
@@ -47,7 +56,7 @@ export function worldInputsFor(
       playerLevel: profile.level,
       towerXp: { ...profile.towerXp },
     },
-    research: researchForMatch(profile, content),
+    research: [...researchForMatch(profile, content), ...(labs ? labNodeIdsFor(labs) : [])],
     supportDropInventory: inventory,
   };
 }
