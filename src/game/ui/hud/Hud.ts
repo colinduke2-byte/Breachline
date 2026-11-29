@@ -443,7 +443,8 @@ export class Hud {
     const vm = this.port.getViewModel();
     if (vm.result) return;
     if (ev.key === 'Escape') {
-      if (this.detail) this.closeDetail(); // G6-fix-ui: Escape closes the detail first
+      if (this.detail)
+        this.closeDetail(); // G6-fix-ui: Escape closes the detail first
       else if (vm.placing || vm.aiming) this.port.cancelPlacement();
       else if (vm.selected) this.port.selectTower(null);
     } else if (ev.key === ' ') {
@@ -1191,15 +1192,16 @@ export class Hud {
           .setMaxLines(2),
       );
       const sumW = w - 20 - 34;
-      const sum = s.add.text(x + 10, y + 8 + topH + 4, '', textStyle(FS_BODY - 2, T.grey, false));
-      const full = `MAXED · ${firstSentence(slot.current?.description ?? '')}`;
+      // yellow name + full pips say MAXED on the card; the detail spells it out
+      const sum = s.add.text(x + 10, y + 8 + topH + 6, '', textStyle(FS_BODY - 4, T.grey, false));
+      const full = firstSentence(slot.current?.description ?? '');
       sum.setText(
         ellipsize(full, (t) => {
           sum.setText(t);
           return sum.width <= sumW;
         }),
       );
-      if (y + 8 + topH + 4 + sum.height <= y + h - 2) c.add(sum);
+      if (full && y + 8 + topH + 6 + sum.height <= y + h - 2) c.add(sum);
       else sum.destroy();
       return;
     }
@@ -1383,7 +1385,15 @@ export class Hud {
       t === 'ok' ? T.green : t === 'warn' ? T.orange : T.grey;
 
     let y = P - 4;
-    const header = wrapText(P, y, m.header, FS_BODY - 2, accentText, true, inner - DETAIL.close - 8);
+    const header = wrapText(
+      P,
+      y,
+      m.header,
+      FS_BODY - 2,
+      accentText,
+      true,
+      inner - DETAIL.close - 8,
+    );
     y = Math.max(y + header.height, 8 + DETAIL.close) + 2;
     const title = wrapText(P, y, m.title, FS_TITLE, m.status === 'maxed' ? T.yellow : T.white);
     y += title.height + 2;
@@ -1412,7 +1422,15 @@ export class Hud {
           .text(W - P, y, formatDelta(dl), textStyle(FS_BODY, TONE_COLORS[deltaTone(dl)]))
           .setOrigin(1, 0),
       );
-      wrapText(P, y, dl.label, FS_BODY, T.grey, false, Math.max(80, inner - val.width - 8)).setMaxLines(1);
+      wrapText(
+        P,
+        y,
+        dl.label,
+        FS_BODY,
+        T.grey,
+        false,
+        Math.max(80, inner - val.width - 8),
+      ).setMaxLines(1);
       y += rowH;
     }
     if (m.deltas.length > 0 || m.gains.length > 0) y += 4;

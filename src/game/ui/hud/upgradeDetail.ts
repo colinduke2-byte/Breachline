@@ -49,7 +49,7 @@ export interface UpgradeDetailModel {
 /** Crosspath lock wording for the detail (the card's short label stays `pathLockText`). */
 export function crosspathText(crosspath: UpgradeSlotVM['crosspath']): string | null {
   if (crosspath === 'closed') return 'Path closed: two other paths already have upgrades';
-  if (crosspath === 'capped') return 'Capped at T2: another path is past Tier 2';
+  if (crosspath === 'capped') return 'Capped at T2: another path is past T2';
   return null;
 }
 
@@ -133,7 +133,10 @@ export function ellipsize(text: string, fits: (s: string) => boolean): string {
   if (fits(text)) return text;
   const words = text.split(/\s+/);
   for (let n = words.length - 1; n > 0; n--) {
-    const s = `${words.slice(0, n).join(' ').replace(/[,;:.]$/, '')}…`;
+    const s = `${words
+      .slice(0, n)
+      .join(' ')
+      .replace(/[,;:.]$/, '')}…`;
     if (fits(s)) return s;
   }
   return '…';

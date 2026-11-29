@@ -979,9 +979,7 @@ export class SimUiPort implements UiPort {
     const up = def.paths[path]?.tiers[owned];
     // G6-fix-ui begin: the owned top tier of this path (MAXED / capped cards, detail view)
     const have = owned > 0 ? def.paths[path]?.tiers[owned - 1] : undefined;
-    const current = have
-      ? { tier: owned, name: have.name, description: have.description }
-      : null;
+    const current = have ? { tier: owned, name: have.name, description: have.description } : null;
     // G6-fix-ui end
     if (!up) {
       return {

@@ -62,7 +62,10 @@ function makePort(towerXp: number) {
 }
 
 /** A hand-built slot (the fields the detail reads). */
-function slot(over: Partial<UpgradeSlotVM>, next: Partial<NonNullable<UpgradeSlotVM['next']>> | null): UpgradeSlotVM {
+function slot(
+  over: Partial<UpgradeSlotVM>,
+  next: Partial<NonNullable<UpgradeSlotVM['next']>> | null,
+): UpgradeSlotVM {
   return {
     path: 1,
     nextTier: 2,
@@ -113,14 +116,19 @@ describe('upgradeDetailModel', () => {
     expect(closed.status).toBe('locked');
     expect(closed.notes[0]).toEqual({ text: crosspathText('closed'), tone: 'warn' });
     expect(closed.owned).toBeNull();
-    const capped = upgradeDetailModel({}, slot({ crosspath: 'capped' }, { lockReason: 'pathCapped' }));
+    const capped = upgradeDetailModel(
+      {},
+      slot({ crosspath: 'capped' }, { lockReason: 'pathCapped' }),
+    );
     expect(capped.notes[0]!.text).toMatch(/^Capped at T2/);
   });
 
   it('shows any VM lock text verbatim (e.g. the one-T5-per-type rule) and XP progress', () => {
     const t5 = 'Only one Tier 5 Prism Spire allowed';
     const m = upgradeDetailModel(
-      { xpBar: { xp: 2400, earned: 0, prevGate: 900, nextGate: null, progress: 1, nextUnlocks: [] } },
+      {
+        xpBar: { xp: 2400, earned: 0, prevGate: 900, nextGate: null, progress: 1, nextUnlocks: [] },
+      },
       slot({ owned: 4 }, { tier: 5, lockReason: 'locked', lockDetail: t5, xpRequired: 2000 }),
     );
     expect(m.notes).toEqual([
@@ -140,7 +148,12 @@ describe('upgradeDetailModel', () => {
       { xpBar: { xp: 300, earned: 0, prevGate: 300, nextGate: 900, progress: 0, nextUnlocks: [] } },
       slot(
         {},
-        { lockReason: 'needsXp', lockDetail: 'Needs 600 more XP', xpRequired: 900, affordable: false },
+        {
+          lockReason: 'needsXp',
+          lockDetail: 'Needs 600 more XP',
+          xpRequired: 900,
+          affordable: false,
+        },
       ),
     );
     expect(m.notes.map((n) => n.text)).toEqual([
@@ -156,7 +169,11 @@ describe('upgradeDetailModel', () => {
     const m = upgradeDetailModel(
       {},
       slot(
-        { owned: 5, nextTier: 5, current: { tier: 5, name: 'Event Horizon', description: 'Huge.' } },
+        {
+          owned: 5,
+          nextTier: 5,
+          current: { tier: 5, name: 'Event Horizon', description: 'Huge.' },
+        },
         null,
       ),
     );
