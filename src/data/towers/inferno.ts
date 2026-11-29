@@ -135,8 +135,8 @@ export const infernoProjector = defineTower({
           name: 'Sunforge Heart',
           description:
             'An ever-burning ring of fire surrounds the projector, and every burn is hotter. Reaches further too.',
-          cost: 22000,
-          xpRequired: 1800,
+          cost: 12000,
+          xpRequired: 1350,
           visualKey: 'tower-inferno-a5',
           patch: {
             addBehavior: [
@@ -217,8 +217,8 @@ export const infernoProjector = defineTower({
           name: 'Starbeam Cannon',
           description:
             'A blinding, terrifying jet that reaches very far, melts anything it touches and obliterates bosses.',
-          cost: 24000,
-          xpRequired: 1800,
+          cost: 13000,
+          xpRequired: 1350,
           visualKey: 'tower-inferno-b5',
           patch: {
             add: { range: 80, 'behaviors.main.length': 90, 'behaviors.main.damage.amount': 3 },
@@ -326,8 +326,8 @@ export const infernoProjector = defineTower({
           name: 'Hellfield',
           description:
             'Each canister bursts into a ring of burning embers, blanketing the lane in fire.',
-          cost: 21000,
-          xpRequired: 1800,
+          cost: 11500,
+          xpRequired: 1350,
           visualKey: 'tower-inferno-c5',
           patch: {
             set: {

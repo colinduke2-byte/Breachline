@@ -38,13 +38,13 @@ export const napalm: BotDef = {
     have(M, 1, [0, 2, 4]),
     have(D, 1, [2, 0], { due: 48, tag: 'air' }),
     have(P, 4, [2, 2], { due: 52, tag: 'air-2' }),
+    have(M, 1, [0, 2, 5], { minRound: 46, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(R, 1, [4, 2]),
     have(I, 1, [0, 2, 4]),
     have(M, 3, [0, 2, 3]),
     have(S, 1, [0, 2, 4]),
     have(D, 1, [2, 2]),
-    have(M, 1, [0, 2, 5], { minRound: 58, tag: 't5' }),
-    have(I, 1, [0, 2, 5], { minRound: 66, tag: 't5-2' }),
+    have(I, 1, [0, 2, 5], { minRound: 58, tag: 't5-2' }),
   ],
   repeat: [have(M, 2, [0, 2, 3]), have(I, 1, [0, 2, 3]), have(R, 1, [2, 2]), have(S, 1, [0, 2, 3])],
 };

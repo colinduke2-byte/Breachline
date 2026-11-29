@@ -93,8 +93,8 @@ export const droneBay = defineTower({
           name: 'Hive Sovereign',
           description:
             'A huge hunting swarm with heavier darts and faster guns. Gains an ability that sends every drone into a frenzy.',
-          cost: 28000,
-          xpRequired: 1200,
+          cost: 20000,
+          xpRequired: 1050,
           visualKey: 'tower-drone-a5',
           patch: {
             // P6-60: was 6 drones / x0.75 interval / x2.5 Frenzy (drone-air won at 85% Drone)
@@ -200,8 +200,8 @@ export const droneBay = defineTower({
           name: 'Kill Satellite',
           description:
             'Strafing runs are far longer and deadlier, and Orbital Strike recharges quicker. Gains an ability: a lance of light across the map.',
-          cost: 26000,
-          xpRequired: 1200,
+          cost: 17500,
+          xpRequired: 1050,
           visualKey: 'tower-drone-b5',
           patch: {
             set: {
@@ -310,8 +310,8 @@ export const droneBay = defineTower({
           name: 'Overwatch Eye',
           description:
             'Sees the whole lane and helps nearby towers see camo and shoot further. Ability: a barrage on the whole screen.',
-          cost: 17000,
-          xpRequired: 1200,
+          cost: 9500,
+          xpRequired: 1050,
           visualKey: 'tower-drone-c5',
           patch: {
             add: { 'behaviors.recon.radius': 150, 'behaviors.painter.status.bonusDamage': 1 },

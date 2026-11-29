@@ -34,6 +34,7 @@ export const spotter: BotDef = {
     have(M, 2, [2, 2]),
     have(L, 1, [2, 1]),
     have(G, 1, [2, 2], { due: 45, tag: 'air' }),
+    have(RA, 1, [2, 5, 0], { from: 1, minRound: 46, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(RA, 1, [3, 2]),
     have(M, 1, [3, 2]),
     have(R, 1, [4, 2]),
@@ -42,8 +43,7 @@ export const spotter: BotDef = {
     have(L, 1, [3, 2]),
     // P6-60: an Electronic Warfare Radar (C3), Command Grid (Radar B5) and Zero Point late
     have(RA, 1, [2, 0, 3], { from: 2 }),
-    have(RA, 1, [2, 5, 0], { from: 1, minRound: 60, tag: 't5' }),
-    have(R, 1, [5, 2, 0], { minRound: 68, tag: 't5-2' }),
+    have(R, 1, [5, 2, 0], { minRound: 58, tag: 't5-2' }),
   ],
   repeat: [
     have(R, 2, [2, 2]),

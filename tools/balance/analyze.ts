@@ -113,8 +113,58 @@ export interface Analysis {
   runaways: Runaway[];
   /** P6-60: per scope, how many winning runs used each 3-path tower's path C and each T5. */
   pathUse: PathUse[];
+  /** G6-fix-t5: first T5 purchase per bot × difficulty. */
+  firstT5: FirstT5Row[];
   targets: TargetCheck[];
 }
+
+// G6 begin
+/** G6-fix-t5: when (and whether) a bot bought its first Tier 5, per bot × difficulty. */
+export interface FirstT5Row {
+  bot: string;
+  difficulty: string;
+  runs: number;
+  /** Runs that bought a T5 at all. */
+  withT5: number;
+  /** Median / earliest round of the first T5 over those runs (0 = none). */
+  median: number;
+  earliest: number;
+  /** Winning runs, and winning runs that owned a T5. */
+  wins: number;
+  winsWithT5: number;
+  /** Tower types of the first T5s, most common first. */
+  towers: string[];
+}
+
+/** G6-fix-t5: first-T5 rows (results without `firstT5` count as "none"). */
+export function firstT5Rows(results: MatchResult[]): FirstT5Row[] {
+  const rows: FirstT5Row[] = [];
+  for (const rs of groupBy(results, (r) => `${r.spec.bot}|${r.spec.difficulty}`).values()) {
+    const rounds = rs
+      .map((r) => r.firstT5 ?? 0)
+      .filter((x) => x > 0)
+      .sort((a, b) => a - b);
+    const count: Record<string, number> = {};
+    for (const r of rs)
+      if (r.firstT5Tower) count[r.firstT5Tower] = (count[r.firstT5Tower] ?? 0) + 1;
+    const wins = rs.filter(success);
+    rows.push({
+      bot: rs[0]!.spec.bot,
+      difficulty: rs[0]!.spec.difficulty,
+      runs: rs.length,
+      withT5: rounds.length,
+      median: rounds.length ? rounds[Math.floor((rounds.length - 1) / 2)]! : 0,
+      earliest: rounds[0] ?? 0,
+      wins: wins.length,
+      winsWithT5: wins.filter((r) => (r.firstT5 ?? 0) > 0).length,
+      towers: Object.entries(count)
+        .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+        .map(([t]) => t),
+    });
+  }
+  return rows;
+}
+// G6 end
 
 /** P6-60: path C and T5 use by winning runs (from `MatchResult.builds`). */
 export interface PathUse {
@@ -370,6 +420,7 @@ export function analyze(
     boughtBy,
     runaways,
     pathUse: pathUses,
+    firstT5: firstT5Rows(results), // G6
     groups,
     dominance,
     winningShare,

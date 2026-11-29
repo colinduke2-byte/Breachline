@@ -36,7 +36,7 @@ export const bulwark: BotDef = {
     have(A, 2, [3, 2]),
     // P6-60: an Uplink Pulse (C3) in the wall, Star Piercer (Laser A5) late
     have(P, 1, [2, 0, 3], { from: 5 }),
-    have(L, 1, [5, 2, 0], { minRound: 62, tag: 't5' }),
+    have(L, 1, [5, 2, 0], { minRound: 48, tag: 't5' }), // G6: kept last (earlier cost this bot its Medium/Hard wins)
   ],
   repeat: [have(D, 2, [2, 2]), have(L, 1, [3, 2]), have(R, 1, [3, 2]), have(A, 1, [3, 2])],
 };

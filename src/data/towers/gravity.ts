@@ -150,8 +150,8 @@ export const gravityWell = defineTower({
           name: 'Collapse Core',
           description:
             'Drags and crushes harder, more often. Ability: Black Hole drags everything nearby back and crushes it.',
-          cost: 22000,
-          xpRequired: 1200,
+          cost: 12500,
+          xpRequired: 1050,
           visualKey: 'tower-gravity-a5',
           patch: {
             add: { 'behaviors.main.distance': 25, 'behaviors.main.damage.amount': 2 },
@@ -246,8 +246,8 @@ export const gravityWell = defineTower({
           name: 'Dying Star',
           description:
             'The implosion is far wider, far more frequent and devastating, and leaves survivors badly exposed.',
-          cost: 24000,
-          xpRequired: 1200,
+          cost: 14000,
+          xpRequired: 1050,
           visualKey: 'tower-gravity-b5',
           patch: {
             mul: { 'behaviors.singularity.interval': 0.5 },
@@ -331,8 +331,8 @@ export const gravityWell = defineTower({
           name: 'Tsunami Engine',
           description:
             'The tide hits much harder. Gains an ability: a tsunami that slows and drains every unit on the map.',
-          cost: 20000,
-          xpRequired: 1200,
+          cost: 11000,
+          xpRequired: 1050,
           visualKey: 'tower-gravity-c5',
           patch: {
             add: { 'behaviors.tide.damage.amount': 2 },

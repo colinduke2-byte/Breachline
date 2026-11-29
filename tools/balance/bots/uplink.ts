@@ -33,6 +33,7 @@ export const uplink: BotDef = {
     have(M, 1, [2, 2, 0]),
     have(R, 3, [2, 0, 3]),
     have(R, 1, [3, 2, 0], { from: 3, due: 40, tag: 'boss' }),
+    have(R, 1, [2, 0, 5], { minRound: 46, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(P, 2, [2, 0, 3], { from: 2, support: true }),
     have(M, 2, [2, 2, 0]),
     have(R, 2, [2, 0, 4]),
@@ -41,8 +42,7 @@ export const uplink: BotDef = {
     have(P, 1, [2, 0, 4], { from: 2 }),
     have(M, 1, [3, 2, 0]),
     have(R, 1, [4, 2, 0], { from: 3 }),
-    have(R, 1, [2, 0, 5], { minRound: 58, tag: 't5' }),
-    have(P, 1, [2, 0, 5], { from: 2, minRound: 66, tag: 't5-2' }),
+    have(P, 1, [2, 0, 5], { from: 2, minRound: 58, tag: 't5-2' }),
   ],
   repeat: [
     have(R, 1, [2, 0, 3]),

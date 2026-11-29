@@ -207,7 +207,7 @@ import {
 import { SpatialGrid, sortIndices } from './spatial';
 import type { UnitDef } from '@data/schemas'; // P5-00
 import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
-import { canUpgrade } from './upgrades';
+import { canUpgrade, T5_TIER } from './upgrades'; // G6: T5_TIER
 // P2-01
 import { SUPPORTED_EFFECTS, pickPointTower, selectTowers } from './abilities';
 import { buffWins } from './buffs';
@@ -1205,6 +1205,29 @@ export class World {
     return true;
   }
 
+  // G6 begin
+  /**
+   * G6-fix-t5: true when `rules.maxT5PerType` OTHER towers of `t`'s type already own a Tier 5
+   * (any path), so `t` may not buy one. Always false in sandbox mode or without the rule.
+   * Command validation only (not a hot path); no allocation.
+   */
+  private t5LimitReached(t: TowerRuntime): boolean {
+    const cap = this.content.rules.maxT5PerType;
+    if (cap === undefined || this.mode === 'sandbox') return false;
+    let n = 0;
+    for (const o of this.towers) {
+      if (o === t || o.state.hero || o.state.type !== t.state.type) continue;
+      const tiers = o.state.tiers;
+      for (let p = 0; p < tiers.length; p++)
+        if ((tiers[p] ?? 0) >= T5_TIER) {
+          n++;
+          break;
+        }
+    }
+    return n >= cap;
+  }
+  // G6 end
+
   private validate(cmd: Command): CommandResult {
     if (cmd.type === 'continueFreeplay') {
       return this.s.phase === 'won' && this.mode === 'standard' && !this.s.freeplay
@@ -1248,6 +1271,10 @@ export class World {
         if (!up) return reject('maxTier');
         const xp = this.towerXp(t.state.type); // P5-56: live XP
         if (!this.unlocks.unlockAll && up.xpRequired > xp) return reject('upgradeLocked');
+        // G6 begin: one T5 per tower type (rules.maxT5PerType; sandbox ignores it)
+        if ((t.state.tiers[cmd.path] ?? 0) + 1 >= T5_TIER && this.t5LimitReached(t))
+          return reject('tierLimit');
+        // G6 end
         if (!this.canAfford(this.price(up.cost))) return reject('insufficientCash');
         return OK;
       }

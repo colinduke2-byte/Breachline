@@ -64,8 +64,8 @@ export const oreExtractor = defineTower({
           name: 'Core Tap',
           description:
             'Drills into the planet itself: far more ore per pickup, more pickups and a big round-end payout. Gains an ability: a mother-lode payout.',
-          cost: 30000,
-          xpRequired: 1800,
+          cost: 22500,
+          xpRequired: 1350,
           visualKey: 'tower-ore-a5',
           patch: {
             add: { 'behaviors.main.amount': 30, 'behaviors.main.payouts': 4 },
@@ -136,8 +136,8 @@ export const oreExtractor = defineTower({
           name: 'Sovereign Fund',
           description:
             'A vast vault with better interest and a round-end dividend. Withdrawals pay double and recharge faster.',
-          cost: 22000,
-          xpRequired: 1800,
+          cost: 15000,
+          xpRequired: 1350,
           visualKey: 'tower-ore-b5',
           patch: {
             add: {
@@ -222,8 +222,8 @@ export const oreExtractor = defineTower({
           name: 'Core Breacher',
           description:
             'Colossal charges and drill bolts. Gains an ability: a screen-wide detonation that also salvages cash.',
-          cost: 18000,
-          xpRequired: 1800,
+          cost: 14000,
+          xpRequired: 1350,
           visualKey: 'tower-ore-c5',
           patch: {
             add: {

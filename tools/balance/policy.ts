@@ -254,6 +254,8 @@ export class BotRunner {
     const income = this.cashAfterBuild < 0 ? 0 : Math.max(0, cash0 - this.cashAfterBuild);
     const first = this.nextGoal(round);
     if (!first || !this.ultimate(first)) this.bank = 0;
+    else if (!this.reachable(first, round, income))
+      this.bank = 0; // G6: no saving in vain
     else if (!this.leaking) this.bank += income * ULTIMATE_SAVE_SHARE;
     this.bank = Math.min(this.bank, cash0);
 
@@ -278,6 +280,37 @@ export class BotRunner {
     this.cashAfterBuild = this.world.state.cash;
     this.recordMilestones(round);
   }
+
+  // G6 begin
+  /**
+   * G6-fix-t5: can the bot still afford the ultimate `g` before the match's final round if it
+   * keeps banking `ULTIMATE_SAVE_SHARE` of this round's income? A player does not save for an
+   * ultimate they cannot reach; a bot that did ended Medium r60 holding $7-12k unspent.
+   */
+  private reachable(g: Goal, round: number, income: number): boolean {
+    const left = this.world.content.difficulty.finalRound - round;
+    if (left < 0) return true; // freeplay: no end to save against
+    return this.bank + income * ULTIMATE_SAVE_SHARE * (left + 1) >= this.goalCost(g);
+  }
+
+  /** G6-fix-t5: cash still needed for a `have` goal (copies to buy + tiers to upgrade). */
+  private goalCost(g: Goal): number {
+    if (g.kind !== 'have') return 0;
+    const def = this.towerDefs.get(g.tower);
+    if (!def) return 0;
+    const { picked, want } = this.window(g);
+    let cost = 0;
+    const tiersCost = (from: readonly number[]): number => {
+      let c = 0;
+      for (let p = 0; p < want.length; p++)
+        for (let t = from[p] ?? 0; t < want[p]!; t++) c += this.price(def.paths[p]!.tiers[t]!.cost);
+      return c;
+    };
+    for (const c of picked) cost += tiersCost(c.tiers);
+    for (let i = picked.length; i < g.count; i++) cost += this.price(def.cost) + tiersCost([]);
+    return cost;
+  }
+  // G6 end
 
   /** P6-60: the bot's price for an action (what the sim's affordability check uses). */
   private actionPrice(a: Action): number {

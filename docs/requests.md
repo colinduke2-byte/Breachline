@@ -335,3 +335,10 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **`src/game/ui/simPort.ts`** (fenced `// G6-polish`): `placementResult` returns `GHOST_UNDER_HUD` when the ghost overlaps an on-map HUD rect; `confirmPlacement` toasts `HUD_REJECT_TEXT` for it. The only place both the ghost colour and the confirm path read from, so the rule can't live in placement.ts alone.
 - **`src/game/views/GhostView.ts`** (one line): ghost label uses `ghostRejectText` so it reads "Too close to the controls" instead of "Can't build here".
 - Follow-up (optional, Hud owner): `Hud.renderBoss` should read its rect from `BOSS_BAR_RECT` (cornerLayout.ts) instead of the inline 520×40 at y 14, so the two can't drift. Also, the ghost label is clipped at the left screen edge when the ghost is near x 0 (pre-existing).
+
+## G6-fix-t5 (opus-engineer) · requests
+- **CLAUDE.md rule 5 / PLAN §1.4**: add "one Tier 5 per tower type at a time (`rules.maxT5PerType`, sim reject `tierLimit`; sandbox exempt)". Not an owned path.
+- **Edited outside owned paths**: `tools/round-gen.ts` (BOSSES / HAND tables for r60-r80) because `src/data/rounds/standard-11-80.ts` is generated from it; the output is regenerated and prettier-formatted, reproducible. Also `tests/meta/progression.test.ts`, `tests/sim/golden.test.ts`, `tests/sim/p5-60-rounds.test.ts`, `tests/sim/p6-11/12/13-*.test.ts` (pins on numbers this card owns).
+- **Orbit Nine Hard `none` generalist** now dies r42-46 (P6-60: won 2/2 at 4% lives). Cause: the g6/exitart gate no-build polygons (the same branch without that merge wins 2/2). Map or bot placement owner to look at.
+- **For Colin's playtest**: does a Laser A-path build feel the r60/r70/r76/r78/r80 boss overlap? Bots cannot show it (laser-boss dies at the r72 wall).
+- Suggested Sonnet cards: (1) a bot that plans a Pulse T5 early and wins Medium (only generalist and spotter reach a T5 on Medium); (2) a Medium-reachable T5 line for drone-air (Hive Sovereign at $21.6k is out of reach by r60); (3) an Orbit Nine placement review after exit-art.

@@ -126,8 +126,8 @@ export const cryoEmitter = defineTower({
           name: 'Heart of Winter',
           description:
             'Hits far harder and reaches further. Absolute Zero becomes Ice Age: the whole screen freezes, cracks and shatters.',
-          cost: 15000,
-          xpRequired: 1600,
+          cost: 9000,
+          xpRequired: 1250,
           visualKey: 'tower-cryo-a5',
           patch: {
             set: { 'behaviors.main.damage.amount': 4 },
@@ -238,8 +238,8 @@ export const cryoEmitter = defineTower({
           name: 'Glacial Bastion',
           description:
             'Lances fire in rapid, piercing volleys that burst into freezing shrapnel. The bastion sees camo units.',
-          cost: 14000,
-          xpRequired: 1600,
+          cost: 8000,
+          xpRequired: 1250,
           visualKey: 'tower-cryo-b5',
           patch: {
             set: {
@@ -342,8 +342,8 @@ export const cryoEmitter = defineTower({
           name: 'Glacial Minefield',
           description:
             'A carpet of huge, brittle mines that leave survivors vulnerable. Gains an ability: a cold-snap barrage on a chosen point.',
-          cost: 16000,
-          xpRequired: 1600,
+          cost: 9000,
+          xpRequired: 1250,
           visualKey: 'tower-cryo-c5',
           patch: {
             set: { 'behaviors.mines.count': 5, 'behaviors.mines.spreadDeg': 70 },

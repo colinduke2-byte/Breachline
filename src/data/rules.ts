@@ -18,6 +18,8 @@ export const rules: GameRules = {
   // G5-D1: safety net only; the balance matrix peaks at a few hundred live units (a phone stays
   // smooth well below this). Above it new spawns wait (src/sim/world.ts `overSoftCap`).
   liveUnitSoftCap: 2500,
+  // G6-fix-t5 (Colin): one Tier 5 per tower type (sandbox ignores it)
+  maxT5PerType: 1,
   freeplay: {
     popIncomeDropRound: 80,
     popIncomeMul: 0.5,
@@ -51,5 +53,7 @@ export const rules: GameRules = {
     // P5-60: the Wave 5 mechanic units get 12% of every freeplay round (one extra group).
     specialUnits: ['aegis', 'phantom', 'mender', 'burrower'],
     specialShare: 0.12,
+    // G6: boss packs (2+ Dreadnoughts / Titans in one group) arrive within 4 s of each other
+    bossSpacingMax: 4,
   },
 };

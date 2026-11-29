@@ -97,8 +97,8 @@ export const arcCoil = defineTower({
           name: 'Cataclysm Coil',
           description:
             'Chains tear through whole crowds in double volleys. Tempest becomes Cataclysm: a screen-wide strike that also stuns.',
-          cost: 14000,
-          xpRequired: 1000,
+          cost: 9000,
+          xpRequired: 950,
           visualKey: 'tower-arc-a5',
           patch: {
             add: { 'behaviors.main.jumps': 8, 'behaviors.main.damage.amount': 1 },
@@ -194,8 +194,8 @@ export const arcCoil = defineTower({
           name: 'Overmind Relay',
           description:
             'Every attack tower on the map fires faster and detects camo. Gains an ability that supercharges towers around it.',
-          cost: 11000,
-          xpRequired: 1000,
+          cost: 6500,
+          xpRequired: 950,
           visualKey: 'tower-arc-b5',
           patch: {
             add: { range: 60 },
@@ -299,8 +299,8 @@ export const arcCoil = defineTower({
           name: 'Tesla Dome',
           description:
             'The field becomes a roaring dome of lightning. Gains an ability that overdrives it.',
-          cost: 15000,
-          xpRequired: 1000,
+          cost: 8000,
+          xpRequired: 950,
           visualKey: 'tower-arc-c5',
           patch: {
             // P6-60: was +2 damage / +50 range / x0.75 interval (a lone Dome held Hard r71-73)

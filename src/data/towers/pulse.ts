@@ -97,8 +97,8 @@ export const pulseTurret = defineTower({
           name: 'Tempest Cannon',
           description:
             'Triple barrels at a blistering rate. Gains an ability: a ring of bolts in every direction.',
-          cost: 14000,
-          xpRequired: 1800,
+          cost: 8000,
+          xpRequired: 1350,
           visualKey: 'tower-pulse-a5',
           patch: {
             set: { 'behaviors.main.count': 3, 'behaviors.main.spreadDeg': 14 },
@@ -185,8 +185,8 @@ export const pulseTurret = defineTower({
           name: 'Singularity Rail',
           description:
             'Shots pierce everything and hit very hard. Gains an ability: a rail barrage on every unit on screen.',
-          cost: 15000,
-          xpRequired: 1800,
+          cost: 10000,
+          xpRequired: 1350,
           visualKey: 'tower-pulse-b5',
           patch: {
             add: { range: 60 },
@@ -275,8 +275,8 @@ export const pulseTurret = defineTower({
           name: 'Command Nexus',
           description:
             'Linked towers surge in speed, power and pierce, and every attack tower on the map gets a lift.',
-          cost: 16000,
-          xpRequired: 1800,
+          cost: 8500,
+          xpRequired: 1350,
           visualKey: 'tower-pulse-c5',
           patch: {
             set: {

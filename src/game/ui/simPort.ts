@@ -58,10 +58,10 @@ import type {
 } from './port';
 import { towerXpBar, xpLockText } from './port'; // P5-56
 import type { CompiledTower } from '@sim/content'; // P6-00
-import { REJECT_TEXT, rejectText } from './rejectText';
 import { GHOST_UNDER_HUD, HUD_REJECT_TEXT, hudRectsOnMap, overlapsHud } from '../input/placement'; // G6-polish
 import { abilityBarCapacity, groupAbilities } from './hud/abilityBar'; // G6-polish
 import { FEEL } from '../config'; // G6-polish
+import { REJECT_TEXT, rejectText, TIER_LIMIT_LABEL, tierLimitText } from './rejectText'; // G6
 import { statDeltas } from './statDeltas';
 
 export type UiSound = 'uiTap' | 'uiError';
@@ -412,6 +412,11 @@ export class SimUiPort implements UiPort {
       if (r.reason === 'upgradeLocked' && up && t) {
         return this.toast(xpLockText(up.xpRequired, this.w.towerXp(t.state.type)), 'error'); // P5-56
       }
+      // G6 begin: one T5 per type
+      if (r.reason === 'tierLimit' && t) {
+        return this.toast(tierLimitText(this.towerDef(t.state.type)?.name ?? 'tower'), 'error');
+      }
+      // G6 end
       return this.toast(rejectText(r.reason, r.detail), 'error');
     }
     this.tap();
@@ -1047,6 +1052,13 @@ export class SimUiPort implements UiPort {
         case 'insufficientCash':
           lock = 'cash';
           break;
+        // G6 begin: one T5 per type (the HUD shows lockDetail on the locked card)
+        case 'tierLimit':
+          lockReason = 'locked';
+          lock = 'locked';
+          lockDetail = TIER_LIMIT_LABEL; // the toast names the tower (tierLimitText)
+          break;
+        // G6 end
         default:
           lockReason = 'locked';
           lock = 'locked';

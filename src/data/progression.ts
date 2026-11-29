@@ -7,6 +7,8 @@
  * - Tower / hero unlock levels: `TowerDef.unlockLevel` / `HeroDef.unlockLevel` (src/data/towers/*).
  * - T3/T4 tower-XP gates: `UpgradeDef.xpRequired` per tower (P5-56: 250 / 900 for the damage and
  *   economy towers; support scale 100 / 500 Arc, 100 / 600 Drone, 100 / 800 Cryo).
+ *   G6-fix-t5: T5 = the path's T4 gate + 450 (= one capped match more), e.g. 1,350 for 900.
+ *   One T5 per tower type at a time: `rules.maxT5PerType` (src/data/rules.ts).
  * - Difficulty shard multiplier: `DifficultyDef.shardMultiplier` (src/data/difficulties.ts).
  * - Support Drop prices: `SupportDropDef.shardCost`.
  *

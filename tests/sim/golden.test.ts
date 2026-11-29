@@ -126,7 +126,10 @@ const GOLDEN = {
   // G5-D1: c24c6ebc → dca10523, content hash only: rules gained `liveUnitSoftCap` (2500). With
   // that one field removed from src/data/rules.ts the hash is exactly 'c24c6ebc' (the heal-split
   // fix does not touch this run: no healers; the cap is never reached). Every number is unchanged.
-  hash: 'dca10523',
+  // G6-fix-t5: dca10523 → cd671f92, content hash only: rules gained `maxT5PerType` (1) and
+  // `roundgen.bossSpacingMax` (4). This run owns no T5 and plays no freeplay. Every number is
+  // unchanged.
+  hash: 'cd671f92',
   cash: 468,
   lives: 136,
   pops: 153,
