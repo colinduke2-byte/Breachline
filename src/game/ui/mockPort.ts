@@ -586,6 +586,10 @@ export function createMockUiPort(): MockUiPort {
       // P2-02: the mock has no economy towers
       bump();
     },
+    // P5-53
+    collectAll() {
+      bump();
+    },
     useAbility(id, abilityId) {
       if (abilityId === 'storm' && abilityCd <= 0 && towers.some((t) => t.id === id)) {
         abilityCd = 45;

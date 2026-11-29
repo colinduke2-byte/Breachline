@@ -44,6 +44,7 @@ export const RAMP_DETUNE_CENTS = 1200;
 /** `abilityUsed.abilityId` → sound (one per ability id in the nine towers). */
 export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   tempest: 'abilityZap',
+  'satellite-uplink': 'abilityCharge', // P5-11
   'absolute-zero': 'abilityFreeze',
   orbital: 'abilityStrike',
   bunker: 'abilityStrike',
@@ -53,6 +54,9 @@ export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   solar: 'abilityCharge',
   withdraw: 'abilityCash',
   'supply-drop': 'abilityCash',
+  // Wave 5 towers
+  'phoenix-furnace': 'abilityBarrage',
+  'event-horizon': 'abilityFreeze',
 };
 export const DEFAULT_ABILITY: PresetName = 'abilityZap';
 

@@ -11,6 +11,7 @@ import {
   clampLoadout,
   dropOptions,
   heroOptions,
+  heroRowLayout,
   heroesAllowed,
   loadoutContentOf,
   rulesFor,
@@ -191,8 +192,7 @@ export class LoadoutScene extends Phaser.Scene {
       { id: null, opt: null },
       ...this.heroes.map((o) => ({ id: o.id, opt: o })),
     ];
-    const rowW = cards.length * h.w + (cards.length - 1) * h.gap;
-    const left = (GAME_WIDTH - rowW) / 2;
+    const row = heroRowLayout(cards.length, GAME_WIDTH);
     if (noHeroes) {
       c.add(
         this.add
@@ -205,7 +205,7 @@ export class LoadoutScene extends Phaser.Scene {
           .setOrigin(0.5),
       );
     } else {
-      cards.forEach((card, i) => this.heroCard(c, left + i * (h.w + h.gap), card.id, card.opt));
+      cards.forEach((card, i) => this.heroCard(c, row.xs[i] ?? 0, row.cardW, card.id, card.opt));
       if (this.heroes.length === 0)
         c.add(
           this.add
@@ -261,10 +261,11 @@ export class LoadoutScene extends Phaser.Scene {
   private heroCard(
     c: Phaser.GameObjects.Container,
     x: number,
+    cardW: number,
     id: string | null,
     opt: HeroOption | null,
   ): void {
-    const h = LOADOUT_UI.heroCard;
+    const h = { ...LOADOUT_UI.heroCard, w: cardW };
     const on = this.pick.hero === id;
     const locked = opt?.locked ?? false;
     const g = this.add.graphics();

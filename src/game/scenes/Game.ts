@@ -21,6 +21,7 @@ import {
   matchConfigFromParams,
   matchConfigFromSave,
   saveConfigOf,
+  labsEnabled,
   withLoadoutInputs,
   worldConfigFor,
   type MatchConfig,
@@ -31,6 +32,7 @@ import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
 import { isTutorialDone, setTutorialDone, shouldRunTutorial, Tutorial } from '../ui/tutorial'; // P4-10
 import { DroneViews } from '../views/DroneView';
+import { installAmbient } from '../views/Ambient'; // P5-57
 import { Effects } from '../views/Effects';
 import { TowerFx } from '../views/TowerFx';
 import { GhostView } from '../views/GhostView';
@@ -197,7 +199,14 @@ export class GameScene extends Phaser.Scene {
       meta.beginNewMatch(); // a stale save this match replaces
       // P3-34: the Loadout's hero and Support Drops on top of the profile's inputs.
       inputs = withLoadoutInputs(
-        worldInputsFor(meta.profile, content, config.mode, this.settings.get()),
+        // P5-63: Tower Labs (off in Challenges / Daily / Sandbox or when toggled off on Loadout)
+        worldInputsFor(
+          meta.profile,
+          content,
+          config.mode,
+          this.settings.get(),
+          labsEnabled(config) ? meta.labs : undefined,
+        ),
         config,
       );
       return makeWorld(inputs, seed++ >>> 0);
@@ -231,6 +240,7 @@ export class GameScene extends Phaser.Scene {
     this.projectiles = new ProjectileViews(this);
     this.drones = new DroneViews(this);
     this.pickups = new PickupViews(this, (id) => this.port.collect(id));
+    installAmbient(this, this.port.world.content.map, this.settings); // P5-57
     this.effects = new Effects(this, this.settings.get().graphics === 'low');
     this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
@@ -410,12 +420,14 @@ export class GameScene extends Phaser.Scene {
     this.effects.update(time);
     this.towerFx.update(time);
 
-    const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || world.isOver;
+    // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
+    const over = world.isOver && !world.hasPendingCommands;
+    const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || over;
     if (!paused) {
       const n = this.stepper.advance(delta, world.state.speed);
       if (n > 0) {
         const t0 = performance.now();
-        for (let i = 0; i < n && !world.isOver; i++) world.tick();
+        for (let i = 0; i < n && (i === 0 || !world.isOver); i++) world.tick();
         this.overlay.addSimTime(performance.now() - t0);
         this.port.afterTicks();
       }

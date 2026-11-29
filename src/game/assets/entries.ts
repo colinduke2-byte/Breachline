@@ -61,6 +61,11 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-burn', 'fx/fx-burn.svg', 64, 64),
   e('fx-stun', 'fx/fx-stun.svg', 64, 64),
   // end units (P2-12)
+  // units (P5-14)
+  ...unit('mender'),
+  ...unit('burrower'),
+  ...bossUnit('hive-queen', 208),
+  // end units (P5-14)
 
   e('tower-pulse', 'towers/pulse-base.svg', 96, 96),
   e('tower-pulse-head', 'towers/pulse-head-base.svg', 96, 96),
@@ -275,6 +280,56 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
   e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
   // end P4-23
+  // P5-12 inferno art (fenced)
+  e('tower-inferno', 'towers/inferno-base.svg', 96, 96),
+  e('tower-inferno-head', 'towers/inferno-head-base.svg', 96, 96),
+  e('tower-inferno-a3', 'towers/inferno-head-a3.svg', 96, 96),
+  e('tower-inferno-a4', 'towers/inferno-head-a4.svg', 96, 96),
+  e('tower-inferno-b3', 'towers/inferno-head-b3.svg', 96, 96),
+  e('tower-inferno-b4', 'towers/inferno-head-b4.svg', 96, 96),
+  e('tower-inferno-mod-a1', 'towers/inferno-mod-a1.svg', 96, 96),
+  e('tower-inferno-mod-a2', 'towers/inferno-mod-a2.svg', 96, 96),
+  e('tower-inferno-mod-b1', 'towers/inferno-mod-b1.svg', 96, 96),
+  e('tower-inferno-mod-b2', 'towers/inferno-mod-b2.svg', 96, 96),
+  e('tower-inferno-base-t2', 'towers/inferno-base-t2.svg', 96, 96),
+  e('fx-inferno-cone', 'fx/fx-inferno-cone.svg', 96, 96),
+  e('fx-inferno-ring', 'fx/fx-inferno-ring.svg', 96, 96),
+  e('ability-phoenix-furnace', 'ui/ability-phoenix-furnace.svg', 48, 48),
+  // end P5-12
+  // P5-11 radar art
+  e('tower-radar', 'towers/radar-base.svg', 96, 96),
+  e('tower-radar-head', 'towers/radar-head-base.svg', 96, 96),
+  e('tower-radar-a3', 'towers/radar-head-a3.svg', 96, 96),
+  e('tower-radar-a4', 'towers/radar-head-a4.svg', 96, 96),
+  e('tower-radar-b3', 'towers/radar-head-b3.svg', 96, 96),
+  e('tower-radar-b4', 'towers/radar-head-b4.svg', 96, 96),
+  e('tower-radar-mod-a1', 'towers/radar-mod-a1.svg', 96, 96),
+  e('tower-radar-mod-a2', 'towers/radar-mod-a2.svg', 96, 96),
+  e('tower-radar-mod-b1', 'towers/radar-mod-b1.svg', 96, 96),
+  e('tower-radar-mod-b2', 'towers/radar-mod-b2.svg', 96, 96),
+  e('tower-radar-base-t2', 'towers/radar-base-t2.svg', 96, 96),
+  e('ability-satellite-uplink', 'towers/radar-ability-uplink.svg', 48, 48),
+  // end P5-11
+  // P5-10 Gravity Well art
+  e('tower-gravity', 'towers/gravity-base.svg', 96, 96),
+  e('tower-gravity-head', 'towers/gravity-head-base.svg', 96, 96),
+  e('tower-gravity-a3', 'towers/gravity-head-a3.svg', 96, 96),
+  e('tower-gravity-a4', 'towers/gravity-head-a4.svg', 96, 96),
+  e('tower-gravity-b3', 'towers/gravity-head-b3.svg', 96, 96),
+  e('tower-gravity-b4', 'towers/gravity-head-b4.svg', 96, 96),
+  e('tower-gravity-mod-a1', 'towers/gravity-mod-a1.svg', 96, 96),
+  e('tower-gravity-mod-a2', 'towers/gravity-mod-a2.svg', 96, 96),
+  e('tower-gravity-mod-b1', 'towers/gravity-mod-b1.svg', 96, 96),
+  e('tower-gravity-mod-b2', 'towers/gravity-mod-b2.svg', 96, 96),
+  e('tower-gravity-base-t2', 'towers/gravity-base-t2.svg', 96, 96),
+  e('fx-gravity-pulse', 'towers/gravity-pulse.svg', 96, 96),
+  e('fx-gravity-implosion', 'towers/gravity-implosion.svg', 96, 96),
+  e('ability-event-horizon', 'towers/gravity-ability-horizon.svg', 48, 48),
+  // end P5-10
+  // P5-13 enemies I
+  ...unit('aegis'),
+  ...unit('phantom'),
+  // end P5-13
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */

@@ -106,7 +106,8 @@ describe('levels', () => {
   });
   it('levelProgress gives the bar, null span at max', () => {
     expect(levelProgress(400)).toEqual({ level: 2, into: 100, span: 450 });
-    expect(levelProgress(9000).span).toBeNull();
+    expect(levelProgress(9000).span).toBe(2100); // P5-62: level 10 is no longer the cap
+    expect(levelProgress(1e6).span).toBeNull();
   });
 });
 
@@ -116,7 +117,22 @@ describe('unlocks (PLAN §1.7)', () => {
       .filter((t) => isUnlocked(content, { level: 1 }, t.id))
       .map((t) => t.id);
     expect(at1.sort()).toEqual(['pulse-turret', 'rail-sniper', 'scatter-node']);
-    expect(unlocksBetween(content, 1, 10).map((u) => [u.id, u.level])).toEqual([
+    const V1 = new Set([
+      'missile-battery',
+      'cryo-emitter',
+      'arc-coil',
+      'vega',
+      'drone-bay',
+      'ore-extractor',
+      'laser-lance',
+      'juno',
+    ]);
+    // wave 5 towers unlock later in the same span; this pins the v1.0 order only
+    expect(
+      unlocksBetween(content, 1, 10)
+        .filter((u) => V1.has(u.id))
+        .map((u) => [u.id, u.level]),
+    ).toEqual([
       ['missile-battery', 2],
       ['cryo-emitter', 3],
       ['arc-coil', 4],

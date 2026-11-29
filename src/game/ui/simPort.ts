@@ -117,6 +117,9 @@ export class SimUiPort implements UiPort {
   private shownPops = 0;
   /** P2-02: collectable cash of the selected tower as last shown. */
   private shownCollectable = 0;
+  // P5-53: total waiting in all collectable towers as last shown, and when it was last measured.
+  private shownCollectAll = 0;
+  private lastCollectAllCheck = -1e9;
   // Last-seen soft values (change detection without allocating).
   private seenCash = NaN;
   private seenLives = NaN;
@@ -188,6 +191,12 @@ export class SimUiPort implements UiPort {
       if (t && economyCollectable(t.loadout, t.state.behaviors).cash !== this.shownCollectable) {
         soft = true;
       }
+    }
+
+    // P5-53: the Collect all total grows with no event; measure it on the pops cadence.
+    if (this.clock - this.lastCollectAllCheck >= this.opts.popsRefreshMs) {
+      this.lastCollectAllCheck = this.clock;
+      if (this.collectAllTotal() !== this.shownCollectAll) soft = true;
     }
 
     if (this.hard || (soft && this.clock - this.lastBuild >= this.opts.softRefreshMs)) {
@@ -446,6 +455,36 @@ export class SimUiPort implements UiPort {
     this.w.enqueue({ type: 'collectTower', towerId });
   }
 
+  // P5-53: whole dollars waiting in every collectable tower.
+  private collectAllTotal(): number {
+    const towers = this.w.towerList();
+    let sum = 0;
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i]!;
+      if (hasCollectable(t.loadout)) sum += economyCollectable(t.loadout, t.state.behaviors).cash;
+    }
+    return sum;
+  }
+
+  /** P5-53: collect from every tower with cash waiting (per-tower `collectTower`, UI layer only). */
+  collectAll(): void {
+    const towers = this.w.towerList();
+    let total = 0;
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i]!;
+      if (!hasCollectable(t.loadout)) continue;
+      const cash = economyCollectable(t.loadout, t.state.behaviors).cash;
+      if (!(cash > 0)) continue;
+      const cmd = { type: 'collectTower', towerId: t.state.id } as const;
+      if (!this.w.check(cmd).ok) continue;
+      this.w.enqueue(cmd);
+      total += cash;
+    }
+    if (total <= 0) return;
+    this.tap();
+    this.toast(`+$${total} collected`, 'info');
+  }
+
   /**
    * P3-02: use a Support Drop. A point drop without a point enters pick-a-point mode (rejected
    * early, with a toast, when it can't be used at all).
@@ -664,6 +703,7 @@ export class SimUiPort implements UiPort {
       shop: this.shop(),
       selected: this.selected(),
       abilities: this.abilities(),
+      collectAllTotal: (this.shownCollectAll = this.collectAllTotal()), // P5-53
       boss: this.boss(),
       toasts: this.toasts.map(({ id, text, kind }) => ({ id, text, kind })),
       result:
