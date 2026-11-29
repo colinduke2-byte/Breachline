@@ -452,11 +452,14 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('swarmer', 50, 0.4, 4, FLY, 'air'),
   ],
   // r72 signature: fortified Bulwark wall plus a dense camo rush.
+  // P5-60: trimmed (Bulwarks 10 -> 8, camo Prisms 30 -> 25, Hybrids 50 -> 42) because the Hard ramp
+  // now starts at r64 and r72 gets x1.12 HP / x1.07 speed; untrimmed it became the main Hard death
+  // round (22 of 336 runs per loadout in the first p5-final pass).
   72: [
-    h('bulwark', 10, 3, 0, FORT),
-    h('prism', 30, 0.3, 22, CAMO),
+    h('bulwark', 8, 3, 0, FORT),
+    h('prism', 25, 0.3, 22, CAMO),
     h('swarmer', 40, 0.12, 8),
-    h('hybrid', 50, 0.2, 40),
+    h('hybrid', 42, 0.2, 40),
     h('swarmer', 40, 0.12, 36),
     h('prism', 20, 0.8, 24, FLY, 'air'),
   ],
