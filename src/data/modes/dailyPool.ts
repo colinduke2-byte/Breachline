@@ -66,6 +66,7 @@ export const DAILY_POOL = {
     'rimeholm-colony',
     'cinder-rift', // P5-20
     'orbit-nine', // P5-21
+    'tidewater-docks', // P5-22
   ],
   /** Offered difficulties (Standard ones only). */
   difficulties: ['easy', 'medium', 'hard'],

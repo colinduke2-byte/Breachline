@@ -10,11 +10,12 @@ import { nodeDepths } from '../../src/game/ui/research/layout';
 describe('research content (P3-21)', () => {
   it('keeps the original 20 nodes (5 per branch) unchanged, so old saves and presets hold', () => {
     // P5-62 grew the tree to 40 active nodes (10 per branch); the P3-21 ids and effects stay.
-    // P5-58: plus the Command branch (and the Wave 5 tower-gated nodes)
-    const base = research.filter((n) => n.branch !== 'command' && !/-1[1-9]$/.test(n.id));
-    expect(base).toHaveLength(40);
+    // + one gated node per wave-5 tower present (tech-11, tech-12, ordnance-11)
+    expect(research.length).toBeGreaterThanOrEqual(40);
     for (const b of ['kinetic', 'ordnance', 'tech', 'logistics'] as const) {
-      expect(base.filter((n) => n.branch === b)).toHaveLength(10);
+      expect(
+        research.filter((n) => n.branch === b && Number(n.id.split('-')[1]) <= 10),
+      ).toHaveLength(10);
       for (let i = 1; i <= 5; i++) expect(research.some((n) => n.id === `${b}-${i}`)).toBe(true);
     }
     const cost = (id: string) => research.find((n) => n.id === id)?.cost;
