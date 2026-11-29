@@ -117,7 +117,11 @@ const MIN_PLACE_DIST = 44;
 const PLAY_W = 1280;
 
 const medium = difficulties.find((d) => d.id === 'medium') ?? difficulties[0]!;
-const pulse = pulseTurret;
+// P6-11: the mock previews the usual 2x4 shape, so trim the (now 3x5) standard Pulse Turret to it
+const pulse = {
+  ...pulseTurret,
+  paths: pulseTurret.paths.slice(0, 2).map((p) => ({ ...p, tiers: p.tiers.slice(0, 4) })),
+} as unknown as typeof pulseTurret;
 
 const FAKES: FakeTowerDef[] = [
   { defId: 'fake-mine', name: 'Dustfall Mine', iconKey: 'tower-mine', cost: 120, unlockLevel: 1 },

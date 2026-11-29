@@ -61,7 +61,9 @@ describe('unit entries', () => {
     const parent = units.find((u) => u.children.length > 0)!;
     const e = unitEntries(units, new Set([parent.id])).find((x) => x.id === parent.id)!;
     expect(e.children[0]).toContain(UNKNOWN_NAME);
-    const all = unitEntries(units, new Set(units.map((u) => u.id))).find((x) => x.id === parent.id)!;
+    const all = unitEntries(units, new Set(units.map((u) => u.id))).find(
+      (x) => x.id === parent.id,
+    )!;
     expect(all.children[0]).not.toContain(UNKNOWN_NAME);
   });
 
@@ -92,14 +94,15 @@ describe('tower entries', () => {
   it('lists every tower, wave-5 ones included, with role, cost and both paths of four tiers', () => {
     const all = towerEntries(towers);
     expect(all).toHaveLength(towers.length);
-    for (const id of ['gravity-well', 'radar', 'inferno']) expect(all.map((t) => t.id)).toContain(id);
+    for (const id of ['gravity-well', 'radar', 'inferno'])
+      expect(all.map((t) => t.id)).toContain(id);
     for (const t of all) {
       expect(keys.has(t.iconKey)).toBe(true);
       expect(t.role).toMatch(/tower$/);
-      expect(t.paths).toHaveLength(2);
+      expect(t.paths.length).toBeGreaterThanOrEqual(2); // P6: 2 or 3 paths
       for (const p of t.paths) {
         expect(p.name.length).toBeGreaterThan(0);
-        expect(p.tiers).toHaveLength(4);
+        expect([4, 5]).toContain(p.tiers.length);
       }
     }
     const pulse = all.find((t) => t.id === 'pulse-turret')!;

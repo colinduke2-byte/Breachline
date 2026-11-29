@@ -269,7 +269,7 @@ describe('tower XP (T3 300 / T4 900)', () => {
       p = r.profile;
       tiers.push(r.summary.towers[0]!.tiersUnlocked.map((t) => `${t.path}:${t.tier}`));
     }
-    expect(tiers).toEqual([[], ['0:3', '1:3'], [], ['0:4', '1:4']]);
+    expect(tiers).toEqual([[], ['0:3', '1:3', '2:3'], [], ['0:4', '1:4', '2:4']]); // P6-11: Pulse has path C
     expect(p.towerXp['pulse-turret']).toBe(1000);
     expect(p.stats.pops).toBe(20000);
   });

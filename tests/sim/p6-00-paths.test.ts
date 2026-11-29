@@ -124,7 +124,9 @@ describe('schema and validation', () => {
   it('the original towers still load unchanged (2 paths × 4 tiers)', () => {
     const c = loadContent(copy(standardContent));
     expect(c.towers.length).toBeGreaterThanOrEqual(9);
-    for (const t of c.towers) expect(pathShape(t)).toEqual([4, 4]);
+    // P6-1x content towers are 3x5 now; the rest keep the old shape
+    const p6 = new Set(['pulse-turret', 'scatter-node', 'rail-sniper', 'missile-battery']);
+    for (const t of c.towers.filter((x) => !p6.has(x.id))) expect(pathShape(t)).toEqual([4, 4]);
     // the wave-5 towers too
     for (const id of ['gravity-well', 'radar', 'inferno'])
       expect(c.towers.map((t) => t.id)).toContain(id);
