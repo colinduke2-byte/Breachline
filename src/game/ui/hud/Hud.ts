@@ -86,6 +86,7 @@ import {
   type AbilityGroup,
 } from './abilityBar';
 import { HoldRepeater } from './holdRepeat';
+import { DetailGesture } from './detailGesture'; // G6-D
 import { SellGuard } from './sellConfirm';
 import { shopCardMetrics, shopHotkeys, shopPageLayout, shopPageOf } from './shopLayout';
 import { SpeedMemory, nextSpeed, type SpeedChoice } from './speedMemory';
@@ -186,12 +187,10 @@ export class Hud {
   /** Live cooldown sweeps of the abilities bar, and the VM version they show. */
   private ringG: Phaser.GameObjects.Graphics | null = null;
   private ringVersion = -1;
-  /** Open detail: which tower / path, and pinned (tap / click) vs hover (mouse over the card). */
-  private detail: { towerId: number; path: PathIndexVM; pinned: boolean } | null = null;
+  /** G6-D: open detail + its tap / hover / touch rules (pure, unit-tested: detailGesture.ts). */
+  private readonly gesture = new DetailGesture();
   /** The detail changed in an input callback; redrawn in `update` (never inside the callback). */
   private detailForce = false;
-  /** Path whose card body got the pointerdown (a release elsewhere, e.g. off the buy button, is no tap). */
-  private bodyDown: PathIndexVM | null = null;
   /** Screen rects of the path cards of the current tower panel, by path index. */
   private cardRects: { x: number; y: number; w: number; h: number }[] = [];
   // G6-fix-ui end
@@ -243,6 +242,7 @@ export class Hud {
     scene.input.keyboard?.on('keydown', this.keyHandler);
     scene.input.on('pointerup', this.onPointerRelease, this);
     scene.input.on('pointerupoutside', this.onPointerRelease, this);
+    scene.input.on('pointerdown', this.onPointerPress, this); // G6-D
     this.update();
   }
 
@@ -293,6 +293,7 @@ export class Hud {
     this.scene.input.keyboard?.off('keydown', this.keyHandler);
     this.scene.input.off('pointerup', this.onPointerRelease, this);
     this.scene.input.off('pointerupoutside', this.onPointerRelease, this);
+    this.scene.input.off('pointerdown', this.onPointerPress, this); // G6-D
     for (const c of [
       this.topC,
       this.midC,
@@ -365,9 +366,18 @@ export class Hud {
     }
   }
 
-  private onPointerRelease(): void {
+  private onPointerRelease(p: Phaser.Input.Pointer): void {
     // The hold stops repeating; `hold.fired` stays until the button's own release reads it.
     this.holdTarget = null;
+    // G6-D: scene-level events fire after the object handlers, so a card body's own `up` has
+    // already run; any press that did not end on its body is forgotten here.
+    this.gesture.notePointer(p, this.scene.time.now);
+    this.gesture.release();
+  }
+
+  /** G6-D: remembers touches, so iOS's emulated mouse after a tap never peeks the detail. */
+  private onPointerPress(p: Phaser.Input.Pointer): void {
+    this.gesture.notePointer(p, this.scene.time.now);
   }
 
   /** True when the hold already bought on this press, so the release must not buy again. */
@@ -453,7 +463,7 @@ export class Hud {
     const vm = this.port.getViewModel();
     if (vm.result) return;
     if (ev.key === 'Escape') {
-      if (this.detail)
+      if (this.gesture.open)
         this.closeDetail(); // G6-fix-ui: Escape closes the detail first
       else if (vm.placing || vm.aiming) this.port.cancelPlacement();
       else if (vm.selected) this.port.selectTower(null);
@@ -1171,15 +1181,17 @@ export class Hud {
     // Added before the buy button, so the button (on top) keeps press = buy, hold = repeat.
     const body = s.add.zone(x + w / 2, y + h / 2, w, h).setName(`path-card-${slot.path}`);
     body.setInteractive({ useHandCursor: true });
+    // G6-D: the rules (no peek from touch, a release only pins the press it ends) are in
+    // detailGesture.ts.
     body.on('pointerover', (p: Phaser.Input.Pointer) => {
-      if (!p.wasTouch && !this.detail?.pinned) this.openDetail(sel.towerId, slot.path, false);
+      if (this.gesture.over(p, sel.towerId, slot.path, this.scene.time.now))
+        this.detailForce = true;
     });
-    body.on('pointerdown', () => {
-      this.bodyDown = slot.path;
+    body.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      this.gesture.down(p, sel.towerId, slot.path);
     });
-    body.on('pointerup', () => {
-      if (this.bodyDown === slot.path) this.toggleDetail(sel.towerId, slot.path);
-      this.bodyDown = null;
+    body.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.gesture.up(p, sel.towerId, slot.path)) this.detailForce = true;
     });
     c.add(body);
     // G6-fix-ui end
@@ -1315,38 +1327,16 @@ export class Hud {
     g.fillRect(cx - 1.5, cy - 1, 3, 8);
   }
 
-  private openDetail(towerId: number, path: PathIndexVM, pinned: boolean): void {
-    const d = this.detail;
-    if (d && d.towerId === towerId && d.path === path && (d.pinned || !pinned)) return;
-    this.detail = { towerId, path, pinned };
-    this.detailForce = true;
-  }
-
-  /** Tap / click on a card body: pins its detail, or closes it when it is already pinned. */
-  private toggleDetail(towerId: number, path: PathIndexVM): void {
-    const d = this.detail;
-    if (d && d.pinned && d.towerId === towerId && d.path === path) this.closeDetail();
-    else this.openDetail(towerId, path, true);
-  }
-
   private closeDetail(): void {
-    if (!this.detail) return;
-    this.detail = null;
-    this.detailForce = true;
+    if (this.gesture.close()) this.detailForce = true;
   }
 
   /**
-   * Per frame: a hover (unpinned) detail closes once the mouse leaves its card (polled, because
-   * a card rebuilt under a still pointer gets no pointerout); then any pending redraw.
+   * Per frame: a hover (unpinned) detail closes once the mouse leaves its card or a touch takes
+   * over (DetailGesture.tick); then any pending redraw.
    */
   private detailTick(vm: Readonly<UiViewModel>): void {
-    const d = this.detail;
-    if (d && !d.pinned) {
-      const p = this.scene.input.activePointer;
-      const r = this.cardRects[d.path];
-      const inside = r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-      if (p.wasTouch || !inside) this.closeDetail();
-    }
+    if (this.gesture.tick(this.scene.input.activePointer, this.cardRects)) this.detailForce = true;
     if (this.detailForce) this.renderUpgradeDetail(vm);
   }
 
@@ -1360,12 +1350,12 @@ export class Hud {
     this.needsBake = true;
     const c = this.detailC;
     c.removeAll(true);
-    const d = this.detail;
+    const d = this.gesture.open;
     const sel = vm.selected;
     if (!d) return;
     const slot = sel && !sel.hero && sel.towerId === d.towerId ? sel.paths[d.path] : undefined;
     if (!sel || !slot || vm.result) {
-      this.detail = null;
+      this.gesture.close();
       return;
     }
     const m = upgradeDetailModel(sel, slot);

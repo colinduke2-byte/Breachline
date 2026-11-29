@@ -8,3 +8,7 @@
 - **D2:** the detail popover shows no stat lines for non-projectile behaviors (e.g. Rail Sniper A1 damage 1 → 2). Extend `statDeltas.ts` to cover beam/rampBeam/chain/burst/cone/pull/aura/reveal/strike behaviors where a stat changes (damage, pierce, range, rate, radius, duration…). Make the e2e titled "with stat deltas" assert a delta line exists on a few towers.
 - **Release prep:** bump `package.json` to **1.2.0**.
 `npm run check` green; Chrome e2e desktop + pixel-7 for g6-ui-detail. Changelog. Commit on `g6/d`. Never commit node_modules.
+
+## Result (opus-engineer)
+- D1 confirmed as a test artifact (reproduced with Chromium + the iPhone 13 landscape viewport at :270), fixed in the spec. One real touch bug found and fixed in the HUD: a stale card-body press could pin the detail on the release of a hold-to-buy that reached MAXED. Rules now in `src/game/ui/hud/detailGesture.ts`, unit-tested.
+- No frozen contract changed (schemas, events, behavior interface untouched). `StatDeltaVM` shape unchanged; only more lines and some new labels.

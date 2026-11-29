@@ -11,9 +11,19 @@ import { expect, test, type Page } from '@playwright/test';
  * Run: `PW_CHANNEL=chrome PW_PORT=5466 npx playwright test tests/e2e/g6-ui-detail.spec.ts
  * --project=desktop-chromium --project=pixel-7-landscape`. Screenshots go to the test's output
  * dir (test-results/), never docs/screens.
+ *
+ * G6-D (delta D1): touch is decided by the project's `hasTouch` (iPhone 13 and Pixel 7), not its
+ * name, so the iPhone project runs the real touch path. A touch HOLD uses CDP on Chromium and
+ * synthetic TouchEvents on the canvas elsewhere (WebKit has no CDP and Playwright only taps).
+ * The mouse "leave" move stays inside the canvas: on the letterboxed iPhone viewport (10, 10) is
+ * outside it and Phaser never sees the pointer move. The gesture rules themselves are unit-tested
+ * in tests/ui/g6-d-detail-gesture.test.ts. D2: the stat-delta test checks several towers.
  */
 
 const TOWER = 'rail-sniper';
+/** Touch devices (iPhone 13, Pixel 7 landscape). */
+const isTouch = (info: { project: { use: { hasTouch?: boolean } } }): boolean =>
+  info.project.use.hasTouch === true;
 const SPOT = { x: 300, y: 265 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36,7 +46,7 @@ async function boot(page: Page): Promise<void> {
 }
 
 /** Places the tower, buys `tiers` (path by path, one tick between buys), selects it. */
-async function placeAndBuild(page: Page, tiers: number[]): Promise<number> {
+async function placeAndBuild(page: Page, tiers: number[], type = TOWER): Promise<number> {
   await page.evaluate(
     ({ type, spot }) => {
       const h = (window as any).__breachlineTest;
@@ -44,7 +54,7 @@ async function placeAndBuild(page: Page, tiers: number[]): Promise<number> {
       h.port.setGhost(spot.x, spot.y);
       h.port.confirmPlacement();
     },
-    { type: TOWER, spot: SPOT },
+    { type, spot: SPOT },
   );
   await expect
     .poll(() => page.evaluate(() => (window as any).__breachlineTest.world.towerList().length))
@@ -146,13 +156,59 @@ const tierData = (page: Page, path: number, tier: number) =>
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
+/**
+ * Holds one finger at page point `p` for `ms`. Chromium: CDP touch input (the real path).
+ * WebKit / others: TouchEvents dispatched on the canvas with the fields Phaser reads.
+ */
+async function touchHold(
+  page: Page,
+  browser: string,
+  p: { x: number; y: number },
+  ms: number,
+): Promise<void> {
+  if (browser === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    const pt = [{ x: p.x, y: p.y, id: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
+    await page.waitForTimeout(ms);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    return;
+  }
+  const fire = (type: string, x: number, y: number): Promise<void> =>
+    page.evaluate(
+      ({ type, x, y }) => {
+        const canvas = document.querySelector('#game canvas')!;
+        const t = {
+          identifier: 1,
+          target: canvas,
+          clientX: x,
+          clientY: y,
+          pageX: x + window.scrollX,
+          pageY: y + window.scrollY,
+          screenX: x,
+          screenY: y,
+        };
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        const live = type === 'touchend' ? [] : [t];
+        Object.defineProperty(ev, 'changedTouches', { value: [t] });
+        Object.defineProperty(ev, 'touches', { value: live });
+        Object.defineProperty(ev, 'targetTouches', { value: live });
+        canvas.dispatchEvent(ev);
+      },
+      { type, x, y },
+    );
+  await fire('touchstart', p.x, p.y);
+  await page.waitForTimeout(ms);
+  await fire('touchend', p.x, p.y);
+}
+
 test('5-2-0: every card opens a detail with its description; MAXED names the T5', async ({
   page,
 }, info) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const touch = info.project.name.includes('pixel');
+  const touch = isTouch(info);
   await boot(page);
   await placeAndBuild(page, [5, 2, 0]);
 
@@ -230,7 +286,7 @@ test('0-0-0: T1 detail with stat deltas; hold-to-repeat still buys without openi
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const touch = info.project.name.includes('pixel');
+  const touch = isTouch(info);
   await boot(page);
   await placeAndBuild(page, [0, 0, 0]);
   const a1 = await tierData(page, 0, 1);
@@ -239,6 +295,9 @@ test('0-0-0: T1 detail with stat deltas; hold-to-repeat still buys without openi
   expect(texts.map(norm)).toContain(norm(a1.description));
   expect(texts.map(norm)).toContain(norm(`T1 ${a1.name}`));
   expect(texts.some((t) => t.startsWith('$'))).toBe(true);
+  // D2: Rail Sniper A1 (hitscan `chain`) shows its damage delta "Damage  1 → 2"
+  expect(texts).toContain('Damage');
+  expect(texts.map(norm)).toContain('1 → 2');
   await page.screenshot({ path: info.outputPath(`g6-detail-A1-${info.project.name}.png`) });
   await tapCard(page, touch, 0); // close
 
@@ -246,11 +305,7 @@ test('0-0-0: T1 detail with stat deltas; hold-to-repeat still buys without openi
   const b = (await boundsOf(page, 'path-card-1'))!;
   const p = await toPage(page, b.x + b.w - 60, b.y + 8 + 22);
   if (touch) {
-    const cdp = await page.context().newCDPSession(page);
-    const pt = [{ x: p.x, y: p.y, id: 1 }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
-    await page.waitForTimeout(2500);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchHold(page, info.project.use.browserName ?? 'chromium', p, 2500);
   } else {
     await page.mouse.move(p.x, p.y);
     await page.mouse.down();
@@ -265,7 +320,9 @@ test('0-0-0: T1 detail with stat deltas; hold-to-repeat still buys without openi
   // touch: no detail at all; mouse: at most the hover peek (never pinned by the buy release)
   if (touch) expect(await detailTexts(page)).toBeNull();
   else {
-    await page.mouse.move(10, 10);
+    // leave the card but stay on the canvas (the map), so Phaser sees the move
+    const away = await toPage(page, 400, 450);
+    await page.mouse.move(away.x, away.y, { steps: 4 });
     await page.waitForTimeout(300);
     expect(await detailTexts(page)).toBeNull();
   }
@@ -275,7 +332,7 @@ test('0-0-0: T1 detail with stat deltas; hold-to-repeat still buys without openi
 test('desktop hover: entering a card peeks its detail, leaving closes it', async ({
   page,
 }, info) => {
-  test.skip(info.project.name.includes('pixel'), 'mouse only');
+  test.skip(isTouch(info), 'mouse only');
   test.setTimeout(120_000);
   await boot(page);
   await placeAndBuild(page, [2, 0, 0]);
@@ -289,4 +346,47 @@ test('desktop hover: entering a card peeks its detail, leaving closes it', async
   await page.screenshot({ path: info.outputPath(`g6-detail-hover-${info.project.name}.png`) });
   await page.mouse.move(p.x - 400, p.y, { steps: 4 });
   await expect.poll(() => detailTexts(page)).toBeNull();
+});
+
+test('stat deltas: non-projectile towers show delta lines in the detail (D2)', async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const touch = isTouch(info);
+  await boot(page);
+  // chain (Arc Coil), rampBeam (Laser Lance), cone (Inferno), pull (Gravity Well): path A, T1
+  for (const type of ['arc-coil', 'laser-lance', 'inferno', 'gravity-well']) {
+    await placeAndBuild(page, [0, 0, 0], type);
+    const want = await page.evaluate(
+      () =>
+        (window as any).__breachlineTest.port.getViewModel().selected.paths[0].next.deltas as {
+          label: string;
+        }[],
+    );
+    expect(want.length, `${type} A1 deltas`).toBeGreaterThan(0);
+    await tapCard(page, touch, 0);
+    const texts = (await detailTexts(page))!;
+    expect(texts, `${type} detail open`).not.toBeNull();
+    for (const d of want) expect(texts.map(norm), `${type}: ${d.label}`).toContain(norm(d.label));
+    expect(
+      texts.some((t) => t.includes('→')),
+      `${type} arrow`,
+    ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath(`g6-d-deltas-${type}-${info.project.name}.png`),
+    });
+    await tapCard(page, touch, 0); // close
+    expect(await detailTexts(page)).toBeNull();
+    await page.evaluate(() => {
+      const h = (window as any).__breachlineTest;
+      h.port.sell(h.world.towerList()[0].state.id);
+      h.world.tick();
+    });
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__breachlineTest.world.towerList().length))
+      .toBe(0);
+  }
+  expect(errors).toEqual([]);
 });
