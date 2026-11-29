@@ -12,6 +12,17 @@ export interface ChallengeListOpts {
   won: (challengeId: string) => boolean;
   onPick: (row: ChallengeRow) => void;
   onClose: () => void;
+  /** P5-58: page shown (clamped), `LOADOUT_UI.challengeList.maxRows` rows per page. */
+  page?: number;
+  /** P5-58: called with the new page by the Prev / Next buttons (shown when there are 2+ pages). */
+  onPage?: (page: number) => void;
+}
+
+/** P5-58: page count and the clamped page for `n` rows. Pure. */
+export function challengePaging(n: number, page: number): { pages: number; page: number } {
+  const per = LOADOUT_UI.challengeList.maxRows;
+  const pages = Math.max(1, Math.ceil(n / per));
+  return { pages, page: Math.min(pages - 1, Math.max(0, Math.floor(page))) };
 }
 
 /**
@@ -35,7 +46,8 @@ export function drawChallengeList(
       .text(GAME_WIDTH / 2, 48, `CHALLENGES: ${o.mapName.toUpperCase()}`, textStyle(44, T.white))
       .setOrigin(0.5),
   );
-  o.rows.slice(0, L.maxRows).forEach((row, i) => {
+  const pg = challengePaging(o.rows.length, o.page ?? 0); // P5-58
+  o.rows.slice(pg.page * L.maxRows, (pg.page + 1) * L.maxRows).forEach((row, i) => {
     const y = L.y + i * (L.rowH + L.gap);
     const g = scene.add.graphics();
     roundedBox(g, L.x, y, L.w, L.rowH, C.panelFill, 20);
@@ -98,5 +110,34 @@ export function drawChallengeList(
       onClick: o.onClose,
     }),
   );
+  // P5-58: Prev / page / Next on the Close row
+  if (pg.pages > 1 && o.onPage) {
+    const onPage = o.onPage;
+    const bx = GAME_WIDTH / 2;
+    const nav = (dx: number, label: string, to: number, enabled: boolean): void => {
+      c.add(
+        makeButton(scene, {
+          x: bx + dx,
+          y: 806,
+          w: 160,
+          h: 76,
+          label,
+          fontSize: FS_BIG,
+          fill: enabled ? C.cyan : C.panelDeep,
+          shade: enabled ? C.cyanDark : C.ink,
+          onClick: () => {
+            if (enabled) onPage(to);
+          },
+        }),
+      );
+    };
+    nav(-280, 'Prev', pg.page - 1, pg.page > 0);
+    nav(120, 'Next', pg.page + 1, pg.page < pg.pages - 1);
+    c.add(
+      scene.add
+        .text(bx, 844, `${pg.page + 1} / ${pg.pages}`, textStyle(FS_BIG, T.white))
+        .setOrigin(0.5),
+    );
+  }
   void OUTLINE_W;
 }
