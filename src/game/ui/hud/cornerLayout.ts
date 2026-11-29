@@ -6,7 +6,7 @@
  * Before, the drops row and Collect all were both placed "just above the abilities row" and
  * overlapped. Pure (no Phaser): `Hud.renderAbilities / renderCollectAll / renderDrops` read it.
  */
-import { GAME_HEIGHT } from '../../layout';
+import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
 import { ABILITY_BAR, abilityButtonX } from './abilityBar';
 import { DROP_SIZE } from './theme';
 
@@ -62,3 +62,14 @@ export function cornerLayout(abilities: number, collect: boolean, drops: number)
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
+
+/**
+ * G6-polish: the boss HP bar over the top of the play area (`Hud.renderBoss` draws it at this
+ * size), exported so placement can keep towers out from under it.
+ */
+export const BOSS_BAR_RECT: Readonly<Rect> = Object.freeze({
+  x: PLAY_AREA.w / 2 - 520 / 2,
+  y: 14,
+  w: 520,
+  h: 40,
+});
