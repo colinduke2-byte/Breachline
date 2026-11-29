@@ -11,6 +11,7 @@ import { openHelpPanel, type HelpPanelHandle } from '../ui/help'; // P4-25
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { startScene } from './lazy';
 import { openCreditsPanel } from './Credits';
+import { claimAndShowCrate } from '../ui/daily/crate'; // P5-58
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
@@ -148,6 +149,8 @@ export class MenuScene extends Phaser.Scene {
       );
       if (token === this.createToken && this.sys.isActive()) this.showMeta(meta);
     });
+    // P5-58 (P5-65): the daily reward crate, once per UTC day, over the menu
+    if (!navigator.webdriver) void claimAndShowCrate(this);
 
     this.add
       .text(GAME_WIDTH - 20, GAME_HEIGHT - 16, GAME_VERSION, textStyle(18, T.grey, false))

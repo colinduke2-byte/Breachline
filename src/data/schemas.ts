@@ -1314,6 +1314,12 @@ export const RuleModifiersSchema = z.object({
    * every unit (bosses included) for the whole match.
    */
   unitSpeedMul: z.number().positive().default(1),
+  /**
+   * P5-58 (P5-64 Deflation / Half Cash): pop cash × this (0 = pops pay nothing; fractions pay
+   * through the carry, like freeplay's income drop). Multiplies the round's pop rate after
+   * freeplay / late scaling. Round bonuses are separate (`RoundDef.bonusOverride`).
+   */
+  popCashMul: z.number().min(0).max(1).default(1),
 });
 export type RuleModifiers = z.infer<typeof RuleModifiersSchema>;
 export type RuleModifiersInput = z.input<typeof RuleModifiersSchema>;
@@ -1400,6 +1406,12 @@ export const DifficultyDefSchema = z
     finalRound: Int.min(1),
     shardMultiplier: Multiplier,
     roundSet: IdSchema,
+    /**
+     * P5-58 (P5-64 Breach): rule modifiers every match on this difficulty plays with (e.g.
+     * `noLifeGain`). Layering: difficulty rules, then a challenge's `rules` (a challenge's rules
+     * are fully parsed, so they REPLACE these field by field), then `WorldConfig.rules`.
+     */
+    rules: RuleModifiersSchema.partial().optional(),
     /**
      * G4-fix-balance-2. Optional late-round scaling for this difficulty, in every mode: for
      * rounds past `fromRound`, with k = min(round, finalRound) − fromRound,

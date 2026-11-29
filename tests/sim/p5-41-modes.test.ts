@@ -49,7 +49,8 @@ describe('Boss Rush data', () => {
 
   it('the Standard difficulty list is untouched and is the whole list (P5-58)', () => {
     expect(difficulties.map((d) => d.id)).toEqual(['easy', 'medium', 'hard']);
-    expect(content.difficulties.map((d) => d.id)).toEqual(['easy', 'medium', 'hard']);
+    // P5-58: no mode difficulty for Boss Rush (P5-64's Breach is a real difficulty after these)
+    expect(content.difficulties.map((d) => d.id)).not.toContain('boss-rush');
     for (const d of difficulties) expect(d.roundSet).toBe('standard');
   });
 

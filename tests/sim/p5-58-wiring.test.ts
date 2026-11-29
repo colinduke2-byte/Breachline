@@ -56,6 +56,39 @@ describe('P5-58 rules: unitSpeedMul (Daily "Fast units")', () => {
   });
 });
 
+describe('P5-58 rules: difficulty rules and popCashMul', () => {
+  it('Breach: research startLives adds nothing (difficulty `noLifeGain`)', () => {
+    const lifeNode = research.find((n) => n.effects.some((e) => e.effect === 'startLives'))!;
+    const w = createWorld(
+      { content, mapId: 'dustfall-mine', difficultyId: 'breach', research: [lifeNode.id] },
+      1,
+    );
+    expect(w.state.lives).toBe(1);
+    const m = std({ research: [lifeNode.id] });
+    expect(m.state.lives).toBeGreaterThan(150);
+  });
+
+  it('popCashMul scales pop income (0 = none, 0.5 = half through the carry)', () => {
+    const earn = (popCashMul: number): number => {
+      const w = onRange({ rules: { popCashMul } });
+      placeAt(w, 'pulse-turret', 300, 370);
+      placeAt(w, 'pulse-turret', 600, 370);
+      let got = 0;
+      w.events.on('cashChanged', (e) => {
+        if (e.reason === 'pop') got += e.delta;
+      });
+      exec(w, { type: 'startRound' });
+      let guard = 0;
+      while (w.state.phase === 'round' && guard++ < 60 * 300) w.tick();
+      return got;
+    };
+    const full = earn(1);
+    expect(full).toBeGreaterThan(4);
+    expect(earn(0)).toBe(0);
+    expect(Math.abs(earn(0.5) - full / 2)).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('P5-58 challenge match overrides (Boss Rush)', () => {
   it('Boss Rush plays its own round set, cash, lives and final round on Medium', () => {
     const w = std({ challenge: BOSS_RUSH.challengeId });

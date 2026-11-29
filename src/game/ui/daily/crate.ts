@@ -18,6 +18,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../../layout';
 import { C, DEPTH, FS_BIG, FS_BODY, T } from '../hud/theme';
 import { makeButton, makeIcon, roundedBox, textStyle } from '../hud/widgets';
 import { crateHeading, crateLines } from './lines';
+import { motionPrefs } from '../transitions'; // P5-58
 
 const CX = GAME_WIDTH / 2;
 const CRATE = { y: 400, w: 220, h: 150, lidH: 46, openMs: 350 } as const;
@@ -49,7 +50,9 @@ export function showCrateOverlay(
   const panel = scene.add.graphics();
   roundedBox(panel, CX - 330, 150, 660, 600, C.panelFill, 28, C.ink, 0.97);
   c.add(panel);
-  c.add(scene.add.text(CX, 205, crateHeading(reward), textStyle(FS_BIG + 8, T.yellow)).setOrigin(0.5));
+  c.add(
+    scene.add.text(CX, 205, crateHeading(reward), textStyle(FS_BIG + 8, T.yellow)).setOrigin(0.5),
+  );
 
   const body = scene.add.graphics();
   roundedBox(body, CX - CRATE.w / 2, CRATE.y, CRATE.w, CRATE.h, C.orange, 16);
@@ -57,10 +60,20 @@ export function showCrateOverlay(
   body.fillRect(CX - CRATE.w / 2 + 12, CRATE.y + 60, CRATE.w - 24, 10);
   const lid = scene.add.container(0, 0);
   const lidG = scene.add.graphics();
-  roundedBox(lidG, CX - CRATE.w / 2 - 10, CRATE.y - CRATE.lidH + 12, CRATE.w + 20, CRATE.lidH, C.orangeDark, 14);
+  roundedBox(
+    lidG,
+    CX - CRATE.w / 2 - 10,
+    CRATE.y - CRATE.lidH + 12,
+    CRATE.w + 20,
+    CRATE.lidH,
+    C.orangeDark,
+    14,
+  );
   lid.add(lidG);
   c.add([body, lid]);
-  const hint = scene.add.text(CX, 640, 'Tap the crate to open', textStyle(FS_BODY, T.grey, false)).setOrigin(0.5);
+  const hint = scene.add
+    .text(CX, 640, 'Tap the crate to open', textStyle(FS_BODY, T.grey, false))
+    .setOrigin(0.5);
   c.add(hint);
 
   const rewardC = scene.add.container(0, 0).setAlpha(0).setVisible(false);
@@ -97,6 +110,12 @@ export function showCrateOverlay(
       hint.setVisible(false);
       skipBtn?.setVisible(false);
       body.setVisible(false);
+      // P5-58: Reduce motion skips the lid animation
+      if (motionPrefs().reduce) {
+        lid.setVisible(false);
+        showReward();
+        return;
+      }
       scene.tweens.add({
         targets: lid,
         y: -CRATE.lidH,

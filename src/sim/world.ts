@@ -624,7 +624,11 @@ export class World {
         : roundPressureFor(this.content.map, this.content.difficulty.id);
     // end P4-04
     this.mode = config.mode ?? (this.challenge ? 'challenge' : 'standard');
-    this.ruleMods = RuleModifiersSchema.parse({ ...this.challenge?.rules, ...config.rules });
+    this.ruleMods = RuleModifiersSchema.parse({
+      ...this.content.difficulty.rules, // P5-58: difficulty rules (Breach) under the challenge's
+      ...this.challenge?.rules,
+      ...config.rules,
+    });
     this.heroPick =
       config.hero === undefined
         ? [...this.content.heroes.keys()]
@@ -3161,6 +3165,7 @@ export class World {
       c.difficulty.lateScaling, // G4-fix-balance-2
     );
     this.scaling.speedMul *= this.ruleMods.unitSpeedMul; // P5-58 (Daily "Fast units")
+    this.scaling.popCash *= this.ruleMods.popCashMul; // P5-58 (Deflation, Half Cash)
     if (this.scaling.hpMul !== before) this.bossBelow = this.computeBossBelow();
   }
 

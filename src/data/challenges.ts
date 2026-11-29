@@ -71,7 +71,16 @@ export const challenges = defineChallenges([
       'A fixed $20,000 war chest and no income at all: no pop cash, no round bonus, no economy towers. Rounds 31 to 60.',
     difficulty: DEFLATION.difficultyId,
     iconKey: 'medal-challenge',
-    rules: { bannedCategories: ['economy'], supportDropsDisabled: true },
+    // P5-58: match-level overrides on Medium (was its own difficulty) and an exact no-pop-cash rule
+    roundSet: DEFLATION.roundSetId,
+    finalRound: DEFLATION.finalRound,
+    startCash: DEFLATION.startCash,
+    shardMultiplier: DEFLATION.shardMultiplier,
+    rules: {
+      bannedCategories: ['economy'],
+      supportDropsDisabled: true,
+      popCashMul: DEFLATION.popCashMul,
+    },
   },
   {
     id: HALF_CASH.challengeId,
@@ -79,7 +88,11 @@ export const challenges = defineChallenges([
     description: 'Half the starting cash and half of every cash payout. Medium rules otherwise.',
     difficulty: HALF_CASH.difficultyId,
     iconKey: 'medal-challenge',
-    rules: {},
+    // P5-58: match-level overrides on Medium (was its own difficulty)
+    roundSet: HALF_CASH.roundSetId,
+    startCash: HALF_CASH.startCash,
+    shardMultiplier: HALF_CASH.shardMultiplier,
+    rules: { popCashMul: HALF_CASH.popCashMul },
   },
   {
     id: 'double-hp',
