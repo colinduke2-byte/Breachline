@@ -100,7 +100,8 @@ describe('P5-10 Gravity Well data', () => {
       ['Wide Field', 'Orbital Sweep', 'Graviton Lens', 'Singularity'],
     ]);
     for (const p of gravityWell.paths) {
-      expect(p.tiers.map((t) => t.xpRequired)).toEqual([undefined, undefined, 300, 900]);
+      // P5-56: support-scale tower-XP gates (tests/sim/g2b-data.test.ts XP_GATES)
+      expect(p.tiers.map((t) => t.xpRequired)).toEqual([undefined, undefined, 100, 600]);
     }
   });
 

@@ -76,7 +76,7 @@ export const gravityWell = defineTower({
           name: 'Tidal Lock',
           description: 'Pulled units are slowed for a while afterwards.',
           cost: 1500,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-gravity-a3',
           patch: {
             append: {
@@ -91,7 +91,7 @@ export const gravityWell = defineTower({
           description:
             'Gains an ability that holds every nearby unit in place. Bosses are only dragged a little and slowed.',
           cost: 5000,
-          xpRequired: 900,
+          xpRequired: 600, // P5-56
           visualKey: 'tower-gravity-a4',
           patch: {
             addAbility: [
@@ -164,7 +164,7 @@ export const gravityWell = defineTower({
           name: 'Graviton Lens',
           description: 'Pulled units take extra damage from every source for a while.',
           cost: 1500,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-gravity-b3',
           patch: {
             append: {
@@ -183,7 +183,7 @@ export const gravityWell = defineTower({
           name: 'Singularity',
           description: 'Periodically implodes, popping several layers on everything close by.',
           cost: 5500,
-          xpRequired: 900,
+          xpRequired: 600, // P5-56
           visualKey: 'tower-gravity-b4',
           patch: {
             addBehavior: [

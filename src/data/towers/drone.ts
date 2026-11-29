@@ -15,7 +15,7 @@ export const droneBay = defineTower({
   name: 'Drone Bay',
   flavor: 'Launches a patrol drone that hunts anything with wings. Nothing flies unseen.',
   category: 'attack',
-  cost: 850,
+  cost: 700,
   footprint: 26,
   unlockLevel: 5,
   allowPadZones: true,
@@ -29,12 +29,12 @@ export const droneBay = defineTower({
         id: 'main',
         count: 1,
         patrol: 'figure8',
-        patrolRadius: 90,
+        patrolRadius: 130,
         patrolPeriod: 5,
-        speed: 260,
+        speed: 300,
         turnRate: 360,
-        interval: 0.6,
-        range: 150,
+        interval: 0.55,
+        range: 170,
         airPriority: true,
         visualKey: 'tower-drone-craft',
         projectile: {
@@ -54,7 +54,7 @@ export const droneBay = defineTower({
         {
           name: 'Twin Drones',
           description: 'Launches a second drone.',
-          cost: 400,
+          cost: 350,
           patch: { set: { 'behaviors.main.count': 2 } },
         },
         {
@@ -70,11 +70,11 @@ export const droneBay = defineTower({
           name: 'Gunship',
           description: 'Heavier drones with much faster guns.',
           cost: 1800,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-drone-a3',
           patch: {
             set: { 'behaviors.main.visualKey': 'tower-drone-gunship' },
-            mul: { 'behaviors.main.interval': 0.9 },
+            mul: { 'behaviors.main.interval': 0.85 },
             add: { 'behaviors.main.projectile.damage.amount': 1 },
           },
         },
@@ -82,11 +82,11 @@ export const droneBay = defineTower({
           name: 'Spectre Swarm',
           description: 'A swarm of drones that chase targets anywhere in range.',
           cost: 8000,
-          xpRequired: 900,
+          xpRequired: 600, // P5-56
           visualKey: 'tower-drone-a4',
           patch: {
             set: { 'behaviors.main.count': 3, 'behaviors.main.patrol': 'hunt' },
-            add: { 'behaviors.main.speed': 30 },
+            add: { 'behaviors.main.speed': 60 },
           },
         },
       ],
@@ -113,7 +113,7 @@ export const droneBay = defineTower({
           name: 'Strafing Run',
           description: 'Gains an ability: every drone strafes the ground ahead of it.',
           cost: 2200,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-drone-b3',
           patch: {
             set: {
@@ -121,7 +121,7 @@ export const droneBay = defineTower({
                 length: 260,
                 halfWidth: 18,
                 pierce: 40,
-                damage: { amount: 2, type: 'kinetic' },
+                damage: { amount: 3, type: 'kinetic' },
               },
             },
             addAbility: [
@@ -129,7 +129,7 @@ export const droneBay = defineTower({
                 id: 'strafe',
                 name: 'Strafing Run',
                 description: 'Every drone strafes a line ahead of it.',
-                cooldown: 45,
+                cooldown: 40,
                 iconKey: 'ability-strafing-run',
                 effects: [{ effect: 'signalBehavior', behaviorId: 'main', signal: 'strafe' }],
               },
@@ -140,7 +140,7 @@ export const droneBay = defineTower({
           name: 'Orbital Carrier',
           description: 'Gains an ability: an orbital strike on a chosen point.',
           cost: 7000,
-          xpRequired: 900,
+          xpRequired: 600, // P5-56
           visualKey: 'tower-drone-b4',
           patch: {
             addAbility: [
@@ -148,13 +148,13 @@ export const droneBay = defineTower({
                 id: 'orbital',
                 name: 'Orbital Strike',
                 description: 'Strikes everything around a chosen point.',
-                cooldown: 60,
+                cooldown: 50,
                 targeting: 'point',
                 iconKey: 'ability-orbital-strike',
                 effects: [
                   {
                     effect: 'strike',
-                    area: { area: 'point', radius: 90 },
+                    area: { area: 'point', radius: 110 },
                     damage: { amount: 40, type: 'blast', vsBoss: 2 },
                   },
                 ],

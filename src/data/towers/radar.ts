@@ -24,6 +24,9 @@
  *   because aura buffs cannot carry `vsBoss` (only self-scope pathMods can).
  * - Deep Scan strips camo for good from every unit entering the radius (children included).
  * - Unlocks at player level 7 via `unlockLevel`. Tuning numbers are first-pass.
+ * - P5-56: T3/T4 have `xpRequired: 0`. Tower XP comes only from a type's own pops and economy
+ *   payouts, and the Radar has neither, so any gate would lock its T3/T4 forever. Gating it
+ *   needs an "assist XP" source first (docs/requests.md).
  */
 import { defineTower } from '../schemas';
 
@@ -71,7 +74,7 @@ export const radarArray = defineTower({
           name: 'Weak-Point Scan',
           description: 'Nearby attack towers deal extra damage to everything, bosses included.',
           cost: 1400,
-          xpRequired: 300,
+          xpRequired: 0, // P5-56: ungated, Radar never pops or pays (no XP source)
           visualKey: 'tower-radar-a3',
           patch: {
             addBehavior: [
@@ -89,7 +92,7 @@ export const radarArray = defineTower({
           name: 'Deep Scan',
           description: 'Camo units that pass through the scan lose their camo for good.',
           cost: 3400,
-          xpRequired: 900,
+          xpRequired: 0, // P5-56: ungated (see header)
           visualKey: 'tower-radar-a4',
           patch: { set: { 'behaviors.scan.strip': true }, add: { range: 30 } },
         },
@@ -130,9 +133,10 @@ export const radarArray = defineTower({
         },
         {
           name: 'Network',
-          description: 'Links into a wider grid: a small extra range and rate boost, once per tower.',
+          description:
+            'Links into a wider grid: a small extra range and rate boost, once per tower.',
           cost: 1300,
-          xpRequired: 300,
+          xpRequired: 0, // P5-56: ungated, Radar never pops or pays (no XP source)
           visualKey: 'tower-radar-b3',
           patch: {
             addBehavior: [
@@ -151,9 +155,10 @@ export const radarArray = defineTower({
         },
         {
           name: 'Satellite Uplink',
-          description: 'Gains an ability: every tower on the map gains range and camo detection for a while.',
+          description:
+            'Gains an ability: every tower on the map gains range and camo detection for a while.',
           cost: 3000,
-          xpRequired: 900,
+          xpRequired: 0, // P5-56: ungated (see header)
           visualKey: 'tower-radar-b4',
           patch: {
             addAbility: [

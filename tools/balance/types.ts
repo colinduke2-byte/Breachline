@@ -108,6 +108,18 @@ export interface MatchResult {
   rounds: RoundStat[];
   /** Damage proxy by tower type: HP of every layer popped, credited to the popping tower. */
   damage: Record<string, number>;
+  /**
+   * P5-56: layers popped per tower type (`layerPopped` with a tower; heroes as `hero:<id>`), the
+   * tower-XP source. Absent in results written before P5-56.
+   */
+  pops?: Record<string, number>;
+  /** P5-56: economy $ paid out per tower type (`towerCash`), the other tower-XP source. */
+  cash?: Record<string, number>;
+  /**
+   * P5-56: tower XP per type (uncapped, `progression.towerXp` rates, start XP 0) at the end of
+   * each round played, index = round - 1. Read with the `xpRequired` gates for "T3 in round N".
+   */
+  xpByRound?: Record<string, number[]>;
   /** Tower types the bot placed, with how many copies (heroes as `hero:<id>`). */
   placed: Record<string, number>;
   /** Highest tiers reached per tower type, "a/b". */

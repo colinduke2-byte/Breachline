@@ -63,7 +63,7 @@ export const scatterNode = defineTower({
           name: 'Plasma Ring',
           description: 'Shards become energy and can hit Plated units.',
           cost: 1200,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-scatter-a3',
           patch: { set: { 'behaviors.main.projectile.damage.type': 'energy' } },
         },
@@ -117,7 +117,7 @@ export const scatterNode = defineTower({
           name: 'Blade Disc',
           description: 'Shards become blades that cut through many units.',
           cost: 1100,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-scatter-b3',
           patch: {
             set: { 'behaviors.main.projectile.visualKey': 'proj-scatter-blade' },

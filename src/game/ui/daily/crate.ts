@@ -11,7 +11,8 @@
  */
 import type Phaser from 'phaser';
 import { standardContent } from '@data/standard';
-import { claimInto, type CrateReward } from '@meta/dailyReward';
+import { unlockAfterClaim } from '@meta/achievements'; // P5-66
+import { claimInto, utcDay, type CrateReward } from '@meta/dailyReward';
 import { loadExtras, saveExtras } from '@meta/extras';
 import { sharedMeta } from '@meta/service';
 import { GAME_HEIGHT, GAME_WIDTH } from '../../layout';
@@ -189,8 +190,10 @@ export async function claimAndShowCrate(
   const now = Date.now(); // the UI layer's clock read; the sim never sees it
   const r = claimInto(meta.profile as Parameters<typeof claimInto>[0], loadExtras(), now);
   if (!r) return null;
-  meta.commit(r.profile);
-  saveExtras(r.extras);
+  // P5-66: the new streak may unlock Daily Habit (shards paid in the same commit)
+  const ach = unlockAfterClaim(r.profile, r.extras, utcDay(now), now);
+  meta.commit(ach.profile);
+  saveExtras(ach.extras);
   showCrateOverlay(scene, r.reward, onClose);
   return r.reward;
 }

@@ -9,6 +9,7 @@
 import { difficulties } from '@data/difficulties';
 import { rules } from '@data/rules';
 import { pulseTurret } from '@data/standard';
+import { towerXpBar, xpLockText } from './port'; // P5-56
 import { exampleTriPathTower } from '@data/examples/tri-path-tower'; // P6-00
 import { isLegalTiers, pathShape } from '@data/patch'; // P6-00
 import type {
@@ -336,7 +337,7 @@ export function createMockUiPort(): MockUiPort {
     } else if (xpNeed > t.pops) {
       lockReason = 'needsXp';
       lock = 'xp';
-      lockDetail = `Needs ${xpNeed} tower XP`;
+      lockDetail = xpLockText(xpNeed, t.pops); // P5-56: remaining XP
     } else if (cash < cost) lock = 'cash';
     return {
       path,
@@ -409,6 +410,8 @@ export function createMockUiPort(): MockUiPort {
       collectable: 0,
       paths: pathCount === 3 ? [slot(t, 0), slot(t, 1), slot(t, 2)] : [slot(t, 0), slot(t, 1)],
       towerXp: t.pops, // P6-00: the mock's fake tower XP
+      // P5-56: the mock's XP bar (its tower XP is the tower's own pops; no type pool)
+      xpBar: towerXpBar(pulse, t.pops, t.pops),
     };
   }
 

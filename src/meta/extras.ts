@@ -12,7 +12,7 @@
  * `migrateExtras` chains them and falls back to an empty record for anything unreadable. Every
  * field is read leniently (garbage becomes 0 / empty), so a hand-edited value can't break a screen.
  */
-export const EXTRAS_VERSION = 1;
+export const EXTRAS_VERSION = 2; // v2 (P5-66): popsByUnit + achievements
 export const EXTRAS_KEY = 'breachline.extras.v1';
 
 /** Wins, losses and best round of one map + difficulty pair. */
@@ -35,6 +35,8 @@ export interface ExtrasStats {
   playSeconds: number;
   /** Boss units destroyed. */
   bossKills: number;
+  /** P5-66: layers popped, per UNIT type id (all sources), for the pop-count achievements. */
+  popsByUnit: Record<string, number>;
 }
 
 export interface DailyState {
@@ -52,6 +54,8 @@ export interface Extras {
   /** Unit type ids met in a match (Bestiary). */
   seenUnits: string[];
   daily: DailyState;
+  /** P5-66: unlocked achievement id -> UTC day key (`YYYY-MM-DD`) it unlocked on. */
+  achievements: Record<string, string>;
 }
 
 export const statKey = (mapId: string, difficultyId: string): string => `${mapId}/${difficultyId}`;
@@ -65,9 +69,11 @@ export const emptyExtras = (): Extras => ({
     results: {},
     playSeconds: 0,
     bossKills: 0,
+    popsByUnit: {},
   },
   seenUnits: [],
   daily: { lastClaim: '', streak: 0, boostMatches: 0 },
+  achievements: {},
 });
 
 // -- pure folds -----------------------------------------------------------------------------
@@ -92,6 +98,8 @@ export interface MatchStatsInput {
   towerPops: Readonly<Record<string, number>>;
   placed: Readonly<Record<string, number>>;
   bossKills: number;
+  /** P5-66: layers popped per unit type since the last record. */
+  unitPops?: Readonly<Record<string, number>>;
   seconds: number;
   /** True for the record that closes the match's first half (hero counted once per match). */
   countHero: boolean;
@@ -122,6 +130,7 @@ export function recordMatchStats(ex: Readonly<Extras>, m: MatchStatsInput): Extr
       results,
       playSeconds: s.playSeconds + Math.max(0, m.seconds),
       bossKills: s.bossKills + (counts ? Math.max(0, m.bossKills) : 0),
+      popsByUnit: counts && m.unitPops ? addTo(s.popsByUnit, m.unitPops) : s.popsByUnit,
     },
   };
 }
@@ -176,8 +185,15 @@ function readCounts(v: unknown): Record<string, number> {
   return out;
 }
 
-/** `EXTRAS_MIGRATIONS[v]`: version v -> v + 1. Empty until the shape changes. */
-export const EXTRAS_MIGRATIONS: Readonly<Record<number, (raw: Raw) => Raw>> = {};
+/** `EXTRAS_MIGRATIONS[v]`: version v -> v + 1. */
+export const EXTRAS_MIGRATIONS: Readonly<Record<number, (raw: Raw) => Raw>> = {
+  // P5-66: v1 had no per-unit pops and no achievements; both start empty.
+  1: (raw) => ({
+    ...raw,
+    stats: { ...(isObject(raw.stats) ? raw.stats : {}), popsByUnit: {} },
+    achievements: {},
+  }),
+};
 
 /** Any stored value -> a valid extras object (never throws; unreadable = empty). */
 export function migrateExtras(raw: unknown): Extras {
@@ -200,7 +216,11 @@ export function migrateExtras(raw: unknown): Extras {
     results: {},
     playSeconds: nonNeg(st.playSeconds),
     bossKills: nonNegInt(st.bossKills),
+    popsByUnit: readCounts(st.popsByUnit),
   };
+  if (isObject(cur.achievements))
+    for (const [k, d] of Object.entries(cur.achievements))
+      if (typeof d === 'string') out.achievements[k] = d;
   if (isObject(st.results))
     for (const [k, r] of Object.entries(st.results)) {
       if (!isObject(r)) continue;
