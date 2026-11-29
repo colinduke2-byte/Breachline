@@ -41,7 +41,7 @@ export const scatter: BotDef = {
     have(P, 3, [2, 2]),
     // P6-60: two Shrapnel Scatters (C4), Nova Singularity (A5) late
     have(S, 2, [0, 2, 4], { from: 4 }),
-    have(S, 1, [5, 2, 0], { minRound: 60, tag: 't5' }),
+    have(S, 1, [5, 2, 0], { minRound: 46, tag: 't5' }), // G6: kept last (earlier cost this bot its Medium/Hard wins)
   ],
   repeat: [have(S, 2, [4, 2]), have(R, 1, [3, 2]), have(S, 2, [2, 4]), have(A, 1, [2, 2])],
 };

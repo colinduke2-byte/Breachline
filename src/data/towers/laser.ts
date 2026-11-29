@@ -96,8 +96,8 @@ export const laserLance = defineTower({
           name: 'Star Piercer',
           description:
             'The beam reaches searing power and hits much harder. Gains an ability: a volley of sunspears that smites the strongest enemies in range.',
-          cost: 20000,
-          xpRequired: 1800,
+          cost: 11000,
+          xpRequired: 1350,
           visualKey: 'tower-laser-a5',
           patch: {
             add: { 'behaviors.main.maxScale': 8, 'behaviors.main.damage.amount': 1 },
@@ -159,8 +159,8 @@ export const laserLance = defineTower({
           name: 'Cathedral of Light',
           description:
             'A great crown of beams locks onto many enemies at once, each strengthening the others even more.',
-          cost: 18000,
-          xpRequired: 1800,
+          cost: 10000,
+          xpRequired: 1350,
           visualKey: 'tower-laser-b5',
           patch: {
             // P6-60: was 9 beams / 0.15 (a lone Cathedral held Hard r71-73)
@@ -235,8 +235,8 @@ export const laserLance = defineTower({
           name: 'Spectrum Storm',
           description:
             'The scatter beam becomes a near-continuous curtain of light that slices through huge crowds.',
-          cost: 19000,
-          xpRequired: 1800,
+          cost: 10500,
+          xpRequired: 1350,
           visualKey: 'tower-laser-c5',
           patch: {
             mul: { 'behaviors.scatter.interval': 0.4 },

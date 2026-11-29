@@ -15,6 +15,7 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   maxTier: 'Already maxed',
   pathCapped: 'Path capped',
   upgradeLocked: 'Upgrade locked',
+  tierLimit: 'Only one Tier 5 per tower type', // G6 (simPort names the tower)
   sellingDisabled: 'Selling is disabled',
   invalidTargetingMode: "This tower can't target that way",
   abilityNotFound: 'Ability unavailable',
@@ -46,6 +47,16 @@ export function rejectText(reason: RejectReason, detail?: PlacementIssue | null)
   if (reason === 'invalidPlacement' && detail) return PLACEMENT_TEXT[detail];
   return REJECT_TEXT[reason];
 }
+
+// G6 begin
+/** G6-fix-t5: the one-T5-per-type lock line, e.g. "Only one Tier 5 Rail Sniper allowed". */
+export function tierLimitText(towerName: string): string {
+  return `Only one Tier 5 ${towerName} allowed`;
+}
+
+/** G6-fix-t5: the same lock, short enough for the upgrade card's 2-line button area. */
+export const TIER_LIMIT_LABEL = 'Only one T5 allowed';
+// G6 end
 
 /** Toast text for a `CommandResult`, or null when it succeeded. */
 export function resultText(r: CommandResult): string | null {

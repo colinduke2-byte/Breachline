@@ -136,6 +136,13 @@ export interface MatchResult {
   placed: Record<string, number>;
   /** Highest tiers reached per tower type, "a/b". */
   maxTiers: Record<string, string>;
+  /**
+   * G6-fix-t5: round (build phase before it) of the first Tier 5 the bot bought, 0 = none.
+   * Absent in results written before G6.
+   */
+  firstT5?: number;
+  /** G6-fix-t5: tower type of that first T5 ("" = none). */
+  firstT5Tower?: string;
   /** P6-60: every copy's tiers at the end ("a/b/c"), per tower type, purchase order. */
   builds?: Record<string, string[]>;
   /** Lives lost per lane id. */

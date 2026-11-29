@@ -91,8 +91,8 @@ export const scatterNode = defineTower({
           name: 'Nova Singularity',
           description:
             'An enormous, faster ring of powerful shards. Gains an ability: a nova storm in every direction.',
-          cost: 17000,
-          xpRequired: 1800,
+          cost: 10500,
+          xpRequired: 1350,
           visualKey: 'tower-scatter-a5',
           patch: {
             set: { 'behaviors.main.count': 32, 'behaviors.main.projectile.damage.amount': 3 },
@@ -213,8 +213,8 @@ export const scatterNode = defineTower({
           name: 'Cyclone Engine',
           description:
             'Whirling blades reach far and set everything ablaze. Maelstrom recharges much faster.',
-          cost: 16000,
-          xpRequired: 1800,
+          cost: 9500,
+          xpRequired: 1350,
           visualKey: 'tower-scatter-b5',
           patch: {
             add: { range: 40, 'behaviors.main.projectile.pierce': 8 },
@@ -321,8 +321,8 @@ export const scatterNode = defineTower({
         {
           name: 'Fractal Detonation',
           description: 'Every hit erupts into a storm of powerful, burning fragments.',
-          cost: 16000,
-          xpRequired: 1800,
+          cost: 10000,
+          xpRequired: 1350,
           visualKey: 'tower-scatter-c5',
           patch: {
             set: {

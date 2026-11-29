@@ -27,6 +27,7 @@ export const ecoRush: BotDef = {
     have(R, 2, [2, 1]),
     have(A, 1, [1, 1]),
     have(R, 1, [3, 2], { due: 40, tag: 'boss' }),
+    have(R, 1, [5, 2, 0], { minRound: 52, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(M, 2, [2, 2]),
     have(O, 1, [3, 0]),
     have(A, 2, [1, 1]),
@@ -37,7 +38,6 @@ export const ecoRush: BotDef = {
     // P6-60: a Blast Mining Ore (C3) defends itself; Core Tap (A5) mid-late, Zero Point late
     have(O, 1, [0, 2, 3], { from: 2 }),
     have(O, 1, [5, 2, 0], { minRound: 45, tag: 't5-eco' }),
-    have(R, 1, [5, 2, 0], { minRound: 64, tag: 't5' }),
   ],
   repeat: [have(A, 2, [2, 2]), have(M, 2, [2, 2]), have(R, 2, [2, 2]), have(L, 1, [3, 2])],
 };

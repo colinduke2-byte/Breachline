@@ -104,7 +104,7 @@ export const radarArray = defineTower({
           name: 'Oracle Eye',
           description:
             'A vast all-seeing dish: attack towers across a wide area hit much harder, and the scan reaches far. Gains an ability: a targeting lock that sharply boosts every attack tower on the map for a while.',
-          cost: 16000,
+          cost: 8500,
           xpRequired: 0, // ungated like T3/T4 (no XP source on paths A/B)
           visualKey: 'tower-radar-a5',
           patch: {
@@ -231,7 +231,7 @@ export const radarArray = defineTower({
           name: 'Command Grid',
           description:
             'Every attack tower on the map is linked to the grid for a lasting range and fire-rate boost. Gains an ability: an orbital overdrive that makes every attack tower fire far faster for a while.',
-          cost: 15000,
+          cost: 7500,
           xpRequired: 0, // ungated like T3/T4 (no XP source on paths A/B)
           visualKey: 'tower-radar-b5',
           patch: {
@@ -334,7 +334,7 @@ export const radarArray = defineTower({
           name: 'Blackout Field',
           description:
             'Constant crushing interference. Gains an ability: a total blackout that freezes ordinary enemies in place and cripples bosses.',
-          cost: 16000,
+          cost: 9000,
           xpRequired: 0,
           visualKey: 'tower-radar-c5',
           patch: {

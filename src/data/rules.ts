@@ -18,6 +18,8 @@ export const rules: GameRules = {
   // G5-D1: safety net only; the balance matrix peaks at a few hundred live units (a phone stays
   // smooth well below this). Above it new spawns wait (src/sim/world.ts `overSoftCap`).
   liveUnitSoftCap: 2500,
+  // G6-fix-t5 (Colin): one Tier 5 per tower type, like BTD6 (sandbox ignores it)
+  maxT5PerType: 1,
   freeplay: {
     popIncomeDropRound: 80,
     popIncomeMul: 0.5,

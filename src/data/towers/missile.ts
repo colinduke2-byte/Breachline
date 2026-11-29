@@ -133,8 +133,8 @@ export const missileBattery = defineTower({
           name: 'Doomsday Salvo',
           description:
             'Fires a fan of missiles with huge blasts. Gains an ability: carpet-bomb everything on screen.',
-          cost: 22000,
-          xpRequired: 1800,
+          cost: 14000,
+          xpRequired: 1350,
           visualKey: 'tower-missile-a5',
           patch: {
             set: { 'behaviors.main.count': 4, 'behaviors.main.spreadDeg': 30 },
@@ -223,8 +223,8 @@ export const missileBattery = defineTower({
           name: 'Seismic Annihilator',
           description:
             'Colossal quake-blasts crush huge crowds. Gains an ability: a screen-wide stun.',
-          cost: 20000,
-          xpRequired: 1800,
+          cost: 12000,
+          xpRequired: 1350,
           visualKey: 'tower-missile-b5',
           patch: {
             add: {
@@ -366,8 +366,8 @@ export const missileBattery = defineTower({
           name: 'Hellfire Rain',
           description:
             'Canisters rain in fans of three. Gains an ability: set every unit on screen aflame.',
-          cost: 20000,
-          xpRequired: 1800,
+          cost: 14000,
+          xpRequired: 1350,
           visualKey: 'tower-missile-c5',
           patch: {
             set: { 'behaviors.napalm.count': 3, 'behaviors.napalm.spreadDeg': 40 },

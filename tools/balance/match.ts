@@ -21,6 +21,7 @@ import { hashString } from '@sim/content';
 import { MOD_FORTIFIED } from '@sim/masks';
 import { createWorld } from '@sim/world';
 import { towerXpFrom } from '@sim/towerXp'; // P5-56
+import { T5_TIER } from '@sim/upgrades'; // G6
 import { progression } from '@data/progression'; // P5-56
 import { botById } from './bots';
 import { Planner } from './planner';
@@ -93,6 +94,15 @@ export function runMatch(
     const key = c.heroes.has(e.towerType) ? `hero:${e.towerType}` : e.towerType;
     typeOf.set(e.towerId, key);
     placed[key] = (placed[key] ?? 0) + 1;
+  });
+  // G6-fix-t5: the round of the first Tier 5 bought (build phase before round `round + 1`)
+  let firstT5 = 0;
+  let firstT5Tower = '';
+  world.events.on('towerUpgraded', (e) => {
+    if (firstT5 === 0 && e.tier >= T5_TIER) {
+      firstT5 = world.state.phase === 'round' ? world.state.round : world.state.round + 1;
+      firstT5Tower = e.towerType;
+    }
   });
   world.events.on('unitSpawned', (e) => {
     if (e.modifiers & MOD_FORTIFIED) fortified.add(e.unitId);
@@ -268,6 +278,8 @@ export function runMatch(
     placed,
     maxTiers,
     builds,
+    firstT5, // G6
+    firstT5Tower,
     leaksByLane,
     heat,
     milestones: { ...runner.milestones },

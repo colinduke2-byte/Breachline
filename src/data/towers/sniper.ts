@@ -93,8 +93,8 @@ export const railSniper = defineTower({
           name: 'Zero Point',
           description:
             'Shots obliterate anything. Gains an ability: a colossal strike on the strongest boss.',
-          cost: 22000,
-          xpRequired: 1800,
+          cost: 14000,
+          xpRequired: 1350,
           visualKey: 'tower-sniper-a5',
           patch: {
             set: {
@@ -176,8 +176,8 @@ export const railSniper = defineTower({
           name: 'Strike Command',
           description:
             'Longer bursts and a far stronger Overwatch. Gains an ability: an orbital volley on many units.',
-          cost: 19000,
-          xpRequired: 1800,
+          cost: 10500,
+          xpRequired: 1350,
           visualKey: 'tower-sniper-b5',
           patch: {
             set: {
@@ -260,8 +260,8 @@ export const railSniper = defineTower({
         {
           name: 'Ricochet Storm',
           description: 'Each shot cascades through a huge swarm of units.',
-          cost: 21000,
-          xpRequired: 1800,
+          cost: 14500,
+          xpRequired: 1350,
           visualKey: 'tower-sniper-c5',
           patch: {
             set: {
