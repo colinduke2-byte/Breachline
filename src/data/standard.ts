@@ -1,6 +1,6 @@
 /**
  * The standard content bundle (Phase 2): rules + difficulties + units + all 9 towers + rounds +
- * 3 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
+ * 4 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
  * Rounds 1-10 are hand-authored (rounds/standard.ts); rounds 11-80 are the committed output of
  * tools/round-gen.ts (11-14 frozen, milestone/boss rounds hand-placed inside the generator). Keep the
  * `partial` flag in tests until every difficulty's `finalRound` has a round.
@@ -8,9 +8,15 @@
  */
 import { challenges } from './challenges';
 import { difficulties } from './difficulties';
+// maps (P5) imports
+import cinderRiftJson from './maps/cinder-rift.json';
+// end maps (P5) imports
 import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
+// maps (P5-21) imports
+import orbitNineJson from './maps/orbit-nine.json';
+// end maps (P5-21) imports
 import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
@@ -27,10 +33,20 @@ import { oreExtractor } from './towers/ore';
 import { scatterNode } from './towers/scatter';
 import { railSniper } from './towers/sniper';
 // end towers (Wave 2.1) imports
+// towers (P5) imports
+import { infernoProjector } from './towers/inferno';
+// towers (P5) imports: append only
+import { radarArray } from './towers/radar';
+import { gravityWell } from './towers/gravity';
+// end towers (P5) imports
 import { units } from './units';
+// modes (P5-41) imports
+import { modeDifficulties, modeRoundSets } from './modes';
+// end modes (P5-41) imports
 // heroes (P3-30) imports
 import { commanderRook } from './heroes/rook';
 import { vega } from './heroes/vega';
+import { juno } from './heroes/juno';
 // end heroes (P3-30) imports
 
 /** Parsed (not cast) so a malformed map JSON fails loudly at import. */
@@ -38,12 +54,20 @@ export const dustfallMine = MapDefSchema.parse(dustfallMineJson);
 
 export const verdantHollow = MapDefSchema.parse(verdantHollowJson);
 export const rimeholmColony = MapDefSchema.parse(rimeholmColonyJson);
+// maps (P5)
+export const cinderRift = MapDefSchema.parse(cinderRiftJson);
+// end maps (P5)
+// maps (P5-21)
+export const orbitNine = MapDefSchema.parse(orbitNineJson);
+// end maps (P5-21)
 
 export { pulseTurret, standardRounds, units };
 
 export const standardContent: GameContentInput = {
   rules,
-  difficulties,
+  // modes (P5-41): the Boss Rush difficulty
+  difficulties: [...difficulties, ...modeDifficulties],
+  // end modes (P5-41)
   units,
   towers: [
     pulseTurret,
@@ -57,11 +81,19 @@ export const standardContent: GameContentInput = {
     oreExtractor,
     laserLance,
     // end towers (Wave 2.1)
+    // towers (P5): append only
+    infernoProjector,
+    radarArray,
+    // towers (P5)
+    gravityWell,
+    // end towers (P5)
   ],
   // heroes (P3-30)
-  heroes: [commanderRook, vega],
+  heroes: [commanderRook, vega, juno],
   // end heroes (P3-30)
-  roundSets: [standardRounds],
+  // modes (P5-41): the Boss Rush round set
+  roundSets: [standardRounds, ...modeRoundSets],
+  // end modes (P5-41)
   research, // P3-21
   // support drops (P3-31)
   supportDrops,
@@ -69,5 +101,15 @@ export const standardContent: GameContentInput = {
   // challenges (P3-31)
   challenges,
   // end challenges (P3-31)
-  maps: [dustfallMine, verdantHollow, rimeholmColony],
+  maps: [
+    dustfallMine,
+    verdantHollow,
+    rimeholmColony,
+    // maps (P5): append only
+    cinderRift,
+    // end maps (P5)
+    // maps (P5-21)
+    orbitNine,
+    // end maps (P5-21)
+  ],
 };

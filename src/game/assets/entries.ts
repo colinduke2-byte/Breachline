@@ -61,6 +61,11 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-burn', 'fx/fx-burn.svg', 64, 64),
   e('fx-stun', 'fx/fx-stun.svg', 64, 64),
   // end units (P2-12)
+  // units (P5-14)
+  ...unit('mender'),
+  ...unit('burrower'),
+  ...bossUnit('hive-queen', 208),
+  // end units (P5-14)
 
   e('tower-pulse', 'towers/pulse-base.svg', 96, 96),
   e('tower-pulse-head', 'towers/pulse-head-base.svg', 96, 96),
@@ -69,13 +74,44 @@ export const manifest: readonly AssetEntry[] = [
   e('tower-pulse-b3', 'towers/pulse-head-b3.svg', 96, 96),
   e('tower-pulse-b4', 'towers/pulse-head-b4.svg', 96, 96),
   e('proj-pulse', 'towers/pulse-projectile.svg', 32, 16),
+  // tier art (P5-54): per-upgrade mod overlays + T2 base plating
+  e('tower-pulse-mod-a1', 'towers/pulse-mod-a1.svg', 96, 96),
+  e('tower-pulse-mod-a2', 'towers/pulse-mod-a2.svg', 96, 96),
+  e('tower-pulse-mod-b1', 'towers/pulse-mod-b1.svg', 96, 96),
+  e('tower-pulse-mod-b2', 'towers/pulse-mod-b2.svg', 96, 96),
+  e('tower-pulse-base-t2', 'towers/pulse-base-t2.svg', 96, 96),
+  e('tower-scatter-mod-a1', 'towers/scatter-mod-a1.svg', 96, 96),
+  e('tower-scatter-mod-a2', 'towers/scatter-mod-a2.svg', 96, 96),
+  e('tower-scatter-mod-b1', 'towers/scatter-mod-b1.svg', 96, 96),
+  e('tower-scatter-mod-b2', 'towers/scatter-mod-b2.svg', 96, 96),
+  e('tower-scatter-base-t2', 'towers/scatter-base-t2.svg', 96, 96),
+  e('tower-sniper-mod-a1', 'towers/sniper-mod-a1.svg', 96, 96),
+  e('tower-sniper-mod-a2', 'towers/sniper-mod-a2.svg', 96, 96),
+  e('tower-sniper-mod-b1', 'towers/sniper-mod-b1.svg', 96, 96),
+  e('tower-sniper-mod-b2', 'towers/sniper-mod-b2.svg', 96, 96),
+  e('tower-sniper-base-t2', 'towers/sniper-base-t2.svg', 96, 96),
+  e('tower-missile-mod-a1', 'towers/missile-mod-a1.svg', 96, 96),
+  e('tower-missile-mod-a2', 'towers/missile-mod-a2.svg', 96, 96),
+  e('tower-missile-mod-b1', 'towers/missile-mod-b1.svg', 96, 96),
+  e('tower-missile-mod-b2', 'towers/missile-mod-b2.svg', 96, 96),
+  e('tower-missile-base-t2', 'towers/missile-base-t2.svg', 96, 96),
+  e('tower-cryo-mod-a1', 'towers/cryo-mod-a1.svg', 96, 96),
+  e('tower-cryo-mod-a2', 'towers/cryo-mod-a2.svg', 96, 96),
+  e('tower-cryo-mod-b1', 'towers/cryo-mod-b1.svg', 96, 96),
+  e('tower-cryo-mod-b2', 'towers/cryo-mod-b2.svg', 96, 96),
+  e('tower-cryo-base-t2', 'towers/cryo-base-t2.svg', 96, 96),
+  // end tier art (P5-54)
 
   e('bg-dustfall-mine', 'maps/bg-dustfall-mine.svg', 1280, 900),
 
   // maps (P2-11)
   e('bg-verdant-hollow', 'maps/bg-verdant-hollow.svg', 1280, 900),
   e('bg-rimeholm-colony', 'maps/bg-rimeholm-colony.svg', 1280, 900),
+  e('bg-cinder-rift', 'maps/bg-cinder-rift.svg', 1280, 900), // P5-20
   // end maps (P2-11)
+  // maps (P5-21)
+  e('bg-orbit-nine', 'maps/bg-orbit-nine.svg', 1280, 900),
+  // end maps (P5-21)
 
   e('icon-kinetic', 'ui/icon-kinetic.svg', 48, 48),
   e('icon-blast', 'ui/icon-blast.svg', 48, 48),
@@ -148,6 +184,30 @@ export const manifest: readonly AssetEntry[] = [
   e('proj-drone-dart', 'towers/drone-projectile.svg', 24, 10),
   e('proj-laser-beam', 'towers/laser-beam.svg', 64, 16),
   e('tower-drone-craft', 'towers/drone-craft.svg', 40, 40),
+  e('tower-arc-mod-a1', 'towers/arc-mod-a1.svg', 96, 96),
+  e('tower-arc-mod-a2', 'towers/arc-mod-a2.svg', 96, 96),
+  e('tower-arc-mod-b1', 'towers/arc-mod-b1.svg', 96, 96),
+  e('tower-arc-mod-b2', 'towers/arc-mod-b2.svg', 96, 96),
+  e('tower-arc-base-t2', 'towers/arc-base-t2.svg', 96, 96),
+  e('tower-drone-mod-a1', 'towers/drone-mod-a1.svg', 96, 96),
+  e('tower-drone-mod-a2', 'towers/drone-mod-a2.svg', 96, 96),
+  e('tower-drone-mod-b1', 'towers/drone-mod-b1.svg', 96, 96),
+  e('tower-drone-mod-b2', 'towers/drone-mod-b2.svg', 96, 96),
+  e('tower-drone-base-t2', 'towers/drone-base-t2.svg', 96, 96),
+  e('tower-ore-mod-a1', 'towers/ore-mod-a1.svg', 96, 96),
+  e('tower-ore-mod-a2', 'towers/ore-mod-a2.svg', 96, 96),
+  e('tower-ore-mod-b1', 'towers/ore-mod-b1.svg', 96, 96),
+  e('tower-ore-mod-b2', 'towers/ore-mod-b2.svg', 96, 96),
+  e('tower-ore-base-t2', 'towers/ore-base-t2.svg', 96, 96),
+  e('tower-laser-mod-a1', 'towers/laser-mod-a1.svg', 96, 96),
+  e('tower-laser-mod-a2', 'towers/laser-mod-a2.svg', 96, 96),
+  e('tower-laser-mod-b1', 'towers/laser-mod-b1.svg', 96, 96),
+  e('tower-laser-mod-b2', 'towers/laser-mod-b2.svg', 96, 96),
+  e('tower-laser-base-t2', 'towers/laser-base-t2.svg', 96, 96),
+  e('tower-drone-craft-a1', 'towers/drone-craft-a1.svg', 40, 40),
+  e('tower-drone-craft-a2', 'towers/drone-craft-a2.svg', 40, 40),
+  e('tower-drone-craft-b1', 'towers/drone-craft-b1.svg', 40, 40),
+  e('tower-drone-craft-b2', 'towers/drone-craft-b2.svg', 40, 40),
   e('proj-ore-pickup', 'towers/ore-pickup.svg', 32, 32),
   e('ability-maelstrom', 'ui/ability-maelstrom.svg', 48, 48),
   e('ability-supply-drop', 'ui/ability-supply-drop.svg', 48, 48),
@@ -179,6 +239,15 @@ export const manifest: readonly AssetEntry[] = [
   e('ability-airstrike', 'ui/ability-airstrike.svg', 48, 48),
   e('ability-overload-beam', 'ui/ability-overload-beam.svg', 48, 48),
   e('ability-orbital-lance', 'ui/ability-orbital-lance.svg', 48, 48),
+  // P5-40: Juno
+  e('hero-juno-head', 'heroes/juno-head.svg', 96, 96),
+  e('hero-juno-l4', 'heroes/juno-head-l4.svg', 96, 96),
+  e('hero-juno-l7', 'heroes/juno-head-l7.svg', 96, 96),
+  e('hero-juno-l10', 'heroes/juno-head-l10.svg', 96, 96),
+  e('hero-juno', 'heroes/juno-base.svg', 96, 96),
+  e('hero-juno-portrait', 'heroes/juno-portrait.svg', 96, 96),
+  e('ability-overclock', 'heroes/juno-ability-overclock.svg', 48, 48),
+  e('ability-deploy-sentry', 'heroes/juno-ability-deploy-sentry.svg', 48, 48),
   e('drop-spike-strip', 'ui/drop-spike-strip.svg', 48, 48),
   e('drop-orbital-strike', 'ui/drop-orbital-strike.svg', 48, 48),
   e('drop-shield-patch', 'ui/drop-shield-patch.svg', 48, 48),
@@ -211,6 +280,56 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
   e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
   // end P4-23
+  // P5-12 inferno art (fenced)
+  e('tower-inferno', 'towers/inferno-base.svg', 96, 96),
+  e('tower-inferno-head', 'towers/inferno-head-base.svg', 96, 96),
+  e('tower-inferno-a3', 'towers/inferno-head-a3.svg', 96, 96),
+  e('tower-inferno-a4', 'towers/inferno-head-a4.svg', 96, 96),
+  e('tower-inferno-b3', 'towers/inferno-head-b3.svg', 96, 96),
+  e('tower-inferno-b4', 'towers/inferno-head-b4.svg', 96, 96),
+  e('tower-inferno-mod-a1', 'towers/inferno-mod-a1.svg', 96, 96),
+  e('tower-inferno-mod-a2', 'towers/inferno-mod-a2.svg', 96, 96),
+  e('tower-inferno-mod-b1', 'towers/inferno-mod-b1.svg', 96, 96),
+  e('tower-inferno-mod-b2', 'towers/inferno-mod-b2.svg', 96, 96),
+  e('tower-inferno-base-t2', 'towers/inferno-base-t2.svg', 96, 96),
+  e('fx-inferno-cone', 'fx/fx-inferno-cone.svg', 96, 96),
+  e('fx-inferno-ring', 'fx/fx-inferno-ring.svg', 96, 96),
+  e('ability-phoenix-furnace', 'ui/ability-phoenix-furnace.svg', 48, 48),
+  // end P5-12
+  // P5-11 radar art
+  e('tower-radar', 'towers/radar-base.svg', 96, 96),
+  e('tower-radar-head', 'towers/radar-head-base.svg', 96, 96),
+  e('tower-radar-a3', 'towers/radar-head-a3.svg', 96, 96),
+  e('tower-radar-a4', 'towers/radar-head-a4.svg', 96, 96),
+  e('tower-radar-b3', 'towers/radar-head-b3.svg', 96, 96),
+  e('tower-radar-b4', 'towers/radar-head-b4.svg', 96, 96),
+  e('tower-radar-mod-a1', 'towers/radar-mod-a1.svg', 96, 96),
+  e('tower-radar-mod-a2', 'towers/radar-mod-a2.svg', 96, 96),
+  e('tower-radar-mod-b1', 'towers/radar-mod-b1.svg', 96, 96),
+  e('tower-radar-mod-b2', 'towers/radar-mod-b2.svg', 96, 96),
+  e('tower-radar-base-t2', 'towers/radar-base-t2.svg', 96, 96),
+  e('ability-satellite-uplink', 'towers/radar-ability-uplink.svg', 48, 48),
+  // end P5-11
+  // P5-10 Gravity Well art
+  e('tower-gravity', 'towers/gravity-base.svg', 96, 96),
+  e('tower-gravity-head', 'towers/gravity-head-base.svg', 96, 96),
+  e('tower-gravity-a3', 'towers/gravity-head-a3.svg', 96, 96),
+  e('tower-gravity-a4', 'towers/gravity-head-a4.svg', 96, 96),
+  e('tower-gravity-b3', 'towers/gravity-head-b3.svg', 96, 96),
+  e('tower-gravity-b4', 'towers/gravity-head-b4.svg', 96, 96),
+  e('tower-gravity-mod-a1', 'towers/gravity-mod-a1.svg', 96, 96),
+  e('tower-gravity-mod-a2', 'towers/gravity-mod-a2.svg', 96, 96),
+  e('tower-gravity-mod-b1', 'towers/gravity-mod-b1.svg', 96, 96),
+  e('tower-gravity-mod-b2', 'towers/gravity-mod-b2.svg', 96, 96),
+  e('tower-gravity-base-t2', 'towers/gravity-base-t2.svg', 96, 96),
+  e('fx-gravity-pulse', 'towers/gravity-pulse.svg', 96, 96),
+  e('fx-gravity-implosion', 'towers/gravity-implosion.svg', 96, 96),
+  e('ability-event-horizon', 'towers/gravity-ability-horizon.svg', 48, 48),
+  // end P5-10
+  // P5-13 enemies I
+  ...unit('aegis'),
+  ...unit('phantom'),
+  // end P5-13
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */

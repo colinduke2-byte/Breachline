@@ -10,7 +10,11 @@
  * a Freeplay run that ends on round r survived r - 1 - finalRound EXTRA rounds (the win itself
  * was paid when it happened, see `MatchResultKind`).
  */
-import { progression as progressionData } from '@data/progression';
+import { z } from 'zod';
+import {
+  progression as progressionData,
+  researchBonus as researchBonusData,
+} from '@data/progression';
 import type { GameContent } from '@data/schemas';
 import type { GameMode } from '@sim/world';
 import { towerXpFrom } from '@sim/towerXp'; // P5-56
@@ -18,6 +22,11 @@ import { ProgressionSchema, type MedalRecord, type Profile, type Progression } f
 
 /** The validated table. Importing this module throws if `src/data/progression.ts` is invalid. */
 export const PROGRESSION: Progression = ProgressionSchema.parse(progressionData);
+
+/** P5-62: bonus research points (`researchBonus` in src/data/progression.ts), validated here. */
+export const RESEARCH_BONUS = z
+  .object({ medalKind: z.string().min(1), pointsPerMap: z.number().int().min(0) })
+  .parse(researchBonusData);
 
 /** The content fields progression reads (a `GameContent` fits). */
 export type ProgressionContent = Pick<
@@ -150,22 +159,88 @@ export interface ResearchPoints {
   available: number;
 }
 
-/** Points: `researchPointsPerLevel` per player level; spent = sum of owned node costs. */
+/**
+ * Bonus points from medals (P5-62): `RESEARCH_BONUS.pointsPerMap` for every map that has a win
+ * on a Standard difficulty whose medal kind is `RESEARCH_BONUS.medalKind` (Hard = gold), once
+ * per map however many times it was won. Keys are `map/difficulty/standard` (`medalKey`).
+ */
+export function medalBonusPoints(
+  profile: Pick<Profile, 'medals'>,
+  t: Progression = PROGRESSION,
+): number {
+  const maps = new Set<string>();
+  for (const [key, rec] of Object.entries(profile.medals)) {
+    if (rec.wins <= 0) continue;
+    const [mapId, difficultyId, mode] = key.split('/');
+    if (!mapId || !difficultyId || mode !== 'standard') continue;
+    if (t.medals[difficultyId] === RESEARCH_BONUS.medalKind) maps.add(mapId);
+  }
+  return maps.size * RESEARCH_BONUS.pointsPerMap;
+}
+
+/** Every research point the profile has earned: per level plus medal bonuses. */
+export function researchPointsTotal(
+  profile: Pick<Profile, 'level' | 'medals'>,
+  t: Progression = PROGRESSION,
+): number {
+  return profile.level * t.researchPointsPerLevel + medalBonusPoints(profile, t);
+}
+
+/**
+ * The owned research that is LEGAL in this content, in purchase order: nodes that exist, whose
+ * `requires` are all kept before them, and whose running cost fits `researchPointsTotal`. Anything
+ * else (a removed node, a broken chain, an over-budget save from a changed tree) is dropped,
+ * which refunds it. Old profiles keep every point they spent on nodes that still stand.
+ */
+export function legalResearch(
+  profile: Pick<Profile, 'level' | 'research' | 'medals'>,
+  content: Pick<ProgressionContent, 'research'>,
+  t: Progression = PROGRESSION,
+): string[] {
+  const budget = researchPointsTotal(profile, t);
+  const byId = new Map(content.research.map((n) => [n.id, n]));
+  const kept: string[] = [];
+  const keptSet = new Set<string>();
+  let spent = 0;
+  // Rescan from the start after every keep: a requirement bought later in the list still counts,
+  // and earlier purchases win the budget.
+  const pending = [...new Set(profile.research)].filter((id) => byId.has(id));
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (let i = 0; i < pending.length; i++) {
+      const node = byId.get(pending[i] as string);
+      if (!node || node.requires.some((r) => !keptSet.has(r)) || spent + node.cost > budget)
+        continue;
+      kept.push(node.id);
+      keptSet.add(node.id);
+      spent += node.cost;
+      pending.splice(i, 1);
+      i = -1; // restart so earlier purchases keep priority for the budget
+      progress = true;
+    }
+  }
+  return kept;
+}
+
+/** Points: per player level plus medal bonuses; spent = sum of the legal owned node costs. */
 export function researchPoints(
-  profile: Pick<Profile, 'level' | 'research'>,
+  profile: Pick<Profile, 'level' | 'research'> & Partial<Pick<Profile, 'medals'>>,
   content: Pick<ProgressionContent, 'research'>,
   t: Progression = PROGRESSION,
 ): ResearchPoints {
-  const total = profile.level * t.researchPointsPerLevel;
+  const full = { ...profile, medals: profile.medals ?? {} };
+  const total = researchPointsTotal(full, t);
   let spent = 0;
-  for (const id of profile.research) spent += content.research.find((n) => n.id === id)?.cost ?? 0;
+  for (const id of legalResearch(full, content, t))
+    spent += content.research.find((n) => n.id === id)?.cost ?? 0;
   return { total, spent, available: Math.max(0, total - spent) };
 }
 
 export type ResearchRejection = 'unknownNode' | 'owned' | 'requiresMissing' | 'notEnoughPoints';
 
 export function canBuyResearch(
-  profile: Pick<Profile, 'level' | 'research'>,
+  profile: Pick<Profile, 'level' | 'research'> & Partial<Pick<Profile, 'medals'>>,
   content: Pick<ProgressionContent, 'research'>,
   nodeId: string,
   t: Progression = PROGRESSION,
@@ -207,10 +282,16 @@ export function resetResearch(profile: Profile, now: number): Profile {
  * removed node can't crash `createWorld`.
  */
 export function researchForMatch(
-  profile: Pick<Profile, 'research'>,
+  profile: Pick<Profile, 'research'> & Partial<Pick<Profile, 'level' | 'medals'>>,
   content: Pick<ProgressionContent, 'research'>,
 ): string[] {
-  const owned = new Set(profile.research);
+  // P5-62: only legal research counts (requires + budget), so a hand-edited or stale save can't
+  // exceed what the tree allows. Profiles without a level (tests) skip the budget check.
+  const owned = new Set(
+    profile.level === undefined
+      ? profile.research
+      : legalResearch({ ...profile, level: profile.level, medals: profile.medals ?? {} }, content),
+  );
   return content.research.filter((n) => owned.has(n.id)).map((n) => n.id);
 }
 
@@ -502,7 +583,9 @@ export function applyMatchOutcome(
       roundsSurvived: survived,
       xp: { gained, before, after, levelBefore, levelAfter, progress: levelProgress(after, t) },
       levelUps,
-      researchPointsGained: (levelAfter - levelBefore) * t.researchPointsPerLevel,
+      researchPointsGained:
+        (levelAfter - levelBefore) * t.researchPointsPerLevel +
+        (medalBonusPoints(newProfile, t) - medalBonusPoints(profile, t)),
       unlocks,
       shards: {
         base: sh.base,
@@ -515,3 +598,29 @@ export function applyMatchOutcome(
     },
   };
 }
+
+// P5-56 (Orchestrator decision) ── quitting pays tower XP, like BTD5 ─────────────────────────
+/**
+ * Add tower XP only (a quit, a Restart, or a stale save replaced by a new match): no match XP,
+ * shards, medals or stats. `gains` = XP per tower type earned since the match's last payment.
+ * Unknown types (heroes, removed towers) and non-positive gains are ignored. Pure.
+ */
+export function applyTowerXpOnly(
+  profile: Profile,
+  gains: Readonly<Record<string, number>>,
+  /** Filters `gains` to known tower ids; null = trust the keys (sim counters hold towers only). */
+  content: Pick<ProgressionContent, 'towers'> | null,
+  now: number,
+): Profile {
+  const towerXp = { ...profile.towerXp };
+  let changed = false;
+  const ids = content ? content.towers.map((d) => d.id) : Object.keys(gains);
+  for (const id of ids) {
+    const g = Math.floor(gains[id] ?? 0);
+    if (g <= 0) continue;
+    towerXp[id] = (towerXp[id] ?? 0) + g;
+    changed = true;
+  }
+  return changed ? { ...profile, updatedAt: now, towerXp } : profile;
+}
+// end P5-56

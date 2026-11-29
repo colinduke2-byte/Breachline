@@ -6,6 +6,9 @@ import {
   DEFAULT_ABILITY,
   DEFAULT_SHOT,
   IMPACT_SOUNDS,
+  SHIELD_HIT_SOUND,
+  UNIT_SOUNDS,
+  UNIT_SOUND_FALLBACK,
   RAMP_DETUNE_CENTS,
   STATUS_SOUNDS,
   TOWER_FX_SOUNDS,
@@ -15,6 +18,8 @@ import {
 /** The slice of AudioManager this module needs. */
 export interface SfxPlayer {
   play(name: PresetName, options?: { volume?: number; detune?: number }): boolean;
+  /** Optional: duck the music (boss warning cues). */
+  duck?(): void;
   /** Optional allocation-free throttle pre-check (hot handlers skip building options if false). */
   canPlay?(name: PresetName): boolean;
 }
@@ -45,6 +50,13 @@ export interface SimAudioOptions {
   /** Resolve a tower id to its type when it was not seen through `towerPlaced` (e.g. restores). */
   towerTypeOf?: (towerId: number) => string | undefined;
 }
+
+/** P5-00 events are subscribed by name without type checks, so this works before they merge. */
+interface LooseEventSource {
+  on(type: string, fn: (e: Record<string, unknown>) => void): () => void;
+}
+const unitTypeOf = (e: Record<string, unknown>): string | undefined =>
+  typeof e.unitType === 'string' ? e.unitType : undefined;
 
 /** Subscribe sound effects to sim events. Returns an unsubscribe function. */
 export function attachSimAudio(
@@ -89,7 +101,11 @@ export function attachSimAudio(
     events.on('unitSpawned', (e) => {
       if (!isBoss?.(e.unitType)) return;
       bosses.add(e.unitId);
-      if (e.parentId < 0) audio.play('bossSpawn');
+      if (e.parentId < 0) {
+        const own = (UNIT_SOUNDS.bossSpawn as Readonly<Record<string, PresetName>>)[e.unitType];
+        audio.play(own ?? 'bossSpawn');
+        audio.duck?.();
+      }
       syncBoss();
     }),
     events.on('unitRemoved', (e) => {
@@ -133,6 +149,25 @@ export function attachSimAudio(
     events.on('gameWon', () => void audio.play('roundWin')),
     events.on('gameLost', () => void audio.play('gameOver')),
   ];
+  // P5-52: new unit events (P5-00). Unknown types are silent no-ops; payload fields are optional.
+  const loose = events as unknown as LooseEventSource;
+  const unitEvent = (
+    type: string,
+    table: Readonly<Record<string, PresetName>>,
+    fallback: PresetName,
+  ): void => {
+    offs.push(
+      loose.on(type, (e) => {
+        const t = unitTypeOf(e);
+        audio.play((t !== undefined ? table[t] : undefined) ?? fallback);
+      }),
+    );
+  };
+  unitEvent('unitShieldBreak', UNIT_SOUNDS.shieldBreak, UNIT_SOUND_FALLBACK.shieldBreak);
+  unitEvent('unitPhase', UNIT_SOUNDS.phase, UNIT_SOUND_FALLBACK.phase);
+  unitEvent('unitHeal', UNIT_SOUNDS.heal, UNIT_SOUND_FALLBACK.heal);
+  unitEvent('unitSpawnTrail', UNIT_SOUNDS.spawnTrail, UNIT_SOUND_FALLBACK.spawnTrail);
+  offs.push(loose.on('unitShieldHit', () => void audio.play(SHIELD_HIT_SOUND)));
   return () => {
     for (const off of offs) off();
   };

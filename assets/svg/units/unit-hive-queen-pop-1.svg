@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 208" width="208" height="208">
+  <g stroke="#1b2233" stroke-width="9" opacity="0.9"><circle cx="104" cy="104" r="88.92" fill="#ffb347"/><circle cx="104" cy="104" r="56.16" fill="#fff3a0"/><circle cx="104" cy="104" r="23.400000000000002" fill="#fff"/></g>
+  <g stroke="#1b2233" stroke-width="7" stroke-linejoin="round" opacity="1"><polygon points="26,43.2 60,34.800000000000004 53.2,71.2 20.4,67" fill="#7a9a24"/><polygon points="152,154.4 188,146 180.8,182.4 146.4,179.6" fill="#e0a21e"/><polygon points="154.8,16 184.8,8.2 178.8,42 149.60000000000002,37" fill="#587414"/><polygon points="19.6,156.6 49.6,148.79999999999998 43.6,182.6 14.400000000000002,177.6" fill="#ffd93a"/></g>
+  <path d="M104 10 V28 M104 180 V198 M10 104 H28 M180 104 H198" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity="0.9"/>
+</svg>

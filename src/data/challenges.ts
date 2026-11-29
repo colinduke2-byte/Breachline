@@ -2,6 +2,7 @@
  * The five v1.0 Challenges (PLAN §1.8): a difficulty + rule modifiers. Applied with
  * `WorldConfig.challenge`. Unlocked per map by a Medium Standard win (`challengesUnlocked`).
  */
+import { BOSS_RUSH } from './modes/bossRush';
 import { defineChallenges } from './schemas';
 
 export const challenges = defineChallenges([
@@ -44,5 +45,16 @@ export const challenges = defineChallenges([
     difficulty: 'hard',
     iconKey: 'medal-challenge',
     rules: { bannedCategories: ['economy'], sellingDisabled: true, heroesDisabled: true },
+  },
+  // P5-41: Boss Rush (rounds: src/data/modes/bossRush.ts). The list UI shows five rows at a time;
+  // see docs/requests.md "Challenge list paging".
+  {
+    id: BOSS_RUSH.challengeId,
+    name: 'Boss Rush',
+    description:
+      'Only bosses, in escalating combos, from Carriers to Titans. Rich start, no mercy.',
+    difficulty: BOSS_RUSH.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: {},
   },
 ]);

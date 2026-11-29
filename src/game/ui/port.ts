@@ -221,6 +221,8 @@ export interface UiViewModel {
   shop: ShopItemVM[];
   selected: SelectedTowerVM | null;
   abilities: AbilityVM[];
+  // P5-53: cash waiting in ALL the player's collectable (ore) towers; omitted by older ports.
+  collectAllTotal?: number;
   /** Boss bar (top of play area); null when no boss is alive. */
   boss: null | {
     name: string;
@@ -232,6 +234,8 @@ export interface UiViewModel {
      * no dividers. `hp` / `maxHp` are then the boss's TOTAL HP left over all its boss layers.
      */
     segments?: readonly number[];
+    /** P5-00: shield left as a fraction (0..1) of the live boss layers' shields; omitted = none. */
+    shield?: number;
   };
   toasts: ToastVM[];
   /** Present when phase is 'won' or 'lost'. */
@@ -276,6 +280,8 @@ export interface UiActions {
   beginAbilityTarget(towerId: number, abilityId: string): void;
   /** P2-02 (G1 F6). Collect pickups / the vault of an economy tower (`canCollect`). */
   collect(towerId: number): void;
+  // P5-53: collect from every economy tower that has cash waiting; one toast with the total.
+  collectAll(): void;
   /** P2-23. After a standard-mode win: keep playing past the final round (Freeplay). */
   continueFreeplay(): void;
   /**

@@ -12,9 +12,9 @@ import {
 } from '../../src/game/scenes/lazy';
 
 describe('G4 F8 version', () => {
-  it('is 1.0.0 from package.json and shown in Credits', () => {
-    expect(pkg.version).toBe('1.0.0');
-    expect(GAME_VERSION).toBe('v1.0.0');
+  it('comes from package.json (1.x) and is shown in Credits', () => {
+    expect(pkg.version).toMatch(/^1\.\d+\.\d+$/);
+    expect(GAME_VERSION).toBe(`v${pkg.version}`);
     expect(creditsLines()).toContain(GAME_VERSION);
     expect('version' in CREDITS).toBe(false);
   });

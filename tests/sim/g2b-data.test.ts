@@ -34,8 +34,8 @@ const TABLE: Record<string, { cost: number; unlock: number }> = {
 };
 
 describe('G2b F4: PLAN §1.4 / §1.7 table', () => {
-  it('has exactly the nine towers', () => {
-    expect(towers.map((t) => t.id).sort()).toEqual(Object.keys(TABLE).sort());
+  it('has the nine v1.0 towers (wave 5 adds more; see p5-1x tests)', () => {
+    expect(towers.map((t) => t.id)).toEqual(expect.arrayContaining(Object.keys(TABLE)));
   });
 
   for (const [id, row] of Object.entries(TABLE))
@@ -56,6 +56,11 @@ describe('G2b F4: PLAN §1.4 / §1.7 table', () => {
     'drone-bay': [100, 600],
     'ore-extractor': [250, 900],
     'laser-lance': [250, 900],
+    // wave 5 (P5-56 values): Gravity on the support scale; Radar never pops or pays, so it is
+    // ungated (0 / 0) until an assist-XP source exists
+    'gravity-well': [100, 600],
+    radar: [0, 0],
+    inferno: [250, 900],
   };
   for (const t of towers)
     it(`${t.id}: every path's T3 and T4 carry the P5-56 xpRequired gates`, () => {

@@ -24,6 +24,7 @@ import { progression } from '../progression';
 /** QA table: every unlock after ~2 games, tower tiers after 1 game of use. */
 export const fastProgression = {
   ...progression,
+  maxLevel: 10, // P5-62: the real table now has 30 levels; the QA table stays a 10-level one
   levelXp: [50, 100, 150, 200, 250, 300, 350, 400, 450],
   towerXp: { ...progression.towerXp, perPop: 1, maxPerMatch: 1000 },
   shards: { ...progression.shards, perRound: 5 },

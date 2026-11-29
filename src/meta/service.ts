@@ -51,9 +51,9 @@ import {
 } from './exportCode';
 import { MATCH_DISCARD_TEXT, checkMatchSave, type MatchSave } from './matchSave';
 import { addSessionGains, defaultProfile, migrateProfile } from './profile';
-import { consumeSupportDrops } from './progression';
+import { applyTowerXpOnly, consumeSupportDrops } from './progression';
 import type { Profile } from './schema';
-import type { MetaHost } from './session';
+import { PAID_AWARDS_KEPT, quitToken, quitTowerXpFromSave, type MetaHost } from './session';
 import { SettingsStore, sanitizeSettings, type Settings } from './settings';
 
 export const PROFILE_KEY = 'profile';
@@ -326,11 +326,23 @@ export class MetaService implements MetaHost {
 
   /**
    * A new match is starting: settle a stale save it replaces (remove the Support Drops that
-   * match used, nothing is paid) and clear the slot. The UI confirms first (`hasSavedMatch`).
+   * match used; P5-56: pay the tower XP it earned, like a quit) and clear the slot. The UI
+   * confirms first (`hasSavedMatch`).
    */
   beginNewMatch(): void {
     const old = this.match;
     if (!old) return;
+    // P5-56: tower XP of the given-up match, once (token shared with MatchSession.abandon)
+    const gains = quitTowerXpFromSave(old);
+    if (Object.keys(gains).length > 0) {
+      const token = old.matchId ? quitToken(old.matchId) : null;
+      if (!token || !(this.p.paidAwards ?? []).includes(token)) {
+        const next = applyTowerXpOnly(this.p, gains, null, this.now());
+        const tokens = token ? [...(next.paidAwards ?? []), token].slice(-PAID_AWARDS_KEPT) : null;
+        this.commit(tokens ? { ...next, paidAwards: tokens } : next);
+      }
+    }
+    // end P5-56
     const used = (old.snapshot as WorldSnapshot).state?.supportDropsUsed ?? {};
     const delta: Record<string, number> = {};
     for (const [id, n] of Object.entries(used)) {

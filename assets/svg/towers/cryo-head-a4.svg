@@ -6,4 +6,8 @@
   </g>  <g stroke="#1a8fb0" stroke-width="4" stroke-linecap="round" transform="translate(48 48)"><path d="M0 -15 V15 M-13.05 -7.5 L13.05 7.5 M-13.05 7.5 L13.05 -7.5"/></g>
   <g stroke="#ffffff" stroke-width="2" stroke-linecap="round" transform="translate(48 48)"><path d="M0 -15 V15 M-13.05 -7.5 L13.05 7.5 M-13.05 7.5 L13.05 -7.5"/></g>
   <circle cx="48" cy="48" r="3.5" fill="#ffffff" stroke="#1b2233" stroke-width="2.5"/>
+  <!-- p5-54 T4 power core -->
+  <circle cx="48" cy="48" r="11" fill="#58d6ff" opacity="0.4"/>
+  <circle cx="48" cy="48" r="3" fill="#ffffff"/>
+  <path d="M48 30 V35 M48 61 V66 M30 48 H35 M61 48 H66" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
 </svg>

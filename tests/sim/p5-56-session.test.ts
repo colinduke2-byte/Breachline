@@ -171,4 +171,70 @@ describe('P5-56 MatchSession pays live tower XP once', () => {
     expect(world.state.phase).toBe('won');
     expect(meta.profile.towerXp[PULSE]).toBe(world.towerXpEarned(PULSE));
   });
+
+  // P5-56 Orchestrator decision: quitting pays the tower XP earned so far (like BTD5), once
+  it('abandon (quit / Restart) pays tower XP only, exactly once', () => {
+    const host = new FakeHost();
+    host.profile = { ...host.profile, towerXp: { [PULSE]: 40 } };
+    const { world, session } = start(host);
+    playRound(world);
+    const earned = world.towerXpEarned(PULSE);
+    expect(earned).toBeGreaterThan(0);
+    const xpBefore = host.profile.xp;
+    const statsBefore = host.profile.stats;
+    session.abandon();
+    session.abandon();
+    expect(host.profile.towerXp[PULSE]).toBe(40 + earned);
+    expect(host.profile.xp).toBe(xpBefore);
+    expect(host.profile.stats).toEqual(statsBefore);
+    expect(host.profile.paidAwards).toContain(`${session.matchId}:quit`);
+    expect(host.current).toBeNull();
+  });
+
+  it('abandon after a Freeplay win pays only the XP earned since the win', () => {
+    const host = new FakeHost();
+    const { world, session } = start(host);
+    for (let r = 0; r < 3; r++) playRound(world);
+    const atWin = world.towerXpEarned(PULSE);
+    world.enqueue({ type: 'continueFreeplay' });
+    world.tick();
+    playRound(world);
+    session.abandon();
+    expect(host.profile.towerXp[PULSE]).toBe(world.towerXpEarned(PULSE));
+    expect(world.towerXpEarned(PULSE)).toBeGreaterThanOrEqual(atWin);
+  });
+
+  it('Sandbox quits pay nothing', () => {
+    const host = new FakeHost();
+    const inputs = worldInputsFor(host.profile, content, 'sandbox', { unlockAll: false });
+    const c = { ...cfg, mode: 'sandbox' as const };
+    const world = createWorld(worldConfigFor(content, c, inputs), 3);
+    const session = new MatchSession(host, { config: c, inputs });
+    session.attach(world);
+    world.enqueue({ type: 'placeTower', towerType: PULSE, ...SPOTS[0]! });
+    world.tick();
+    playRound(world);
+    session.abandon();
+    expect(host.profile.towerXp).toEqual({});
+  });
+
+  it('a stale save replaced by a new match pays its unpaid tower XP once (closed tab, then Play)', async () => {
+    const meta = await MetaService.open({
+      kv: createMemoryStore(),
+      mirror: null,
+      readSettings: () => ({ ...defaultProfile().settings }),
+      writeSettings: () => undefined,
+      persist: () => Promise.resolve(false),
+    });
+    const { world, session } = start(meta);
+    playRound(world);
+    const atSave = world.towerXpEarned(PULSE);
+    expect(meta.matchSave).not.toBeNull();
+    session.detach(); // the tab closes: no abandon, the round-end save stays
+    meta.beginNewMatch();
+    expect(meta.profile.towerXp[PULSE]).toBe(atSave);
+    expect(meta.matchSave).toBeNull();
+    meta.beginNewMatch();
+    expect(meta.profile.towerXp[PULSE]).toBe(atSave);
+  });
 });

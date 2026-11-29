@@ -177,3 +177,24 @@ export function challengeConfig(mapId: string, challenge: ChallengeDef): MatchCo
     challengeId: challenge.id,
   };
 }
+
+/**
+ * P5-53: x positions and card width for the hero row (`count` cards including "No hero"). Cards
+ * keep the configured width while they fit in `heroRow.maxW`, then shrink (never below minCardW).
+ */
+export function heroRowLayout(
+  count: number,
+  screenW: number,
+): { cardW: number; gap: number; xs: number[] } {
+  const { heroCard, heroRow } = LOADOUT_UI;
+  const n = Math.max(1, count);
+  let gap: number = heroCard.gap;
+  let cardW: number = heroCard.w;
+  if (n * cardW + (n - 1) * gap > heroRow.maxW) {
+    gap = heroRow.minGap;
+    cardW = Math.max(heroRow.minCardW, Math.floor((heroRow.maxW - (n - 1) * gap) / n));
+  }
+  const rowW = n * cardW + (n - 1) * gap;
+  const left = (screenW - rowW) / 2;
+  return { cardW, gap, xs: Array.from({ length: n }, (_, i) => left + i * (cardW + gap)) };
+}

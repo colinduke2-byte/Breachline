@@ -3,7 +3,13 @@
  * `renderTrack` returns one seamless loop of mono samples; AudioManager plays it with `loop = true`.
  */
 import { makeNoise } from './sfxr';
-import { MUSIC_TRACKS, type Chord, type MusicMode, type MusicTrackDef } from './musicTracks';
+import {
+  MAP_MUSIC,
+  MUSIC_TRACKS,
+  type Chord,
+  type MusicMode,
+  type MusicTrackDef,
+} from './musicTracks';
 
 export const MUSIC_SAMPLE_RATE = 22050;
 export const STEPS_PER_BAR = 16;
@@ -13,6 +19,12 @@ const midiHz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 /** Which loop plays: the boss track while a boss is alive, otherwise the scene's own. */
 export function pickMusicMode(base: 'menu' | 'game', bossAlive: boolean): MusicMode {
   return base === 'game' && bossAlive ? 'boss' : base;
+}
+
+/** The in-match loop for a map (its own track if it has one), or the boss track while a boss lives. */
+export function musicModeForMap(mapId: string | undefined, bossAlive: boolean): MusicMode {
+  if (bossAlive) return 'boss';
+  return (mapId !== undefined ? MAP_MUSIC[mapId] : undefined) ?? 'game';
 }
 
 /** Seconds in one loop of a track. */

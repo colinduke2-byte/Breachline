@@ -18,12 +18,19 @@
  *   Measured with the balance runner's "Tower XP" section (docs/balance/p5-56-tower-xp.md).
  */
 export const progression = {
-  maxLevel: 10,
+  /** P5-62: 10 -> 30 (Research 2.0). */
+  maxLevel: 30,
   /**
    * Total XP needed to REACH each level from 2 up to `maxLevel` (index 0 = level 2). Strictly
-   * increasing, length `maxLevel - 1`.
+   * increasing, length `maxLevel - 1`. P5-62: levels 2-10 are the original curve (so saved
+   * levels and every unlock level keep their meaning: early levels stay fast); levels 11-30 cost
+   * 2,100 XP for level 11, growing by 100 per level (about 4,000 XP, a few Hard games, at the top).
    */
-  levelXp: [300, 750, 1300, 2000, 2800, 3800, 5000, 6500, 8500],
+  levelXp: [
+    300, 750, 1300, 2000, 2800, 3800, 5000, 6500, 8500, 10600, 12800, 15100, 17500, 20000, 22600,
+    25300, 28100, 31000, 34000, 37100, 40300, 43600, 47000, 50500, 54100, 57800, 61600, 65500,
+    69500,
+  ],
   /** Research points granted per player level (level 1 already has one). */
   researchPointsPerLevel: 1,
   matchXp: {
@@ -67,6 +74,18 @@ export const progression = {
   challengeUnlockDifficulty: 'medium',
   /** Most of one Support Drop a profile can hold. */
   supportDropMaxOwned: 99,
+};
+
+/**
+ * P5-62: extra research points beyond one per player level. Kept next to (not inside) the
+ * progression table because `ProgressionSchema` is Opus-owned; it is validated by its own small
+ * schema in `src/meta/progression.ts`. TODO(P5-62, docs/requests.md): fold into ProgressionSchema.
+ */
+export const researchBonus = {
+  /** Medal kind (see `progression.medals`) that pays a bonus point, once per map. */
+  medalKind: 'gold',
+  /** Points per map with that medal (any difficulty whose Standard medal is that kind). */
+  pointsPerMap: 1,
 };
 
 export type ProgressionTable = typeof progression;

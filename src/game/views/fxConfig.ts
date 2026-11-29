@@ -93,6 +93,21 @@ export const TOWER_FX = {
       { kind: 'flash', ms: 300, color: 0xfff6d8, alpha: 0.5 },
     ],
     tempest: [{ kind: 'flash', ms: 260, color: 0xf2fbff, alpha: 0.7 }],
+    // P5-11
+    'satellite-uplink': [
+      { kind: 'flash', ms: 240, color: 0xb9ffe0, alpha: 0.3 },
+      { kind: 'ring', ms: 900, radius: 900, color: 0x52e6a0 },
+    ],
+    // end P5-11
+    // Wave 5 (Orchestrator): Inferno Phoenix Furnace, Gravity Well Event Horizon
+    'phoenix-furnace': [
+      { kind: 'flash', ms: 260, color: 0xffb070, alpha: 0.35 },
+      { kind: 'ring', ms: 900, radius: 260, color: 0xff6a2a },
+    ],
+    'event-horizon': [
+      { kind: 'flash', ms: 240, color: 0xd6c2ff, alpha: 0.3 },
+      { kind: 'ring', ms: 1000, radius: 260, color: 0x8a5cff },
+    ],
     'absolute-zero': [
       { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
       { kind: 'ring', ms: 800, radius: 900, color: 0xbfeaff },

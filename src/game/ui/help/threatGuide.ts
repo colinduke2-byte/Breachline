@@ -82,7 +82,8 @@ function bypassesIn(l: TowerLoadout): Set<DamageType> {
   const out = new Set<DamageType>();
   walk(l, (key, v, parent) => {
     if ((key === 'bypassImmunity' || key === 'removeImmunity') && Array.isArray(v)) {
-      for (const t of v) if ((DAMAGE_TYPES as readonly string[]).includes(t)) out.add(t as DamageType);
+      for (const t of v)
+        if ((DAMAGE_TYPES as readonly string[]).includes(t)) out.add(t as DamageType);
     } else if (key === 'bypassImmunity' && v === true && parent?.['status'] === 'freeze') {
       out.add('cryo'); // a freeze that also works on cryo-immune units
     }
