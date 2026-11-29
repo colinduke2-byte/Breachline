@@ -162,7 +162,8 @@ describe('P2-23 win -> Continue (Freeplay)', () => {
       off();
       return res!;
     };
-    for (const round of [authored + 1, 150]) expect(ok(round)).toMatchObject({ ok: true, reason: null });
+    for (const round of [authored + 1, 150])
+      expect(ok(round)).toMatchObject({ ok: true, reason: null });
     w.enqueue({ type: 'startRound' });
     w.tick();
     expect(w.state.round).toBe(150);
