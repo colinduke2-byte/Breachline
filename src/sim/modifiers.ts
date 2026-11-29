@@ -17,6 +17,8 @@
  *              RBE(origin), so a tree never holds more RBE than its round spawn, however long
  *              it is held in range (tests/sim/p4-03-regen.test.ts). Before P4-03 every child
  *              kept the round's origin and regrew into its own full copy: exponential growth.
+ *              G5-D1: healAura growth (any unit, regen or not) obeys the same rule through
+ *              `buildSplitTable`: a heal never grows a unit into a split layer.
  *   flying     spawns on the air lane; ground-only towers can't target it and their projectiles
  *              pass under it; children stay on the air lane (they spawn on the parent's lane).
  *   fortified  layer HP × 2 at spawn (`layerHp`); NOT inherited by children.
