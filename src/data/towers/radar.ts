@@ -197,7 +197,7 @@ export const radarArray = defineTower({
         {
           name: 'Satellite Uplink',
           description:
-            'Gains an ability: every tower on the map gains range and camo detection for a while.',
+            'Gains an ability: every attack tower on the map gains a big range boost for a while.',
           cost: 3000,
           xpRequired: 0, // P5-56: ungated (see header)
           visualKey: 'tower-radar-b4',
@@ -206,7 +206,7 @@ export const radarArray = defineTower({
               {
                 id: 'satellite-uplink',
                 name: 'Satellite Uplink',
-                description: 'Every tower gains range and sees camo units for a while.',
+                description: 'Every attack tower gains a big range boost for a while.', // Colin: no global camo
                 cooldown: 60,
                 iconKey: 'ability-satellite-uplink',
                 effects: [
@@ -216,10 +216,9 @@ export const radarArray = defineTower({
                     buff: {
                       stackKey: 'satellite-uplink',
                       priority: 4,
-                      mul: { range: 1.25 },
-                      grantCamo: true,
+                      mul: { range: 1.4 }, // Colin 2026-11-29: range only (was ×1.25 + global camo)
                     },
-                    duration: 10,
+                    duration: 12,
                   },
                 ],
               },
