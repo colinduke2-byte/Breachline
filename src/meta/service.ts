@@ -185,7 +185,8 @@ export class MetaService implements MetaHost {
     this.readSettings = opts.readSettings ?? (() => new SettingsStore().get());
     this.writeSettings = opts.writeSettings ?? ((s) => new SettingsStore().set(s));
     this.persistFn = opts.persist ?? defaultPersist;
-    this.extrasStorage = opts.extrasStorage !== undefined ? opts.extrasStorage : opts.kv ? null : undefined;
+    this.extrasStorage =
+      opts.extrasStorage !== undefined ? opts.extrasStorage : opts.kv ? null : undefined;
   }
 
   /** Load the profile and the match save. Never rejects. */
@@ -559,8 +560,7 @@ export class MetaService implements MetaHost {
       entries.push({ key: MATCH_KEY, value: this.match ? JSON.stringify(this.match) : null });
     }
     // G5 F2: the old Labs key goes in the same transaction as the profile that now holds them
-    const dropLabsKey =
-      wroteProfile && this.labsKeyPending && this.canWrite('primary', LABS_KEY);
+    const dropLabsKey = wroteProfile && this.labsKeyPending && this.canWrite('primary', LABS_KEY);
     if (dropLabsKey) entries.push({ key: LABS_KEY, value: null });
     if (wroteProfile) this.profileDirty = false;
     if (wroteMatch) this.matchDirty = false;

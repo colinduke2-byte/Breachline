@@ -45,7 +45,13 @@ const V101_PROFILE = {
   research: ['pulse-1'],
   medals: { 'dustfall-mine/easy': { wins: 2, bestRound: 40 } },
   supportDrops: { 'spike-strip': 2 },
-  settings: { musicVolume: 0.4, sfxVolume: 0.8, graphics: 'high', autoStart: true, unlockAll: false },
+  settings: {
+    musicVolume: 0.4,
+    sfxVolume: 0.8,
+    graphics: 'high',
+    autoStart: true,
+    unlockAll: false,
+  },
   stats: {
     matches: 9,
     wins: 4,
@@ -66,7 +72,9 @@ const V101_CODE =
 const DAY_MS = 86_400_000;
 const T0 = Date.UTC(2026, 10, 29, 12); // 2026-11-29
 
-const memStorage = (init: Record<string, string> = {}): ExtrasStorage & { m: Map<string, string> } => {
+const memStorage = (
+  init: Record<string, string> = {},
+): ExtrasStorage & { m: Map<string, string> } => {
   const m = new Map(Object.entries(init));
   return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
 };
@@ -309,7 +317,9 @@ describe('G5 F8: Graphics Auto for existing players', () => {
     store.set({ graphics: 'high' }); // an explicit choice now
     expect(new SettingsStore(s).get().graphics).toBe('high');
 
-    const low = memStorage({ [SETTINGS_KEY]: JSON.stringify({ ...V101_PROFILE.settings, graphics: 'low' }) });
+    const low = memStorage({
+      [SETTINGS_KEY]: JSON.stringify({ ...V101_PROFILE.settings, graphics: 'low' }),
+    });
     expect(new SettingsStore(low).get().graphics).toBe('low');
     expect(new SettingsStore(memStorage()).get().graphics).toBe('auto'); // fresh install
   });

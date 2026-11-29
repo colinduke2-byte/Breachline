@@ -3,7 +3,7 @@
  * try/catch (private mode, quota, disabled storage): a failure just means "not persisted".
  * Pure TypeScript: the storage object is injected so tests do not need a DOM.
  */
-import { SETTINGS_VERSION, SettingsSchema, type SettingsData } from '@data/schemas';
+import { SettingsSchema, type SETTINGS_VERSION, type SettingsData } from '@data/schemas';
 /** P5-30: 'auto' (default) = High until the frame time says Low (src/game/loop/autoGraphics.ts). */
 export type GraphicsQuality = 'auto' | 'low' | 'high';
 
