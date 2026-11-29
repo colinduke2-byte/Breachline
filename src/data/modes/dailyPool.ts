@@ -67,6 +67,7 @@ export const DAILY_POOL = {
     'cinder-rift', // P5-20
     'orbit-nine', // P5-21
     'tidewater-docks', // P5-22
+    'crystal-caverns', // P5-23 (G5 F11)
   ],
   /** Offered difficulties (Standard ones only). */
   difficulties: ['easy', 'medium', 'hard'],

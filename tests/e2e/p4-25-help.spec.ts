@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { rectCentre, settingsActionRects } from '../../src/game/ui/settings/settingsConfig';
+import { shotDir } from './shotDir';
 
 /**
  * P4-25: "How to play" is reachable from the main menu (? button and Settings) and from the pause
@@ -52,7 +53,7 @@ function shooter(
   return (name: string) =>
     page.screenshot({
       path: process.env.PW_SCREENSHOTS
-        ? `docs/screens/p4-25-${name}-${tag}.png`
+        ? shotDir(`docs/screens/p4-25-${name}-${tag}.png`)
         : info.outputPath(`p4-25-${name}-${tag}.png`),
     });
 }

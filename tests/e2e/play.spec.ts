@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P1-03 play-through smoke: place a Pulse Turret through the real HUD (mouse on desktop, touch
@@ -83,7 +84,7 @@ test('place a turret, play round 1 at 3x, reach round 2', async ({ page }, info)
     const t = reviewed[info.project.name];
     // Only the two hand-reviewed projects overwrite the committed screenshots.
     return t
-      ? `docs/screens/p1-03-${t}-${name}.png`
+      ? shotDir(`docs/screens/p1-03-${t}-${name}.png`)
       : info.outputPath(`${info.project.name}-${name}.png`);
   };
 
@@ -227,6 +228,15 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().towers))
     .toBe(2);
+  // G4-delta-3 M3: wait until the turrets have actually fired (a pop) before the stats window, so
+  // the printed frame time is for a firing load and not an idle-tower one on a slow runner.
+  await expect
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().projectiles), {
+      timeout: 30_000,
+      intervals: [100],
+    })
+    .toBeGreaterThan(0);
   await page.waitForTimeout(1500); // fill the 60-frame stats window at full load
   const s = await state(page);
   const stats = await page.evaluate(() =>
@@ -242,7 +252,7 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
       `fps=${stats.fps.toFixed(1)} frame=${stats.frameMs.toFixed(2)}ms ` +
       `cpu=${stats.cpuMs.toFixed(2)}ms (max ${stats.maxCpuMs.toFixed(2)}) sim=${stats.simMs.toFixed(2)}ms`,
   );
-  await page.screenshot({ path: 'docs/screens/p1-03-desktop-stress.png' });
+  await page.screenshot({ path: shotDir('docs/screens/p1-03-desktop-stress.png') });
   expect(stats.samples).toBeGreaterThan(30);
   expect(errors).toEqual([]);
 });

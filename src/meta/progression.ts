@@ -608,7 +608,7 @@ export function applyMatchOutcome(
   };
 }
 
-// P5-56 (Orchestrator decision) ── quitting pays tower XP, like BTD5 ─────────────────────────
+// P5-56 (Orchestrator decision) ── quitting pays tower XP ─────────────────────────
 /**
  * Add tower XP only (a quit, a Restart, or a stale save replaced by a new match): no match XP,
  * shards, medals or stats. `gains` = XP per tower type earned since the match's last payment.

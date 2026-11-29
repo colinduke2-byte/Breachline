@@ -156,7 +156,9 @@ describe('AutoGraphics (P5-30)', () => {
 
   it('Auto is the default setting and old values still parse', () => {
     expect(SettingsSchema.parse({}).graphics).toBe('auto');
-    expect(SettingsSchema.parse({ graphics: 'high' }).graphics).toBe('high');
+    // G5 F8: a 1.0.x object (no settingsVersion) stored High as its default -> Auto, once
+    expect(SettingsSchema.parse({ graphics: 'high' }).graphics).toBe('auto');
+    expect(SettingsSchema.parse({ graphics: 'high', settingsVersion: 2 }).graphics).toBe('high');
     expect(SettingsSchema.parse({ graphics: 'low' }).graphics).toBe('low');
     expect(SettingsSchema.parse({ graphics: 'ultra' }).graphics).toBe('auto');
     expect(GRAPHICS_OPTIONS).toEqual(['auto', 'low', 'high']);

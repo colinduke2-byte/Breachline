@@ -172,7 +172,7 @@ describe('P5-56 MatchSession pays live tower XP once', () => {
     expect(meta.profile.towerXp[PULSE]).toBe(world.towerXpEarned(PULSE));
   });
 
-  // P5-56 Orchestrator decision: quitting pays the tower XP earned so far (like BTD5), once
+  // P5-56 Orchestrator decision: quitting pays the tower XP earned so far, once
   it('abandon (quit / Restart) pays tower XP only, exactly once', () => {
     const host = new FakeHost();
     host.profile = { ...host.profile, towerXp: { [PULSE]: 40 } };
@@ -235,6 +235,27 @@ describe('P5-56 MatchSession pays live tower XP once', () => {
     expect(meta.profile.towerXp[PULSE]).toBe(atSave);
     expect(meta.matchSave).toBeNull();
     meta.beginNewMatch();
+    expect(meta.profile.towerXp[PULSE]).toBe(atSave);
+  });
+
+  it('G5 F12: a save discarded on a content change still pays its tower XP once', async () => {
+    const meta = await MetaService.open({
+      kv: createMemoryStore(),
+      mirror: null,
+      readSettings: () => ({ ...defaultProfile().settings }),
+      writeSettings: () => undefined,
+      persist: () => Promise.resolve(false),
+    });
+    const { world, session } = start(meta);
+    playRound(world);
+    const atSave = world.towerXpEarned(PULSE);
+    expect(atSave).toBeGreaterThan(0);
+    session.detach();
+    meta.discardMatch(); // what Game.ts does when restoreMatch rejects the save
+    expect(meta.profile.towerXp[PULSE]).toBe(atSave);
+    expect(meta.matchSave).toBeNull();
+    meta.beginNewMatch(); // the new match then starts: nothing left to pay
+    meta.discardMatch();
     expect(meta.profile.towerXp[PULSE]).toBe(atSave);
   });
 });

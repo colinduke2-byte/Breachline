@@ -44,7 +44,12 @@ import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
 import { bindJuice } from '../views/Juice'; // P5-51
-import { applySettingsToMotion, installSceneTransitions, motionPrefs } from '../ui/transitions'; // P5-51
+import {
+  applySettingsToMotion,
+  installSceneTransitions,
+  motionPrefs,
+  setEffectiveLow,
+} from '../ui/transitions'; // P5-51
 
 /** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
 const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
@@ -218,7 +223,7 @@ export class GameScene extends Phaser.Scene {
           resumedMidRound = r.world.state.phase === 'round'; // P4-11 N1
           return r.world;
         }
-        meta.clearMatch();
+        meta.discardMatch(); // G5 F12: settle it like a quit (its unpaid tower XP), then clear
         discardText = MATCH_DISCARD_TEXT[r.reason];
       }
       this.session?.abandon(); // Restart: the running match is given up (P5-56: only its tower XP is paid)
@@ -675,6 +680,7 @@ export class GameScene extends Phaser.Scene {
     this.projectiles.setReducedEffects(low);
     this.towers.setReducedEffects(low); // P5-54
     this.ambient?.setLow(low); // P5-57 (its own settings listener only sees a manual Low)
+    setEffectiveLow(low); // G5 F7: motion prefs follow Auto's effective level
   }
 
   private installPauses(): void {

@@ -2,7 +2,7 @@
   "id": "cinder-rift",
   "name": "Cinder Rift",
   "flavor": "The forge still burns. Something is feeding it.",
-  "tier": "intermediate",
+  "tier": "advanced",
   "size": {
     "w": 1280,
     "h": 900

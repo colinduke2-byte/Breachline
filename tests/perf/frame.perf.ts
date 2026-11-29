@@ -147,7 +147,11 @@ type Gfx = 'low' | 'high' | 'auto';
 async function boot(page: Page, query: string, graphics?: Gfx): Promise<void> {
   if (graphics) {
     await page.addInitScript((g) => {
-      localStorage.setItem('breachline.settings.v1', JSON.stringify({ graphics: g }));
+      // G5 F8: settingsVersion marks it as an explicit choice (else 'high' migrates to 'auto')
+      localStorage.setItem(
+        'breachline.settings.v1',
+        JSON.stringify({ graphics: g, settingsVersion: 2 }),
+      );
     }, graphics);
   }
   await page.goto(`/?${query}`);

@@ -1,7 +1,7 @@
 /**
  * The upgrade-path rule, enforced in the sim (CLAUDE.md golden rule 5).
  *
- * P6-00 (Colin, Wave 6): BTD6-style crosspaths for 2 or 3 paths of 4 or 5 tiers. With tiers `t`
+ * P6-00 (Colin, Wave 6): crosspath rule for 2 or 3 paths of 4 or 5 tiers. With tiers `t`
  * and each path's tier count `shape[i]`:
  *   - `t[i] ≤ shape[i]`                         → else `maxTier`
  *   - at most 2 paths above T0 (`MAX_OPEN_PATHS`) → else `pathCapped` (the third path is closed)

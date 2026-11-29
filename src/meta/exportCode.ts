@@ -12,6 +12,7 @@
  */
 import * as LZns from 'lz-string';
 import { mergeProfiles, migrateProfile } from './profile';
+import { ensureProfileState } from './profileState'; // G5 F2
 import type { Profile } from './schema';
 
 export const CODE_VERSION = 1;
@@ -101,7 +102,9 @@ export type ImportMode = 'merge' | 'replace';
 
 /**
  * The profile after importing `code` into `local`. `replace` takes the imported profile whole
- * (its settings included); `merge` is `mergeProfiles` (best of both, local settings).
+ * (its settings, Labs, achievements and crate state included: G5 F2, consistent with its Shards;
+ * a pre-G5 code has none, so they are empty, never this device's); `merge` is `mergeProfiles`
+ * (best of both, local settings).
  */
 export function importProfile(
   local: Profile,
@@ -114,6 +117,8 @@ export function importProfile(
   return {
     ok: true,
     profile:
-      mode === 'replace' ? { ...d.profile, updatedAt: now } : mergeProfiles(local, d.profile, now),
+      mode === 'replace'
+        ? ensureProfileState({ ...d.profile, updatedAt: now })
+        : mergeProfiles(local, d.profile, now),
   };
 }

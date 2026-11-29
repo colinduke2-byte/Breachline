@@ -3,15 +3,17 @@
  * time, favourites, boss kills), the Bestiary's "seen" list and the daily reward state (streak,
  * XP boost token). No Phaser, no DOM access outside a guarded `localStorage`.
  *
- * Stored in its own localStorage key, not in the Profile: `ProfileSchema` lives in
- * src/data/schemas.ts (Opus-owned), so like the mode records these are per device and not part of
- * save codes (docs/requests.md "Extras in the profile"). Shards and Support Drops won from the
- * crate DO go into the Profile (they use existing fields).
+ * G5 F5 split: the stats and the seen list are per device (no currency value) and stay in this
+ * localStorage record, out of save codes. The daily crate state and the unlocked achievements
+ * carry Shards, so since G5 they live in the Profile (`Profile.daily` / `Profile.achievements`,
+ * src/meta/profileState.ts); the copies here are a display echo, folded into the profile once.
  *
  * Versioned like the profile: `EXTRAS_MIGRATIONS[v]` turns a version-v object into v + 1;
  * `migrateExtras` chains them and falls back to an empty record for anything unreadable. Every
  * field is read leniently (garbage becomes 0 / empty), so a hand-edited value can't break a screen.
  */
+import { boundProfile, withProfileState } from './profileState'; // G5-F2
+
 export const EXTRAS_VERSION = 2; // v2 (P5-66): popsByUnit + achievements
 export const EXTRAS_KEY = 'breachline.extras.v1';
 
@@ -256,35 +258,54 @@ function defaultStorage(): ExtrasStorage | null {
   }
 }
 
-/** Reads the extras (empty when missing or unreadable). */
-export function loadExtras(storage: ExtrasStorage | null = defaultStorage()): Extras {
+// G5-F3 begin: in-memory fallback for the default (omitted) storage when localStorage throws or
+// is absent (the sandboxed artifact frame), so one page load behaves normally. An explicitly
+// passed storage (tests, `null`) never touches it.
+let memoryText: string | null = null;
+
+/** Test hook: forget the in-memory fallback. */
+export function resetExtrasMemory(): void {
+  memoryText = null;
+}
+// G5-F3 end
+
+// G5-F2: `daily` and `achievements` now live in the Profile (src/meta/profileState.ts). The
+// screens' `loadExtras()` overlays the app-wide profile's values; `loadDeviceExtras` is the raw
+// device record (the one-time fold reads it).
+/** Reads the extras (empty when missing or unreadable), daily/achievements from the profile. */
+export function loadExtras(storage?: ExtrasStorage | null): Extras {
+  return withProfileState(loadDeviceExtras(storage), boundProfile());
+}
+// end G5-F2
+
+/** Reads this device's extras record as stored (empty when missing or unreadable). */
+export function loadDeviceExtras(storage?: ExtrasStorage | null): Extras {
+  const fallback = storage === undefined; // G5-F3
+  const st = fallback ? defaultStorage() : storage;
   try {
-    const text = storage?.getItem(EXTRAS_KEY);
+    const text = st?.getItem(EXTRAS_KEY) ?? (fallback ? memoryText : null); // G5-F3
     return text ? migrateExtras(JSON.parse(text)) : emptyExtras();
   } catch {
-    return emptyExtras();
+    return fallback && memoryText ? migrateExtras(JSON.parse(memoryText)) : emptyExtras(); // G5-F3
   }
 }
 
 /** Writes the extras; false when nothing was persisted (private mode, quota). */
-export function saveExtras(
-  ex: Readonly<Extras>,
-  storage: ExtrasStorage | null = defaultStorage(),
-): boolean {
+export function saveExtras(ex: Readonly<Extras>, storage?: ExtrasStorage | null): boolean {
+  const fallback = storage === undefined; // G5-F3
+  const st = fallback ? defaultStorage() : storage;
   try {
-    if (!storage) return false;
-    storage.setItem(EXTRAS_KEY, JSON.stringify(ex));
+    if (!st) throw new Error('no storage');
+    st.setItem(EXTRAS_KEY, JSON.stringify(ex));
     return true;
   } catch {
+    if (fallback) memoryText = JSON.stringify(ex); // G5-F3: kept for this page load
     return false;
   }
 }
 
 /** Load, change and save in one go; returns the new value. */
-export function updateExtras(
-  fn: (ex: Extras) => Extras,
-  storage: ExtrasStorage | null = defaultStorage(),
-): Extras {
+export function updateExtras(fn: (ex: Extras) => Extras, storage?: ExtrasStorage | null): Extras {
   const next = fn(loadExtras(storage));
   saveExtras(next, storage);
   return next;

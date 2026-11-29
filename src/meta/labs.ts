@@ -1,9 +1,9 @@
 /**
- * Tower Labs state and purchases (P5-63). Pure, no storage: `MetaService` persists `LabLevels`
- * under its own key (`labs`) because `ProfileSchema` (src/data/schemas.ts, Opus-only) has no
- * `labs` field yet; see docs/requests.md "P5-63". A Lab level costs Shards, so a purchase changes
- * the profile (shards) and the levels together: `MetaService.commitLabs` writes both in one
- * transaction.
+ * Tower Labs state and purchases (P5-63). Pure, no storage. G5 F2: the levels live in the Profile
+ * (`Profile.labs`, read with `profileLabs` in src/meta/profileState.ts), next to the Shards they
+ * cost, so mirror, save codes and replace-import keep both consistent. A purchase returns the
+ * profile with the Shards taken AND the new levels; `MetaService.commitLabs` commits it. The old
+ * per-device `labs` key is folded into the profile once (`MetaService` load).
  */
 import { LAB_TUNING, labCost, labNodeId, labs as LABS, type LabDef } from '@data/labs';
 import type { Profile } from './schema';
@@ -59,10 +59,11 @@ export function buyLabLevel(
   if (lv >= LAB_TUNING.maxLevel) return { ok: false, reason: 'maxLevel' };
   const cost = labCost(lv + 1);
   if (profile.shards < cost) return { ok: false, reason: 'notEnoughShards' };
+  const next = { ...levels, [labId]: lv + 1 };
   return {
     ok: true,
-    profile: { ...profile, shards: profile.shards - cost, updatedAt: now },
-    levels: { ...levels, [labId]: lv + 1 },
+    profile: { ...profile, shards: profile.shards - cost, labs: next, updatedAt: now },
+    levels: next,
   };
 }
 

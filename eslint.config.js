@@ -153,6 +153,7 @@ export default tseslint.config(
       'dist/**',
       'dist-artifact/**',
       'node_modules/**',
+      '.cache/**',
       'coverage/**',
       'playwright-report/**',
       'test-results/**',

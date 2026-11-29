@@ -3,7 +3,7 @@
  * try/catch (private mode, quota, disabled storage): a failure just means "not persisted".
  * Pure TypeScript: the storage object is injected so tests do not need a DOM.
  */
-import { SettingsSchema, type SettingsData } from '@data/schemas';
+import { SettingsSchema, type SETTINGS_VERSION, type SettingsData } from '@data/schemas';
 /** P5-30: 'auto' (default) = High until the frame time says Low (src/game/loop/autoGraphics.ts). */
 export type GraphicsQuality = 'auto' | 'low' | 'high';
 
@@ -24,6 +24,11 @@ export interface Settings {
    * `effectiveReduceMotion`, never directly.
    */
   reduceMotion: boolean | null;
+  /**
+   * G5 F8: format version (`SETTINGS_VERSION`). Set by every parse, so every save writes it; a
+   * stored object without it is from 1.0.x and gets the one-time 'high' → 'auto' step.
+   */
+  settingsVersion?: typeof SETTINGS_VERSION;
 }
 
 /** P5-58: the Reduce-motion value in effect: the player's choice, else the OS preference. */
@@ -84,7 +89,11 @@ export class SettingsStore {
 
   constructor(private readonly storage: StorageLike | null = defaultStorage()) {
     this.cur = this.load();
+    if (this.migrated) this.save(); // G5 F8: write the version once, so the step never repeats
   }
+
+  /** G5 F8: the stored object predates `settingsVersion` (the 1.0.x → 2 step ran on it). */
+  private migrated = false;
 
   get(): Readonly<Settings> {
     return this.cur;
@@ -117,6 +126,10 @@ export class SettingsStore {
     } catch {
       out = { ...DEFAULT_SETTINGS };
     }
+    this.migrated =
+      typeof raw === 'object' &&
+      raw !== null &&
+      (raw as { settingsVersion?: unknown }).settingsVersion === undefined;
     // P5-58: migrate the pre-schema Reduce-motion key
     const has =
       typeof raw === 'object' &&

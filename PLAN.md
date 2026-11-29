@@ -78,6 +78,11 @@ Economy: **$1 per layer popped**. End-of-round bonus is **$100 + round number**.
 | **Carrier** (boss) | — | 4 Bulwarks | 1.0 | — | 200 HP |
 | **Dreadnought** (boss) | — | 4 Carriers | 0.25 | — | 700 HP |
 | **Titan** (boss) | — | 4 Dreadnoughts | 0.18 | — | 4000 HP |
+| Aegis (Wave 5) | teal | 2 Plated | 1.4 | — | 8-HP hex shield, refills after 2 s untouched |
+| Phantom (Wave 5) | pale green | 2 Voids | 2.0 | — | phased (untargetable) 0.8 s of every 2.5 s |
+| Mender (Wave 5) | green | 2 Prisms | 1.6 | — | heals 1 layer on every damaged non-boss unit within 90 px every 1.5 s |
+| Burrower (Wave 5) | brown | 2 Plated | 1.2 | — | 3-HP layer; underground (untargetable) on three ~15% stretches of the lane; ground only |
+| **Hive Queen** (boss, Wave 5) | gold | 2 Bulwarks + 4 Swarmers | 0.3 | — | 1200 HP; lays 3 Swarmers every 2 s (at most 12 alive, no pop cash) |
 
 **Visual identity (mixed swarm):**
 - **Spark → Swarmer** are little round robots with one big eye, color-coded by layer, and they get sleeker and faster-looking up the chain.
@@ -100,11 +105,16 @@ Children inherit `camo`, `regen` and `flying`. Visual tells:
 
 | Threat | First appears (Medium) | Answers (at least 2 must exist) |
 |---|---|---|
-| Camo | r22 | Sniper **A2 Thermal Scope**, Arc Coil **B1**, Arc **B4** aura, Commander Rook, Laser Lance **B3** |
-| Plated (kinetic-immune) | r28 | Missile Battery, Arc Coil, Laser Lance, Cryo **B2 Shatter**, Pulse **B2 AP Rounds**, Sniper **A1** |
+| Camo | r22 | Sniper **A2 Thermal Scope**, Arc Coil **B1**, Arc **B4** aura, Commander Rook, Laser Lance **B3**, Radar Array (reveals camo for every tower in its scan; **A4** strips it for good) |
+| Plated (kinetic-immune) | r28 | Missile Battery, Arc Coil, Laser Lance, Cryo **B2 Shatter**, Pulse **B2 AP Rounds**, Sniper **A1**, Inferno Projector (energy) |
 | Void (blast-immune) | r24 | anything kinetic/energy; Missile **B2 Frag** |
-| Flying | r15 | Pulse, Sniper, Arc Coil, Drone Bay, Laser Lance (ground-only: Scatter, Missile, Cryo) |
-| Bosses | r40 / r60 / r80 | Laser Lance ramp, Sniper A4, Missile A4/B3, Drone B1 |
+| Flying | r15 | Pulse, Sniper, Arc Coil, Drone Bay, Laser Lance, Gravity Well **B2** (ground-only: Scatter, Missile, Cryo, Inferno, Gravity Well base) |
+| Bosses | r40 / r60 / r80 | Laser Lance ramp, Sniper A4, Missile A4/B3, Drone B1, Inferno **B4 Meltdown Lance**, Radar **A3** aura |
+| Aegis shield (Wave 5) | r30 | burst and sustained DPS: Missile splash, Laser Lance, Inferno (pierce + burn), Arc chain, fast Pulse; slow single shots bounce |
+| Phantom blink (Wave 5) | r34 | coverage and fire rate: Pulse, Arc Coil, Inferno cone, Drone Bay, several towers along the lane |
+| Mender heal (Wave 5) | r39 | kill it first: Rail Sniper (Strong targeting), Missile splash, Laser Lance; burn and chain outpace the heal |
+| Burrower (Wave 5) | r42 | coverage along the lane (towers on more than one stretch), Rail Sniper (global), Drone Bay; Gravity Well pulls it back across open ground |
+| Hive Queen (Wave 5) | r50 / r70 (Hard r76 ×2) | a boss answer for her plus splash for the brood: Scatter, Missile, Inferno, Arc |
 
 Rounds 1–14 must be beatable by any single tower type, so new players aren't stuck. **RBE** (Red Bloon Equivalent; here, total layers) is computed automatically from the data and used for leak damage, round budgets and balance reports.
 
@@ -112,7 +122,7 @@ Rounds 1–14 must be beatable by any single tower type, so new players aren't s
 
 Every tower has: cost, footprint radius, range, attack interval, damage, pierce, damage type, `targets: ground | air | both`, camo detection (bool), and targeting modes (**First / Last / Strong / Close**).
 
-Upgrade rule: **one path to T4, other path max T2** (a 4/2 split is allowed, 3/3 is not). T3 and T4 unlock via tower XP (see 1.7).
+Upgrade rule (paths v2, Wave 6): every tower has **3 paths × 5 tiers**, BTD6 style: **one path up to T5, a second up to T2, the third stays at 0** (5-2-0, 2-0-5, 0-2-4…; never 3-3-0). Legacy 2×4 data still works (4/2). T3–T5 unlock via tower XP, earned live during a match (see 1.7).
 
 | # | Tower | Cost | Type | Targets | Role |
 |---|---|---|---|---|---|

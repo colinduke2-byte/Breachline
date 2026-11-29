@@ -119,7 +119,9 @@ describe('MetaService persistence', () => {
     if (!r.ok) throw new Error('buy failed');
     a.commitLabs(r.levels, r.profile);
     await a.flush();
-    expect(JSON.parse(kv.data.get(LABS_KEY) ?? '{}')).toEqual({ 'gravity-well': 1 });
+    // G5 F2: the levels are in the profile (no separate key any more)
+    expect(kv.data.has(LABS_KEY)).toBe(false);
+    expect(JSON.parse(kv.data.get('profile') ?? '{}').labs).toEqual({ 'gravity-well': 1 });
     const b = await open(kv);
     expect(b.labs).toEqual({ 'gravity-well': 1 });
     expect(b.profile.shards).toBe(500 - labCost(1));
