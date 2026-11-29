@@ -31,6 +31,7 @@ import { units } from './units';
 // heroes (P3-30) imports
 import { commanderRook } from './heroes/rook';
 import { vega } from './heroes/vega';
+import { juno } from './heroes/juno';
 // end heroes (P3-30) imports
 
 /** Parsed (not cast) so a malformed map JSON fails loudly at import. */
@@ -59,7 +60,7 @@ export const standardContent: GameContentInput = {
     // end towers (Wave 2.1)
   ],
   // heroes (P3-30)
-  heroes: [commanderRook, vega],
+  heroes: [commanderRook, vega, juno],
   // end heroes (P3-30)
   roundSets: [standardRounds],
   research, // P3-21
