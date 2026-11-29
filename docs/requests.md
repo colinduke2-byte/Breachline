@@ -320,3 +320,8 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 ## 2026-11-29 · G5-D1 (opus-engineer) · requests
 - **Balance runner (tools/balance, not owned):** `UNIT_CAP` (10,000, match.ts) is now a backstop behind the sim's `rules.liveUnitSoftCap` (2,500). Suggested: (a) report the rounds whose `WorldState.spawnHold` became > 0 as a "soft cap hit" flag, and (b) add the assertion G5.md D1 asks for, that no matrix run hits the soft cap. After G5-D1, the peak live units on the repro is 146 (it was 10,211).
 - **Perf harness (P5-30 note above):** the hard3x top-up spawner's 1,700–2,250 live units with the wave-5 units was most likely the same Mender self-replication. Its numbers will drop after G5-D1, so re-baseline it.
+
+## P6-60 (opus-engineer): findings for the Orchestrator
+- **Hard `default` generalist wins at 100% lives on 5 maps** (card goal 2 part, unmet; same as P5-60 before T5s). The lever is the hero (Commander Rook) or research presets, not tower numbers (outside P6-60's owned paths).
+- **Orbit Nine Breach:** the default generalist wins 4/4 (beginner maps 1/4). Breach is decided by the first leak in r13-26, so this is an early-round / lane matter for the map or Breach owner.
+- **Black Hole regrab** left at regrab = interval (the guardrail is met exactly); bumping regrab above the interval halves the pull, so it stays as a deliberate choice.
