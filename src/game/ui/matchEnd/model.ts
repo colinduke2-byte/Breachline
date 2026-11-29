@@ -47,8 +47,8 @@ export function medalLabel(kind: string): string {
   return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} medal`;
 }
 
-export function pathLetter(path: 0 | 1): string {
-  return path === 0 ? 'A' : 'B';
+export function pathLetter(path: 0 | 1 | 2): string {
+  return path === 0 ? 'A' : path === 1 ? 'B' : 'C'; // P6-00: path C
 }
 
 export interface TierLine {

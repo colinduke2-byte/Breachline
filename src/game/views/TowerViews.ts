@@ -5,7 +5,7 @@
  * circle of the selected tower.
  *
  * P5-54: every upgrade changes the look. Layers, bottom to top: base (plated at >= 4 total
- * tiers), T4 glow ring, head (T3/T4 art), then up to 4 mod overlays (`<vk>-mod-<a|b><1|2>`, see
+ * tiers), T4 glow ring, head (T3+ art), then up to 4 mod overlays (`<vk>-mod-<a|b|c><1|2>`, see
  * `resolveTowerLayers`) that rotate with the head. Missing art is skipped. A bought tier plays a
  * 150 ms scale pop.
  *
@@ -36,6 +36,8 @@ interface TowerSprite {
   pop: number;
   tierA: number;
   tierB: number;
+  /** P6-00: path C tier (0 for 2-path towers). */
+  tierC: number;
   /** P3-32: hero level the head art was chosen for (0 = not a hero). */
   level: number;
   angle: number;
@@ -132,7 +134,7 @@ export class TowerViews {
     world: World,
     v: TowerSprite,
     type: string,
-    tiers: readonly [number, number],
+    tiers: readonly number[], // P6-00: 2 or 3 paths
   ): void {
     const def = world.content.towers.get(type)?.def;
     if (!def) return;
@@ -153,7 +155,7 @@ export class TowerViews {
         .setRotation(v.angle);
       v.mods.push(m);
     }
-    const t4 = tiers[0] >= 4 || tiers[1] >= 4;
+    const t4 = tiers.some((t) => t >= 4); // P6-00: any path at T4+
     if (t4 && !v.glow && exists(TIER_ART.glowKey)) {
       v.glowColor = TIER_ART.accent[def.visualKey] ?? TIER_ART.fallbackAccent;
       v.glow = this.scene.add
@@ -239,10 +241,16 @@ export class TowerViews {
             v.head.setDisplaySize(FEEL.towerDisplay, FEEL.towerDisplay);
           }
         }
-      } else if (!v.ready || v.tierA !== st.tiers[0] || v.tierB !== st.tiers[1]) {
+      } else if (
+        !v.ready ||
+        v.tierA !== st.tiers[0] ||
+        v.tierB !== st.tiers[1] ||
+        v.tierC !== (st.tiers[2] ?? 0) // P6-00
+      ) {
         v.tierA = st.tiers[0] as number;
         v.tierB = st.tiers[1] as number;
-        this.applyTiers(world, v, st.type, [v.tierA, v.tierB]);
+        v.tierC = st.tiers[2] ?? 0;
+        this.applyTiers(world, v, st.type, st.tiers); // P6-00: every path
       }
       this.stepPop(v, frameMs);
       this.stepGlow(v);
@@ -324,6 +332,7 @@ export class TowerViews {
       pop: -1,
       tierA: 0,
       tierB: 0,
+      tierC: 0, // P6-00
       level,
       angle: -Math.PI / 2,
       seen: 0,

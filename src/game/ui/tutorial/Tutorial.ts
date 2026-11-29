@@ -42,7 +42,9 @@ interface Rect {
 }
 
 function ownedTotal(sel: SelectedTowerVM): number {
-  return sel.paths[0].owned + sel.paths[1].owned;
+  let n = 0;
+  for (const p of sel.paths) n += p.owned; // P6-00: 2 or 3 paths
+  return n;
 }
 
 export function snapshotOf(vm: Readonly<UiViewModel>, towers: number): TutorialSnapshot {
@@ -252,7 +254,9 @@ export class Tutorial {
     this.ringRect = a;
     if (!a) return;
     // P5-51: Reduce motion holds the highlight steady (no pulse)
-    const k = motionPrefs().reduce ? 0.5 : 0.5 + 0.5 * Math.sin((time / U.highlight.pulseMs) * Math.PI * 2);
+    const k = motionPrefs().reduce
+      ? 0.5
+      : 0.5 + 0.5 * Math.sin((time / U.highlight.pulseMs) * Math.PI * 2);
     g.lineStyle(U.highlight.width, U.highlight.color, 0.45 + 0.55 * k);
     const gr = U.highlight.grow * (0.5 + k);
     g.strokeRoundedRect(a.x - gr, a.y - gr, a.w + gr * 2, a.h + gr * 2, 16);

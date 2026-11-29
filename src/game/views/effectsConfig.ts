@@ -306,7 +306,7 @@ export const COMBAT_FX = {
       spreadDeg: 0,
       curve: 'pop',
     } satisfies EmitterSpec,
-    pipColors: [0x6fd0ff, 0xffb347] as readonly number[],
+    pipColors: [0x6fd0ff, 0xffb347, 0xc77dff] as readonly number[], // P6-00: path C violet
     pipSpacingPx: 20,
     pipRaisePx: 46,
     pipStaggerMs: 60,
