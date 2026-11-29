@@ -31,6 +31,7 @@ import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
 import { isTutorialDone, setTutorialDone, shouldRunTutorial, Tutorial } from '../ui/tutorial'; // P4-10
 import { DroneViews } from '../views/DroneView';
+import { installAmbient } from '../views/Ambient'; // P5-57
 import { Effects } from '../views/Effects';
 import { TowerFx } from '../views/TowerFx';
 import { GhostView } from '../views/GhostView';
@@ -228,6 +229,7 @@ export class GameScene extends Phaser.Scene {
     this.projectiles = new ProjectileViews(this);
     this.drones = new DroneViews(this);
     this.pickups = new PickupViews(this, (id) => this.port.collect(id));
+    installAmbient(this, this.port.world.content.map, this.settings); // P5-57
     this.effects = new Effects(this, this.settings.get().graphics === 'low');
     this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);

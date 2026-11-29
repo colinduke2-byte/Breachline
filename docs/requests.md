@@ -134,3 +134,6 @@ TowerViews / Game.ts: pass the effects instance (or a `(id) => Offset` callback)
 `TowerViews.draw` and set `head.setPosition(x + off.x, y + off.y)` each frame (the base stays
 put). Tuning is `COMBAT_FX.recoil` in effectsConfig.ts. TODO(P5-50): until then the muzzle streak
 is the only shot feedback.
+
+## P5-57 (sonnet-builder): soft drop shadows under towers and units
+Owners of `TowerViews` (P5-54) and `UnitViews` (P5-30). Suggested approach: one shared blob texture (a soft dark radial-gradient ellipse, e.g. a 64 px canvas texture created once like the FX sheet), and one pooled Image per tower and per unit slot, depth just below the sprite (towers 9, units 19), alpha ~0.3, display size ~1.1x the sprite footprint and squashed to 55% height, offset +3 px down. Position it with the sprite each frame (no allocation), hide it with the sprite, and skip it on Graphics Low. The map backgrounds already carry soft AO under props, so keep the tower shadow subtle.
