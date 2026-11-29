@@ -23,6 +23,9 @@ import {
   softPolyShadow,
   svgOpen,
   writeSvg,
+  drawExitGate,
+  exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('crystal-caverns');
@@ -55,7 +58,7 @@ const clear = makeClear(
   map,
   (x, y) =>
     (x < 100 && lanes.some((l) => Math.abs(y - l.points[0]![1]) < 110)) ||
-    (x > W - 130 && Math.abs(y - midY) < 140),
+    exitKeepOut(W, [midY], 90)(x, y, 0),
 );
 
 const o: string[] = [svgOpen(map)];
@@ -199,17 +202,18 @@ for (const l of lanes) {
   );
 }
 
-// resonance core on the right edge: a big cyan crystal on a stone plinth
-const gx = W - 70;
-o.push(`<circle cx="${gx + 20}" cy="${f(midY)}" r="130" fill="url(#cglow)"/>`);
-o.push(
-  `<rect x="${f(gx - 40)}" y="${f(midY - 90)}" width="${W - gx + 40}" height="180" rx="18" fill="${C.rock}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<path d="M${f(gx - 40)} ${f(midY)} H${W}" stroke="${C.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>`,
-);
-shard(gx + 18, midY + 48, 120, 34, 0, C.cyan, C.cyanLight);
-o.push(`<circle cx="${f(gx + 8)}" cy="${f(midY - 22)}" r="7" fill="#fff"/>`);
+// resonance core on the right edge: a big cyan crystal on a stone plinth (G6 exit art)
+o.push(`<circle cx="${f(W - 78)}" cy="${f(midY)}" r="130" fill="url(#cglow)"/>`);
+drawExitGate(o, pal, W, {
+  exitsY: [midY],
+  housingFill: C.rock,
+  ringFill: C.cyan,
+  halfH: 90,
+  ring: false,
+});
+shard(W - 78, midY + 56, 120, 34, 0, C.cyan, C.cyanLight);
+o.push(`<circle cx="${f(W - 86)}" cy="${f(midY - 22)}" r="7" fill="#fff"/>`);
 
 grade(o, W, H, '#b48cff', '#6fe3ff');
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-crystal-caverns.svg');

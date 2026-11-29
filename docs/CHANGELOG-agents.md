@@ -839,3 +839,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - F6: "enemy/enemies" became "unit/units" in laser, gravity, radar and inferno tower text (text only, no numbers); Ore C2 renamed "Blast Caps" (Cryo C2 keeps "Shaped Charges").
 - F7: PLAN.md summary table and review checklist now state the 3×5 paths v2 rule; PLAN §1.4 records Colin's T5 decisions (late game about r50-60, one T5 per tower type per match).
 - TODO: none. F1/F2/F3/F5 are not in this card.
+
+## G6-exit-art (sonnet-builder, g6/exitart): clean exit gates on all 7 maps (Colin's clipping report)
+- New shared `drawExitGate` / `exitKeepOut` in `tools/gen-common-bg.ts`: housing + pods + core ring laid out side by side (core on the housing, pods fully visible), everything inside x <= W-24 so nothing hides under the HUD. All 7 gen tools use it; backgrounds regenerated (Dustfall's dish moved above the gate; Crystal keeps its shard centrepiece).
+- `supportFxConfig.coreOffsetX` -90 -> -78 to match the new ring. New `tests/ui/g6-exit-art.test.ts`. Before/after crops in `test-results/exit-art/`.
+- Follow-up: `tools/gen-exit-blocked.ts` appends no-build polygons over each gate to `blocked` (2 px raster, kept 26+ px from every lane so none touches a lane; only `blocked` changed, lanes/roundPressure untouched); `loadMap` splits them off so art ignores them and the SVG carries them invisibly for the sync tests. `coreSpot()` y is now the midpoint of the ground exits (Rimeholm 450). Placement test per map in `tests/ui/g6-exit-art.test.ts`; Cinder pool and Dustfall polygon-count tests made additive.

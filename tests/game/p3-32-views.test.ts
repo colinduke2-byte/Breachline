@@ -48,6 +48,14 @@ describe('drop fx', () => {
     expect(coreSpot(lanes)).toEqual({ x: 20, y: 3 });
     expect(coreSpot([])).toBeNull();
   });
+  it('centres the Core between two ground exits (Rimeholm ring at y 450)', () => {
+    const lanes = [
+      { kind: 'ground', xs: [0, 1280], ys: [100, 380] },
+      { kind: 'ground', xs: [0, 1280], ys: [900, 520] },
+      { kind: 'air', xs: [0, 1280], ys: [0, 450] },
+    ];
+    expect(coreSpot(lanes)).toEqual({ x: 1280, y: 450 });
+  });
   it('the crate falls to zero height without bouncing', () => {
     expect(crateFall(0, 300)).toBe(300);
     expect(crateFall(1, 300)).toBe(0);
