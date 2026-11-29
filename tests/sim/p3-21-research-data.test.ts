@@ -13,7 +13,9 @@ describe('research content (P3-21)', () => {
     // + one gated node per wave-5 tower present (tech-11, tech-12, ordnance-11)
     expect(research.length).toBeGreaterThanOrEqual(40);
     for (const b of ['kinetic', 'ordnance', 'tech', 'logistics'] as const) {
-      expect(research.filter((n) => n.branch === b)).toHaveLength(10);
+      expect(
+        research.filter((n) => n.branch === b && Number(n.id.split('-')[1]) <= 10),
+      ).toHaveLength(10);
       for (let i = 1; i <= 5; i++) expect(research.some((n) => n.id === `${b}-${i}`)).toBe(true);
     }
     const cost = (id: string) => research.find((n) => n.id === id)?.cost;
