@@ -348,7 +348,8 @@ describe('P5-53 help: new mechanics', () => {
     });
     const page = pages.find((p) => p.id === 'mechanics');
     expect(page).toBeDefined();
-    const text = JSON.stringify(page);
+    // P5-58: towers are on their own page
+    const text = JSON.stringify(pages.filter((p) => p.id.startsWith('mechanics')));
     for (const w of ['Shields', 'Phasing', 'Healers', 'Gravity pull', 'Aegis', 'Gravity Well'])
       expect(text).toContain(w);
     expect(text).not.toContain('Burrowers'); // no burrower in this content

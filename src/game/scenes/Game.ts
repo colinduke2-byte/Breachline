@@ -221,7 +221,7 @@ export class GameScene extends Phaser.Scene {
         meta.clearMatch();
         discardText = MATCH_DISCARD_TEXT[r.reason];
       }
-      this.session?.abandon(); // Restart: the running match is given up (nothing paid)
+      this.session?.abandon(); // Restart: the running match is given up (P5-56: only its tower XP is paid)
       meta.beginNewMatch(); // a stale save this match replaces
       // P3-34: the Loadout's hero and Support Drops on top of the profile's inputs.
       inputs = withLoadoutInputs(
@@ -353,7 +353,7 @@ export class GameScene extends Phaser.Scene {
         this.closeSettings();
       },
       onQuit: () => this.leaveToMenu(),
-      // P3-22: give up the match without saving (no autosave, nothing paid).
+      // P3-22: give up the match without saving (no autosave; P5-56: only the tower XP earned is paid).
       onQuitNoSave: () => {
         this.session?.abandon();
         this.scene.start('Menu');

@@ -39,7 +39,7 @@ export interface SettingsPanelOptions {
   saveCodes?: SaveCodeMeta;
   /**
    * P3-22: "Quit without saving" (pause context): the match is given up, drops used are consumed
-   * and nothing is paid (`MatchSession.abandon()`). The button is hidden when this is missing.
+   * and only the tower XP earned so far is paid (P5-56, `MatchSession.abandon()`). The button is hidden when this is missing.
    */
   onQuitNoSave?: () => void;
 }

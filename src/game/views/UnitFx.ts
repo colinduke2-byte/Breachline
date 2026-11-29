@@ -26,7 +26,8 @@ export function shieldSweep(left: number, max: number): number {
 }
 
 export class UnitFx {
-  private readonly g: Phaser.GameObjects.Graphics;
+  /** Null in headless test scenes without a Graphics factory (then nothing is drawn). */
+  private readonly g: Phaser.GameObjects.Graphics | null;
   private readonly kind = new Uint8Array(F.pool);
   private readonly start = new Float64Array(F.pool);
   private readonly px = new Float64Array(F.pool);
@@ -41,7 +42,8 @@ export class UnitFx {
   private anyShield = false;
 
   constructor(scene: Phaser.Scene) {
-    this.g = scene.add.graphics().setDepth(F.depth);
+    this.g =
+      typeof scene.add?.graphics === 'function' ? scene.add.graphics().setDepth(F.depth) : null;
   }
 
   setReducedEffects(low: boolean): void {
@@ -92,6 +94,7 @@ export class UnitFx {
     nowMs: number,
   ): void {
     const g = this.g;
+    if (!g) return;
     g.clear();
     if (this.anyShield) {
       const u = world.units;
@@ -146,6 +149,6 @@ export class UnitFx {
   destroy(): void {
     for (const off of this.offs) off();
     this.offs = [];
-    this.g.destroy();
+    this.g?.destroy();
   }
 }

@@ -10,6 +10,7 @@
  *   shadows.end();
  */
 import type Phaser from 'phaser';
+import { POOLS } from '../config';
 import { VIEWS } from './viewsConfig';
 
 const S = VIEWS.shadow;
@@ -61,11 +62,18 @@ export class SoftShadows {
   /** Shadow `i` this frame, under a thing `footprint` px wide centred at (x, y). */
   place(x: number, y: number, footprint: number): void {
     if (!this.ok || !this.enabled) return;
-    let s = this.items[this.used];
-    if (!s) {
-      s = this.scene.add.image(-100, -100, S.key).setDepth(this.depth).setAlpha(S.alpha);
-      this.items.push(s);
+    if (this.used >= this.items.length) {
+      // grow in chunks like the unit pool (P5-30): each add queues a display-list sort
+      for (let k = 0; k < POOLS.growChunk; k++)
+        this.items.push(
+          this.scene.add
+            .image(-100, -100, S.key)
+            .setDepth(this.depth)
+            .setAlpha(S.alpha)
+            .setVisible(false),
+        );
     }
+    const s = this.items[this.used] as Phaser.GameObjects.Image;
     this.used++;
     const w = footprint * S.widthScale;
     s.setPosition(x, y + S.dy);
