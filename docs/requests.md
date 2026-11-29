@@ -152,3 +152,6 @@ Also: mod keys follow `tower-<id>-mod-<a1|a2|b1|b2>` and `tower-<id>-base-t2` in
 - **Point-targeted single-tower buff** (Opus, schemas.ts/abilities): Juno's Overclock should be "point at a tower, it fires at x2 rate for 10 s". No selector scope anchors on the chosen point, so `buffTowers` uses `scope: 'range'` around Juno instead (TODO(P5-40) in `src/data/heroes/juno.ts`). Need e.g. a `scope: 'point'` selector (nearest tower to the picked point, or radius around it) for `targeting: 'point'` abilities.
 - **Art registration** (P5-53 / whoever owns `src/game/assets/entries.ts`): I appended the Juno frames to `entries.ts` (append-only block "P5-40: Juno") because the art cannot render without them. Ability icons live in `assets/svg/heroes/juno-ability-*.svg` to stay in my owned paths. Watch for merge conflicts there.
 - **Hero picker**: no change needed; four cards (No hero + 3) are 1524 px wide, inside the 1600 px layout.
+
+## P5-13 (Aegis/Phantom): dynamic shield ring in UnitViews
+The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws nothing for it (only the P5-00 phased alpha). Please add a ring or fade of the baked hex bubble keyed on shield fraction (and a break flash on `unitShieldBreak`). Aegis art already has a static hex bubble.

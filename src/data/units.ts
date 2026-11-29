@@ -149,4 +149,30 @@ export const units = defineUnits([
     children: [{ unit: 'dreadnought', count: 4 }],
     visualKey: 'unit-titan',
   },
+  // P5-13: Wave 5 enemies I. Not in the standard rounds yet (P5-60 integrates them).
+  {
+    // Alien drone-guardian behind a hex shield. The shield (8 HP, restarts after 2 s untouched,
+    // then refills 4 HP/s) shrugs off slow single shots; burst and DPS break it. RBE 1 + 4 + 2×23 = 51.
+    id: 'aegis',
+    name: 'Aegis',
+    layerColor: '#1fc8b4',
+    speed: 1.4,
+    size: 14,
+    shield: { hp: 8, rechargeDelay: 2, rechargeRate: 4 },
+    children: [{ unit: 'plated', count: 2 }],
+    visualKey: 'unit-aegis',
+  },
+  {
+    // Wispy robot ghost: solid 1.7 s, then phased (untargetable) 0.8 s, repeating (2.5 s cycle).
+    // Rewards wide coverage and fire rate. RBE 1 + 2×11 = 23.
+    id: 'phantom',
+    name: 'Phantom',
+    layerColor: '#bff5d8',
+    speed: 2.0,
+    size: 12,
+    phase: { mode: 'timed', on: 0.8, off: 1.7 },
+    children: [{ unit: 'void', count: 2 }],
+    visualKey: 'unit-phantom',
+  },
+  // end P5-13
 ]);

@@ -245,6 +245,10 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
   e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
   // end P4-23
+  // P5-13 enemies I
+  ...unit('aegis'),
+  ...unit('phantom'),
+  // end P5-13
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */

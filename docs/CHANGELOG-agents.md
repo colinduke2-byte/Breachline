@@ -628,3 +628,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Art: `assets/svg/heroes/juno-*.svg` (base, head, l4/l7/l10, portrait, two ability icons), frames registered in `src/game/assets/entries.ts`, atlas rebuilt. Loadout picker needed no change (4 cards fit 1600 px).
 - Tests: `tests/sim/p5-40-juno.test.ts`; updated hero list in `p3-30-heroes.test.ts` and the unlock list in `tests/meta/progression.test.ts`.
 - TODO(P5-40): Overclock should point-target one tower; no primitive exists, so it buffs attack towers in Juno's range (docs/requests.md).
+
+## P5-13 Enemies I: Aegis + Phantom (p5/enemies1, sonnet-builder)
+- Added `aegis` (shield 8, recharge after 2 s at 4 HP/s, 2 Plated, speed 1.4, RBE 51) and `phantom` (timed phase: solid 1.7 s, phased 0.8 s, 2 Voids, speed 2.0, RBE 23) to `src/data/units.ts` (fenced `// P5-13`). Not in standard rounds (P5-60).
+- Art: hex-shield drone (teal/gold) and wispy ghost (mint, tailed silhouette), body + 2 pop frames each; registered in `entries.ts`, atlas rebuilt. Tests: `tests/sim/p5-13-enemies1.test.ts`.
+- TODO: UnitViews has no shield ring or healer pulse yet (only the phased alpha). The Aegis art carries a static hex bubble; a dynamic ring from `shield` fraction needs a view hook (see docs/requests.md).
