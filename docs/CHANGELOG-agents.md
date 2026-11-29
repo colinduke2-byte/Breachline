@@ -731,3 +731,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Help: re-checked the "New threats" page against the data; fixed the Gravity entry (tower id was `gravity`, real id `gravity-well`, so it never showed) and added Hive Queen, Radar Array and Inferno Projector. Tests: tests/sim/p5-61-meta.test.ts, tests/ui/p5-61-help.test.ts (p5-53 test now uses the real id).
 - TODO left: achievements tracker/toast, challenge round/map override, map unlocks by tier (no mechanism; towers already unlock by level 7/7/8), credits text unchanged.
 - **P6-00 follow-up (after wave/5 63ed671):** the 3-card panel now sits in P5-53's `Hud.renderUpgradePanel` (hold-to-repeat, `T<n>` prefix and Collect all kept; hold/buy accept path C). TowerViews tracks path C and `resolveTowerLayers` uses the per-path head fallback; third upgrade pip colour; match-end path letter C; threat guide lists every path × tier; tutorial counts all paths. The wave-5 towers (gravity-well, radar, inferno) validate as 2×4.
+
+## P5-15 Drone Bay rework (sonnet-builder, p5/drone)
+- Data only in `src/data/towers/drone.ts`: cost $850 -> $700, wider and faster patrol (radius 130, range 170, interval 0.55), Twin Drones $350, Gunship x0.85, Spectre +60 speed (still 3 drones), Strafing dmg 3 / cd 40, Orbital radius 110 / cd 50.
+- Balance (docs/balance/p5-15-drone.md): drone-air now reaches r80 on Dustfall and Verdant and wins Cinder Rift 1/2; generalist unchanged; no mixed run over 15% Drone. Left as caveat: the drones-only bot's wins are ~70-80% Drone, and Dustfall is not yet a win.
+- Tests: tests/sim/p5-15-drone-rework.test.ts; p2-20-drone cost assert updated to 700. No TODOs. Balance tip: worktrees with a shared node_modules symlink collide on the balance bundle cache.

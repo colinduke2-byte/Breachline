@@ -1,13 +1,8 @@
 /**
  * Entry for `npm run balance`. Node cannot resolve the repo's path aliases (`@sim/*`, `@data/*`)
  * or extensionless TS imports, so this bundles tools/balance/cli.ts and worker.ts with Vite (SSR
- * build, aliases from the repo layout, nothing minified) into node_modules/.cache, then runs the
+ * build, aliases from the repo layout, nothing minified) into .cache/ (per worktree), then runs the
  * bundled CLI with the remaining arguments. The bundle step takes about a second.
- *
- * P5-60: the bundle goes to `.cache/balance` inside THIS checkout, not node_modules/.cache: git
- * worktrees share one symlinked node_modules, and `emptyOutDir` made two worktrees running the
- * balance tool at once delete each other's bundle. Inside the repo root, Node still resolves the
- * bundle's bare imports (zod) through the checkout's node_modules.
  */
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -15,7 +10,9 @@ import { build } from 'vite';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const r = (p: string): string => resolve(root, p);
-const outDir = r('.cache/balance');
+// Per-worktree cache (worktrees may share a symlinked node_modules; a shared bundle let parallel
+// balance runs overwrite each other).
+const outDir = r('.cache/breachline-balance');
 
 await build({
   configFile: false,
