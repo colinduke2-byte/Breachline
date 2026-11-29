@@ -20,6 +20,9 @@ import orbitNineJson from './maps/orbit-nine.json';
 // maps (P5-23) imports
 import crystalCavernsJson from './maps/crystal-caverns.json';
 // end maps (P5-23) imports
+// maps (P5-22) imports
+import tidewaterDocksJson from './maps/tidewater-docks.json';
+// end maps (P5-22) imports
 import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
@@ -46,6 +49,9 @@ import { units } from './units';
 // modes (P5-41) imports
 import { modeDifficulties, modeRoundSets } from './modes';
 // end modes (P5-41) imports
+// modes (P5-64) imports
+import { modes2Difficulties, modes2RoundSets } from './difficulties';
+// end modes (P5-64) imports
 // heroes (P3-30) imports
 import { commanderRook } from './heroes/rook';
 import { vega } from './heroes/vega';
@@ -66,13 +72,16 @@ export const orbitNine = MapDefSchema.parse(orbitNineJson);
 // maps (P5-23)
 export const crystalCaverns = MapDefSchema.parse(crystalCavernsJson);
 // end maps (P5-23)
+// maps (P5-22)
+export const tidewaterDocks = MapDefSchema.parse(tidewaterDocksJson);
+// end maps (P5-22)
 
 export { pulseTurret, standardRounds, units };
 
 export const standardContent: GameContentInput = {
   rules,
   // modes (P5-41): the Boss Rush difficulty
-  difficulties: [...difficulties, ...modeDifficulties],
+  difficulties: [...difficulties, ...modeDifficulties, ...modes2Difficulties],
   // end modes (P5-41)
   units,
   towers: [
@@ -98,7 +107,7 @@ export const standardContent: GameContentInput = {
   heroes: [commanderRook, vega, juno],
   // end heroes (P3-30)
   // modes (P5-41): the Boss Rush round set
-  roundSets: [standardRounds, ...modeRoundSets],
+  roundSets: [standardRounds, ...modeRoundSets, ...modes2RoundSets],
   // end modes (P5-41)
   research, // P3-21
   // support drops (P3-31)
@@ -120,5 +129,8 @@ export const standardContent: GameContentInput = {
     // maps (P5-23)
     crystalCaverns,
     // end maps (P5-23)
+    // maps (P5-22)
+    tidewaterDocks,
+    // end maps (P5-22)
   ],
 };

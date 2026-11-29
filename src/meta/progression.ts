@@ -15,6 +15,7 @@ import {
   progression as progressionData,
   researchBonus as researchBonusData,
 } from '@data/progression';
+import { DIFFICULTY_MEDAL_STYLE, MEDAL_ART_FALLBACK } from '@data/difficulties';
 import type { GameContent } from '@data/schemas';
 import type { GameMode } from '@sim/world';
 import { ProgressionSchema, type MedalRecord, type Profile, type Progression } from './schema';
@@ -124,7 +125,11 @@ export function medalKey(r: MedalRef): string {
 export function medalKindFor(r: MedalRef, t: Progression = PROGRESSION): string | null {
   if (r.mode === 'challenge') return 'challenge';
   if (r.mode !== 'standard') return null;
-  return t.medals[r.difficultyId] ?? null;
+  const direct = t.medals[r.difficultyId];
+  if (direct) return direct;
+  // P5-64: Breach has a style tier of its own (black border) but borrows the gold art for now.
+  const style = DIFFICULTY_MEDAL_STYLE[r.difficultyId];
+  return style ? (MEDAL_ART_FALLBACK[style] ?? style) : null;
 }
 
 /** The medal earned on `r`, or null. For map-select badges. */
@@ -467,6 +472,8 @@ export function applyMatchOutcome(
   content: ProgressionContent,
   now: number,
   t: Progression = PROGRESSION,
+  /** P5-65: XP multiplier from the daily crate's boost token (1 = none). */
+  xpMul = 1,
 ): { profile: Profile; summary: MatchEndSummary } {
   const survived = roundsSurvived(o);
   const before = profile.xp;
@@ -496,7 +503,7 @@ export function applyMatchOutcome(
     };
   }
 
-  const gained = matchXp(o, t);
+  const gained = xpMul === 1 ? matchXp(o, t) : Math.round(matchXp(o, t) * xpMul);
   const after = before + gained;
   const levelAfter = levelForXp(after, t);
   const levelUps: number[] = [];
