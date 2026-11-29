@@ -26,7 +26,7 @@ export const spotter: BotDef = {
     have(RA, 1, [1, 0], { due: 22, tag: 'detection' }),
     have(M, 1, [2, 0], { due: 28, tag: 'plated' }),
     have(P, 3, [2, 0]),
-    have(G, 1),
+    have(G, 1, [0, 0, 2]), // P6-60: Tidal Engine (C2) slows the crowd
     have(M, 1, [2, 2]),
     have(R, 2, [2, 1]),
     have(RA, 1, [1, 2]),
