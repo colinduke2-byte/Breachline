@@ -255,6 +255,11 @@ export const manifest: readonly AssetEntry[] = [
   e('drop-orbital-strike', 'ui/drop-orbital-strike.svg', 48, 48),
   e('drop-shield-patch', 'ui/drop-shield-patch.svg', 48, 48),
   e('drop-cash-crate', 'ui/drop-cash-crate.svg', 48, 48),
+  // P5-65 Support Drops
+  e('drop-turret-pod', 'ui/drop-turret-pod.svg', 48, 48),
+  e('drop-emp-burst', 'ui/drop-emp-burst.svg', 48, 48),
+  e('drop-bounty-beacon', 'ui/drop-bounty-beacon.svg', 48, 48),
+  // end P5-65
   e('world-spike-strip', 'fx/world-spike-strip.svg', 64, 32),
   e('world-orbital-strike', 'fx/world-orbital-strike.svg', 96, 96),
   e('world-shield-patch', 'fx/world-shield-patch.svg', 64, 64),
