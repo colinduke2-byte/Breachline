@@ -34,8 +34,9 @@ describe('P2-23 match config', () => {
 
   it('default content keeps each difficulty final round (40/60/80), no authored cap', () => {
     const c = buildMatchContent(standardContent);
-    // P5-41: the Boss Rush mode difficulty (25) follows the three Standard ones
-    expect(c.difficulties.map((d) => d.finalRound)).toEqual([40, 60, 80, 25]);
+    // P5-41: the Boss Rush mode difficulty (25) follows the three Standard ones; P5-64 appends
+    // more mode difficulties, so this pins the first four only.
+    expect(c.difficulties.slice(0, 4).map((d) => d.finalRound)).toEqual([40, 60, 80, 25]);
   });
 
   it('every map x difficulty creates a world with the freeplay generator wired', () => {
