@@ -1514,6 +1514,14 @@ export const GameRulesSchema = z.object({
    * may go above. Absent = 'none' (pre-P4-03 content).
    */
   livesRegenCap: z.enum(['startLives', 'none']).optional(),
+  /**
+   * G5-D1. Live-unit SOFT cap (performance safety net). While this many units or more are alive,
+   * NEW spawns wait: the round's group schedule is held (`WorldState.spawnHold`) and due trail
+   * spawns wait, both resuming in order below the cap, so nothing is skipped. Pops always yield
+   * their children (RBE and cash stay exact), so the count can pass it by what is already alive.
+   * Normal play peaks at a few hundred. Absent = no cap.
+   */
+  liveUnitSoftCap: Int.min(1).optional(),
   freeplay: z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),
