@@ -3,7 +3,8 @@
  * Missile, Arc and Cryo, with the three PLAN §1.3 deadlines as `due` goals:
  *   detection by r22 (Sniper A2 + Arc B1), plated answer by r28 (Missile), boss answer by r40
  *   (Sniper A3 + Laser), and an air answer by r45 (Drone Bay) for the late air rounds. The `tag`s show up as milestones in the report.
- * P6-60 (3 paths × 5 tiers): tiers are [A, B, C]; a third Missile goes Napalm (0-2-3), and T5
+ * P6-60 (3 paths × 5 tiers): tiers are [A, B, C]; a third Missile goes Napalm (0-2-3), a third
+ * Drone Bay Recon (0-2-3), and T5
  * ultimates are `minRound` goals at the end (Overmind Relay Arc 2-5-0 from r60, a global rate +
  * camo aura; Doomsday Missile 5-2-0 from r70). Before that round they are skipped;
  * after it the bot banks half its income for the ultimate and spends the rest on the repeat block
@@ -50,6 +51,7 @@ export const generalist: BotDef = {
     have(D, 2, [2, 2]),
     // P6-60 (paths v2): a Napalm Missile (C3) for the late crowds, then two T5 ultimates late
     have(M, 1, [0, 2, 3], { from: 2 }),
+    have(D, 1, [0, 2, 3], { from: 2 }), // Recon Drone: camo reveal + Target Painter
     have(A, 1, [2, 5, 0], { from: 1, minRound: 60, tag: 't5' }),
     have(M, 1, [5, 2, 0], { minRound: 70, tag: 't5-2' }),
   ],
