@@ -5,7 +5,7 @@ import { standardContent } from '@data/standard';
 import { SettingsStore } from '@meta/settings';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { GAME_WIDTH } from '../layout';
-import { DEFAULT_MATCH_CONFIG, type MatchConfig } from '../matchContent';
+import { DEFAULT_MATCH_CONFIG, labsEnabled, type MatchConfig } from '../matchContent'; // P5-58: labs
 import { LOADOUT_UI } from '../ui/loadout/config';
 import {
   clampLoadout,
@@ -250,10 +250,40 @@ export class LoadoutScene extends Phaser.Scene {
         onClick: () => this.start(),
       }),
     );
+    // P5-58 (P5-63): "Labs: On / Off" writes `MatchConfig.labs`; where the mode does not allow
+    // Labs (Challenges, the Daily, Sandbox) it is a grey label instead.
+    const lb = LOADOUT_UI.labsToggle;
+    const allowed = labsEnabled({ ...this.cfg, labs: true });
+    if (allowed) {
+      const on = this.cfg.labs !== false;
+      c.add(
+        makeButton(this, {
+          x: lb.x,
+          y: b.y,
+          w: lb.w,
+          h: b.h,
+          label: on ? 'Labs: On' : 'Labs: Off',
+          fontSize: FS_BIG,
+          fill: on ? C.cyan : C.grey,
+          shade: on ? C.cyanDark : 0x5b6577,
+          onClick: () => {
+            this.cfg = { ...this.cfg, labs: !on };
+            this.render(this.lastChallenge, this.lastNoHeroes);
+          },
+        }),
+      );
+    } else {
+      c.add(
+        this.add
+          .text(lb.x + lb.w / 2, b.y + b.h / 2, 'Labs: off here', textStyle(FS_BODY, T.grey, false))
+          .setOrigin(0.5),
+      );
+    }
+    // end P5-58
     if (this.note)
       c.add(
         this.add
-          .text(GAME_WIDTH / 2, b.y + b.h / 2, this.note, textStyle(FS_BODY, T.orange, false))
+          .text(GAME_WIDTH / 2, b.y - lb.noteAbove, this.note, textStyle(FS_BODY, T.orange, false))
           .setOrigin(0.5),
       );
   }

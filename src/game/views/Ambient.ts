@@ -218,6 +218,10 @@ export const AMBIENT_THEMES: Readonly<Record<string, AmbientTheme>> = {
         sway: 8,
         swayHz: 0.15,
         twinkleHz: 0.8,
+        air: true,
+      },
+    ],
+  },
   // P5-22: sunny harbour, drifting gulls-of-light motes and a slow sea haze
   tide: {
     layers: [

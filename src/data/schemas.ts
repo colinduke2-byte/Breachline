@@ -1246,6 +1246,43 @@ export const SupportDropDefSchema = z.object({
 export type SupportDropDef = z.infer<typeof SupportDropDefSchema>;
 export type SupportDropDefInput = z.input<typeof SupportDropDefSchema>;
 
+// P5-58: Tower Labs (P5-63)
+/**
+ * P5-63 Tower Labs (src/data/labs.ts; P5-58 moved the schema here). Authoring check: five levels, buffs only on the four stats, ~3% steps (<= 5%) before the perk.
+ */
+export const LabBuffSchema = z
+  .object({
+    add: z
+      .object({ range: z.number(), rate: z.number(), damage: z.number(), pierce: z.number() })
+      .partial()
+      .strict()
+      .optional(),
+    mul: z
+      .object({
+        range: z.number().min(1).max(1.2),
+        rate: z.number().min(1).max(1.2),
+        damage: z.number().min(1).max(1.2),
+        pierce: z.number().min(1).max(1.2),
+      })
+      .partial()
+      .strict()
+      .optional(),
+  })
+  .strict();
+export const LabDefSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  blurb: z.string().min(1),
+  steps: z.array(LabBuffSchema).length(4),
+  perk: z.object({
+    name: z.string().min(1),
+    description: z.string().min(1),
+    buff: LabBuffSchema,
+  }),
+});
+export type LabDef = z.infer<typeof LabDefSchema>;
+// end P5-58
+
 /** Rule modifiers layered over a difficulty (Challenges, Sandbox, Freeplay). All optional. */
 export const RuleModifiersSchema = z.object({
   allowedTowers: z.array(IdSchema).optional(),

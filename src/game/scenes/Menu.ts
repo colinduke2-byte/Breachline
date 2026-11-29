@@ -102,6 +102,24 @@ export class MenuScene extends Phaser.Scene {
     halfBtn(half + 12, 512, 'Profile', C.orange, C.orangeDark, () => this.openProfile());
     halfBtn(0, 608, 'Settings', C.cyan, C.cyanDark, () => this.openSettings());
     halfBtn(half + 12, 608, 'Credits', C.grey, 0x5b6577, () => this.openCredits());
+    // P5-58: Labs (P5-63), Stats and Bestiary (P5-65) in a side column right of the main one
+    // (rows 512 / 608 / 704, so Continue keeps its place). All lazy scenes with their own Back.
+    const side = (y: number, label: string, key: 'Labs' | 'Stats' | 'Bestiary') =>
+      makeButton(this, {
+        x: x + w + 24,
+        y,
+        w: 220,
+        h: 76,
+        label,
+        fontSize: FS_BIG,
+        fill: C.cyan,
+        shade: C.cyanDark,
+        onClick: () => startScene(this, key),
+      }).setDepth(5);
+    side(512, 'Labs', 'Labs');
+    side(608, 'Stats', 'Stats');
+    side(704, 'Bestiary', 'Bestiary');
+    // end P5-58
 
     // P4-25: "How to play" (round "?" button, top right; also reachable from Settings).
     makeButton(this, {
