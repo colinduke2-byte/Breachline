@@ -8,13 +8,20 @@
 import type Phaser from 'phaser';
 import { C, FONT, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
-import type { Settings, SettingsStore } from '../../../meta/settings';
-import { SETTINGS_UI as U, settingsButtonRects } from './settingsConfig';
+import { effectiveReduceMotion, type SettingsStore } from '../../../meta/settings'; // P5-58
+import {
+  GRAPHICS_LABELS,
+  GRAPHICS_OPTIONS,
+  SETTINGS_UI as U,
+  settingsButtonRects,
+} from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
 import type { SaveCodeMeta } from './saveCodeFlow';
 import { closeDialogs } from './saveCodeDialog';
 import { copySaveCode, openImportDialog } from './saveCodeUi';
 import { openHelpPanel, type HelpPanelHandle } from '../help';
+import { osPrefersReducedMotion, sharedReduceMotion } from './reduceMotion';
+import { applySettingsToMotion } from '../transitions'; // P5-58
 import { setTutorialDone } from '../tutorial/store';
 
 export interface SettingsPanelOptions {
@@ -32,7 +39,7 @@ export interface SettingsPanelOptions {
   saveCodes?: SaveCodeMeta;
   /**
    * P3-22: "Quit without saving" (pause context): the match is given up, drops used are consumed
-   * and nothing is paid (`MatchSession.abandon()`). The button is hidden when this is missing.
+   * and only the tower XP earned so far is paid (P5-56, `MatchSession.abandon()`). The button is hidden when this is missing.
    */
   onQuitNoSave?: () => void;
 }
@@ -44,6 +51,7 @@ export class SettingsPanel {
   private dragging: { move: (x: number) => void } | null = null;
   private readonly redraws: (() => void)[] = [];
   private readonly offStore: () => void;
+  private readonly offMotion: () => void;
   /** P3-22: "Quit without saving" asks once before it fires. */
   private confirmingAbandon = false;
   /** P4-25: the open "How to play" panel, if any (closed with this panel). */
@@ -54,6 +62,9 @@ export class SettingsPanel {
     private readonly opts: SettingsPanelOptions,
   ) {
     this.offStore = opts.store.subscribe(() => {
+      for (const fn of this.redraws) fn();
+    });
+    this.offMotion = sharedReduceMotion().subscribe(() => {
       for (const fn of this.redraws) fn();
     });
     scene.input.on('pointermove', this.onMove, this);
@@ -98,6 +109,7 @@ export class SettingsPanel {
     this.close();
     closeDialogs();
     this.offStore();
+    this.offMotion();
     this.scene.input.off('pointermove', this.onMove, this);
     this.scene.input.off('pointerup', this.endDrag, this);
     this.scene.input.off('pointerupoutside', this.endDrag, this);
@@ -169,19 +181,51 @@ export class SettingsPanel {
       (v) => st.set({ sfxVolume: v }),
     );
     this.segmented(root, x0, rowY(2), 'Graphics');
-    this.toggle(root, x0, rowY(3), 'Auto-start default', 'autoStart');
-    this.toggle(root, x0, rowY(4), 'Unlock all (next match)', 'unlockAll');
+    this.toggle(
+      root,
+      x0,
+      rowY(3),
+      'Auto-start default',
+      () => st.get().autoStart,
+      (v) => st.set({ autoStart: v }),
+    );
+    this.toggle(
+      root,
+      x0,
+      rowY(4),
+      'Unlock all (next match)',
+      () => st.get().unlockAll,
+      (v) => st.set({ unlockAll: v }),
+    );
+    // P5-53: Reduce motion. P5-58: written through this panel's store (Settings.reduceMotion),
+    // so a later volume/graphics change can't write a stale value back; motion prefs follow live.
+    this.toggle(
+      root,
+      x0,
+      rowY(5),
+      'Reduce motion',
+      () => effectiveReduceMotion(st.get(), osPrefersReducedMotion()),
+      (v) => {
+        st.set({ reduceMotion: v });
+        applySettingsToMotion(st.get());
+      },
+    );
     // P4-25: How to play (both contexts) and Replay tutorial (menu only).
-    this.actionRow(root, x0, rowY(5), 'How to play', 'Open', () => {
+    this.actionRow(root, x0, rowY(U.actionRowIndex), 'How to play', 'Open', () => {
       if (this.help?.isOpen) return;
       this.help = openHelpPanel(this.scene, { onClose: () => (this.help = null) });
     });
     if (this.opts.context === 'menu') {
       const note = s.add
-        .text(x0 + U.padX, rowY(6) + U.minTouch + 2, '', textStyle(FS_BODY - 4, T.green, false))
+        .text(
+          x0 + U.padX,
+          rowY(U.actionRowIndex + 1) + U.minTouch + 2,
+          '',
+          textStyle(FS_BODY - 4, T.green, false),
+        )
         .setOrigin(0, 0);
       root.add(note);
-      this.actionRow(root, x0, rowY(6), 'Replay tutorial', 'Replay', () => {
+      this.actionRow(root, x0, rowY(U.actionRowIndex + 1), 'Replay tutorial', 'Replay', () => {
         setTutorialDone(false);
         note.setText('The tutorial will show on your next Easy Dustfall game.');
       });
@@ -420,15 +464,15 @@ export class SettingsPanel {
   private segmented(root: Container, x0: number, y: number, label: string): void {
     const s = this.scene;
     this.label(root, x0, y, label);
-    const segW = 120;
-    const sx = x0 + U.panel.w - U.padX - segW * 2;
+    const segW = 110; // P5-30: three segments (Auto / Low / High)
+    const sx = x0 + U.panel.w - U.padX - segW * GRAPHICS_OPTIONS.length;
     const g = s.add.graphics();
-    const texts = (['low', 'high'] as const).map((k, i) =>
+    const texts = GRAPHICS_OPTIONS.map((k, i) =>
       s.add
         .text(
           sx + segW * i + segW / 2,
           y + U.minTouch / 2,
-          k === 'low' ? 'Low' : 'High',
+          GRAPHICS_LABELS[k],
           textStyle(FS_BODY, T.white),
         )
         .setOrigin(0.5),
@@ -436,7 +480,7 @@ export class SettingsPanel {
     const redraw = (): void => {
       const cur = this.opts.store.get().graphics;
       g.clear();
-      (['low', 'high'] as const).forEach((k, i) => {
+      GRAPHICS_OPTIONS.forEach((k, i) => {
         const on = cur === k;
         roundedBox(
           g,
@@ -454,7 +498,7 @@ export class SettingsPanel {
     this.redraws.push(redraw);
     redraw();
     root.add([g, ...texts]);
-    (['low', 'high'] as const).forEach((k, i) => {
+    GRAPHICS_OPTIONS.forEach((k, i) => {
       const hit = s.add
         .rectangle(sx + segW * i + segW / 2, y + U.minTouch / 2, segW, U.minTouch, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });
@@ -468,7 +512,8 @@ export class SettingsPanel {
     x0: number,
     y: number,
     label: string,
-    key: 'autoStart' | 'unlockAll',
+    get: () => boolean,
+    set: (on: boolean) => void,
   ): void {
     const s = this.scene;
     this.label(root, x0, y, label);
@@ -477,7 +522,7 @@ export class SettingsPanel {
     const sy = y + 4;
     const g = s.add.graphics();
     const redraw = (): void => {
-      const on = (this.opts.store.get() as Settings)[key];
+      const on = get();
       g.clear();
       roundedBox(g, sx, sy, sw.w, sw.h, on ? C.green : C.panelDeep, sw.h / 2);
       const kx = on ? sx + sw.w - sw.h / 2 : sx + sw.h / 2;
@@ -499,11 +544,7 @@ export class SettingsPanel {
         0.001,
       )
       .setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () =>
-      this.opts.store.set({
-        [key]: !(this.opts.store.get() as Settings)[key],
-      } as Partial<Settings>),
-    );
+    hit.on('pointerup', () => set(!get()));
     root.add(hit);
   }
 }

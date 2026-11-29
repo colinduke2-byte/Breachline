@@ -18,15 +18,28 @@ import type {
   UiPort,
   UiViewModel,
   UpgradeSlotVM,
+  PathIndexVM, // P6-00
 } from '../port';
+import { towerXpText } from '../port'; // P5-56
 import { SectionTracker, type SectionKey } from './diff';
+// P6-00: 2 or 3 upgrade path cards
+import {
+  CARD_TOP_H,
+  PATH_ACCENTS,
+  pathCardContent,
+  pathCardRects,
+  pathLockText,
+  pathNameLines,
+  pipLayout,
+  slotPipCount,
+} from './upgradePanel3';
+import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
 import {
   TONE_COLORS,
   bannerExpanded,
   damageTypeLabel,
   dropCountLabel,
   heroXpText,
-  shopCardRects,
   shopDisplayOrder,
   type ShopRect,
   spreadBadgeGap,
@@ -35,7 +48,6 @@ import {
   formatCount,
   formatDelta,
   formatRound,
-  lockReasonText,
   nextTargetingMode,
   pipStates,
   speedGlyph,
@@ -54,6 +66,17 @@ import {
   PANEL,
   T,
 } from './theme';
+import {
+  ABILITY_BAR,
+  abilityButtonX,
+  abilityHotkey,
+  groupAbilities,
+  type AbilityGroup,
+} from './abilityBar';
+import { HoldRepeater } from './holdRepeat';
+import { SellGuard } from './sellConfirm';
+import { shopCardMetrics, shopHotkeys, shopPageLayout, shopPageOf } from './shopLayout';
+import { SpeedMemory, nextSpeed, type SpeedChoice } from './speedMemory';
 import {
   makeBadge,
   makeButton,
@@ -94,6 +117,7 @@ const BOTTOM_Y = 770;
 const CARD_W = 93;
 const CARD_H = 180;
 const CARD_GAP = 8;
+const PANEL_GEO = { midY: MID_Y, midBottom: MID_BOTTOM, pad: 12, innerW: 296, cardGap: CARD_GAP };
 const HERO_ROW_H = 96; // F5: the hero card is a full-width row above the 3-column grid
 const CARD_WIDE_MIN = 150;
 const CONFIRM_SIZE = 56;
@@ -111,6 +135,7 @@ export class Hud {
   private readonly bottomC: Container;
   private readonly abilitiesC: Container;
   private readonly dropsC: Container;
+  private readonly collectC: Container; // P5-53: the Collect all button
   private readonly challengeC: Container;
   private readonly bossC: Container;
   private readonly toastsC: Container;
@@ -130,12 +155,28 @@ export class Hud {
   /** P4-02: a section was rebuilt this frame; bake its static Graphics (see ../bake.ts). */
   private needsBake = false;
 
+  // P5-53 state: shop paging, hold-to-repeat upgrade, sell confirm, remembered speed.
+  private shopPage = 0;
+  private lastPlacing: string | null = null;
+  /** A pager tap asked for a shop redraw (done in `update`, never in the input callback). */
+  private midForce = false;
+  private readonly hold = new HoldRepeater();
+  private holdTarget: { towerId: number; path: PathIndexVM } | null = null; // P6-00: 0 | 1 | 2
+  private readonly sellGuard = new SellGuard();
+  private sellFor: number | null = null;
+  private readonly speedMem: SpeedMemory;
+  private lastPhase: string | null = null;
+  private applySpeedFrom = -1;
+  private speedPending = false;
+  private shownCollectAll = -1;
+
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly port: UiPort,
     private readonly opts: HudOptions,
   ) {
     this.vm = port.getViewModel();
+    this.speedMem = new SpeedMemory();
     const bg = scene.add.graphics().setDepth(DEPTH.panel - 1);
     this.drawPanelBackground(bg);
     bg.setScrollFactor(0);
@@ -146,6 +187,7 @@ export class Hud {
     this.bottomC = mk(PANEL.x, DEPTH.panel);
     this.abilitiesC = mk(0, DEPTH.overlay);
     this.dropsC = mk(0, DEPTH.overlay);
+    this.collectC = mk(0, DEPTH.overlay);
     this.challengeC = mk(0, DEPTH.overlay);
     this.bossC = mk(0, DEPTH.overlay);
     this.confirmC = mk(0, DEPTH.overlay);
@@ -158,6 +200,7 @@ export class Hud {
       this.bottomC,
       this.abilitiesC,
       this.dropsC,
+      this.collectC,
       this.challengeC,
       this.bossC,
       this.confirmC,
@@ -170,18 +213,21 @@ export class Hud {
       this.dirty = true;
     });
     scene.input.keyboard?.on('keydown', this.keyHandler);
+    scene.input.on('pointerup', this.onPointerRelease, this);
+    scene.input.on('pointerupoutside', this.onPointerRelease, this);
     this.update();
   }
 
   /** Call once per frame from the owning scene. */
   update(): void {
-    if (this.dirty) {
+    if (this.dirty || this.tracker.pending /* P5-30: a throttled top-bar change */) {
       this.dirty = false;
       this.vm = this.port.getViewModel();
       const changed = this.tracker.update(this.vm);
       this.apply(changed);
       if (changed.length > 0) this.needsBake = true;
     }
+    this.qolTick();
     this.syncChallenge();
     if (this.needsBake) this.bakeSections();
     // P3-20: the session pays out right after the result appears; redraw once with the summary.
@@ -203,6 +249,7 @@ export class Hud {
       this.bottomC,
       this.abilitiesC,
       this.dropsC,
+      this.collectC,
       this.challengeC,
       this.bossC,
       this.toastsC,
@@ -215,12 +262,15 @@ export class Hud {
     this.matchEnd?.destroy();
     this.unsubscribe();
     this.scene.input.keyboard?.off('keydown', this.keyHandler);
+    this.scene.input.off('pointerup', this.onPointerRelease, this);
+    this.scene.input.off('pointerupoutside', this.onPointerRelease, this);
     for (const c of [
       this.topC,
       this.midC,
       this.bottomC,
       this.abilitiesC,
       this.dropsC,
+      this.collectC,
       this.challengeC,
       this.bossC,
       this.toastsC,
@@ -252,6 +302,116 @@ export class Hud {
     if (has('placing')) this.renderConfirm(vm);
   }
 
+  // ---------------------------------------------------------------- P5-53 quality of life
+
+  /** Per-frame QoL work: hold-to-repeat upgrades, sell-confirm expiry, remembered speed. */
+  private qolTick(): void {
+    const now = this.scene.time.now;
+    const vm = this.vm;
+    if (this.holdTarget && this.hold.poll(now) > 0) {
+      this.port.upgrade(this.holdTarget.towerId, this.holdTarget.path);
+    }
+    if (this.sellGuard.expire(now) && this.sellFor !== null) this.midForce = true;
+    if ((vm.collectAllTotal ?? 0) !== this.shownCollectAll) this.renderCollectAll(vm);
+    if (this.midForce) this.renderMid(vm);
+    // Remembered speed: only right after a round starts, press the speed button until it matches.
+    // Once matched (or the player takes over) it never fights later speed changes.
+    if (vm.phase !== this.lastPhase) {
+      this.speedPending = vm.phase === 'round';
+      this.applySpeedFrom = -1;
+      this.lastPhase = vm.phase;
+    }
+    if (this.speedPending) {
+      const want = this.speedMem.get();
+      if (vm.phase !== 'round' || vm.result || vm.speed === want) this.speedPending = false;
+      else if (this.applySpeedFrom !== vm.version) {
+        this.applySpeedFrom = vm.version;
+        this.port.startOrFastForward();
+      }
+    }
+  }
+
+  private onPointerRelease(): void {
+    // The hold stops repeating; `hold.fired` stays until the button's own release reads it.
+    this.holdTarget = null;
+  }
+
+  /** True when the hold already bought on this press, so the release must not buy again. */
+  private consumeHoldFired(): boolean {
+    const fired = this.hold.stop();
+    this.holdTarget = null;
+    return fired;
+  }
+
+  private buyUpgrade(sel: SelectedTowerVM, path: PathIndexVM): void {
+    if (this.consumeHoldFired()) return;
+    this.port.upgrade(sel.towerId, path);
+  }
+
+  private startHold(sel: SelectedTowerVM, path: PathIndexVM): void {
+    this.holdTarget = { towerId: sel.towerId, path };
+    this.hold.start(this.scene.time.now);
+  }
+
+  private sell(sel: SelectedTowerVM): void {
+    if (this.sellGuard.tap(sel.towerId, sel.sellValue, this.scene.time.now)) {
+      this.sellFor = null;
+      this.port.sell(sel.towerId);
+      return;
+    }
+    this.sellFor = sel.towerId;
+    this.midForce = true;
+  }
+
+  /** Start the round, or cycle the speed (and remember the choice for the next rounds). */
+  private pressStart(vm: Readonly<UiViewModel>): void {
+    if (vm.phase === 'round') {
+      this.speedMem.set(nextSpeed(vm.speed as SpeedChoice));
+      this.speedPending = false; // the player chose: no auto-press
+    }
+    this.port.startOrFastForward();
+  }
+
+  private sellLabel(sel: SelectedTowerVM): string {
+    return this.sellGuard.isArmed(sel.towerId, this.scene.time.now)
+      ? `Tap again: sell ${formatCash(sel.sellValue)}`
+      : `Sell ${formatCash(sel.sellValue)}`;
+  }
+
+  /**
+   * P5-53: "Collect all $X" above the abilities bar; only present while something is waiting.
+   * Rebuilt only when the total changes (never every frame).
+   */
+  private renderCollectAll(vm: Readonly<UiViewModel>): void {
+    const total = vm.collectAllTotal ?? 0;
+    this.shownCollectAll = total;
+    const c = this.collectC;
+    c.removeAll(true);
+    this.needsBake = true;
+    if (total <= 0) return;
+    const w = 250;
+    const h = 52;
+    c.add(
+      makeButton(this.scene, {
+        x: ABILITY_BAR.margin,
+        y: GAME_HEIGHT - ABILITY_BAR.margin - ABILITY_BAR.size - 12 - h,
+        w,
+        h,
+        label: `Collect all ${formatCash(total)}${this.opts.touch ? '' : '  [C]'}`,
+        fontSize: FS_BODY,
+        fill: C.yellow,
+        shade: 0xc9a21c,
+        textColor: T.ink,
+        onClick: () => this.port.collectAll(),
+      }),
+    );
+  }
+
+  private useAbility(a: AbilityGroup): void {
+    if (a.needsPoint) this.port.beginAbilityTarget(a.towerId, a.abilityId);
+    else this.port.useAbility(a.towerId, a.abilityId);
+  }
+
   private onKey(ev: KeyboardEvent): void {
     if (this.opts.isBlocked?.()) return;
     const vm = this.port.getViewModel();
@@ -260,10 +420,23 @@ export class Hud {
       if (vm.placing || vm.aiming) this.port.cancelPlacement();
       else if (vm.selected) this.port.selectTower(null);
     } else if (ev.key === ' ') {
-      this.port.startOrFastForward();
+      this.pressStart(vm);
       ev.preventDefault();
     } else {
-      const item = vm.shop.find((s) => s.hotkey === ev.key);
+      if (ev.key === 'c' || ev.key === 'C') {
+        this.port.collectAll();
+        return;
+      }
+      const abilityAt = ABILITY_BAR.hotkeys.indexOf(
+        ev.key.toLowerCase() as (typeof ABILITY_BAR.hotkeys)[number],
+      );
+      const ability = abilityAt >= 0 ? groupAbilities(vm.abilities)[abilityAt] : undefined;
+      if (ability) {
+        this.useAbility(ability);
+        return;
+      }
+      const keys = shopHotkeys(vm.shop);
+      const item = vm.shop.find((s) => keys.get(s.defId) === ev.key);
       if (item) this.port.beginPlacement(item.defId);
     }
   }
@@ -335,7 +508,13 @@ export class Hud {
   // ---------------------------------------------------------------- middle: shop / tower
 
   private renderMid(vm: Readonly<UiViewModel>): void {
+    this.midForce = false;
+    this.needsBake = true;
     this.midC.removeAll(true);
+    if (this.sellFor !== null && vm.selected?.towerId !== this.sellFor) {
+      this.sellGuard.clear();
+      this.sellFor = null;
+    }
     if (vm.selected) this.renderTower(vm.selected);
     else this.renderShop(vm);
   }
@@ -344,17 +523,29 @@ export class Hud {
     const c = this.midC;
     const s = this.scene;
     const order = shopDisplayOrder(vm.shop);
-    const rects = shopCardRects(order, {
-      x: PAD,
-      y: MID_Y,
-      innerW: INNER_W,
-      midBottom: MID_BOTTOM,
-      cardW: CARD_W,
-      cardH: CARD_H,
-      gap: CARD_GAP,
-      heroH: HERO_ROW_H,
-    });
-    order.forEach((item, i) => {
+    // Starting a placement (hotkey) jumps to the page that holds the tower.
+    if (vm.placing !== this.lastPlacing) {
+      this.lastPlacing = vm.placing;
+      if (vm.placing) this.shopPage = shopPageOf(order, vm.placing);
+    }
+    const layout = shopPageLayout(
+      order,
+      {
+        x: PAD,
+        y: MID_Y,
+        innerW: INNER_W,
+        midBottom: MID_BOTTOM,
+        cardW: CARD_W,
+        cardH: CARD_H,
+        gap: CARD_GAP,
+        heroH: HERO_ROW_H,
+      },
+      this.shopPage,
+    );
+    this.shopPage = layout.page;
+    const keys = shopHotkeys(vm.shop);
+    const rects = layout.rects;
+    layout.items.forEach((item, i) => {
       const r = rects[i] as ShopRect;
       const { x, y, w: cw, h: ch } = r;
       const card = s.add.container(x, y);
@@ -375,27 +566,28 @@ export class Hud {
         g.strokeRoundedRect(1.5, 1.5, cw - 3, ch - 3, 13);
       }
       const wide = hero && cw > CARD_WIDE_MIN;
-      const icon = makeIcon(s, item.iconKey, hero ? 60 : 52, item.locked || !item.affordable);
-      icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : hero ? 58 : 46);
+      const m = shopCardMetrics(ch, hero); // G5 F6: content scales with the card height
+      const icon = makeIcon(s, item.iconKey, m.iconSize, item.locked || !item.affordable);
+      icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : m.iconY);
       card.add(icon);
       // Hero: full-width row, icon left, name (wrapped, never clipped) and cost on the right.
       if (hero) card.add(this.heroTag(wide ? 50 : cw / 2, 4));
       const nameX = wide ? 100 + (cw - 100) / 2 : cw / 2;
       const nameW = wide ? cw - 100 - 8 : cw - 6;
       const name = s.add
-        .text(nameX, wide ? 6 : hero ? 90 : 78, item.name, {
-          ...textStyle(FS_BODY, T.white),
+        .text(nameX, wide ? 6 : m.nameY, item.name, {
+          ...textStyle(wide ? FS_BODY : m.nameFont, T.white),
           align: 'center',
           wordWrap: { width: nameW },
         })
         .setOrigin(0.5, 0)
-        .setMaxLines(2);
+        .setMaxLines(wide ? 2 : m.nameLines);
       card.add(name);
       if (item.locked) {
         card.add(this.padlock(cw - 20, 20));
         card.add(
           s.add
-            .text(nameX, ch - 18, item.lockLabel ?? 'Locked', textStyle(FS_BODY, T.orange))
+            .text(nameX, m.costY, item.lockLabel ?? 'Locked', textStyle(m.costFont, T.orange))
             .setOrigin(0.5),
         );
       } else {
@@ -403,14 +595,15 @@ export class Hud {
           s.add
             .text(
               nameX,
-              ch - 18,
+              m.costY,
               formatCash(item.cost),
-              textStyle(FS_BODY, item.affordable ? T.yellow : T.red),
+              textStyle(m.costFont, item.affordable ? T.yellow : T.red),
             )
             .setOrigin(0.5),
         );
-        if (!this.opts.touch && item.hotkey && !hero) {
-          card.add(s.add.text(8, 4, item.hotkey, textStyle(FS_BODY, T.grey)));
+        const hk = keys.get(item.defId);
+        if (!this.opts.touch && hk && !hero) {
+          card.add(s.add.text(8, 4, hk, textStyle(FS_BODY, T.grey)));
         }
       }
       if (item.locked || !item.affordable) card.setAlpha(0.6);
@@ -422,13 +615,44 @@ export class Hud {
       card.add(hit);
       c.add(card);
     });
-    if (vm.placing) {
-      const hint = this.opts.touch ? 'Tap map, then ✓' : 'Click map to build';
+    const pager = layout.pager;
+    if (pager) {
+      const go = (d: number): void => {
+        this.shopPage = (layout.page + d + layout.pages) % layout.pages;
+        this.midForce = true;
+      };
+      for (const [r, label, d] of [
+        [pager.prev, '◀', -1],
+        [pager.next, '▶', 1],
+      ] as const) {
+        c.add(
+          makeButton(s, {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+            label,
+            fill: C.cyan,
+            shade: C.cyanDark,
+            onClick: () => go(d),
+          }),
+        );
+      }
       c.add(
         s.add
-          .text(PANEL.w / 2, MID_BOTTOM - 4, hint, textStyle(FS_BODY, T.orange))
-          .setOrigin(0.5, 1),
+          .text(
+            pager.label.x,
+            pager.label.y,
+            `${layout.page + 1}/${layout.pages}`,
+            textStyle(FS_BODY, T.white),
+          )
+          .setOrigin(0.5),
       );
+    }
+    if (vm.placing) {
+      const hint = this.opts.touch ? 'Tap map, then ✓' : 'Click map to build';
+      const hintY = pager ? pager.prev.y - 2 : MID_BOTTOM - 4;
+      c.add(s.add.text(PANEL.w / 2, hintY, hint, textStyle(FS_BODY, T.orange)).setOrigin(0.5, 1));
     }
   }
 
@@ -542,13 +766,15 @@ export class Hud {
         .setOrigin(1, 0.5),
     );
 
-    let uy = ry + 40;
-    if (sel.hasTargeting && sel.targetingModes.length > 0) {
+    // G5 F1: row positions come from the shared pure layout (the tutorial rings use it too)
+    const L = towerPanelRects(towerPanelFlags(sel), PANEL_GEO);
+    this.renderTowerXp(sel, ry + 40); // P5-56
+    if (L.target && sel.hasTargeting && sel.targetingModes.length > 0) {
       const next = nextTargetingMode(sel.targetingModes, sel.targeting);
       c.add(
         makeButton(s, {
           x: PAD,
-          y: uy,
+          y: L.target.y,
           w: INNER_W,
           h: 48,
           label: `Target: ${TARGET_LABEL[sel.targeting]}  ▸`,
@@ -557,34 +783,41 @@ export class Hud {
           onClick: () => this.port.setTargeting(sel.towerId, next),
         }),
       );
-      uy += 56;
     }
     // P2-02 (G1 F6): economy towers with pickups or a vault
-    if (sel.canCollect) {
+    if (sel.canCollect && L.collectY !== null) {
       c.add(
         makeButton(s, {
           x: PAD,
-          y: uy - 4,
-          w: INNER_W,
+          y: L.collectY,
           h: 48,
+          w: Math.floor((INNER_W - 8) / 2),
           label: `Collect ${formatCash(sel.collectable)}`,
+          fontSize: FS_BODY - 2,
           fill: C.cyan,
           shade: C.cyanDark,
           onClick: () => this.port.collect(sel.towerId),
         }),
       );
-      uy += 52;
+      c.add(
+        makeButton(s, {
+          x: PAD + Math.ceil((INNER_W + 8) / 2),
+          y: L.collectY,
+          h: 48,
+          w: Math.floor((INNER_W - 8) / 2),
+          label: 'Collect all',
+          fontSize: FS_BODY - 2,
+          fill: C.yellow,
+          shade: 0xc9a21c,
+          textColor: T.ink,
+          onClick: () => this.port.collectAll(),
+        }),
+      );
     }
 
-    // The two next-upgrade cards are stacked, each full width (readable at 22 px).
-    const sellY = MID_BOTTOM - 48;
-    const top = uy;
-    const bottom = sellY - 6;
-    const cardH = Math.floor((bottom - top - CARD_GAP) / 2);
-    for (const slot of sel.paths) {
-      const y = top + slot.path * (cardH + CARD_GAP);
-      this.renderPath(c, sel, slot, PAD, y, INNER_W, cardH);
-    }
+    // The next-upgrade cards are stacked, each full width (readable at 22 px).
+    const sellY = L.sellY;
+    this.renderUpgradePanel(c, sel, L.cardsTop, L.cardsBottom);
 
     c.add(
       makeButton(s, {
@@ -592,12 +825,72 @@ export class Hud {
         y: sellY,
         w: INNER_W,
         h: 48,
-        label: `Sell ${formatCash(sel.sellValue)}`,
-        fill: C.red,
-        shade: 0xa83a3a,
-        onClick: () => this.port.sell(sel.towerId),
+        label: this.sellLabel(sel),
+        fill: this.sellGuard.isArmed(sel.towerId, this.scene.time.now) ? C.orange : C.red,
+        shade: this.sellGuard.isArmed(sel.towerId, this.scene.time.now) ? C.orangeDark : 0xa83a3a,
+        fontSize: this.sellGuard.isArmed(sel.towerId, this.scene.time.now)
+          ? FS_BODY - 2
+          : undefined,
+        onClick: () => this.sell(sel),
       }),
     );
+  }
+
+  // P5-56 ---------------------------------------------------------- live tower XP widget
+  /**
+   * "Next unlock: <name>" over a thin XP bar ("140 / 300 XP") for the selected tower's type.
+   * Nothing when the VM has no `xpBar` (heroes, Unlock all). Returns the next free y.
+   */
+  private renderTowerXp(sel: SelectedTowerVM, y: number): number {
+    const xp = sel.xpBar;
+    if (!xp) return y;
+    const c = this.midC;
+    const s = this.scene;
+    const text = towerXpText(xp);
+    c.add(
+      s.add
+        .text(PAD + 2, y - 4, text.label, {
+          ...textStyle(FS_BODY - 2, xp.nextGate === null ? T.yellow : T.white, false),
+          wordWrap: { width: INNER_W - 4 },
+        })
+        .setMaxLines(1),
+    );
+    const by = y + 22;
+    const bh = 26;
+    const bar = s.add.graphics();
+    roundedBox(bar, PAD, by, INNER_W, bh, C.panelDeep, 8);
+    const frac = Math.min(1, Math.max(0, xp.progress));
+    if (frac > 0) {
+      bar.fillStyle(C.yellow, 1);
+      bar.fillRoundedRect(PAD + 3, by + 3, Math.max(10, (INNER_W - 6) * frac), bh - 6, 6);
+    }
+    c.add(bar);
+    c.add(
+      s.add
+        .text(PAD + INNER_W / 2, by + bh / 2, text.bar, textStyle(FS_BODY - 4, T.white))
+        .setOrigin(0.5),
+    );
+    return by + bh + 8;
+  }
+  // end P5-56
+  /**
+   * P5-53: the upgrade panel between `top` and `bottom` (panel-local y). It is the one swap point
+   * for the upgrade UI (P6-00: 2 or 3 stacked cards via upgradePanel3.ts); it keeps `renderPath`'s
+   * contract (one card per `sel.paths` slot; buying goes through `buyUpgrade` / `startHold`).
+   */
+  private renderUpgradePanel(
+    c: Container,
+    sel: SelectedTowerVM,
+    top: number,
+    bottom: number,
+  ): void {
+    // P6-00 begin: 2 or 3 stacked path cards (upgradePanel3.ts); 3 paths = compact cards
+    const rects = pathCardRects(sel.paths.length, PAD, top, bottom, INNER_W, CARD_GAP);
+    for (const slot of sel.paths) {
+      const r = rects[slot.path];
+      if (r) this.renderPath(c, sel, slot, r.x, r.y, r.w, r.h, r.compact);
+    }
+    // P6-00 end
   }
 
   // ---------------------------------------------------------------- hero panel (P3-33)
@@ -788,10 +1081,13 @@ export class Hud {
           y: sellY,
           w: INNER_W,
           h: 48,
-          label: `Sell ${formatCash(sel.sellValue)}`,
-          fill: C.red,
-          shade: 0xa83a3a,
-          onClick: () => this.port.sell(sel.towerId),
+          label: this.sellLabel(sel),
+          fill: this.sellGuard.isArmed(sel.towerId, this.scene.time.now) ? C.orange : C.red,
+          shade: this.sellGuard.isArmed(sel.towerId, this.scene.time.now) ? C.orangeDark : 0xa83a3a,
+          fontSize: this.sellGuard.isArmed(sel.towerId, this.scene.time.now)
+            ? FS_BODY - 2
+            : undefined,
+          onClick: () => this.sell(sel),
         }),
       );
     }
@@ -809,21 +1105,25 @@ export class Hud {
     y: number,
     w: number,
     h: number,
+    compact = false, // P6-00
   ): void {
     const s = this.scene;
-    const accent = slot.path === 0 ? C.cyan : C.orange;
+    // P6-00 begin: per-path accent, 4 or 5 pips
+    const accent = PATH_ACCENTS[slot.path] ?? C.cyan;
     const g = s.add.graphics();
     roundedBox(g, x, y, w, h, C.panelFill, 12, C.ink);
     g.lineStyle(2, accent, 1);
     g.strokeRoundedRect(x + 3, y + 3, w - 6, h - 6, 10);
-    const topH = 44;
-    pipStates(slot.owned).forEach((on, i) => {
-      const px = x + 20 + i * 27;
+    const topH = CARD_TOP_H;
+    const pips = pipLayout(slotPipCount(slot), w, 156);
+    pipStates(slot.owned, slotPipCount(slot)).forEach((on, i) => {
+      const px = x + (pips.xs[i] ?? 20);
       g.fillStyle(on ? accent : C.panelDeep, 1);
-      g.fillCircle(px, y + 8 + topH / 2, 9);
+      g.fillCircle(px, y + 8 + topH / 2, pips.radius);
       g.lineStyle(OUTLINE_W, C.ink, 1);
-      g.strokeCircle(px, y + 8 + topH / 2, 9);
+      g.strokeCircle(px, y + 8 + topH / 2, pips.radius);
     });
+    // P6-00 end
     c.add(g);
 
     const next = slot.next;
@@ -836,7 +1136,7 @@ export class Hud {
       return;
     }
     const inner = w - 20;
-    const reason = lockReasonText(next);
+    const reason = pathLockText(slot); // P6-00: closed vs capped
     const btnW = 156;
     const btnX = x + w - btnW - 8;
     const btnY = y + 8;
@@ -872,27 +1172,30 @@ export class Hud {
           shade: C.greenDark,
           textColor: next.affordable ? T.white : T.grey,
           dim: !next.affordable,
-          onClick: () => this.port.upgrade(sel.towerId, slot.path),
+          onPress: () => this.startHold(sel, slot.path),
+          onClick: () => this.buyUpgrade(sel, slot.path),
         }),
       );
     }
 
     let cy = y + 8 + topH + 4;
-    const name = s.add.text(x + 10, cy, next.name, {
+    const name = s.add.text(x + 10, cy, `T${slot.owned + 1} ${next.name}`, {
       ...textStyle(FS_BODY, T.white),
       wordWrap: { width: inner },
     });
-    name.setMaxLines(2);
+    name.setMaxLines(pathNameLines(h, compact)); // P6-00 / G5 F6
     c.add(name);
     cy += name.height + 2;
 
     // Delta rows (label left, "from → to" right) are laid out from the bottom; the description
     // flexes into the space between.
     const rowH = FS_BODY + 4;
-    const deltaH = next.deltas.length * rowH;
+    const fit = pathCardContent(slot, { h, compact }, rowH); // P6-00
+    const shown = next.deltas.slice(0, fit.maxDeltas);
+    const deltaH = shown.length * rowH;
     const bottomY = y + h - 8;
     let dy = bottomY - deltaH;
-    for (const d of next.deltas) {
+    for (const d of shown) {
       const val = s.add
         .text(x + w - 10, dy, formatDelta(d), textStyle(FS_BODY, TONE_COLORS[deltaTone(d)]))
         .setOrigin(1, 0);
@@ -904,6 +1207,7 @@ export class Hud {
       c.add([label, val]);
       dy += rowH;
     }
+    if (!fit.showDescription) return; // P6-00: compact 3-path cards
     const descRoom = bottomY - deltaH - 4 - cy;
     const lineH = FS_BODY - 2;
     const desc = s.add.text(x + 10, cy, next.description, {
@@ -934,7 +1238,7 @@ export class Hud {
         fill: build ? C.green : C.orange,
         shade: build ? C.greenDark : C.orangeDark,
         dim: over,
-        onClick: () => this.port.startOrFastForward(),
+        onClick: () => this.pressStart(vm),
       }),
     );
     // auto-start toggle row
@@ -958,20 +1262,25 @@ export class Hud {
 
   // ---------------------------------------------------------------- play-area overlays
 
+  /**
+   * P5-53 abilities bar: one button per ability type (several towers with the same ability share
+   * a button with a ready-count badge; a tap uses the first ready one). Bottom-left, outside the
+   * play area's centre; hidden when there are no abilities. Point abilities enter aim mode.
+   */
   private renderAbilities(vm: Readonly<UiViewModel>): void {
     const c = this.abilitiesC;
     c.removeAll(true);
     const s = this.scene;
-    const size = 76;
-    vm.abilities.forEach((a, i) => {
-      const cx = 24 + size / 2 + i * (size + 14);
-      const cy = GAME_HEIGHT - 24 - size / 2;
+    const size = ABILITY_BAR.size;
+    groupAbilities(vm.abilities).forEach((a, i) => {
+      const cx = abilityButtonX(i);
+      const cy = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
       const g = s.add.graphics();
       g.fillStyle(C.panelFill, 1);
       g.fillCircle(cx, cy, size / 2);
       g.lineStyle(OUTLINE_W, C.ink, 1);
       g.strokeCircle(cx, cy, size / 2);
-      // cooldown ring (clockwise from 12 o'clock)
+      // cooldown sweep ring (clockwise from 12 o'clock)
       const r = size / 2 - 5;
       g.lineStyle(6, C.panelDeep, 1);
       g.strokeCircle(cx, cy, r);
@@ -991,6 +1300,33 @@ export class Hud {
             .setOrigin(0.5),
         );
       }
+      if (a.total > 1) {
+        // count badge: ready towers (grey when none are ready)
+        const bx = cx + size / 2 - 8;
+        const by = cy + size / 2 - 8;
+        const bg = s.add.graphics();
+        bg.fillStyle(a.readyCount > 0 ? C.green : C.panelDeep, 1);
+        bg.fillCircle(bx, by, 14);
+        bg.lineStyle(OUTLINE_W - 1, C.ink, 1);
+        bg.strokeCircle(bx, by, 14);
+        c.add(bg);
+        c.add(
+          s.add.text(bx, by, String(a.readyCount), textStyle(FS_BODY - 4, T.white)).setOrigin(0.5),
+        );
+      }
+      const hk = abilityHotkey(i);
+      if (!this.opts.touch && hk) {
+        c.add(
+          s.add
+            .text(
+              cx - size / 2 + 6,
+              cy - size / 2 + 2,
+              hk.toUpperCase(),
+              textStyle(FS_BODY - 4, T.grey),
+            )
+            .setOrigin(0.5, 0),
+        );
+      }
       // P4-02: a Zone never renders (an alpha-0.001 shape still costs a draw every frame).
       const hit = s.add.zone(cx, cy, size, size);
       hit.setInteractive({
@@ -998,11 +1334,7 @@ export class Hud {
         hitAreaCallback: Phaser.Geom.Circle.Contains,
         useHandCursor: true,
       });
-      hit.on('pointerup', () =>
-        a.needsPoint // P2-01: pick-a-point mode
-          ? this.port.beginAbilityTarget(a.towerId, a.abilityId)
-          : this.port.useAbility(a.towerId, a.abilityId),
-      );
+      hit.on('pointerup', () => this.useAbility(a));
       c.add(hit);
     });
   }

@@ -254,17 +254,23 @@ export type BuffInput = z.input<typeof BuffSchema>;
  *           range upgrades needs no second patch)
  *   radius  towers within `radius` px (required), measured center to center
  *   global  every tower (research nodes must use this)
+ *   point   P5-58: ONE tower, the one nearest the player-chosen point among those within
+ *           `radius` px (required) of it that pass the filters (ties: earliest placed). Only in
+ *           `buffTowers` effects of abilities / Support Drops with `targeting: 'point'`; never in
+ *           auras or research. The source tower is skipped unless `includeSelf`. `useAbility` /
+ *           `useSupportDrop` is rejected `targetRequired` when no tower qualifies (nothing is
+ *           spent). Juno's Overclock.
  */
 export const TowerSelectorSchema = z
   .object({
-    scope: z.enum(['self', 'range', 'radius', 'global']),
+    scope: z.enum(['self', 'range', 'radius', 'global', 'point']), // P5-58: + point
     radius: Px.optional(),
     towerIds: z.array(IdSchema).optional(),
     categories: z.array(TowerCategorySchema).optional(),
     includeSelf: z.boolean().default(false),
   })
-  .refine((s) => (s.scope === 'radius') === (s.radius !== undefined), {
-    message: '`radius` is required for scope "radius" and only allowed there',
+  .refine((s) => (s.scope === 'radius' || s.scope === 'point') === (s.radius !== undefined), {
+    message: '`radius` is required for scopes "radius" and "point" and only allowed there',
     path: ['radius'],
   });
 export type TowerSelector = z.infer<typeof TowerSelectorSchema>;
@@ -287,6 +293,17 @@ export const AreaSelectorSchema = z.discriminatedUnion('area', [
   z.object({
     area: z.literal('line'),
     width: z.number().positive(),
+    length: z.number().positive(),
+  }),
+  /**
+   * P5-00: an arc from the source tower, `angle` degrees wide (centred on the aim) and `length`
+   * px long (Inferno-style ability). Aimed like `line`: at the chosen point with `targeting:
+   * 'point'`, else along the tower's current aim. Same hitbox rule as the `cone` behavior.
+   * Tower/hero abilities only.
+   */
+  z.object({
+    area: z.literal('cone'),
+    angle: z.number().positive().max(360),
     length: z.number().positive(),
   }),
 ]);
@@ -647,13 +664,90 @@ export const EconomyBehaviorSchema = z.object({
 });
 // ── end P2-02 ───────────────────────────────────────────────────────────────────────────────
 
+// ── P5-00: pull, cone, reveal ───────────────────────────────────────────────────────────────
+
+/**
+ * `pull` (Gravity Well): every `interval` seconds, while at least one targetable unit is within
+ * `range` (behavior override, else the tower's, after range buffs) of the tower, one pulse grabs
+ * every such unit in STORE ORDER, at most `pierce` of them (omit = all; pierce buffs apply), and
+ * moves it BACK along its lane by `distance` px (× `bossMul` on a boss layer), clamped at the lane
+ * start. A grabbed unit is then immune to EVERY pull (any tower) for `regrabCooldown` seconds of
+ * round time, so it can't be held forever; a unit still immune is skipped (not damaged, not
+ * statused). Each grabbed unit then takes `damage` (optional crush) and the statuses (`status`,
+ * then `statuses`), like `burst`. Domain: the tower's `targets` (a ground-only well never pulls
+ * flyers). Phased units are never grabbed. Runtime: src/sim/behaviors/pull.ts; reference content:
+ * src/data/examples/gravity-well.ts. Emits `towerFx` 'pull' (x0, y0 = tower, value = radius).
+ */
+export const PullBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('pull'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  /** Px moved back along the lane per grab. */
+  distance: z.number().positive(),
+  /** Multiplier on `distance` for boss layers (0 = bosses are never moved, but still crushed). */
+  bossMul: Multiplier.default(0.25),
+  /** Seconds (round time) a grabbed unit is immune to every pull. */
+  regrabCooldown: Seconds,
+  pierce: Int.min(1).optional(),
+  damage: DamageSpecSchema.optional(),
+  status: StatusApplicationSchema.optional(),
+  statuses: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `cone` (Inferno Projector): every `interval` seconds aim at the tower's target (targeting
+ * mode, within `range`) and hit every targetable unit inside the arc of `angle` degrees (total
+ * width, centred on the aim) and `length` px from the tower, NEAREST FIRST (ties: store order),
+ * at most `pierce` units (omit = all; pierce buffs apply): `damage` (optional), then `status`,
+ * then each of `statuses` (e.g. a burn), statuses also reaching the children the hit spawned.
+ * A unit is inside when its hitbox touches the arc (centre inside the wedge, or within its size of
+ * either edge). `length` is the flame's reach; keep `range` <= `length` so the target is always
+ * inside. Runtime: src/sim/behaviors/cone.ts; reference: src/data/examples/inferno-cone.ts. Emits
+ * `towerFx` 'cone' (x0, y0 = tower, x1, y1 = unit aim vector × length, value = angle).
+ */
+export const ConeBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('cone'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  /** Full arc width in degrees (0, 360]. */
+  angle: z.number().positive().max(360),
+  length: z.number().positive(),
+  pierce: Int.min(1).optional(),
+  damage: DamageSpecSchema.optional(),
+  status: StatusApplicationSchema.optional(),
+  statuses: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `reveal` (Radar Array): a PURE DATA behavior run by the world (tick step 4, after the buffs,
+ * before every tower's `update`). Each tick every live unit within `radius` (default: the tower's
+ * range after range buffs) of the tower, centre to unit edge, is REVEALED for that tick: camo no
+ * longer hides it from ANY tower or ability (it is targetable as if not camo). Leaving the radius
+ * hides it again next tick. Domain-free (it reveals ground and air). With `strip: true` (Deep
+ * Scan) a revealed unit LOSES the camo modifier for good; its children are then not camo either
+ * (they inherit the stripped modifiers). Phased units are revealed too but stay untargetable.
+ * Runtime: src/sim/world.ts `stepReveal`; reference: src/data/examples/radar-array.ts.
+ */
+export const RevealBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('reveal'),
+  radius: Px.optional(),
+  strip: z.boolean().default(false),
+});
+// ── end P5-00 ───────────────────────────────────────────────────────────────────────────────
+
 /**
  * All behavior kinds. To add a kind (Wave 2.0):
  *  1. add `XxxBehaviorSchema` with `kind: z.literal('xxx')` and append it below;
  *  2. implement `BehaviorModule<'xxx'>` in `src/sim/behaviors/xxx.ts`, register it in
  *     `src/sim/behaviors/index.ts`;
  *  3. add a reference example in `src/data/examples/` and tests in `tests/sim/`.
- * Kinds: projectile; P2-01: burst, chain, beam, rampBeam, aura; P2-02: drone, economy.
+ * Kinds: projectile; P2-01: burst, chain, beam, rampBeam, aura; P2-02: drone, economy;
+ * P5-00: pull, cone, reveal.
  */
 export const BehaviorDefSchema = z.discriminatedUnion('kind', [
   ProjectileBehaviorSchema,
@@ -664,6 +758,9 @@ export const BehaviorDefSchema = z.discriminatedUnion('kind', [
   AuraBehaviorSchema, // P2-01
   DroneBehaviorSchema, // P2-02
   EconomyBehaviorSchema, // P2-02
+  PullBehaviorSchema, // P5-00
+  ConeBehaviorSchema, // P5-00
+  RevealBehaviorSchema, // P5-00
 ]);
 export type BehaviorDef = z.infer<typeof BehaviorDefSchema>;
 export type BehaviorDefInput = z.input<typeof BehaviorDefSchema>;
@@ -777,8 +874,9 @@ export type AbilityDefInput = z.input<typeof AbilityDefSchema>;
  * An upgrade is a data patch applied to a tower's LOADOUT.
  *
  * Resolution (frozen, see `src/data/patch.ts`): the effective loadout is a pure function of
- * (TowerDef, tierA, tierB), NOT of purchase order, so UI previews, saves and replays agree.
- * Patches are taken in canonical order A1..A4 then B1..B4.
+ * (TowerDef, tierA, tierB[, tierC]), NOT of purchase order, so UI previews, saves and replays
+ * agree. Patches are taken in canonical order A1..A4 then B1..B4 (P6-00: A1..A5, B1..B5, C1..C5;
+ * "both upgrade paths" below means "two different upgrade paths").
  *  1. Structural ops: removeBehavior → addBehavior → removeAbility → addAbility.
  *     Both upgrade paths touching (removing or adding) the same behavior/ability id is an error.
  *  2. Per stat path, within ONE upgrade path: tiers are bought in order, so a `set` of path K at
@@ -838,24 +936,61 @@ export const UpgradeDefSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
   cost: NonNegInt,
-  /** Tower XP needed before this tier can be bought (T3/T4 gating). 0 = always available. */
+  /** Tower XP needed before this tier can be bought (T3/T4/T5 gating). 0 = always available. */
   xpRequired: NonNegInt.default(0),
   patch: UpgradePatchSchema,
-  /** Tower art swaps at T3/T4. */
+  /**
+   * Tower art swaps (turret head) at T3+: `<tower visualKey>-<a|b|c><tier>`, e.g. `tower-laser-a3`,
+   * `tower-laser-a5`, `tower-laser-c4` (P6-00 convention; src/game/input/placement.ts).
+   */
   visualKey: z.string().min(1).optional(),
 });
 export type UpgradeDef = z.infer<typeof UpgradeDefSchema>;
 
-/** Structural rule constants (not balance): 2 paths × 4 tiers, the non-main path caps at 2. */
-export const PATH_COUNT = 2;
-export const MAX_TIER = 4;
+// P6-00 begin: upgrade paths v2 (N paths × M tiers, crosspath rule; Colin 2026-11-29).
+/**
+ * Structural rule constants (not balance). A tower has 2 or 3 upgrade paths of 4 or 5 tiers
+ * each (`src/data/patch.ts` `isLegalTiers`, `src/sim/upgrades.ts` `canUpgrade`):
+ *  - every path's tier ≤ that path's tier count;
+ *  - at most `MAX_OPEN_PATHS` (2) paths are above 0, so with 3 paths one always stays at 0;
+ *  - at most ONE path is above `SECONDARY_PATH_CAP` (2): the main path goes to its top tier,
+ *    the second open path stops at T2 (5-2-0, 2-0-5, 0-2-4; never 3-3-0 or 1-1-1).
+ * For the original 2 paths × 4 tiers this is exactly the old 2×4 rule (4/2, 2/4, 3/2; not 3/3).
+ */
+export const MIN_PATHS = 2;
+export const MAX_PATHS = 3;
+/** Fewest tiers a path may have (the original content). */
+export const MIN_PATH_TIERS = 4;
+/** Most tiers a path may have (T5 "ultimates"). */
+export const MAX_TIER = 5;
+/** Tier count of the original 2×4 content; the default shape of `isLegalTiers`/`canUpgrade`. */
+export const LEGACY_PATH_TIERS = 4;
 export const SECONDARY_PATH_CAP = 2;
+/** At most this many paths may be above tier 0 at once. */
+export const MAX_OPEN_PATHS = 2;
+/** @deprecated P6-00: towers have 2 or 3 paths (`def.paths.length`); kept for old imports. */
+export const PATH_COUNT = 2;
 
+/**
+ * One upgrade path: 4 tiers (original content) or 5 (T5 ultimates, Wave 6). A tuple with a rest
+ * element (not a union of tuples) so zod reports a wrong tier count at `paths.N.tiers`.
+ */
 export const UpgradePathSchema = z.object({
   name: z.string().min(1),
-  tiers: z.tuple([UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema]),
+  tiers: z
+    .tuple(
+      [UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema, UpgradeDefSchema],
+      UpgradeDefSchema,
+    )
+    .refine((t) => t.length <= MAX_TIER, { message: `at most ${MAX_TIER} tiers per path` }),
 });
 export type UpgradePath = z.infer<typeof UpgradePathSchema>;
+/** 2 paths (A, B) or 3 (A, B, C). Path ids are their index; upgrade "ids" are (path, tier). */
+export const UpgradePathsSchema = z
+  .tuple([UpgradePathSchema, UpgradePathSchema], UpgradePathSchema)
+  .refine((p) => p.length <= MAX_PATHS, { message: `at most ${MAX_PATHS} upgrade paths` });
+export type UpgradePaths = z.infer<typeof UpgradePathsSchema>;
+// P6-00 end
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Towers
@@ -890,7 +1025,7 @@ export const TowerDefSchema = z.object({
   targetingModes: z.array(TargetingModeSchema).default([...TARGETING_MODES]),
   defaultTargeting: TargetingModeSchema.default('first'),
   base: TowerLoadoutSchema,
-  paths: z.tuple([UpgradePathSchema, UpgradePathSchema]),
+  paths: UpgradePathsSchema, // P6-00: 2 or 3 paths
   visualKey: z.string().min(1),
 });
 export type TowerDef = z.infer<typeof TowerDefSchema>;
@@ -922,6 +1057,70 @@ export const UnitDefSchema = z.object({
   /** Hitbox radius in px. */
   size: z.number().positive(),
   visualKey: z.string().min(1),
+  // ── P5-00 (all optional, no defaults: absent = the feature is off) ──
+  /**
+   * Energy shield (Aegis): a separate HP pool in front of the layer. Every hit's damage (after
+   * the immunity check and the vsBoss/vsFlying/fortified multipliers, vulnerable bonus included)
+   * goes into the shield first; only the overflow reaches the layer, and a hit that breaks the
+   * shield carries on into the layer and its children as usual. Any damage (burn ticks too)
+   * restarts the `rechargeDelay` s countdown; after it the shield refills at `rechargeRate` HP/s
+   * (round time only). The shield belongs to the LAYER: a new layer (pop, regen growth, heal)
+   * starts with its own type's full shield (none if its def has none). Its HP scales like layer
+   * HP (rules `unitHpMul`, freeplay). Freeze/stun/slow work normally on a shielded unit.
+   * RBE: the shield counts as round(hp × 0.5) layers (src/data/rbe.ts). Emits `unitShieldBreak`.
+   */
+  shield: z
+    .object({
+      hp: Int.min(1),
+      rechargeDelay: Seconds,
+      rechargeRate: z.number().nonnegative(),
+    })
+    .optional(),
+  /**
+   * Phasing (Phantom, Burrower): while PHASED a unit still moves but is untargetable and can't be
+   * damaged, statused, pulled or hit by AoE, splash, projectiles (they pass through), abilities
+   * or track hazards. `timed`: a cycle of `off` s solid then `on` s phased, from the layer's spawn
+   * (round time only), so a fresh unit is solid. `segments`: phased while its distance along the
+   * lane, as a fraction of the lane length, lies in any [a, b] range (burrowing). A new layer
+   * restarts the cycle.
+   */
+  phase: z
+    .discriminatedUnion('mode', [
+      z.object({ mode: z.literal('timed'), on: PositiveSeconds, off: PositiveSeconds }),
+      z.object({
+        mode: z.literal('segments'),
+        ranges: z
+          .array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]))
+          .min(1)
+          .refine((rs) => rs.every(([a, b]) => a < b), { message: 'each range needs a < b' }),
+      }),
+    ])
+    .optional(),
+  /**
+   * Healer (Mender): every `interval` s of round time restores up to `layers` layers on every
+   * OTHER live, non-boss unit within `radius` px (centre to edge), in store order. One layer of
+   * healing = refill a damaged multi-HP layer to full, else grow back one layer toward the unit's
+   * regen ceiling (`origin`, the type its round spawned it as), never past it. Grown layers pay no
+   * pop cash (like regen). Emits `unitHeal` per pulse.
+   */
+  healAura: z.object({ radius: Px, interval: PositiveSeconds, layers: Int.min(1) }).optional(),
+  /**
+   * Spawner (Hive Queen): every `interval` s of round time while alive, spawns `count` units of
+   * type `unit` at its current lane position (spread behind it by `rules.childSpread`), unless
+   * `maxAlive` of its trail spawns are already alive. Spawns inherit camo/regen/flying, start on
+   * the spawner's lane, pay NO pop cash and are not part of the spawner's RBE: they cost lives
+   * only if they themselves leak. The trail unit may not itself (or via children) have a
+   * `spawnTrail`. Emits `unitSpawnTrail`.
+   */
+  spawnTrail: z
+    .object({
+      unit: IdSchema,
+      count: Int.min(1),
+      interval: PositiveSeconds,
+      maxAlive: Int.min(1).optional(),
+    })
+    .optional(),
+  // ── end P5-00 ──
 });
 export type UnitDef = z.infer<typeof UnitDefSchema>;
 export type UnitDefInput = z.input<typeof UnitDefSchema>;
@@ -984,7 +1183,7 @@ export const MapDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
   flavor: z.string().min(1),
-  tier: z.enum(['beginner', 'intermediate', 'advanced']),
+  tier: z.enum(['beginner', 'intermediate', 'advanced', 'expert']), // P5-58: + expert (Orbit Nine)
   /** Play-area size in logical px (1280×900 in v1.0). */
   size: z.object({ w: z.number().positive(), h: z.number().positive() }),
   lanes: z.array(LaneDefSchema).min(2),
@@ -1085,6 +1284,43 @@ export const SupportDropDefSchema = z.object({
 export type SupportDropDef = z.infer<typeof SupportDropDefSchema>;
 export type SupportDropDefInput = z.input<typeof SupportDropDefSchema>;
 
+// P5-58: Tower Labs (P5-63)
+/**
+ * P5-63 Tower Labs (src/data/labs.ts; P5-58 moved the schema here). Authoring check: five levels, buffs only on the four stats, ~3% steps (<= 5%) before the perk.
+ */
+export const LabBuffSchema = z
+  .object({
+    add: z
+      .object({ range: z.number(), rate: z.number(), damage: z.number(), pierce: z.number() })
+      .partial()
+      .strict()
+      .optional(),
+    mul: z
+      .object({
+        range: z.number().min(1).max(1.2),
+        rate: z.number().min(1).max(1.2),
+        damage: z.number().min(1).max(1.2),
+        pierce: z.number().min(1).max(1.2),
+      })
+      .partial()
+      .strict()
+      .optional(),
+  })
+  .strict();
+export const LabDefSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  blurb: z.string().min(1),
+  steps: z.array(LabBuffSchema).length(4),
+  perk: z.object({
+    name: z.string().min(1),
+    description: z.string().min(1),
+    buff: LabBuffSchema,
+  }),
+});
+export type LabDef = z.infer<typeof LabDefSchema>;
+// end P5-58
+
 /** Rule modifiers layered over a difficulty (Challenges, Sandbox, Freeplay). All optional. */
 export const RuleModifiersSchema = z.object({
   allowedTowers: z.array(IdSchema).optional(),
@@ -1111,6 +1347,17 @@ export const RuleModifiersSchema = z.object({
   noLifeGain: z.boolean().default(false),
   /** P3-02: no hero this match (`placeHero` is rejected `towerLocked`). */
   heroesDisabled: z.boolean().default(false),
+  /**
+   * P5-58 (Daily "Fast units"): unit speed × this, on top of freeplay / late scaling. Applies to
+   * every unit (bosses included) for the whole match.
+   */
+  unitSpeedMul: z.number().positive().default(1),
+  /**
+   * P5-58 (P5-64 Deflation / Half Cash): pop cash × this (0 = pops pay nothing; fractions pay
+   * through the carry, like freeplay's income drop). Multiplies the round's pop rate after
+   * freeplay / late scaling. Round bonuses are separate (`RoundDef.bonusOverride`).
+   */
+  popCashMul: z.number().min(0).max(1).default(1),
 });
 export type RuleModifiers = z.infer<typeof RuleModifiersSchema>;
 export type RuleModifiersInput = z.input<typeof RuleModifiersSchema>;
@@ -1129,6 +1376,18 @@ export const ChallengeDefSchema = z.object({
   rules: RuleModifiersSchema,
   /** P3-02 (additive): banner / map-select icon. */
   iconKey: z.string().min(1).optional(),
+  /**
+   * P5-58: match-level overrides of the difficulty for this challenge (Boss Rush). Each field
+   * replaces the difficulty's own value; the difficulty still supplies everything else (price
+   * multiplier, lives unless `rules.livesOverride`). With `roundSet`, the map's `roundPressure`
+   * does not apply (it tunes the Standard rounds) and `lateScaling` is dropped when it would
+   * start at or past the challenge's final round. Meta: `shardMultiplier` replaces the
+   * difficulty's in the shard award.
+   */
+  roundSet: IdSchema.optional(),
+  startCash: NonNegInt.optional(),
+  finalRound: Int.min(1).optional(),
+  shardMultiplier: Multiplier.optional(),
 });
 export type ChallengeDef = z.infer<typeof ChallengeDefSchema>;
 export type ChallengeDefInput = z.input<typeof ChallengeDefSchema>;
@@ -1142,6 +1401,13 @@ export type ChallengeDefInput = z.input<typeof ChallengeDefSchema>;
  *   startLives     + lives at match start (P3-02; ignored with `livesOverride` / `noLifeGain`)
  *   livesPerRound  + lives at every round end (Core regen; reason 'research')
  *   roundBonus     + cash on every end-of-round bonus (P3-02)
+ * P5-58 (Command branch). Multipliers of several owned nodes MULTIPLY (two ×0.95 = ×0.9025):
+ *   heroXpMul           × hero XP EARNED (round ends and cash spent; `buyHeroXp` still buys
+ *                       exactly to the next level)
+ *   abilityCooldownMul  × the cooldown an ability goes on after use (towers and heroes; not
+ *                       `initialCooldown`). Below 1 = faster.
+ *   supportDropPowerMul × Support Drop strength: `strike` damage and `trackHazard` pops (rounded
+ *                       half up, at least 1). Cash and lives drops are unchanged (economy).
  */
 export const ResearchEffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('towerBuff'), selector: TowerSelectorSchema, buff: BuffSchema }),
@@ -1149,13 +1415,18 @@ export const ResearchEffectSchema = z.discriminatedUnion('effect', [
   z.object({ effect: z.literal('livesPerRound'), add: NonNegInt }),
   z.object({ effect: z.literal('startLives'), add: NonNegInt }), // P3-02
   z.object({ effect: z.literal('roundBonus'), add: NonNegInt }), // P3-02
+  // P5-58
+  z.object({ effect: z.literal('heroXpMul'), mul: z.number().positive().max(4) }),
+  z.object({ effect: z.literal('abilityCooldownMul'), mul: z.number().positive().max(1) }),
+  z.object({ effect: z.literal('supportDropPowerMul'), mul: z.number().positive().max(4) }),
+  // end P5-58
 ]);
 export type ResearchEffect = z.infer<typeof ResearchEffectSchema>;
 export const ResearchNodeDefSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
   description: z.string().min(1),
-  branch: z.enum(['kinetic', 'ordnance', 'tech', 'logistics']),
+  branch: z.enum(['kinetic', 'ordnance', 'tech', 'logistics', 'command']), // P5-58: + command
   cost: Int.min(1).default(1),
   requires: z.array(IdSchema).default([]),
   effects: z.array(ResearchEffectSchema).min(1),
@@ -1173,6 +1444,12 @@ export const DifficultyDefSchema = z
     finalRound: Int.min(1),
     shardMultiplier: Multiplier,
     roundSet: IdSchema,
+    /**
+     * P5-58 (P5-64 Breach): rule modifiers every match on this difficulty plays with (e.g.
+     * `noLifeGain`). Layering: difficulty rules, then a challenge's `rules` (a challenge's rules
+     * are fully parsed, so they REPLACE these field by field), then `WorldConfig.rules`.
+     */
+    rules: RuleModifiersSchema.partial().optional(),
     /**
      * G4-fix-balance-2. Optional late-round scaling for this difficulty, in every mode: for
      * rounds past `fromRound`, with k = min(round, finalRound) − fromRound,
@@ -1237,6 +1514,14 @@ export const GameRulesSchema = z.object({
    * may go above. Absent = 'none' (pre-P4-03 content).
    */
   livesRegenCap: z.enum(['startLives', 'none']).optional(),
+  /**
+   * G5-D1. Live-unit SOFT cap (performance safety net). While this many units or more are alive,
+   * NEW spawns wait: the round's group schedule is held (`WorldState.spawnHold`) and due trail
+   * spawns wait, both resuming in order below the cap, so nothing is skipped. Pops always yield
+   * their children (RBE and cash stay exact), so the count can pass it by what is already alive.
+   * Normal play peaks at a few hundred. Absent = no cap.
+   */
+  liveUnitSoftCap: Int.min(1).optional(),
   freeplay: z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),
@@ -1291,6 +1576,14 @@ export const GameRulesSchema = z.object({
       regenChance: z.number().min(0).max(1),
       flyingChance: z.number().min(0).max(1),
       fortifiedChance: z.number().min(0).max(1),
+      /**
+       * P5-60 (optional): one extra "special" group per round of a unit picked uniformly from
+       * these ids (the Wave 5 mechanic units, which are too light for the heaviest-fit rule to
+       * ever pick), worth `specialShare` of the budget; the other groups share the rest. Drawn
+       * after the regular groups. Absent = no special group (pre-P5-60 freeplay).
+       */
+      specialUnits: z.array(IdSchema).min(1).optional(),
+      specialShare: z.number().min(0).max(0.5).optional(),
     })
     .refine((g) => g.groupsMin <= g.groupsMax, 'groupsMin must be <= groupsMax')
     .optional(),
@@ -1350,6 +1643,11 @@ export const ProgressionSchema = z
     medals: z.record(z.string(), z.string().min(1)),
     challengeUnlockDifficulty: z.string().min(1),
     supportDropMaxOwned: z.number().int().positive(),
+    /**
+     * P5-62 / P5-58 (folded in): extra research points, `pointsPerMap` for every map won on a
+     * Standard difficulty whose medal kind is `medalKind` (once per map).
+     */
+    researchBonus: z.object({ medalKind: z.string().min(1), pointsPerMap: NonNegInt }),
   })
   .refine((p) => p.levelXp.length === p.maxLevel - 1, 'levelXp needs maxLevel - 1 entries')
   .refine(
@@ -1369,14 +1667,48 @@ const volume = (fallback: number) =>
  * parses to valid settings, each bad field falling back to its default (the defaults ARE this
  * schema: `SettingsSchema.parse({})`). Volumes are clamped to 0..1; unknown keys are dropped.
  */
+/**
+ * G5 F8: format version of a stored settings object. 1.0.x objects have no `settingsVersion`
+ * (= version 1) and stored `graphics: 'high'` as their DEFAULT, so nobody chose it: the step
+ * 1 → 2 (`migrateSettingsRaw`) maps a stored 'high' to 'auto' once and keeps 'low'. From version
+ * 2 on, every stored graphics value is the player's choice and is kept.
+ */
+export const SETTINGS_VERSION = 2;
+
+/**
+ * G5 F8: the one-time settings migration, on the raw object (before validation). Pure; a
+ * non-object becomes {} (all defaults). Runs inside `SettingsSchema`, so every path that parses
+ * settings (the settings store, a stored profile's mirror, an imported save code) gets it.
+ */
+export function migrateSettingsRaw(v: unknown): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    return { settingsVersion: SETTINGS_VERSION };
+  }
+  const o = v as Record<string, unknown>;
+  if (o.settingsVersion !== undefined) return { ...o, settingsVersion: SETTINGS_VERSION };
+  return {
+    ...o,
+    graphics: o.graphics === 'high' ? 'auto' : o.graphics,
+    settingsVersion: SETTINGS_VERSION,
+  };
+}
+
 export const SettingsSchema = z.preprocess(
-  (v) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : {}),
+  migrateSettingsRaw,
   z.object({
     musicVolume: volume(0.5),
     sfxVolume: volume(0.8),
-    graphics: z.enum(['low', 'high']).catch('high'),
+    // P5-30: 'auto' (the default) switches between High and Low from the measured frame time.
+    graphics: z.enum(['auto', 'low', 'high']).catch('auto'),
     autoStart: z.boolean().catch(false),
     unlockAll: z.boolean().catch(false),
+    // P5-58: Reduce motion. null = follow the OS `prefers-reduced-motion` (the default, resolved
+    // by the game layer: `effectiveReduceMotion` in src/meta/settings.ts); true/false = the
+    // player's choice, which wins over the OS.
+    reduceMotion: z.boolean().nullable().catch(null),
+    // G5 F8: written on every save, so a later load knows the graphics value was chosen.
+    // Optional in the type only (hand-built Settings in tests); every parse sets it.
+    settingsVersion: z.literal(SETTINGS_VERSION).optional(),
   }),
 );
 export type SettingsData = z.output<typeof SettingsSchema>;
@@ -1405,6 +1737,16 @@ export const ProfileStatsSchema = z.object({
   bestRound: NonNegInt.default(0),
 });
 export type ProfileStats = z.infer<typeof ProfileStatsSchema>;
+
+/** G5 F5: the daily crate's claim state (`DailyState` in src/meta/extras.ts is the same shape). */
+export const DailyStateSchema = z.object({
+  /** UTC date key of the last claimed crate (`YYYY-MM-DD`), '' = never. */
+  lastClaim: z.string(),
+  /** Consecutive UTC days claimed, ending at `lastClaim`. */
+  streak: NonNegInt,
+  /** Awarded matches left that earn the XP boost. */
+  boostMatches: NonNegInt,
+});
 
 /**
  * The persisted player profile (PLAN §1.7, §2.6). JSON-safe. `level` is stored for display but
@@ -1436,6 +1778,18 @@ export const ProfileSchema = z.object({
    * newest last, capped). Optional: profiles written before G3 have none.
    */
   paidAwards: z.array(z.string()).optional(),
+  // ── G5 F2 / F5: Shard-bearing state that used to live per device. Optional, so 1.0.1 and
+  // early wave-5 profiles still parse (profile version unchanged). Absent = not folded in yet:
+  // `MetaService` folds the old per-device keys in once at load (`foldDeviceState` in
+  // src/meta/profileState.ts) and from then on the profile is the only source. They travel in
+  // save codes and in the mirror like every other profile field. Read them through
+  // `profileLabs` / `profileAchievements` / `profileDaily` (src/meta/profileState.ts).
+  /** Tower Lab level per Lab id (= tower id), 1..max (absent = 0). Bought with Shards (P5-63). */
+  labs: MetaCount.optional(),
+  /** Unlocked achievement id -> UTC day key (`YYYY-MM-DD`). Each paid its Shards once (P5-66). */
+  achievements: z.record(z.string(), z.string()).optional(),
+  /** Daily crate state (P5-65): it pays Shards, so claiming twice must be impossible. */
+  daily: DailyStateSchema.optional(),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
@@ -1465,7 +1819,19 @@ export const MatchSaveSchema = z.object({
   label: z.object({ mapName: z.string(), round: z.number().int().min(0) }),
   inputs: z.object({
     unlocks: z
-      .object({ unlockAll: z.boolean(), playerLevel: z.number().int(), towerXp: SaveCountSchema })
+      .object({
+        unlockAll: z.boolean(),
+        playerLevel: z.number().int(),
+        towerXp: SaveCountSchema,
+        // P5-56: live tower XP rates (`Unlocks.xpRates`); absent in older saves
+        xpRates: z
+          .object({
+            perPop: z.number().nonnegative(),
+            perCash: z.number().nonnegative(),
+            maxPerMatch: z.number().int().positive(),
+          })
+          .optional(),
+      })
       .optional(),
     research: z.array(z.string()).optional(),
     supportDropInventory: SaveCountSchema.optional(),
@@ -1476,6 +1842,8 @@ export const MatchSaveSchema = z.object({
     pops: SaveCountSchema,
     cash: SaveCountSchema,
     dropsConsumed: SaveCountSchema,
+    /** P5-56: tower XP already paid per type this match (Freeplay: the win). Absent = legacy. */
+    xpPaid: SaveCountSchema.optional(),
   }),
   snapshot: z.looseObject({ v: z.number(), seed: z.number(), contentHash: z.string() }),
 });

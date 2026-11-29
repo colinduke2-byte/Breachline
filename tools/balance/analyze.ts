@@ -56,6 +56,12 @@ export interface GroupStats {
   notes: string[];
   /** Most live units at once in any run (and the round). */
   peakUnits: { units: number; round: number };
+  /**
+   * P5-60: median simulated round time in minutes at 1× (MatchResult.simSeconds) of the winning
+   * runs, or of every run when none won; `durationOfWins` says which.
+   */
+  durationMin: number;
+  durationOfWins: boolean;
   ms: number;
   cpuMs: number;
 }
@@ -216,9 +222,20 @@ export function groupStats(runs: MatchResult[]): GroupStats {
       .flatMap((r) => r.rounds.map((s) => ({ units: s.peakUnits, round: s.round })))
       .reduce((a, b) => (b.units > a.units ? b : a), { units: 0, round: 0 }),
     notes: [...new Set(runs.flatMap((r) => r.notes.map((n) => n.replace(/^r\d+: /, ''))))],
+    ...duration(runs),
     ms: runs.reduce((a, r) => a + r.ms, 0),
     cpuMs: runs.reduce((a, r) => a + r.cpuMs, 0),
   };
+}
+
+/** Median round time (minutes at 1×) of the winning runs, else of all runs (P5-60). */
+function duration(runs: MatchResult[]): { durationMin: number; durationOfWins: boolean } {
+  const wins = runs.filter(success);
+  const pool = wins.length > 0 ? wins : runs;
+  const secs = pool.map((r) => r.simSeconds ?? 0).sort((a, b) => a - b);
+  const mid = secs.length >> 1;
+  const med = secs.length % 2 ? secs[mid]! : (secs[mid - 1]! + secs[mid]!) / 2;
+  return { durationMin: Math.round((med / 60) * 10) / 10, durationOfWins: wins.length > 0 };
 }
 
 /** Wall rounds for one map × difficulty × loadout. */

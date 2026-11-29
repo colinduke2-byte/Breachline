@@ -9,13 +9,16 @@ import { RESEARCH_POINTS, RESEARCH_PRESETS } from '../../tools/balance/loadouts'
 const content = loadContent(JSON.parse(JSON.stringify(standardContent)), { partial: true });
 
 describe('balance CLI (P4-01)', () => {
-  it('defaults to everything: 3 maps x 3 difficulties x all bots x 3 seeds, no loadout', () => {
+  it('defaults to everything: every map x 3 difficulties x all bots x 3 seeds, no loadout', () => {
     const o = parseArgs([]);
-    expect(o.maps).toHaveLength(3);
-    expect(o.difficulties).toEqual(['easy', 'medium', 'hard']);
+    const nMaps = standardContent.maps?.length ?? 0; // P5: grows with each new map
+    expect(o.maps).toHaveLength(nMaps);
+    // P5-58: Boss Rush is a challenge override now; P5-64's Breach follows the Standard three
+    expect(o.difficulties.slice(0, 3)).toEqual(['easy', 'medium', 'hard']);
+    expect(o.difficulties).not.toContain('boss-rush');
     expect(o.bots).toHaveLength(BOTS.length);
     const specs = buildSpecs({ ...o, workers: 0 });
-    expect(specs).toHaveLength(3 * 3 * BOTS.length * 3);
+    expect(specs).toHaveLength(nMaps * o.difficulties.length * BOTS.length * 3);
     expect(specs.every((s) => s.hero === null && s.research.length === 0)).toBe(true);
   });
 
@@ -83,6 +86,11 @@ describe('balance CLI (P4-01)', () => {
     expect(() => parseArgs(['--rounds', '9-3'])).toThrow();
     expect(() => parseArgs(['--seeds', '0'])).toThrow();
     expect(() => parseArgs(['--frobnicate'])).toThrow(/unknown option/);
+  });
+
+  it('--merge takes a comma list of earlier result files (P5-60)', () => {
+    expect(parseArgs(['--merge', 'a.json, b.json']).merge).toEqual(['a.json', 'b.json']);
+    expect(parseArgs([]).merge).toBeUndefined();
   });
 
   it('every research preset is a legal build within the point budget', () => {

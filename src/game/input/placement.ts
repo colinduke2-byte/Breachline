@@ -61,18 +61,18 @@ export function confirmAnchor(ghost: Point, finger: Point | null, l: ConfirmLayo
 }
 
 /**
- * Texture key for a tower's turret head: the art of the highest owned tier on either path that
- * declares a `visualKey` (T3/T4 swaps), else `<towerVisualKey>-head`.
+ * Texture key for a tower's turret head: the art of the highest owned tier on any path that
+ * declares a `visualKey` (T3+ swaps), else `<towerVisualKey>-head`. P6-00: 2 or 3 paths.
  */
 export function towerHeadKey(
   towerVisualKey: string,
   paths: readonly { tiers: readonly { visualKey?: string | undefined }[] }[],
-  tiers: readonly [number, number],
+  tiers: readonly number[],
 ): string {
   let best = -1;
   let key = `${towerVisualKey}-head`;
   for (let p = 0; p < paths.length; p++) {
-    const owned = tiers[p as 0 | 1] ?? 0;
+    const owned = tiers[p] ?? 0;
     const path = paths[p];
     if (!path) continue;
     for (let t = owned - 1; t >= 0; t--) {
@@ -87,6 +87,60 @@ export function towerHeadKey(
     }
   }
   return key;
+}
+
+/** P5-54: tier overlay keys are `<visualKey>-mod-<a|b><1|2>`; plated base is `<visualKey>-base-t2`. */
+const PATH_LETTER = ['a', 'b', 'c'] as const;
+
+/** Total tiers at which the plated base replaces the plain one. */
+export const BASE_PLATING_MIN_TOTAL = 4;
+/** Overlays exist for tiers 1..MOD_MAX_TIER of each path; T3+ heads already include them. */
+export const MOD_MAX_TIER = 2;
+
+/**
+ * Mod overlay keys to draw above the head, in draw order (a1, a2, b1, b2): every owned tier <= 2
+ * on a path, skipping that path entirely once it reaches T3 (its T3/T4 head integrates them).
+ */
+export function towerModKeys(towerVisualKey: string, tiers: readonly number[]): string[] {
+  const out: string[] = [];
+  for (let p = 0; p < tiers.length && p < PATH_LETTER.length; p++) {
+    const owned = tiers[p] ?? 0;
+    if (owned > MOD_MAX_TIER) continue;
+    for (let n = 1; n <= owned; n++) out.push(`${towerVisualKey}-mod-${PATH_LETTER[p]}${n}`);
+  }
+  return out;
+}
+
+/** Plated base key when the tower owns >= `BASE_PLATING_MIN_TOTAL` tiers in total. */
+export function towerBaseKey(towerVisualKey: string, tiers: readonly number[]): string {
+  return tiers.reduce((a, b) => a + b, 0) >= BASE_PLATING_MIN_TOTAL
+    ? `${towerVisualKey}-base-t2`
+    : towerVisualKey;
+}
+
+export interface TowerLayers {
+  base: string;
+  head: string;
+  mods: string[];
+}
+
+/**
+ * Every texture key for a tower at the given tiers, falling back safely when art is missing:
+ * a missing plated base falls back to the plain base, a missing head to the next lower head of
+ * the same path (P6-00) and then `<vk>-head`, and missing mod overlays are skipped silently. `exists` is `scene.textures.exists`.
+ */
+export function resolveTowerLayers(
+  towerVisualKey: string,
+  paths: readonly { tiers: readonly { visualKey?: string | undefined }[] }[],
+  tiers: readonly number[],
+  exists: (key: string) => boolean,
+): TowerLayers {
+  const baseWanted = towerBaseKey(towerVisualKey, tiers);
+  const base = exists(baseWanted) ? baseWanted : towerVisualKey;
+  // P6-00: any path count; a missing head falls back down its own path, then to `<vk>-head`
+  const head = towerHeadKeyResolved(towerVisualKey, paths, tiers, exists);
+  const mods = towerModKeys(towerVisualKey, tiers).filter((k) => exists(k));
+  return { base, head, mods };
 }
 
 /** Index of the tower whose footprint (+ slop) contains the point, nearest first; -1 if none. */
@@ -116,3 +170,51 @@ export function pickTower(
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
+
+// P6-00 begin: tier-art key convention for upgrade paths v2 (3 paths × 5 tiers)
+/**
+ * Art keys (P6-00), `<vk>` = the tower's `visualKey`, letter a/b/c = path A/B/C:
+ * - head swaps from T3: `<vk>-<letter><tier>` (`tower-laser-a3`, ..., `tower-laser-a5`,
+ *   `-b5`, `-c3`, `-c4`, `-c5`), declared per tier as `UpgradeDef.visualKey`
+ * - T1/T2 mod overlays: `<vk>-mod-<letter><1|2>` (P5-54's `-mod-a1..b2`, plus `-mod-c1/c2`)
+ * - plain head `<vk>-head`; plated base `<vk>-base-t2` (P5-54)
+ */
+const ART_LETTER = ['a', 'b', 'c'] as const;
+
+/** `<vk>-<a|b|c><tier>`: the conventional head key of a T3+ tier (data names it in `visualKey`). */
+export function tierHeadArtKey(towerVisualKey: string, path: number, tier: number): string {
+  return `${towerVisualKey}-${ART_LETTER[path] ?? 'a'}${tier}`;
+}
+
+/** `<vk>-mod-<a|b|c><n>`: the T1/T2 overlay key of a path. */
+export function tierModArtKey(towerVisualKey: string, path: number, tier: number): string {
+  return `${towerVisualKey}-mod-${ART_LETTER[path] ?? 'a'}${tier}`;
+}
+
+/**
+ * Head key with graceful fallback for missing art (`exists` = `scene.textures.exists`): owned
+ * tiers that declare a `visualKey` are tried from the highest tier down (ties: earlier path), so
+ * a missing T5 head falls back to that path's T4 head, then T3, ...; then `<vk>-head`. When all
+ * art exists this equals `towerHeadKey`.
+ */
+export function towerHeadKeyResolved(
+  towerVisualKey: string,
+  paths: readonly { tiers: readonly { visualKey?: string | undefined }[] }[],
+  tiers: readonly number[],
+  exists: (key: string) => boolean,
+): string {
+  let top = 0;
+  for (let p = 0; p < paths.length; p++) top = Math.max(top, tiers[p] ?? 0);
+  for (let t = top; t >= 1; t--) {
+    for (let p = 0; p < paths.length; p++) {
+      if ((tiers[p] ?? 0) < t) continue;
+      const vk = paths[p]?.tiers[t - 1]?.visualKey;
+      if (vk && exists(vk)) return vk;
+    }
+  }
+  return `${towerVisualKey}-head`;
+}
+
+/** Mod overlay keys for any path count (a1, a2, b1, b2, c1, c2): same as `towerModKeys`. */
+export const towerModKeysN = towerModKeys;
+// P6-00 end

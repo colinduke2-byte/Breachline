@@ -39,6 +39,9 @@ export interface HelpInput {
   guide: ThreatGuide;
   challenges: readonly { name: string; description: string }[];
   regenInterval: number;
+  /** P5-53: display names by id, so the mechanics page can name the matching unit or tower. */
+  unitNames?: Readonly<Record<string, string>>;
+  towerNames?: Readonly<Record<string, string>>;
 }
 
 export function defaultHelpInput(): HelpInput {
@@ -51,6 +54,8 @@ export function defaultHelpInput(): HelpInput {
     guide: buildThreatGuide(content),
     challenges,
     regenInterval: rules.regenInterval,
+    unitNames: Object.fromEntries((standardContent.units ?? []).map((u) => [u.id, u.name])),
+    towerNames: Object.fromEntries((standardContent.towers ?? []).map((t) => [t.id, t.name])),
   };
 }
 
@@ -81,6 +86,27 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
   }
 
   const regenSeconds = `${input.regenInterval} second${input.regenInterval === 1 ? '' : 's'}`;
+
+  const m = H.mechanics;
+  const named = (text: string, name: string | undefined, noun: 'Seen on' | 'Tower'): string =>
+    name ? `${text} ${noun === 'Tower' ? 'Tower' : 'Seen on'}: ${name}.` : text;
+  const unitName = (id: string): string | undefined => input.unitNames?.[id];
+  const mechanicsBlocks: HelpBlock[] = [{ kind: 'text', text: m.intro }];
+  for (const e of [m.shields, m.phasing, m.healers, m.burrowers, m.hive] as const) {
+    // A mechanic is listed once its unit exists in the content; names come from the data.
+    if (input.unitNames && !unitName(e.unitId)) continue;
+    mechanicsBlocks.push({ kind: 'heading', text: e.title });
+    mechanicsBlocks.push({ kind: 'text', text: named(e.text, unitName(e.unitId), 'Seen on') });
+  }
+  // Towers: each is listed once it exists in the content (P5-61: ids are the real tower ids).
+  // P5-58: on their own page ('mechanics-towers'); one page overflowed with all eight entries.
+  const towerBlocks: HelpBlock[] = [];
+  for (const e of [m.gravity, m.radar, m.inferno] as const) {
+    const towerName = input.towerNames?.[e.towerId];
+    if (input.towerNames && !towerName) continue;
+    towerBlocks.push({ kind: 'heading', text: e.title });
+    towerBlocks.push({ kind: 'text', text: named(e.text, towerName, 'Tower') });
+  }
 
   return [
     {
@@ -147,7 +173,10 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
       title: 'Regen and bosses',
       blocks: [
         { kind: 'heading', text: H.regen.title },
-        { kind: 'text', text: `${H.regen.text} A regen unit regrows a layer every ${regenSeconds}.` },
+        {
+          kind: 'text',
+          text: `${H.regen.text} A regen unit regrows a layer every ${regenSeconds}.`,
+        },
         { kind: 'heading', text: H.bosses.title },
         {
           kind: 'text',
@@ -155,6 +184,13 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
         },
       ],
     },
+    // Only once at least one of the new mechanics exists in the content.
+    ...(mechanicsBlocks.length > 1 || towerBlocks.length > 0
+      ? [{ id: 'mechanics', title: 'New threats', blocks: mechanicsBlocks }]
+      : []),
+    ...(towerBlocks.length > 0
+      ? [{ id: 'mechanics-towers', title: 'New towers', blocks: towerBlocks }]
+      : []),
     {
       id: 'modes',
       title: 'Modes',
@@ -164,11 +200,32 @@ export function buildHelpPages(input: HelpInput = defaultHelpInput()): HelpPage[
           kind: 'list',
           items: [H.modes.standard, H.modes.freeplay, H.modes.sandbox, H.modes.challenges],
         },
-        {
-          kind: 'list',
-          items: input.challenges.map((c) => `${c.name}: ${c.description}`),
-        },
       ],
     },
+    // P5-58: the challenge list grew past one page (P5-41/61/64); it gets its own page(s)
+    ...challengePages(input.challenges),
   ];
+}
+
+/** P5-58: challenges per help page (one-line name + description each). */
+const CHALLENGES_PER_PAGE = 5;
+
+/** P5-58: the challenge list split into pages of `CHALLENGES_PER_PAGE`. */
+function challengePages(list: readonly { name: string; description: string }[]): HelpPage[] {
+  const out: HelpPage[] = [];
+  for (let i = 0; i < list.length; i += CHALLENGES_PER_PAGE) {
+    const n = out.length + 1;
+    const pages = Math.ceil(list.length / CHALLENGES_PER_PAGE);
+    out.push({
+      id: n === 1 ? 'challenges' : `challenges-${n}`,
+      title: pages > 1 ? `Challenges (${n}/${pages})` : 'Challenges',
+      blocks: [
+        {
+          kind: 'list',
+          items: list.slice(i, i + CHALLENGES_PER_PAGE).map((c) => `${c.name}: ${c.description}`),
+        },
+      ],
+    });
+  }
+  return out;
 }

@@ -4,7 +4,7 @@
  * Shape errors come from zod; meaning errors come from here:
  * - unique ids per collection
  * - unit children exist and the child graph has no cycles
- * - towers: exactly 2 paths × 4 tiers; every legal tier combination resolves (stat paths exist,
+ * - towers: 2 or 3 paths × 4 or 5 tiers (P6-00); every legal tier combination resolves (stat paths exist,
  *   types match, no cross-path set or structural conflicts) and the WHOLE resolved loadout
  *   re-parses against `TowerLoadoutSchema` with no unknown fields; `optional` patch entries are
  *   used by their patch and apply somewhere; per combination: unique behavior/ability ids,
@@ -16,6 +16,8 @@
  *   no camo/regen/flying on bosses), lane legality
  * - research `towerBuff` uses scope `global` and no `pathMods`; support drops use no
  *   source-tower effects (`signalBehavior`, `addBehavior`, `buffTowers` scope self/range)
+ * - P5-58: `buffTowers` scope `point` needs `targeting: 'point'`; never on an aura
+ * - P5-58: a challenge's `roundSet` / `finalRound` override: the set exists and has the rounds
  * - difficulties/challenges/research/maps reference things that exist
  *
  * Use it in tests and at boot. It never throws on bad data; it returns all errors at once.
@@ -26,13 +28,18 @@ import {
   applyPatches,
   hasStatPath,
   isLegalTiers,
+  pathShape,
   resolveLoadoutRaw,
+  tierCombos,
   type PatchTrace,
 } from './patch';
 import { RbeError, computeRbe } from './rbe';
 import {
   GameContentSchema,
+  MAX_PATHS,
   MAX_TIER,
+  MIN_PATHS,
+  MIN_PATH_TIERS,
   TowerLoadoutSchema,
   type AbilityDef,
   type Effect,
@@ -90,7 +97,8 @@ function namePath(l: TowerLoadout, msg: string): string {
 
 const needsPoint = (e: Effect): boolean =>
   e.effect === 'trackHazard' ||
-  ((e.effect === 'strike' || e.effect === 'applyStatus') && e.area.area === 'point');
+  ((e.effect === 'strike' || e.effect === 'applyStatus') && e.area.area === 'point') ||
+  (e.effect === 'buffTowers' && e.selector.scope === 'point'); // P5-58
 
 function checkAbilityTargeting(
   errors: string[],
@@ -136,6 +144,9 @@ function checkLoadout(errors: string[], where: string, l: TowerLoadout): void {
   checkUniqueIds(errors, `${where}.abilities`, l.abilities);
   // G2a F4.3: a volley must end before the next interval
   for (const b of r.data.behaviors) {
+    // P5-58: scope "point" needs a chosen point, which an aura never has
+    if (b.kind === 'aura' && b.selector.scope === 'point')
+      errors.push(`${where}.behaviors.${b.id}.selector: scope "point" is not allowed on an aura`);
     if ((b.kind === 'projectile' || b.kind === 'chain') && b.volley) {
       if ((b.volley.shots - 1) * b.volley.spacing >= b.interval) {
         errors.push(
@@ -180,12 +191,20 @@ function pushDistinct(errors: string[], seen: Set<string>, key: string, msg: str
 
 function checkTower(errors: string[], t: TowerDef): void {
   const where = `towers.${t.id}`;
-  if (t.paths.length !== 2) errors.push(`${where}: must have exactly 2 upgrade paths`);
+  // P6-00: 2–3 paths of 4–5 tiers (zod enforces it too; this keeps the message readable)
+  if (t.paths.length < MIN_PATHS || t.paths.length > MAX_PATHS)
+    errors.push(`${where}: must have ${MIN_PATHS}–${MAX_PATHS} upgrade paths`);
   t.paths.forEach((p, i) => {
-    if (p.tiers.length !== MAX_TIER) errors.push(`${where}.paths.${i}: must have exactly 4 tiers`);
+    if (p.tiers.length < MIN_PATH_TIERS || p.tiers.length > MAX_TIER)
+      errors.push(`${where}.paths.${i}: must have ${MIN_PATH_TIERS}–${MAX_TIER} tiers`);
     p.tiers.forEach((u, ti) =>
       checkOptionalDeclared(errors, `${where}.paths.${i}.tiers.${ti}`, u.patch),
     );
+    // XP gates may not go down along a path (a later tier never needs less XP)
+    for (let ti = 1; ti < p.tiers.length; ti++) {
+      if ((p.tiers[ti]?.xpRequired ?? 0) < (p.tiers[ti - 1]?.xpRequired ?? 0))
+        errors.push(`${where}.paths.${i}.tiers.${ti}: xpRequired lower than the tier before`);
+    }
   });
   if (t.targetingModes.length > 0 && !t.targetingModes.includes(t.defaultTargeting)) {
     errors.push(`${where}: defaultTargeting "${t.defaultTargeting}" not in targetingModes`);
@@ -195,20 +214,19 @@ function checkTower(errors: string[], t: TowerDef): void {
   const seen = new Set<string>();
   const trace: PatchTrace = new Map();
   let resolvedAll = true;
-  for (let a = 0; a <= MAX_TIER; a++) {
-    for (let b = 0; b <= MAX_TIER; b++) {
-      if (!isLegalTiers([a, b])) continue;
-      const at = a === 0 && b === 0 ? `${where}.base` : `${where}[${a},${b}]`;
-      try {
-        const l = resolveLoadoutRaw(t, [a, b], trace);
-        const sub: string[] = [];
-        checkLoadout(sub, at, l);
-        for (const e of sub) pushDistinct(errors, seen, e.slice(at.length), e);
-      } catch (e) {
-        if (!(e instanceof PatchError)) throw e;
-        resolvedAll = false;
-        pushDistinct(errors, seen, e.message, `${at}: ${e.message}`);
-      }
+  const shape = pathShape(t); // P6-00
+  for (const tiers of tierCombos(shape)) {
+    if (!isLegalTiers(tiers, shape)) continue;
+    const at = tiers.every((x) => x === 0) ? `${where}.base` : `${where}[${tiers.join(',')}]`;
+    try {
+      const l = resolveLoadoutRaw(t, tiers, trace);
+      const sub: string[] = [];
+      checkLoadout(sub, at, l);
+      for (const e of sub) pushDistinct(errors, seen, e.slice(at.length), e);
+    } catch (e) {
+      if (!(e instanceof PatchError)) throw e;
+      resolvedAll = false;
+      pushDistinct(errors, seen, e.message, `${at}: ${e.message}`);
     }
   }
   if (resolvedAll) {
@@ -243,6 +261,32 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
       }
     }
     if (u.boss && !u.fortifiable) errors.push(`units.${u.id}: bosses must be fortifiable`);
+    // P5-00: a trail unit must exist and must not spawn trails itself (no runaway spawning)
+    if (u.spawnTrail && !unitById.has(u.spawnTrail.unit)) {
+      errors.push(`units.${u.id}: unknown spawnTrail unit "${u.spawnTrail.unit}"`);
+      childrenOk = false;
+    }
+  }
+  if (childrenOk) {
+    for (const u of c.units) {
+      if (!u.spawnTrail) continue;
+      const stack = [u.spawnTrail.unit];
+      const seen = new Set<string>();
+      while (stack.length > 0) {
+        const id = stack.pop() as string;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const v = unitById.get(id);
+        if (!v) continue;
+        if (v.spawnTrail) {
+          errors.push(
+            `units.${u.id}: spawnTrail unit "${u.spawnTrail.unit}" (via "${id}") spawns trails too`,
+          );
+          break;
+        }
+        for (const ch of v.children) stack.push(ch.unit);
+      }
+    }
   }
   if (childrenOk) {
     try {
@@ -373,6 +417,17 @@ function checkContent(c: GameContent, opts: ValidateOptions): string[] {
       errors.push(`challenges.${ch.id}: unknown difficulty "${ch.difficulty}"`);
     for (const t of ch.rules.allowedTowers ?? []) {
       if (!towerIds.has(t)) errors.push(`challenges.${ch.id}: unknown tower "${t}"`);
+    }
+    // P5-58: match-level round set override
+    if (ch.roundSet !== undefined || ch.finalRound !== undefined) {
+      const d = c.difficulties.find((x) => x.id === ch.difficulty);
+      const setId = ch.roundSet ?? d?.roundSet;
+      const rs = c.roundSets.find((r) => r.id === setId);
+      const fin = ch.finalRound ?? d?.finalRound ?? 0;
+      if (ch.roundSet !== undefined && !rs)
+        errors.push(`challenges.${ch.id}: unknown round set "${ch.roundSet}"`);
+      else if (rs && !opts.partial && rs.rounds.length < fin)
+        errors.push(`challenges.${ch.id}: finalRound ${fin} > ${rs.rounds.length} rounds`);
     }
   }
   const researchIds = new Set(c.research.map((r) => r.id));

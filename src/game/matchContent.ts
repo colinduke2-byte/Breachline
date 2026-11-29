@@ -9,6 +9,14 @@
  * - `stressUnits` (dev, `?stress=N`): replaces round 1 with N tightly spaced units, for the
  *   frame-time check (PLAN §2.5 perf sanity).
  */
+import {
+  dailyAvailOf,
+  dailyFor,
+  dailySeed,
+  parseDailyId,
+  withDailyChallenge,
+} from '@data/modes/daily'; // P5-58
+import { LAB_TUNING, labNodes } from '@data/labs'; // P5-63
 import { createRoundGenerator } from '@data/roundgen';
 import type { GameContent, GameContentInput, RoundDef } from '@data/schemas';
 import { loadContent } from '@data/validate';
@@ -29,6 +37,31 @@ export interface MatchConfig {
   heroId?: string | null;
   /** P3-34 Loadout pick: Support Drops brought, id -> count. Absent = everything owned. */
   drops?: Record<string, number>;
+  /**
+   * P5-63 Loadout toggle "Labs: on/off". Absent = on (where the mode allows Labs, see
+   * `labsEnabled`). Not stored in the match save (a resumed match keeps its Labs through the
+   * saved research ids); a Restart after Continue uses the default.
+   */
+  labs?: boolean;
+}
+
+/**
+ * P5-63: do Tower Labs apply to this match? The mode must allow them (`LAB_TUNING.modes`:
+ * Standard yes; Challenges, so the Daily too, no, unless the Challenge is in
+ * `LAB_TUNING.challengeAllowList`; Sandbox no) and the Loadout toggle must not be off. The
+ * balance runner never calls this, so its `none` loadout means Labs off.
+ */
+export function labsEnabled(
+  cfg: Readonly<Pick<MatchConfig, 'mode' | 'challengeId' | 'labs'>>,
+): boolean {
+  if (cfg.labs === false) return false;
+  if (cfg.mode === 'challenge') {
+    return (
+      LAB_TUNING.modes.challenge ||
+      (cfg.challengeId !== undefined && LAB_TUNING.challengeAllowList.includes(cfg.challengeId))
+    );
+  }
+  return LAB_TUNING.modes[cfg.mode];
 }
 
 /**
@@ -154,6 +187,39 @@ export function matchConfigFromParams(
   };
 }
 
+// ── P5-58: Daily Challenge hooks (P5-41) ────────────────────────────────────────────────────
+
+/**
+ * `matchConfigFromParams` that also resolves `?challenge=daily-YYYY-MM-DD`: the day's challenge
+ * is generated into the content first (`withDailyChallenge`), and it plays on the day's map
+ * unless `&map=` says otherwise. Any other params behave exactly like `matchConfigFromParams`.
+ */
+export function matchConfigFromParamsWithDaily(
+  params: URLSearchParams,
+  base: GameContentInput,
+): MatchConfig {
+  const id = params.get('challenge') ?? undefined;
+  const content = withDailyChallenge(base, id);
+  const cfg = matchConfigFromParams(params, content);
+  const key = parseDailyId(cfg.challengeId);
+  if (key !== null && !params.has('map')) cfg.mapId = dailyFor(key, dailyAvailOf(base)).mapId;
+  return cfg;
+}
+
+/** The raw bundle a match on `cfg` needs: `base` plus the day's challenge for a Daily. */
+export const contentForMatch = (base: GameContentInput, cfg: Readonly<MatchConfig>) =>
+  withDailyChallenge(base, cfg.challengeId);
+
+/**
+ * The fixed seed of a Daily match (`dailySeed`, the same for everyone that day), or null for any
+ * other match. A Daily never moves to a new seed on Restart (same day = same match); an explicit
+ * `?seed=` still wins (the caller checks it first).
+ */
+export function dailySeedOf(cfg: Readonly<MatchConfig>): number | null {
+  const key = parseDailyId(cfg.challengeId);
+  return key === null ? null : dailySeed(key);
+}
+
 /**
  * The `createWorld` config for a match: the mode, the freeplay round generator (the world asks
  * it only for rounds past the authored set, so Standard reaches its real final round and
@@ -170,7 +236,7 @@ export function worldConfigFor(
   extra: Partial<WorldConfig> = {},
 ): WorldConfig {
   return {
-    content,
+    content: withLabNodes(content), // P5-63
     mapId: cfg.mapId,
     difficultyId: cfg.difficultyId,
     mode: cfg.mode,
@@ -179,6 +245,25 @@ export function worldConfigFor(
     ...(cfg.mode === 'sandbox' ? { rules: { infiniteCash: true, infiniteLives: true } } : {}),
     ...extra,
   };
+}
+
+/**
+ * P5-63: the content with the Tower Lab level nodes appended to `research` (always, so the content
+ * hash does not depend on the Labs toggle; only the ids listed in `WorldConfig.research` apply).
+ * Nodes for towers the bundle lacks are skipped (partial bundles in tests).
+ */
+export function withLabNodes(content: GameContent): GameContent {
+  const towers = new Set(content.towers.map((t) => t.id));
+  const have = new Set(content.research.map((n) => n.id));
+  const extra = labNodes.filter(
+    (n) =>
+      !have.has(n.id) &&
+      n.effects.every(
+        (e) =>
+          e.effect !== 'towerBuff' || (e.selector.towerIds ?? []).every((id) => towers.has(id)),
+      ),
+  );
+  return extra.length === 0 ? content : { ...content, research: [...content.research, ...extra] };
 }
 
 export interface MatchContentOptions {

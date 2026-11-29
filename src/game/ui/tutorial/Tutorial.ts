@@ -10,6 +10,9 @@ import { TUTORIAL_STEPS, TUTORIAL_UI as U } from '@data/tutorial';
 import type { SelectedTowerVM, UiPort, UiViewModel } from '../port';
 import { shopCardRects, shopDisplayOrder } from '../hud/format';
 import { C, T } from '../hud/theme';
+import { towerPanelFlags, towerPanelRects } from '../hud/towerPanelLayout';
+import { pathCardRects } from '../hud/upgradePanel3';
+import { motionPrefs } from '../transitions';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
 import {
   currentHint,
@@ -41,7 +44,9 @@ interface Rect {
 }
 
 function ownedTotal(sel: SelectedTowerVM): number {
-  return sel.paths[0].owned + sel.paths[1].owned;
+  let n = 0;
+  for (const p of sel.paths) n += p.owned; // P6-00: 2 or 3 paths
+  return n;
 }
 
 export function snapshotOf(vm: Readonly<UiViewModel>, towers: number): TutorialSnapshot {
@@ -151,9 +156,26 @@ export class Tutorial {
           const p = this.opts.towerPos();
           return p ? { x: p.x - 36, y: p.y - 36, w: 72, h: 72 } : null;
         }
-        if (hint.step === 'target') return { x: px, y: h.targetY, w: h.innerW, h: h.targetH };
-        const cardH = Math.floor((h.upgradeBottom - h.upgradeTop - h.cardGap) / 2);
-        return { x: px, y: h.upgradeTop, w: h.innerW, h: cardH };
+        // G5 F1: the real rows, from the HUD's own layout (never hard-coded y values)
+        const sel = vm.selected;
+        if (!sel || sel.hero) return null;
+        const L = towerPanelRects(towerPanelFlags(sel), {
+          midY: h.midY,
+          midBottom: h.midBottom,
+          pad: h.pad,
+          innerW: h.innerW,
+          cardGap: h.cardGap,
+        });
+        if (hint.step === 'target') return L.target ? { ...L.target, x: px } : null;
+        const r = pathCardRects(
+          sel.paths.length,
+          px,
+          L.cardsTop,
+          L.cardsBottom,
+          h.innerW,
+          h.cardGap,
+        )[0];
+        return r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null;
       }
     }
   }
@@ -250,7 +272,10 @@ export class Tutorial {
     g.clear();
     this.ringRect = a;
     if (!a) return;
-    const k = 0.5 + 0.5 * Math.sin((time / U.highlight.pulseMs) * Math.PI * 2);
+    // P5-51: Reduce motion holds the highlight steady (no pulse)
+    const k = motionPrefs().reduce
+      ? 0.5
+      : 0.5 + 0.5 * Math.sin((time / U.highlight.pulseMs) * Math.PI * 2);
     g.lineStyle(U.highlight.width, U.highlight.color, 0.45 + 0.55 * k);
     const gr = U.highlight.grow * (0.5 + k);
     g.strokeRoundedRect(a.x - gr, a.y - gr, a.w + gr * 2, a.h + gr * 2, 16);

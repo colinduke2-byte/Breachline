@@ -73,17 +73,40 @@ other apps first. Charge above 50 % or plug in: Low Power Mode and a worn batter
      the number to compare with the desktop table in `docs/CHANGELOG-agents.md`.
    - `sim` and `update`: the simulation and the whole scene update inside `cpu`.
    - the unit and projectile counts on the last line.
-4. **Try Graphics Low.** The pause button (it opens Settings) -> Graphics: Low, resume, and read
-   the overlay again at the same moment of the round. Low turns off glows, particles, drop shadows
-   and the regen pulse.
+4. **Try Graphics Low, then Auto.** The pause button (it opens Settings) -> Graphics: Low,
+   resume, and read the overlay again at the same moment of the round. Since P5-30, Low draws
+   every unit as one sprite (status and modifier tells become a tint: icy = frozen, yellow =
+   stunned, orange = burning, purple = vulnerable, green = regen; camo stays see-through and
+   flyers stay larger), caps the drawn projectiles at 96, and keeps the P4-02 cuts (fewer
+   particles and glows, no shake). Then pick **Auto** (the default since P5-30): it starts on
+   High and, during a round, switches to Low with a "Graphics: Auto switched to Low" toast when
+   the slowest 5% of frames over 3 s are slower than about 30 fps. It goes back to High after
+   9 s at about 50 fps or better, at most once per page load. Note whether and when the toast
+   appeared.
 5. **Record** in the table below (one row per graphics setting) and tell the orchestrator. If
-   High misses 16.7 ms per frame while Low makes it, the follow-up is to default this device tier
-   to Low instead of only showing the "Graphics: Low" toast.
+   High misses 16.7 ms per frame and Low makes it, Auto is doing its job; if Auto switches on a
+   phone that felt smooth (or never switches on one that stutters), give the frame ms you saw so
+   the thresholds in `AUTO_GRAPHICS` (src/game/config.ts) can be tuned.
+
+Desktop harness (P5-30): `PW_CHANNEL=chrome PW_PORT=5430 PERF_THROTTLE=4 PERF_ONLY=hard3xAB,hard3xAuto npx playwright test -c tests/perf/playwright.perf.config.ts`.
+`hard3xAB` switches High and Low every 6 s on the same swarm (12 slices; `PERF_AB=slices,ms`), so the Low/High ratio is not skewed by other load on the machine; `hard3xAuto` checks that Auto drops to Low. The results are in docs/CHANGELOG-agents.md (P5-30).
 
 | date | device / iOS | link | map, round, speed | graphics | units | frame ms | cpu ms avg / max | sim ms |
 |---|---|---|---|---|---|---|---|---|
 | | iPhone 13 / | | | High | | | | |
 | | iPhone 13 / | | | Low | | | | |
+| | iPhone 13 / | | | Auto (toast? when?) | | | | |
+
+**Slow devices play slower, not worse (G5 F13, Orchestrator decision).** The sim steps at a
+fixed 60 ticks/s but is fed the browser's smoothed frame time, capped per frame. On a device that
+can't keep up, a match therefore runs in mild slow motion (a round takes longer in wall time)
+instead of skipping ticks or spiralling. That is accepted for a tower defense game: nothing is
+missed and the result is the same as on a fast device. When filling in the table, note it if a
+round felt clearly slower than on desktop at the same speed; that is the cue to try Low.
+
+**Graphics after the 1.1 update (G5 F8).** 1.0.x stored High as its default, so a device that
+never touched the setting moves to **Auto** once on the first launch of 1.1. Low stays Low. A
+choice made after that (High included) is kept.
 
 ### Safari Web Inspector (Mac), for a frame-by-frame view
 1. iPhone: Settings -> Apps -> Safari -> Advanced -> turn on **Web Inspector**.
@@ -111,8 +134,11 @@ install/offline behavior.
 ## Save codes: "Merge" is generous (by design)
 Importing a save code with **Merge** keeps the best of both profiles field by field (XP, Shards, tower XP, Support Drops, stats, medals: the higher value; unlocks: both). It is not a sum, so importing the same code twice changes nothing, but it is generous: export a code, spend Shards on drops, then merge the old code back and you get the Shards back and keep the drops. That is accepted for a friends-only game (G3 F4 decision). Use **Replace** to make a device match a code exactly.
 
+Since 1.1 (G5 F2/F5) a code also carries Tower Lab levels, unlocked achievements and the daily crate state, because they cost or paid Shards: Replace restores them together with the Shards, an achievement or a crate already paid on one device is not paid again on another, and Merge keeps the higher Lab level, both sides' achievements and the later crate claim. Lifetime stats, the Bestiary and the mode boards stay per device.
+
 ## Saves on iPhone / private browsing
 Progress lives in IndexedDB with a copy of the profile in localStorage. If the browser can't store anything (some private modes), the menu says "Progress can't be saved in this browser mode". If the saved progress can't be read on a boot, the game says so, plays on without overwriting it and merges it back in once it can be read.
 
 ## Artifact link: release record
 - 2026-11-28: 1.0 (main df2e941) was republished from `dist-artifact/` as 27 files (`npm run build:artifact`) to https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA, version 1795863373-3dcc. The viewer accepted the multi-file folder (no single-file inlining needed). Whether saves persist there depends on the viewer's sandbox flags: if the menu shows "Progress can't be saved in this browser mode", use the Pages link for saves.
+- 2026-11-29: **1.0.1** (main 5cf1c46) republished to the same link, version 1795935357-6adf: Continue (Freeplay) works, heroes show pops, and freeplay rounds show "Round N".

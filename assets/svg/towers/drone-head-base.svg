@@ -6,4 +6,6 @@
     <path d="M48 74 A26 26 0 0 1 22 48 H48 Z" fill="#ff9a3c"/>
     <g transform="translate(52 48) rotate(0) scale(2.2)"><path d="M10 0 L-6 -8 L-3 0 L-6 8 Z" fill="#f4f8ff"/><circle cx="-2" cy="0" r="2.5" fill="#3fd0f0" stroke="none"/></g>
   </g>  <circle cx="48" cy="48" r="14" fill="none" stroke="#3fd0f0" stroke-width="2"/>
+  <path d="M64.1 64.1 A23 23 0 0 1 31.900000000000002 64.1 A18.400000000000002 11.5 0 0 0 64.1 64.1 Z" fill="#1b2233" opacity="0.22"/>
+  <circle cx="36.3" cy="35" r="2.2" fill="#ffffff" opacity="0.9"/>
 </svg>

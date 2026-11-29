@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enqueue, tickUntil } from './simDrive';
 
 /**
  * P3-01 meta smoke: a fresh profile gates towers by level, a round end autosaves to IndexedDB,
@@ -75,22 +76,12 @@ test('fresh profile gates towers; round-end autosave resumes after a reload', as
   expect(gates.missile).toMatchObject({ ok: false, reason: 'towerLocked' });
   expect(gates.pulse).toMatchObject({ ok: true });
 
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = (window as any).__breachlineTest.world;
-    w.enqueue({ type: 'placeTower', towerType: 'pulse-turret', x: 1000, y: 265 });
-    w.enqueue({ type: 'setSpeed', speed: 3 });
-    w.enqueue({ type: 'startRound' });
-  });
-  await expect
-    .poll(
-      async () => {
-        const s = await state(page);
-        return `${s.round}:${s.phase}`;
-      },
-      { timeout: 60_000 },
-    )
-    .toBe('1:build');
+  // G5-D2: tick the sim from the page (deterministic) instead of waiting for the game loop.
+  await enqueue(page, [
+    { type: 'placeTower', towerType: 'pulse-turret', x: 1000, y: 265 },
+    { type: 'startRound' },
+  ]);
+  expect(await tickUntil(page, { round: 1, phase: 'build' })).toMatchObject({ round: 1 });
   await page.waitForTimeout(500); // let the IndexedDB write land
 
   // "Close the tab": reload to the menu, which offers Continue.

@@ -1,3 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
 <circle cx="24" cy="24" r="21" fill="#1a8fb0" stroke="#1b2233" stroke-width="3"/><path d="M16 8 V14 M24 8 V14 M32 8 V14 M16 34 V40 M24 34 V40 M32 34 V40 M8 16 H14 M8 24 H14 M8 32 H14 M34 16 H40 M34 24 H40 M34 32 H40" stroke="#1b2233" stroke-width="5" stroke-linecap="round"/><path d="M16 8 V14 M24 8 V14 M32 8 V14 M16 34 V40 M24 34 V40 M32 34 V40 M8 16 H14 M8 24 H14 M8 32 H14 M34 16 H40 M34 24 H40 M34 32 H40" stroke="#f4f8ff" stroke-width="2" stroke-linecap="round"/><g stroke="#1b2233" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"><rect x="13" y="13" width="22" height="22" rx="4" fill="#2a3550"/><rect x="19" y="19" width="10" height="10" rx="2" fill="#3fd0f0"/></g>
+<!-- P5-57 begin -->
+<defs><mask id="p57m-research-tech" maskUnits="userSpaceOnUse" x="-5" y="-5" width="58" height="58"><rect x="-5" y="-5" width="58" height="58" fill="#fff"/><circle cx="24" cy="24" r="21" fill="#000" transform="translate(-3.5 -3.5)"/></mask></defs>
+<circle cx="24" cy="24" r="21" fill="#1b2233" opacity="0.28" mask="url(#p57m-research-tech)"/>
+<path d="M9.5 19 A15.5 15.5 0 0 1 19 9.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+<!-- P5-57 end -->
 </svg>

@@ -38,7 +38,7 @@ describe('P3-30 hero data', () => {
   it('validateAll passes with both heroes in the standard bundle', () => {
     const r = validateAll(copy(standardContent), { partial: true });
     expect(r.errors).toEqual([]);
-    expect(r.content!.heroes.map((h) => h.id)).toEqual([ROOK, VEGA]);
+    expect(r.content!.heroes.map((h) => h.id)).toEqual([ROOK, VEGA, 'juno']); // P5-40 added Juno
   });
 
   it('unlock levels: Rook from the start, Vega at player level 4', () => {

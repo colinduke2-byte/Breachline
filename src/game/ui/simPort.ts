@@ -18,6 +18,7 @@
  * The render layer reads the world through `port.world`; it never mutates it (golden rule 3).
  */
 import { tierIndex } from '@data/patch';
+import { crosspathState } from '@sim/upgrades'; // P6-00
 import { bossBelowTable, bossSegments } from '../views/bossBar';
 import type {
   AbilityDef,
@@ -45,13 +46,18 @@ import type {
   PhaseVM,
   SelectedTowerVM,
   ShopItemVM,
+  TowerXpVM, // P5-56
   SpeedVM,
   TargetingModeVM,
   ToastVM,
   UiPort,
   UiViewModel,
   UpgradeSlotVM,
+  PathIndexVM, // P6-00
+  UpgradeLockVM, // P6-00
 } from './port';
+import { towerXpBar, xpLockText } from './port'; // P5-56
+import type { CompiledTower } from '@sim/content'; // P6-00
 import { REJECT_TEXT, rejectText } from './rejectText';
 import { statDeltas } from './statDeltas';
 
@@ -113,6 +119,11 @@ export class SimUiPort implements UiPort {
   private shownPops = 0;
   /** P2-02: collectable cash of the selected tower as last shown. */
   private shownCollectable = 0;
+  /** P5-56: live tower XP of the selected tower's type as last shown. */
+  private shownXp = 0;
+  // P5-53: total waiting in all collectable towers as last shown, and when it was last measured.
+  private shownCollectAll = 0;
+  private lastCollectAllCheck = -1e9;
   // Last-seen soft values (change detection without allocating).
   private seenCash = NaN;
   private seenLives = NaN;
@@ -177,6 +188,8 @@ export class SimUiPort implements UiPort {
     if (this.selectedId !== null && this.clock - this.lastPopsRefresh >= this.opts.popsRefreshMs) {
       const t = this.w.getTower(this.selectedId);
       if (t && t.state.pops !== this.shownPops) soft = true;
+      if (t && this.vm.selected?.xpBar && this.w.towerXp(t.state.type) !== this.shownXp)
+        soft = true; // P5-56: Ore earns XP from payouts, not pops
     }
     // P2-02: pickups / vault growth on the selected economy tower (no event announces them)
     if (this.selectedId !== null && this.vm.selected?.canCollect) {
@@ -184,6 +197,12 @@ export class SimUiPort implements UiPort {
       if (t && economyCollectable(t.loadout, t.state.behaviors).cash !== this.shownCollectable) {
         soft = true;
       }
+    }
+
+    // P5-53: the Collect all total grows with no event; measure it on the pops cadence.
+    if (this.clock - this.lastCollectAllCheck >= this.opts.popsRefreshMs) {
+      this.lastCollectAllCheck = this.clock;
+      if (this.collectAllTotal() !== this.shownCollectAll) soft = true;
     }
 
     if (this.hard || (soft && this.clock - this.lastBuild >= this.opts.softRefreshMs)) {
@@ -354,15 +373,15 @@ export class SimUiPort implements UiPort {
     this.hard = true;
   }
 
-  upgrade(towerId: number, path: 0 | 1): void {
+  upgrade(towerId: number, path: PathIndexVM): void {
     const r = this.w.check({ type: 'upgradeTower', towerId, path });
     if (!r.ok) {
       const t = this.w.getTower(towerId);
       const up = t
-        ? this.towerDef(t.state.type)?.paths[path].tiers[t.state.tiers[path] as number]
+        ? this.towerDef(t.state.type)?.paths[path]?.tiers[t.state.tiers[path] ?? 0] // P6-00
         : undefined;
-      if (r.reason === 'upgradeLocked' && up) {
-        return this.toast(`Needs ${up.xpRequired} tower XP`, 'error');
+      if (r.reason === 'upgradeLocked' && up && t) {
+        return this.toast(xpLockText(up.xpRequired, this.w.towerXp(t.state.type)), 'error'); // P5-56
       }
       return this.toast(rejectText(r.reason, r.detail), 'error');
     }
@@ -440,6 +459,36 @@ export class SimUiPort implements UiPort {
     if (!r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
     this.tap();
     this.w.enqueue({ type: 'collectTower', towerId });
+  }
+
+  // P5-53: whole dollars waiting in every collectable tower.
+  private collectAllTotal(): number {
+    const towers = this.w.towerList();
+    let sum = 0;
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i]!;
+      if (hasCollectable(t.loadout)) sum += economyCollectable(t.loadout, t.state.behaviors).cash;
+    }
+    return sum;
+  }
+
+  /** P5-53: collect from every tower with cash waiting (per-tower `collectTower`, UI layer only). */
+  collectAll(): void {
+    const towers = this.w.towerList();
+    let total = 0;
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i]!;
+      if (!hasCollectable(t.loadout)) continue;
+      const cash = economyCollectable(t.loadout, t.state.behaviors).cash;
+      if (!(cash > 0)) continue;
+      const cmd = { type: 'collectTower', towerId: t.state.id } as const;
+      if (!this.w.check(cmd).ok) continue;
+      this.w.enqueue(cmd);
+      total += cash;
+    }
+    if (total <= 0) return;
+    this.tap();
+    this.toast(`+$${total} collected`, 'info');
   }
 
   /**
@@ -581,6 +630,13 @@ export class SimUiPort implements UiPort {
         markHard();
       }),
       ev.on('supportDropUsed', markHard),
+      // P5-56: an upgrade tier unlocked mid-match (live tower XP). The button enables on the
+      // rebuild; sound and the map burst listen to the same event (audio / views layers).
+      ev.on('towerUpgradeUnlocked', (e) => {
+        const tower = w.content.towers.get(e.towerType)?.def.name ?? 'Tower';
+        this.toast(`${tower}: ${e.name} unlocked!`);
+        markHard();
+      }),
     ];
   }
 
@@ -621,7 +677,8 @@ export class SimUiPort implements UiPort {
     const u = this.w.units;
     let hp = 0;
     for (let i = 0; i < u.count; i++) {
-      if (this.bossTypes[u.type[i] as number] === 1) hp += u.hp[i] as number;
+      if (this.bossTypes[u.type[i] as number] === 1)
+        hp += (u.hp[i] as number) + (u.shield[i] as number); // P5-00: shield changes too
     }
     return hp;
   }
@@ -659,6 +716,7 @@ export class SimUiPort implements UiPort {
       shop: this.shop(),
       selected: this.selected(),
       abilities: this.abilities(),
+      collectAllTotal: (this.shownCollectAll = this.collectAllTotal()), // P5-53
       boss: this.boss(),
       toasts: this.toasts.map(({ id, text, kind }) => ({ id, text, kind })),
       result:
@@ -811,7 +869,15 @@ export class SimUiPort implements UiPort {
       buyXpAffordable: buyXpCost !== null && this.canAfford(buyXpCost),
       canSell: this.w.check({ type: 'sellTower', towerId: st.id }).ok,
     };
-    const none = (path: 0 | 1): UpgradeSlotVM => ({ path, nextTier: 0, owned: 0, next: null });
+    const none = (path: 0 | 1): UpgradeSlotVM => ({
+      path,
+      nextTier: 0,
+      owned: 0,
+      maxTier: 0, // P6-00
+      lock: null,
+      crosspath: null,
+      next: null,
+    });
     return {
       towerId: st.id,
       defId: h.id,
@@ -854,7 +920,6 @@ export class SimUiPort implements UiPort {
     this.lastPopsRefresh = this.clock;
     const canCollect = hasCollectable(loadout); // P2-02
     this.shownCollectable = canCollect ? economyCollectable(loadout, st.behaviors).cash : 0;
-    const tiers: [number, number] = [st.tiers[0] as number, st.tiers[1] as number];
     return {
       towerId: st.id,
       defId: def.id,
@@ -872,54 +937,99 @@ export class SimUiPort implements UiPort {
       hasTargeting: def.targetingModes.length > 0,
       canCollect,
       collectable: this.shownCollectable,
-      paths: [
-        this.slot(st.id, def, compiled.loadouts, tiers, loadout, 0),
-        this.slot(st.id, def, compiled.loadouts, tiers, loadout, 1),
-      ],
+      // P6-00: one slot per path (2 or 3)
+      paths: (def.paths.length === 3
+        ? [
+            this.slot(st.id, compiled, st.tiers, loadout, 0),
+            this.slot(st.id, compiled, st.tiers, loadout, 1),
+            this.slot(st.id, compiled, st.tiers, loadout, 2),
+          ]
+        : [
+            this.slot(st.id, compiled, st.tiers, loadout, 0),
+            this.slot(st.id, compiled, st.tiers, loadout, 1),
+          ]) as SelectedTowerVM['paths'],
+      towerXp: Math.floor(this.w.towerXp(def.id)), // P5-56: live (start + earned this match)
+      ...this.xpBarVM(def), // P5-56
     };
   }
 
+  // P5-56
+  /** `{ xpBar }` for the selection panel, or `{}` with "Unlock all" (nothing is gated). */
+  private xpBarVM(def: TowerDef): { xpBar?: TowerXpVM } {
+    if (this.w.unlocks.unlockAll) return {};
+    this.shownXp = this.w.towerXp(def.id);
+    return { xpBar: towerXpBar(def, Math.floor(this.shownXp), this.w.towerXpEarned(def.id)) };
+  }
+  // end P5-56
+
+  // P6-00 begin: one upgrade path card (any path count / tier count)
   private slot(
     towerId: number,
-    def: TowerDef,
-    loadouts: readonly (TowerLoadout | null)[],
-    tiers: [number, number],
+    compiled: CompiledTower,
+    tiers: readonly number[],
     cur: TowerLoadout,
-    path: 0 | 1,
+    path: PathIndexVM,
   ): UpgradeSlotVM {
-    const owned = tiers[path];
-    const up = def.paths[path].tiers[owned];
-    if (!up) return { path, nextTier: owned, owned, next: null };
+    const def = compiled.def;
+    const owned = tiers[path] ?? 0;
+    const maxTier = compiled.shape[path] ?? 0;
+    const pathName = def.paths[path]?.name ?? '';
+    const cross = crosspathState(tiers, path, compiled.shape);
+    const crosspath = cross === 'closed' || cross === 'capped' ? cross : null;
+    const up = def.paths[path]?.tiers[owned];
+    if (!up) {
+      return {
+        path,
+        nextTier: owned,
+        owned,
+        maxTier,
+        pathName,
+        lock: 'maxed',
+        crosspath,
+        next: null,
+      };
+    }
     const cost = this.price(up.cost);
     const r = this.w.check({ type: 'upgradeTower', towerId, path });
     let lockReason: NonNullable<UpgradeSlotVM['next']>['lockReason'] = null;
+    let lock: UpgradeLockVM = null;
     let lockDetail: string | undefined;
     if (!r.ok) {
       switch (r.reason) {
         case 'pathCapped':
           lockReason = 'pathCapped';
+          lock = 'crosspath';
+          lockDetail = crosspath === 'closed' ? 'Path closed' : 'Capped at T2';
           break;
         case 'maxTier':
           lockReason = 'maxed';
+          lock = 'maxed';
           break;
         case 'upgradeLocked':
           lockReason = 'needsXp';
-          lockDetail = `Needs ${up.xpRequired} tower XP`;
+          lock = 'xp';
+          lockDetail = xpLockText(up.xpRequired, this.w.towerXp(def.id)); // P5-56: remaining XP
           break;
         case 'insufficientCash':
+          lock = 'cash';
           break;
         default:
           lockReason = 'locked';
+          lock = 'locked';
           lockDetail = REJECT_TEXT[r.reason];
       }
     }
-    const nextTiers: [number, number] = [tiers[0], tiers[1]];
-    nextTiers[path]++;
-    const nextLoadout = loadouts[tierIndex(nextTiers)];
+    const nextTiers = tiers.slice();
+    nextTiers[path] = owned + 1;
+    const nextLoadout = compiled.loadouts[tierIndex(nextTiers, compiled.tierBase)];
     return {
       path,
       nextTier: owned,
       owned,
+      maxTier,
+      pathName,
+      lock,
+      crosspath,
       next: {
         name: up.name,
         description: up.description,
@@ -928,9 +1038,13 @@ export class SimUiPort implements UiPort {
         lockReason,
         ...(lockDetail !== undefined ? { lockDetail } : {}),
         deltas: nextLoadout ? statDeltas(cur, nextLoadout) : [],
+        tier: owned + 1,
+        xpRequired: up.xpRequired,
+        lock,
       },
     };
   }
+  // P6-00 end
 
   /** P2-01 */
   private aimingVM(): AimingVM | null {
@@ -981,10 +1095,18 @@ export class SimUiPort implements UiPort {
     const units = w.content.units;
     let total = 0;
     let first = -1;
+    let shield = 0; // P5-00
+    let shieldMax = 0;
     for (let i = 0; i < u.count; i++) {
       const type = u.type[i] as number;
       if (this.bossTypes[type] !== 1) continue;
       if (first < 0) first = type;
+      // P5-00: boss shield ring (fraction over every live boss with a shield)
+      const sm = w.shieldMax(type);
+      if (sm > 0) {
+        shieldMax += sm;
+        shield += u.shield[i] as number;
+      }
       const scale = (u.maxHp[i] as number) / Math.max(1, units[type]?.def.hp ?? 1);
       total += (u.hp[i] as number) + (this.bossBelow[type] as number) * scale;
     }
@@ -999,7 +1121,14 @@ export class SimUiPort implements UiPort {
     }
     this.bossMax = Math.max(this.bossMax, total);
     const name = units[this.bossRoot]?.def.name ?? 'Boss';
-    return { name, hp: total, maxHp: this.bossMax, segments: this.bossSegs };
+    const vm: NonNullable<UiViewModel['boss']> = {
+      name,
+      hp: total,
+      maxHp: this.bossMax,
+      segments: this.bossSegs,
+    };
+    if (shieldMax > 0) vm.shield = shield / shieldMax; // P5-00
+    return vm;
   }
 }
 
@@ -1013,6 +1142,9 @@ function aimRadius(a: Pick<AbilityDef, 'effects'>, track: number): number {
       return fx.area.radius;
     if (fx.effect === 'strike' && fx.area.area === 'line') return fx.area.width / 2;
     if (fx.effect === 'trackHazard') return track;
+    // P5-58: point-scope tower buff (Juno Overclock): the pick radius
+    if (fx.effect === 'buffTowers' && fx.selector.scope === 'point')
+      return fx.selector.radius ?? 24;
   }
   return 24;
 }

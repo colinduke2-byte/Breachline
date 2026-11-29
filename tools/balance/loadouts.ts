@@ -53,6 +53,19 @@ export const RESEARCH_PRESETS: Record<string, readonly string[]> = {
     'kinetic-2',
     'ordnance-1',
   ],
+  /** P5-60: the Wave 5 tower nodes (Inferno, Gravity Well, Radar) plus the logistics core. */
+  field: [
+    'ordnance-1',
+    'ordnance-11',
+    'tech-1',
+    'tech-11',
+    'tech-12',
+    'logistics-1',
+    'logistics-3',
+    'logistics-2',
+    'logistics-4',
+    'kinetic-1',
+  ],
 };
 
 /** Points a preset may spend (player level 10). */

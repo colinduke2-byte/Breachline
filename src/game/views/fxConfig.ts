@@ -55,6 +55,45 @@ export const TOWER_FX = {
     color: 0xffd9a0,
     glowColor: 0xff9a3c,
   },
+  // P5-58: Wave 5 tower FX (TowerFx). Graphics Low: no spin, `lowAlpha` × alpha, shorter life.
+  /** Gravity Well `pull` pulse (value = range): the pulse art shrinks inward while it fades. */
+  pull: {
+    key: 'fx-gravity-pulse',
+    ms: 520,
+    startFrac: 1.05,
+    endFrac: 0.3,
+    alpha: 0.7,
+    spinRad: 1.6,
+  },
+  /** Singularity: a `burst` from one of `towers` draws the implosion art instead of a ring. */
+  implosion: {
+    key: 'fx-gravity-implosion',
+    towers: ['gravity-well'] as readonly string[],
+    ms: 700,
+    startFrac: 1.1,
+    endFrac: 0.15,
+    alpha: 0.95,
+    spinRad: -2.4,
+  },
+  /** Inferno `cone` (value = angle in degrees; x1/y1 = the tip): stretched cone art, quick fade. */
+  cone: {
+    key: 'fx-inferno-cone',
+    /** A cone this wide or wider is the Phoenix Furnace ring: `ringKey` at radius = length. */
+    ringAngle: 359,
+    ringKey: 'fx-inferno-ring',
+    ms: 200,
+    ringMs: 260,
+    alpha: 0.85,
+    /** Horizontal origin of the apex in the cone art (x 4 of 96). */
+    apexX: 0.04,
+    /** The art's flame spans ±40 px of 96 at full length: its width scale per tan(angle/2). */
+    minWidth: 24,
+  },
+  /** P5-56 `towerUpgradeUnlocked`: a ring on every tower of the type (off on Low; static on Reduce motion). */
+  unlockRing: { ms: 650, radius: 46, alpha: 0.9, color: 0xffd84a },
+  lowAlpha: 0.6,
+  lowLifeScale: 0.7,
+  // end P5-58
   /** Ability strikes by ability id (ids from src/data/towers/*.ts; non-point abilities fire at the tower). */
   abilities: {
     orbital: [
@@ -93,6 +132,21 @@ export const TOWER_FX = {
       { kind: 'flash', ms: 300, color: 0xfff6d8, alpha: 0.5 },
     ],
     tempest: [{ kind: 'flash', ms: 260, color: 0xf2fbff, alpha: 0.7 }],
+    // P5-11
+    'satellite-uplink': [
+      { kind: 'flash', ms: 240, color: 0xb9ffe0, alpha: 0.3 },
+      { kind: 'ring', ms: 900, radius: 900, color: 0x52e6a0 },
+    ],
+    // end P5-11
+    // Wave 5 (Orchestrator): Inferno Phoenix Furnace, Gravity Well Event Horizon
+    'phoenix-furnace': [
+      { kind: 'flash', ms: 260, color: 0xffb070, alpha: 0.35 },
+      { kind: 'ring', ms: 900, radius: 260, color: 0xff6a2a },
+    ],
+    'event-horizon': [
+      { kind: 'flash', ms: 240, color: 0xd6c2ff, alpha: 0.3 },
+      { kind: 'ring', ms: 1000, radius: 260, color: 0x8a5cff },
+    ],
     'absolute-zero': [
       { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
       { kind: 'ring', ms: 800, radius: 900, color: 0xbfeaff },

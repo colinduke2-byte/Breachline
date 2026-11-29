@@ -20,6 +20,8 @@ import type { GameContent } from '@data/schemas';
 import { hashString } from '@sim/content';
 import { MOD_FORTIFIED } from '@sim/masks';
 import { createWorld } from '@sim/world';
+import { towerXpFrom } from '@sim/towerXp'; // P5-56
+import { progression } from '@data/progression'; // P5-56
 import { botById } from './bots';
 import { Planner } from './planner';
 import { ABILITY_EVERY, BotRunner } from './policy';
@@ -80,6 +82,8 @@ export function runMatch(
   const damage: Record<string, number> = {};
   const abilities: Record<string, number> = {};
   const leaksByLane: Record<string, number> = {};
+  const popsByType: Record<string, number> = {}; // P5-56
+  const cashByType: Record<string, number> = {}; // P5-56
   const fortified = new Set<number>();
   const unitHp = new Map<string, number>();
   for (const u of c.units) unitHp.set(u.def.id, u.def.hp);
@@ -98,6 +102,12 @@ export function runMatch(
     if (fortified.delete(e.unitId)) hp *= 2;
     const key = e.towerId >= 0 ? (typeOf.get(e.towerId) ?? '(unknown)') : '(none)';
     damage[key] = (damage[key] ?? 0) + hp;
+    if (e.towerId >= 0) popsByType[key] = (popsByType[key] ?? 0) + 1; // P5-56
+  });
+  // P5-56: economy payouts per type (tower XP for Ore)
+  world.events.on('towerCash', (e) => {
+    const key = typeOf.get(e.towerId);
+    if (key !== undefined && e.amount > 0) cashByType[key] = (cashByType[key] ?? 0) + e.amount;
   });
   world.events.on('unitLeaked', (e) => {
     roundLeak += e.livesLost;
@@ -125,7 +135,18 @@ export function runMatch(
   const rounds: RoundStat[] = [];
   let reached = 0;
   let aborted = '';
+  /** Round ticks played (P5-60: match duration). */
+  let roundTicksTotal = 0;
+  // P5-56: uncapped tower XP per type at the end of each round played (index = round - 1)
+  const xpByRound: Record<string, number[]> = {};
+  const noCap = { ...progression.towerXp, maxPerMatch: Number.MAX_SAFE_INTEGER };
   const pushRound = (r: number, livesBefore: number, peak: number, ms: number): void => {
+    for (const k of new Set([...Object.keys(popsByType), ...Object.keys(cashByType)])) {
+      if (k.startsWith('hero:')) continue;
+      const row = (xpByRound[k] ??= []);
+      while (row.length < rounds.length) row.push(0);
+      row.push(towerXpFrom(popsByType[k] ?? 0, cashByType[k] ?? 0, noCap));
+    }
     let worth = world.state.cash;
     for (const t of world.towerList()) worth += t.state.spent;
     rounds.push({
@@ -173,13 +194,15 @@ export function runMatch(
           aborted = `r${r}: more than ${UNIT_CAP} live units (regen growth outran the defence); match stopped`;
       }
       world.tick();
+      roundTicksTotal++;
       if (++roundTicks >= ROUND_TICK_CAP) {
         runner.notes.push(`r${r}: round hit the ${ROUND_TICK_CAP}-tick cap`);
         break;
       }
     }
     if (reached < r || over()) {
-      if (rounds[rounds.length - 1]?.round !== r) pushRound(r, livesBefore, peak, Math.round(now() - tr));
+      if (rounds[rounds.length - 1]?.round !== r)
+        pushRound(r, livesBefore, peak, Math.round(now() - tr));
       reached = r;
     }
   } else
@@ -204,6 +227,7 @@ export function runMatch(
         world.tick();
         ticks++;
       }
+      roundTicksTotal += ticks + 1;
       reached = r;
       pushRound(r, livesBefore, peak, Math.round(now() - tr));
       if (ticks >= ROUND_TICK_CAP)
@@ -216,7 +240,7 @@ export function runMatch(
   for (const t of world.towerList()) {
     if (t.state.hero) continue;
     const prev = maxTiers[t.state.type];
-    const cur = `${t.state.tiers[0]}/${t.state.tiers[1]}`;
+    const cur = t.state.tiers.join('/'); // P6-00: "a/b" or "a/b/c"
     if (!prev || tierRank(cur) > tierRank(prev)) maxTiers[t.state.type] = cur;
   }
   const heat: Record<string, number[]> = {};
@@ -235,6 +259,9 @@ export function runMatch(
     finalRound,
     rounds,
     damage: roundValues(damage),
+    pops: roundValues(popsByType), // P5-56
+    cash: roundValues(cashByType), // P5-56
+    xpByRound, // P5-56
     placed,
     maxTiers,
     leaksByLane,
@@ -243,6 +270,7 @@ export function runMatch(
     notes: runner.notes,
     abilities,
     hash: hashString(JSON.stringify(world.snapshot())),
+    simSeconds: Math.round(roundTicksTotal / 60),
     ms: Math.round(now() - t0),
     cpuMs: cpuMsSince(cpu0),
   };
@@ -254,8 +282,12 @@ const cpuMsSince = (c0: NodeJS.CpuUsage): number => {
 };
 
 const tierRank = (s: string): number => {
-  const [a, b] = s.split('/').map(Number) as [number, number];
-  return Math.max(a, b) * 10 + Math.min(a, b);
+  // P6-00: any path count; main tier × 10 + second tier (2 paths: unchanged)
+  const t = s
+    .split('/')
+    .map(Number)
+    .sort((x, y) => y - x);
+  return (t[0] ?? 0) * 10 + (t[1] ?? 0);
 };
 
 const roundValues = (r: Record<string, number>): Record<string, number> => {

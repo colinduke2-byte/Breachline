@@ -117,7 +117,16 @@ const GOLDEN = {
   // G4-fix-balance-2: b27995dc → 84865b76, content hash only: the Hard difficulty gained
   // `lateScaling`. With that field removed from src/data/difficulties.ts the hash is exactly
   // 'b27995dc' (this run is Medium, rounds 1–5). Every number is unchanged.
-  hash: '84865b76',
+  // P5-56: 84865b76 → 79869c64, shape only: the snapshot gained the live tower-XP counters
+  // `state.towerXpPops` ({ 'pulse-turret': 153 }, = the run's 153 pops) and `towerXpCash` ({}).
+  // With those two fields stripped the hash is exactly '84865b76'. Every number is unchanged.
+  // P5-60: 79869c64 → c24c6ebc, content hash only: `rules.roundgen` gained the freeplay
+  // `specialUnits` / `specialShare` and Hard's `lateScaling` numbers changed (this run is Medium,
+  // no freeplay). Cash, lives, pops, leaks and ticks are unchanged.
+  // G5-D1: c24c6ebc → dca10523, content hash only: rules gained `liveUnitSoftCap` (2500). With
+  // that one field removed from src/data/rules.ts the hash is exactly 'c24c6ebc' (the heal-split
+  // fix does not touch this run: no healers; the cap is never reached). Every number is unchanged.
+  hash: 'dca10523',
   cash: 468,
   lives: 136,
   pops: 153,

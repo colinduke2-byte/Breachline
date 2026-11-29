@@ -31,3 +31,9 @@ Pops: `play('pop1')` rotates through pop1..pop4 so repeated pops vary. Audio unl
 
 ## Open
 No `statusApplied` or projectile impact events exist; see docs/requests.md. Freeze/burn/stun blips and a true missile detonation are TODO.
+
+## Wave 5 (P5-52)
+- `presetsP5.ts`: Gravity hum/pull, Radar ping, Inferno loop, Aegis hit/break, Phantom blink, Mender chime, Burrower dig, Hive Queen screech, UI click set, boss warning.
+- `tuning.ts` (data): per-category limiters (`CATEGORY_MAX` per `CATEGORY_WINDOW_MS`, on top of the per-preset throttle), seeded pitch/volume `JITTER` per category (own RNG, never the sim's; `noJitter` opts out), `DUCK` and `DUCKING_PRESETS` (music bus dips under boss cues), `UI_CLICK_ROTATION` (`uiTap` rotates through three clicks).
+- Music: `cinder` (driving, molten) and `orbit` (eerie, sparse) mapped by `MAP_MUSIC` / `musicModeForMap(mapId, bossAlive)`; `bossLayer` is a low pulse loop started with `setBossLayer(true)`.
+- P5-00 unit events are subscribed by name in `events.ts` and are no-ops until emitted.

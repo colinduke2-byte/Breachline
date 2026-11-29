@@ -1,6 +1,6 @@
 /** Settings panel layout constants (logical 1600x900 px). Presentation only. */
 export const SETTINGS_UI = {
-  panel: { w: 640, h: 800 },
+  panel: { w: 640, h: 840 },
   /** Panel is centred on the play area (1280 wide). */
   centerX: 640,
   centerY: 450,
@@ -9,6 +9,8 @@ export const SETTINGS_UI = {
   depth: 1400,
   padX: 40,
   rowH: 64,
+  /** Row index of "How to play" (Music, SFX, Graphics, Auto-start, Unlock all, Reduce motion first). */
+  actionRowIndex: 6,
   firstRowY: 92,
   trackW: 250,
   trackH: 16,
@@ -23,6 +25,14 @@ export const SETTINGS_UI = {
   dimColor: 0x05070d,
   dimAlpha: 0.75,
 } as const;
+
+/** P5-30: the Graphics choices, left to right (Auto is the default, see AUTO_GRAPHICS). */
+export const GRAPHICS_OPTIONS = ['auto', 'low', 'high'] as const;
+export const GRAPHICS_LABELS: Record<(typeof GRAPHICS_OPTIONS)[number], string> = {
+  auto: 'Auto',
+  low: 'Low',
+  high: 'High',
+};
 
 export interface Rect {
   x: number;
@@ -49,8 +59,8 @@ export function settingsButtonRects(context: 'pause' | 'menu'): SettingsButtonRe
   const cx = context === 'menu' ? 800 : U.centerX;
   const x0 = cx - U.panel.w / 2;
   const y0 = U.centerY - U.panel.h / 2;
-  // How to play row, plus Replay tutorial in the menu.
-  const rows = context === 'menu' ? 7 : 6;
+  // Reduce motion + How to play rows, plus Replay tutorial in the menu (P5-53 added a row).
+  const rows = context === 'menu' ? 8 : 7;
   const by = y0 + U.firstRowY + rows * U.rowH + 14 + (context === 'menu' ? 14 : 0);
   const bw = U.panel.w - U.padX * 2;
   const half = (bw - 12) / 2;
@@ -68,4 +78,22 @@ export function settingsButtonRects(context: 'pause' | 'menu'): SettingsButtonRe
 /** Centre of a rect. */
 export function rectCentre(r: Rect): { x: number; y: number } {
   return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+}
+
+/**
+ * Centres of the action buttons in the settings panel rows (How to play; Replay tutorial in the
+ * menu context). The e2e specs press these, so they never hard-code row coordinates.
+ */
+export function settingsActionRects(context: 'pause' | 'menu'): { howTo: Rect; replay: Rect } {
+  const U = SETTINGS_UI;
+  const cx = context === 'menu' ? 800 : U.centerX;
+  const x = cx - U.panel.w / 2 + U.panel.w - U.padX - U.actionW;
+  const y0 = U.centerY - U.panel.h / 2;
+  const row = (i: number): Rect => ({
+    x,
+    y: y0 + U.firstRowY + i * U.rowH,
+    w: U.actionW,
+    h: U.minTouch,
+  });
+  return { howTo: row(U.actionRowIndex), replay: row(U.actionRowIndex + 1) };
 }

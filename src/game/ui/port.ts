@@ -36,12 +36,39 @@ export interface StatDeltaVM {
   higherIsBetter: boolean;
 }
 
+// P6-00 begin: upgrade paths v2 (2 or 3 paths × 4 or 5 tiers)
+/** Upgrade path index: 0 = A, 1 = B, 2 = C. */
+export type PathIndexVM = 0 | 1 | 2;
+/**
+ * Why the next tier of a path can't be bought right now (P6-00), null = buyable:
+ * - `crosspath`: the upgrade rule forbids it (`crosspathState` says whether `closed` or `capped`)
+ * - `xp`: needs more tower XP (`xpRequired`)
+ * - `cash`: can't afford it yet
+ * - `maxed`: top tier owned (then `next` is null too)
+ * - `locked`: anything else (challenge rules, phase...), `lockDetail` has the text
+ */
+export type UpgradeLockVM = null | 'crosspath' | 'xp' | 'cash' | 'maxed' | 'locked';
+// P6-00 end
+
 export interface UpgradeSlotVM {
-  path: 0 | 1;
-  /** 0-based tier index of the NEXT upgrade (0..3), or 4 when the path is maxed. */
+  path: PathIndexVM;
+  /** 0-based tier index of the NEXT upgrade (0..maxTier-1), or `maxTier` when the path is maxed. */
   nextTier: number;
-  /** Number of filled pips (0..4). */
+  /** Number of filled pips (0..maxTier). */
   owned: number;
+  // P6-00 begin (optional so older fakes keep compiling; the real adapters always set them)
+  /** Pip count of this path: its tier count (4 or 5). Absent = 4. */
+  maxTier?: number;
+  /** The path's name from data ("Overcharge"). */
+  pathName?: string;
+  /** Same as `next.lock`, or `maxed` / null when there is no next tier (always set by adapters). */
+  lock?: UpgradeLockVM;
+  /**
+   * Crosspath state of this path: `closed` = two other paths are open, so this one stays at 0;
+   * `capped` = another path is past T2, so this one stops here; null = open.
+   */
+  crosspath?: null | 'closed' | 'capped';
+  // P6-00 end
   next: null | {
     name: string;
     description: string;
@@ -51,6 +78,14 @@ export interface UpgradeSlotVM {
     lockReason: null | 'pathCapped' | 'needsXp' | 'locked' | 'maxed';
     lockDetail?: string;
     deltas: StatDeltaVM[];
+    // P6-00 begin
+    /** The tier this card buys, 1-based (T1..T5). */
+    tier?: number;
+    /** Tower XP this tier needs (0 = none); compare with `towerXp`. */
+    xpRequired?: number;
+    /** P6-00 lock reason (`lockReason` is the pre-P6 field, kept for the current HUD). */
+    lock?: UpgradeLockVM;
+    // P6-00 end
   };
 }
 
@@ -82,11 +117,45 @@ export interface SelectedTowerVM {
   canCollect: boolean;
   /** Cash waiting to be collected (pickups + vault), whole dollars. 0 when `!canCollect`. */
   collectable: number;
-  /** For a hero (P3-02) both slots have `next: null`: heroes level up instead (see `hero`). */
-  paths: [UpgradeSlotVM, UpgradeSlotVM];
+  /**
+   * One slot per upgrade path, in path order (P6-00: 2 or 3; index = `slot.path`).
+   * For a hero (P3-02) there are 2 slots with `next: null`: heroes level up instead (see `hero`).
+   */
+  paths: [UpgradeSlotVM, UpgradeSlotVM] | [UpgradeSlotVM, UpgradeSlotVM, UpgradeSlotVM];
+  /**
+   * P6-00: this tower type's tower XP (gates `next.xpRequired`); absent for heroes. P5-56: LIVE
+   * (profile start XP + XP earned this match), whole.
+   */
+  towerXp?: number;
   /** P3-02: set when the selection is a hero. Show level, XP bar and Buy XP instead of paths. */
   hero?: HeroPanelVM;
+  // P5-56
+  /**
+   * Live tower XP of this tower's TYPE (all copies share it; it grows during the match). Absent
+   * for heroes and when "Unlock all" is on (nothing is gated). Show a bar and "Next unlock:
+   * <name> at <nextGate> XP" (`towerXpText`).
+   */
+  xpBar?: TowerXpVM;
+  // end P5-56
 }
+
+// P5-56
+/** Live tower-XP bar of the selected tower's type (`SelectedTowerVM.xpBar`). Raw numbers. */
+export interface TowerXpVM {
+  /** Live XP: profile XP at match start + XP earned this match, whole. */
+  xp: number;
+  /** XP earned this match (already included in `xp`). */
+  earned: number;
+  /** The highest `xpRequired` at or below `xp` (0 when none): the bar's left end. */
+  prevGate: number;
+  /** The next `xpRequired` above `xp`, or null when every upgrade is unlocked. */
+  nextGate: number | null;
+  /** Bar fill 0..1 between `prevGate` and `nextGate` (1 when `nextGate` is null). */
+  progress: number;
+  /** Names of the upgrades unlocked at `nextGate` (data text, path order); empty if none. */
+  nextUnlocks: string[];
+}
+// end P5-56
 
 /** P3-02: hero fields of the selection panel. */
 export interface HeroPanelVM {
@@ -195,6 +264,8 @@ export interface UiViewModel {
   shop: ShopItemVM[];
   selected: SelectedTowerVM | null;
   abilities: AbilityVM[];
+  // P5-53: cash waiting in ALL the player's collectable (ore) towers; omitted by older ports.
+  collectAllTotal?: number;
   /** Boss bar (top of play area); null when no boss is alive. */
   boss: null | {
     name: string;
@@ -206,6 +277,8 @@ export interface UiViewModel {
      * no dividers. `hp` / `maxHp` are then the boss's TOTAL HP left over all its boss layers.
      */
     segments?: readonly number[];
+    /** P5-00: shield left as a fraction (0..1) of the live boss layers' shields; omitted = none. */
+    shield?: number;
   };
   toasts: ToastVM[];
   /** Present when phase is 'won' or 'lost'. */
@@ -235,7 +308,7 @@ export interface UiActions {
   /** Touch flow: confirm/cancel the pending ghost (the ✓ / ✕ buttons). */
   confirmPlacement(): void;
   selectTower(towerId: number | null): void;
-  upgrade(towerId: number, path: 0 | 1): void;
+  upgrade(towerId: number, path: PathIndexVM): void; // P6-00: 0 | 1 | 2
   sell(towerId: number): void;
   setTargeting(towerId: number, mode: TargetingModeVM): void;
   /** Start the next round when in build; otherwise cycle speed 1→2→3→1. */
@@ -250,6 +323,8 @@ export interface UiActions {
   beginAbilityTarget(towerId: number, abilityId: string): void;
   /** P2-02 (G1 F6). Collect pickups / the vault of an economy tower (`canCollect`). */
   collect(towerId: number): void;
+  // P5-53: collect from every economy tower that has cash waiting; one toast with the total.
+  collectAll(): void;
   /** P2-23. After a standard-mode win: keep playing past the final round (Freeplay). */
   continueFreeplay(): void;
   /**
@@ -270,3 +345,58 @@ export interface UiPort extends UiActions {
   /** True if the pending touch placement ghost is valid (drives the ✓ button state). */
   pendingPlacementValid(): boolean;
 }
+
+// P5-56 ── live tower XP helpers (pure; tests/ui/p5-56-*) ──────────────────────────────────
+
+/** Locked-upgrade text: how much tower XP is still missing ("Needs 120 more XP"; fits the badge). */
+export function xpLockText(xpRequired: number, xp: number): string {
+  const left = Math.max(1, Math.ceil(xpRequired - xp));
+  return `Needs ${left} more XP`;
+}
+
+/** Structural: a tower def's paths (port.ts imports no data types). */
+export interface TowerXpDef {
+  readonly paths: readonly {
+    readonly tiers: readonly { readonly name: string; readonly xpRequired?: number }[];
+  }[];
+}
+
+/** The selection panel's XP bar for a tower def at live `xp` (see `TowerXpVM`). */
+export function towerXpBar(def: TowerXpDef, xp: number, earned: number): TowerXpVM {
+  let prev = 0;
+  let next = Infinity;
+  for (const p of def.paths)
+    for (const t of p.tiers) {
+      const r = t.xpRequired ?? 0;
+      if (r <= xp) prev = Math.max(prev, r);
+      else if (r < next) next = r;
+    }
+  if (next === Infinity)
+    return { xp, earned, prevGate: prev, nextGate: null, progress: 1, nextUnlocks: [] };
+  const names: string[] = [];
+  for (const p of def.paths)
+    for (const t of p.tiers) if ((t.xpRequired ?? 0) === next) names.push(t.name);
+  const span = next - prev;
+  return {
+    xp,
+    earned,
+    prevGate: prev,
+    nextGate: next,
+    progress: span > 0 ? Math.min(1, Math.max(0, (xp - prev) / span)) : 1,
+    nextUnlocks: names,
+  };
+}
+
+/**
+ * The HUD widget's two strings: `label` above the bar ("Next unlock: Rotary Cannon +1") and
+ * `bar` inside it ("140 / 300 XP"). Short enough for the 296 px panel at 20 px.
+ */
+export function towerXpText(vm: TowerXpVM): { label: string; bar: string } {
+  if (vm.nextGate === null) return { label: 'All upgrades unlocked', bar: `${vm.xp} XP` };
+  const [first, ...rest] = vm.nextUnlocks;
+  return {
+    label: `Next unlock: ${first ?? ''}${rest.length > 0 ? ` +${rest.length}` : ''}`,
+    bar: `${vm.xp} / ${vm.nextGate} XP`,
+  };
+}
+// end P5-56

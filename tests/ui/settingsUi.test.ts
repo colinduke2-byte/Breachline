@@ -63,7 +63,7 @@ describe('P4-30 settings button rects', () => {
     const r = settingsButtonRects('pause');
     expect(r.quit.y).toBe(r.restart.y);
     expect(r.quitNoSave.y).toBeGreaterThan(r.quit.y + r.quit.h);
-    expect(rectCentre(r.quit)).toEqual({ x: 783, y: 644 });
-    expect(r.quitNoSave.y + r.quitNoSave.h).toBeLessThan(450 + 400);
+    expect(rectCentre(r.quit)).toEqual({ x: 783, y: 688 });
+    expect(r.quitNoSave.y + r.quitNoSave.h).toBeLessThan(450 + 420);
   });
 });

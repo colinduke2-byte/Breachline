@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { towerPanelRects } from '../../src/game/ui/hud/towerPanelLayout';
+import { pathCardRects } from '../../src/game/ui/hud/upgradePanel3';
 import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
+import { shotDir } from './shotDir';
+import { tickFor } from './simDrive';
 
 /**
  * P4-10: the tutorial appears on a fresh profile's first Easy Dustfall game, can be completed
@@ -19,8 +23,24 @@ const CREDITS_BTN = { x: 800 + 134, y: 608 + 38 };
 const REPLAY = { x: 800 - 170, y: 700 };
 const SHOP_CARD_1 = { x: 1280 + 12 + 93 / 2, y: 301 }; // Pulse Turret (the hero row is above it)
 const START_BTN = { x: 1440, y: 770 + 2 + 36 };
-const TARGET_BTN = { x: 1440, y: 290 + 24 };
-const UPGRADE_1 = { x: 1500, y: 346 + 8 + 20 }; // the cost button of the first upgrade card
+// G5 F1: derived from the HUD's own layout (a fresh profile's tower has the XP widget, 2 paths)
+// Panel geometry (pinned to `TUTORIAL_UI.hud` by tests/ui/g5-fit.test.ts; @data/tutorial reads
+// package.json, which Playwright's loader cannot import).
+const H = { panelX: 1280, pad: 12, innerW: 296, midY: 108, midBottom: 762, cardGap: 8 };
+const PANEL = towerPanelRects(
+  { hasTargeting: true, canCollect: false, hasTargetModes: true, hasXp: true },
+  { midY: H.midY, midBottom: H.midBottom, pad: H.pad, innerW: H.innerW, cardGap: H.cardGap },
+);
+const TARGET_BTN = { x: 1440, y: (PANEL.target?.y ?? 0) + 24 };
+const CARD_1 = pathCardRects(
+  2,
+  H.panelX + H.pad,
+  PANEL.cardsTop,
+  PANEL.cardsBottom,
+  H.innerW,
+  H.cardGap,
+)[0];
+const UPGRADE_1 = { x: 1500, y: (CARD_1?.y ?? 0) + 8 + 20 }; // the cost button of the first upgrade card
 const SPOT = { x: 300, y: 265 };
 
 type Hook = {
@@ -100,7 +120,7 @@ function shooter(
   return (name: string) =>
     page.screenshot({
       path: process.env.PW_SCREENSHOTS
-        ? `docs/screens/p4-10-${name}-${tag}.png`
+        ? shotDir(`docs/screens/p4-10-${name}-${tag}.png`)
         : info.outputPath(`p4-10-${name}-${tag}.png`),
     });
 }
@@ -144,10 +164,11 @@ test('tutorial: fresh profile, complete all five steps, never again', async ({ p
   await expect
     .poll(
       async () => {
+        await tickFor(page, 120); // 2 sim-seconds of pops per attempt, no wall-clock wait
         await press(page, touch, UPGRADE_1.x, UPGRADE_1.y);
         return (await tut(page)).step;
       },
-      { timeout: 60_000, intervals: [1000] },
+      { timeout: 60_000, intervals: [200] },
     )
     .toBe('target');
   await shot('6-target');

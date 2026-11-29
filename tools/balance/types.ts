@@ -3,8 +3,12 @@
  * results can cross worker threads and be written to `--out x.json` unchanged.
  */
 
-/** A pair of upgrade tiers [path A, path B]. */
-export type TierPair = readonly [number, number];
+/**
+ * Target upgrade tiers [path A, path B] or (P6-00) [A, B, C] for 3-path towers. A missing path
+ * means 0. The bot buys the largest target first (ties: earlier path), so 5-2-0 / 0-2-5 builds
+ * never hit the crosspath wall.
+ */
+export type TierPair = readonly [number, number] | readonly [number, number, number];
 
 /**
  * One step of a bot's build order (tools/balance/policy.ts runs them).
@@ -104,6 +108,18 @@ export interface MatchResult {
   rounds: RoundStat[];
   /** Damage proxy by tower type: HP of every layer popped, credited to the popping tower. */
   damage: Record<string, number>;
+  /**
+   * P5-56: layers popped per tower type (`layerPopped` with a tower; heroes as `hero:<id>`), the
+   * tower-XP source. Absent in results written before P5-56.
+   */
+  pops?: Record<string, number>;
+  /** P5-56: economy $ paid out per tower type (`towerCash`), the other tower-XP source. */
+  cash?: Record<string, number>;
+  /**
+   * P5-56: tower XP per type (uncapped, `progression.towerXp` rates, start XP 0) at the end of
+   * each round played, index = round - 1. Read with the `xpRequired` gates for "T3 in round N".
+   */
+  xpByRound?: Record<string, number[]>;
   /** Tower types the bot placed, with how many copies (heroes as `hero:<id>`). */
   placed: Record<string, number>;
   /** Highest tiers reached per tower type, "a/b". */
@@ -123,6 +139,11 @@ export interface MatchResult {
   abilities: Record<string, number>;
   /** Snapshot hash at the end (determinism check). */
   hash: string;
+  /**
+   * P5-60 (G4 F8 tail): simulated round time of the whole match in seconds at 1× speed (ticks
+   * while a round runs / 60). Build phases are not in it (a player spends them freely).
+   */
+  simSeconds: number;
   /** Wall-clock ms for the whole match. */
   ms: number;
   /** CPU ms (user + system) of the match: steadier than `ms` on a shared machine. */

@@ -35,21 +35,23 @@ function flatText(pages = buildHelpPages()): string {
 
 describe('help pages', () => {
   it('has controls, damage, counters, camo, flying, regen/bosses and modes pages', () => {
-    expect(buildHelpPages().map((p) => p.id)).toEqual([
-      'controls',
-      'damage',
-      'counters',
-      'camo',
-      'flying',
-      'threats',
-      'modes',
-    ]);
+    // P5-53: the optional 'mechanics' page appears once the Wave 5 content exists.
+    expect(
+      buildHelpPages()
+        .map((p) => p.id)
+        .filter((id) => !id.startsWith('mechanics') && !id.startsWith('challenges')),
+    ).toEqual(['controls', 'damage', 'counters', 'camo', 'flying', 'threats', 'modes']);
+    // P5-58: the challenge list has its own page(s) after Modes
+    expect(buildHelpPages().map((p) => p.id)).toContain('challenges');
   });
 
   it('controls cover PC and phone', () => {
     const controls = buildHelpPages()[0]!;
     const cols = controls.blocks.find((b) => b.kind === 'columns');
-    expect(cols && cols.kind === 'columns' && cols.cols.map((c) => c.title)).toEqual(['PC', 'Phone']);
+    expect(cols && cols.kind === 'columns' && cols.cols.map((c) => c.title)).toEqual([
+      'PC',
+      'Phone',
+    ]);
   });
 
   it('the damage table lists the four types and every immune unit from the roster', () => {
@@ -81,7 +83,11 @@ describe('threat guide is generated from the data', () => {
   });
 
   it('splits attack towers into anti-air and ground-only by their targets', () => {
-    expect(guide.groundOnly).toEqual(['Scatter Node', 'Missile Battery', 'Cryo Emitter']);
+    expect(guide.groundOnly.slice(0, 3)).toEqual([
+      'Scatter Node',
+      'Missile Battery',
+      'Cryo Emitter',
+    ]);
     expect(guide.antiAir).toContain('Drone Bay');
     expect(guide.antiAir).not.toContain('Ore Extractor');
     expect(guide.groundOnly).not.toContain('Ore Extractor');
@@ -101,7 +107,11 @@ describe('threat guide is generated from the data', () => {
   });
 
   it('bosses come from the roster', () => {
-    expect(guide.bosses.map((b) => b.name)).toEqual(['Carrier', 'Dreadnought', 'Titan']);
+    expect(guide.bosses.map((b) => b.name).slice(0, 3)).toEqual([
+      'Carrier',
+      'Dreadnought',
+      'Titan',
+    ]);
   });
 
   it('follows tuning: a new camo upgrade shows up with no help-code change', () => {
@@ -109,10 +119,12 @@ describe('threat guide is generated from the data', () => {
     const pulse = towers.find((t) => t.id === 'pulse-turret')!;
     pulse.paths[0].tiers[0].patch = { set: { camoDetection: true } };
     const g = buildThreatGuide({ ...content, towers });
-    expect(g.camoDetectors.map(sourceLabel)).toContain(`Pulse Turret A1 ${pulse.paths[0].tiers[0].name}`);
-    expect(
-      flatText(buildHelpPages({ ...defaultHelpInput(), guide: g })),
-    ).toContain('Pulse Turret A1');
+    expect(g.camoDetectors.map(sourceLabel)).toContain(
+      `Pulse Turret A1 ${pulse.paths[0].tiers[0].name}`,
+    );
+    expect(flatText(buildHelpPages({ ...defaultHelpInput(), guide: g }))).toContain(
+      'Pulse Turret A1',
+    );
   });
 });
 

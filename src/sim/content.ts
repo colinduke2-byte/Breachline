@@ -2,9 +2,10 @@
  * Compiles validated `GameContent` for one match (map + difficulty) into index-based tables the
  * hot paths can use without string lookups. Runs once at `createWorld`; allocation is fine here.
  */
-import { deepFreeze, resolveAllLoadouts } from '@data/patch';
-import { computeRbe } from '@data/rbe';
+import { deepFreeze, pathShape, resolveAllLoadouts, tierBase } from '@data/patch'; // P6-00
+import { computeRbe, shieldRbe } from '@data/rbe';
 import type {
+  ChallengeDef,
   DifficultyDef,
   GameContent,
   GameRules,
@@ -27,8 +28,10 @@ export interface CompiledUnit {
   readonly def: UnitDef;
   /** px per second at speed 1.0 × rules.baseUnitSpeed. */
   readonly speedPx: number;
-  /** RBE of all children (excluding this layer's own HP). */
+  /** RBE of all children (excluding this layer's own HP and its shield). */
   readonly childRbe: number;
+  /** P5-00: RBE of this layer's shield (`shieldRbe`, 0 without one). */
+  readonly shieldRbe: number;
   readonly immunityMask: number;
   readonly children: readonly { readonly type: number; readonly count: number }[];
 }
@@ -36,10 +39,16 @@ export interface CompiledUnit {
 export interface CompiledTower {
   readonly def: TowerDef;
   /**
-   * Indexed by `tierIndex([a, b])`; null for illegal combos. DEEP-FROZEN: every tower of this
-   * type and tier shares the same object, so nothing may mutate it (a write throws).
+   * Indexed by `tierIndex(tiers, tierBase)`; null for illegal combos. DEEP-FROZEN: every tower of
+   * this type and tier shares the same object, so nothing may mutate it (a write throws).
    */
   readonly loadouts: readonly (TowerLoadout | null)[];
+  // P6-00 begin
+  /** Tier count per upgrade path (`[4, 4]`, `[5, 5, 5]`, ...); its length is the path count. */
+  readonly shape: readonly number[];
+  /** Radix of `tierIndex` for this tower (`tierBase(shape)`: 5 for 2×4, 6 with any 5-tier path). */
+  readonly tierBase: number;
+  // P6-00 end
 }
 
 /**
@@ -184,15 +193,42 @@ function internSpecs(
   return { specs, specIndex, specVisual, keys };
 }
 
+/**
+ * P5-58: the difficulty a challenge's match-level overrides produce (`ChallengeDef.roundSet`,
+ * `startCash`, `finalRound`). Same id as the base, so saves and snapshots still match it.
+ * `lateScaling` is dropped when it would start at or past the new final round (schema rule).
+ * Without overrides (or without a challenge) the base object itself is returned.
+ */
+export function challengeDifficulty(
+  base: DifficultyDef,
+  ch: Pick<ChallengeDef, 'roundSet' | 'startCash' | 'finalRound'> | null | undefined,
+): DifficultyDef {
+  if (
+    !ch ||
+    (ch.roundSet === undefined && ch.startCash === undefined && ch.finalRound === undefined)
+  )
+    return base;
+  const d: DifficultyDef = {
+    ...base,
+    roundSet: ch.roundSet ?? base.roundSet,
+    startCash: ch.startCash ?? base.startCash,
+    finalRound: ch.finalRound ?? base.finalRound,
+  };
+  if (d.lateScaling && d.lateScaling.fromRound >= d.finalRound) delete d.lateScaling;
+  return d;
+}
+
 export function compileContent(
   content: GameContent,
   mapId: string,
   difficultyId: string,
+  challenge: ChallengeDef | null = null, // P5-58: match-level overrides
 ): CompiledContent {
   const map = content.maps.find((m) => m.id === mapId);
   if (!map) throw new Error(`unknown map "${mapId}"`);
-  const difficulty = content.difficulties.find((d) => d.id === difficultyId);
-  if (!difficulty) throw new Error(`unknown difficulty "${difficultyId}"`);
+  const baseDifficulty = content.difficulties.find((d) => d.id === difficultyId);
+  if (!baseDifficulty) throw new Error(`unknown difficulty "${difficultyId}"`);
+  const difficulty = challengeDifficulty(baseDifficulty, challenge); // P5-58
   const roundSet = content.roundSets.find((r) => r.id === difficulty.roundSet);
   if (!roundSet) throw new Error(`unknown round set "${difficulty.roundSet}"`);
 
@@ -207,13 +243,20 @@ export function compileContent(
     index,
     def,
     speedPx: def.speed * content.rules.baseUnitSpeed,
-    childRbe: (rbe.get(def.id) as number) - def.hp,
+    childRbe: (rbe.get(def.id) as number) - def.hp - shieldRbe(def),
+    shieldRbe: shieldRbe(def), // P5-00
     immunityMask: damageMask(def.immunities),
     children: def.children.map((c) => ({ type: unitIndex.get(c.unit) as number, count: c.count })),
   }));
 
   const towers = new Map(
-    content.towers.map((t) => [t.id, { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)) }]),
+    content.towers.map((t): [string, CompiledTower] => {
+      const shape = Object.freeze(pathShape(t)); // P6-00
+      return [
+        t.id,
+        { def: t, loadouts: deepFreeze(resolveAllLoadouts(t)), shape, tierBase: tierBase(shape) },
+      ];
+    }),
   );
   // P2-01
   const variants = compileVariants(

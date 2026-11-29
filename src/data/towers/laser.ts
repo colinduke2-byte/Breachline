@@ -57,7 +57,7 @@ export const laserLance = defineTower({
           name: 'Melt',
           description: 'Devastating against bosses; burns through fortification.',
           cost: 1800,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-laser-a3',
           patch: {
             set: {
@@ -110,7 +110,7 @@ export const laserLance = defineTower({
           name: 'Thermal Optics',
           description: 'Detects camo units.',
           cost: 900,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-laser-b3',
           patch: { set: { camoDetection: true } },
         },

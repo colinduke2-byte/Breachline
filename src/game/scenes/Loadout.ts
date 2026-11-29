@@ -5,12 +5,13 @@ import { standardContent } from '@data/standard';
 import { SettingsStore } from '@meta/settings';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { GAME_WIDTH } from '../layout';
-import { DEFAULT_MATCH_CONFIG, type MatchConfig } from '../matchContent';
+import { DEFAULT_MATCH_CONFIG, labsEnabled, type MatchConfig } from '../matchContent'; // P5-58: labs
 import { LOADOUT_UI } from '../ui/loadout/config';
 import {
   clampLoadout,
   dropOptions,
   heroOptions,
+  heroRowLayout,
   heroesAllowed,
   loadoutContentOf,
   rulesFor,
@@ -26,6 +27,7 @@ import { makeButton, makeIcon, roundedBox, textStyle } from '../ui/hud/widgets';
 import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /** The lists the screen reads from `standardContent` (input-typed, so cast like the Profile scene). */
 export function defaultLoadoutContent(): LoadoutContent {
@@ -68,6 +70,7 @@ export class LoadoutScene extends Phaser.Scene {
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     this.confirm = null;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
@@ -189,8 +192,7 @@ export class LoadoutScene extends Phaser.Scene {
       { id: null, opt: null },
       ...this.heroes.map((o) => ({ id: o.id, opt: o })),
     ];
-    const rowW = cards.length * h.w + (cards.length - 1) * h.gap;
-    const left = (GAME_WIDTH - rowW) / 2;
+    const row = heroRowLayout(cards.length, GAME_WIDTH);
     if (noHeroes) {
       c.add(
         this.add
@@ -203,7 +205,7 @@ export class LoadoutScene extends Phaser.Scene {
           .setOrigin(0.5),
       );
     } else {
-      cards.forEach((card, i) => this.heroCard(c, left + i * (h.w + h.gap), card.id, card.opt));
+      cards.forEach((card, i) => this.heroCard(c, row.xs[i] ?? 0, row.cardW, card.id, card.opt));
       if (this.heroes.length === 0)
         c.add(
           this.add
@@ -248,10 +250,40 @@ export class LoadoutScene extends Phaser.Scene {
         onClick: () => this.start(),
       }),
     );
+    // P5-58 (P5-63): "Labs: On / Off" writes `MatchConfig.labs`; where the mode does not allow
+    // Labs (Challenges, the Daily, Sandbox) it is a grey label instead.
+    const lb = LOADOUT_UI.labsToggle;
+    const allowed = labsEnabled({ ...this.cfg, labs: true });
+    if (allowed) {
+      const on = this.cfg.labs !== false;
+      c.add(
+        makeButton(this, {
+          x: lb.x,
+          y: b.y,
+          w: lb.w,
+          h: b.h,
+          label: on ? 'Labs: On' : 'Labs: Off',
+          fontSize: FS_BIG,
+          fill: on ? C.cyan : C.grey,
+          shade: on ? C.cyanDark : 0x5b6577,
+          onClick: () => {
+            this.cfg = { ...this.cfg, labs: !on };
+            this.render(this.lastChallenge, this.lastNoHeroes);
+          },
+        }),
+      );
+    } else {
+      c.add(
+        this.add
+          .text(lb.x + lb.w / 2, b.y + b.h / 2, 'Labs: off here', textStyle(FS_BODY, T.grey, false))
+          .setOrigin(0.5),
+      );
+    }
+    // end P5-58
     if (this.note)
       c.add(
         this.add
-          .text(GAME_WIDTH / 2, b.y + b.h / 2, this.note, textStyle(FS_BODY, T.orange, false))
+          .text(GAME_WIDTH / 2, b.y - lb.noteAbove, this.note, textStyle(FS_BODY, T.orange, false))
           .setOrigin(0.5),
       );
   }
@@ -259,10 +291,11 @@ export class LoadoutScene extends Phaser.Scene {
   private heroCard(
     c: Phaser.GameObjects.Container,
     x: number,
+    cardW: number,
     id: string | null,
     opt: HeroOption | null,
   ): void {
-    const h = LOADOUT_UI.heroCard;
+    const h = { ...LOADOUT_UI.heroCard, w: cardW };
     const on = this.pick.hero === id;
     const locked = opt?.locked ?? false;
     const g = this.add.graphics();

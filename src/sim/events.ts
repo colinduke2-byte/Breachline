@@ -96,7 +96,13 @@ export interface SimEventMap {
     lane: string;
   };
   towerPlaced: { towerId: number; towerType: string; x: number; y: number; cost: number };
-  towerUpgraded: { towerId: number; towerType: string; path: 0 | 1; tier: number; cost: number };
+  towerUpgraded: {
+    towerId: number;
+    towerType: string;
+    path: 0 | 1 | 2 /* P6-00 */;
+    tier: number;
+    cost: number;
+  };
   towerSold: { towerId: number; towerType: string; refund: number };
   projectileFired: {
     towerId: number;
@@ -184,6 +190,42 @@ export interface SimEventMap {
    */
   projectileImpact: { towerId: number; x: number; y: number; visual: string; expired: boolean };
   // ── end P3-02 ──────────────────────────────────────────────────────────────────────────
+  // P5-56
+  /**
+   * Live tower XP of `towerType` reached `xpRequired` of upgrade `path` / `tier` (1-based: 3 or 4
+   * on 2×4 towers, also 5 on P6-00 3×5 towers) DURING the match: that upgrade can now be bought. Once per (type,
+   * path, tier) per match; never with "Unlock all" or for tiers already unlocked at match start.
+   * Several can follow one pop (both paths often share a gate). `name` = the upgrade's name,
+   * `xp` = the type's live XP (`world.towerXp(type)`). UI: toast, sound, burst on that type.
+   */
+  towerUpgradeUnlocked: {
+    towerType: string;
+    path: 0 | 1 | 2 /* P6-00: path C on 3-path towers */;
+    tier: number;
+    name: string;
+    xp: number;
+    xpRequired: number;
+  };
+  // end P5-56
+  // ── P5-00 (visual / audio triggers; listeners may ignore them) ─────────────────────────
+  /**
+   * A unit's shield (UnitDef `shield`) was broken by a hit. `towerId` = the hitting tower (-1
+   * none). The shield recharges later without an event; read `world.units.shield`.
+   */
+  unitShieldBreak: { unitId: number; unitType: string; x: number; y: number; towerId: number };
+  /** A unit started (`phased` true) or stopped being phased (UnitDef `phase`). */
+  unitPhase: { unitId: number; phased: boolean; x: number; y: number };
+  /**
+   * A healer (UnitDef `healAura`) pulsed at x/y with `radius`; `healed` = units it restored
+   * (0 = nothing was damaged). Grown layers also emit `unitRegrew`.
+   */
+  unitHeal: { unitId: number; x: number; y: number; radius: number; healed: number };
+  /**
+   * A spawner (UnitDef `spawnTrail`) spawned `count` units of `unitType` at x/y. Each also emits
+   * `unitSpawned` with `parentId` = the spawner's id.
+   */
+  unitSpawnTrail: { unitId: number; unitType: string; count: number; x: number; y: number };
+  // ── end P5-00 ──────────────────────────────────────────────────────────────────────────
   /**
    * One per applied command, in application order. `entityId` = the id the command created
    * (tower id for `placeTower`, hero id for `placeHero`), -1 otherwise or when rejected.
@@ -327,6 +369,37 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     expired: false,
   }),
   // end P3-02
+  // P5-56
+  towerUpgradeUnlocked: () => ({
+    type: 'towerUpgradeUnlocked',
+    towerType: '',
+    path: 0,
+    tier: 0,
+    name: '',
+    xp: 0,
+    xpRequired: 0,
+  }),
+  // end P5-56
+  // P5-00
+  unitShieldBreak: () => ({
+    type: 'unitShieldBreak',
+    unitId: -1,
+    unitType: '',
+    x: 0,
+    y: 0,
+    towerId: -1,
+  }),
+  unitPhase: () => ({ type: 'unitPhase', unitId: -1, phased: false, x: 0, y: 0 }),
+  unitHeal: () => ({ type: 'unitHeal', unitId: -1, x: 0, y: 0, radius: 0, healed: 0 }),
+  unitSpawnTrail: () => ({
+    type: 'unitSpawnTrail',
+    unitId: -1,
+    unitType: '',
+    count: 0,
+    x: 0,
+    y: 0,
+  }),
+  // end P5-00
   commandResult: () => ({
     type: 'commandResult',
     seq: -1,

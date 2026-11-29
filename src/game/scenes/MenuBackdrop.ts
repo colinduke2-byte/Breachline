@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
+import { isReduceMotion } from '../ui/settings/reduceMotion'; // P5-58
 import { C, FONT, T } from '../ui/hud/theme';
 
 /**
@@ -41,6 +42,81 @@ export function drawMenuBackdrop(scene: Phaser.Scene): void {
   g.lineTo(GAME_WIDTH, GAME_HEIGHT);
   g.closePath();
   g.fillPath();
+  animateBackdrop(scene); // P5-57
+}
+
+/** Strip layers: baked once into a texture, then scrolled by tilePositionX (no per-frame draw). */
+const STRIPS = [
+  { key: 'p5-57-menu-far', y: 600, h: 190, speed: 6, col: 0x1b2a58, kind: 'towers', seed: 11 },
+  { key: 'p5-57-menu-near', y: 660, h: 160, speed: 16, col: 0x14264d, kind: 'mixed', seed: 23 },
+] as const;
+
+function bakeStrip(scene: Phaser.Scene, s: (typeof STRIPS)[number]): void {
+  if (scene.textures.exists(s.key)) return;
+  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  let seed = s.seed;
+  const rnd = (): number => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  g.fillStyle(s.col, 1);
+  const base = s.h;
+  // 1600 px wide and seamless: every shape is drawn at x and x - 1600 where it would cross the edge
+  for (let x = 40; x < GAME_WIDTH; x += 120 + rnd() * 90) {
+    const kind = s.kind === 'towers' || rnd() < 0.55 ? 0 : 1;
+    for (const ox of [0, -GAME_WIDTH]) {
+      const cx = x + ox;
+      if (kind === 0) {
+        const hh = 40 + rnd() * 60;
+        g.fillRect(cx - 18, base - hh, 36, hh);
+        g.fillTriangle(cx - 30, base, cx - 18, base - hh * 0.4, cx - 18, base);
+        g.fillTriangle(cx + 30, base, cx + 18, base - hh * 0.4, cx + 18, base);
+        g.fillCircle(cx, base - hh - 8, 16);
+        g.fillRect(cx, base - hh - 12, 30, 8);
+      } else {
+        g.fillEllipse(cx, base - 16, 46, 32);
+        g.fillTriangle(cx - 22, base - 20, cx - 40, base - 38, cx - 30, base - 12);
+        g.fillStyle(0xffd93a, 0.9);
+        g.fillCircle(cx + 10, base - 20, 3);
+        g.fillStyle(s.col, 1);
+      }
+    }
+  }
+  g.fillRect(0, base - 6, GAME_WIDTH, 6);
+  g.generateTexture(s.key, GAME_WIDTH, s.h);
+  g.destroy();
+}
+
+/** Parallax silhouettes of towers and units plus twinkling stars; static under Reduce motion. */
+function animateBackdrop(scene: Phaser.Scene): void {
+  const reduce = isReduceMotion(); // P5-58: the setting (OS preference only as the default)
+  if (typeof scene.make?.graphics !== 'function') return;
+  const strips: Phaser.GameObjects.TileSprite[] = [];
+  for (const s of STRIPS) {
+    bakeStrip(scene, s);
+    if (!scene.textures.exists(s.key)) continue;
+    strips.push(scene.add.tileSprite(0, s.y, GAME_WIDTH, s.h, s.key).setOrigin(0, 0).setDepth(0.2));
+  }
+  const stars = scene.add.graphics().setDepth(0.1);
+  let seed = 99;
+  for (let i = 0; i < 24; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const x = (seed / 0x100000000) * GAME_WIDTH;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    stars.fillStyle(0xffffff, 1);
+    stars.fillCircle(x, (seed / 0x100000000) * GAME_HEIGHT * 0.6, 2.4);
+  }
+  if (reduce) return;
+  scene.tweens.add({ targets: stars, alpha: 0.25, duration: 1800, yoyo: true, repeat: -1 });
+  const onUpdate = (_t: number, dt: number): void => {
+    for (let i = 0; i < strips.length; i++)
+      (strips[i] as Phaser.GameObjects.TileSprite).tilePositionX +=
+        ((STRIPS[i] as (typeof STRIPS)[number]).speed * dt) / 1000;
+  };
+  scene.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+    scene.events.off(Phaser.Scenes.Events.UPDATE, onUpdate),
+  );
 }
 
 function planet(

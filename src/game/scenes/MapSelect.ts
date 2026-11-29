@@ -1,39 +1,56 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
-import { difficulties } from '@data/difficulties';
-import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
+import { breachDifficulty, difficulties } from '@data/difficulties';
+import { breachUnlocked, standardMedals } from '@meta/medals'; // P5-58 (P5-64)
+import { standardContent } from '@data/standard';
 import { PROGRESSION, medalEarned } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
-import type { MapDef } from '@data/schemas';
+import { MapDefSchema, type MapDef } from '@data/schemas';
 import type { Profile } from '@meta/schema';
 import { GAME_WIDTH } from '../layout';
 import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
+import {
+  MAP_PAGING,
+  clampPage,
+  fitScale,
+  mapPageCount,
+  pageOfIndex,
+  pageSlice,
+  tierLabel,
+} from '../ui/loadout/mapPaging';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { drawChallengeList } from '../ui/loadout/ChallengeList';
 import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
-import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
+import { challengeEntry } from '../ui/profile/mapMedals';
+import { challengeModeMedal } from '../ui/profile/medalBoardView'; // P5-67
+import { loadModeRecords } from '@meta/modeRecords';
 import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { defaultLoadoutContent } from './Loadout';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /**
  * Map cards, difficulty and mode picks, then Start (P2-23). Start opens the Loadout (P3-34), Sandbox
  * goes straight to the match. The Challenges button opens the challenge list once the map's
  * Challenges are unlocked; picking one goes to the Loadout with that challenge applied.
  */
-const MAPS: readonly MapDef[] = [dustfallMine, verdantHollow, rimeholmColony];
+/** Every map in the content, so new maps appear here without a code change (P5-53). */
+const MAPS: readonly MapDef[] = (standardContent.maps ?? []).map((m) => MapDefSchema.parse(m));
 
-const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
+/** Keyed by string: P5 adds the "expert" tier id to the schema (Opus); it works before that too. */
+const TIER: Record<string, { label: string; fill: number }> = {
   beginner: { label: 'BEGINNER', fill: C.green },
   intermediate: { label: 'INTERMEDIATE', fill: C.orange },
   advanced: { label: 'ADVANCED', fill: C.red },
+  expert: { label: 'EXPERT', fill: 0xb46bff },
 };
 
 /** Shown on a map card's thumbnail (G4 decision 1: the advanced map assumes a hero and research). */
-const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
+const TIER_HINT: Record<string, string> = {
   advanced: 'A hero and research recommended', // the badge already says ADVANCED
+  expert: 'Bring a hero and research',
 };
 /**
  * G4-fix-2: the hint text uses at most this fraction of the pill's width (so ≥ 15% of it is
@@ -41,6 +58,8 @@ const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
  * the pill's edge.
  */
 const HINT_MAX_FILL = 0.85;
+/** The difficulty stats line uses at most this fraction of its button's width. */
+const DIFF_STATS_MAX_FILL = 0.92;
 
 const MODES: readonly { id: MatchMode; label: string; blurb: string }[] = [
   { id: 'standard', label: 'Standard', blurb: 'Survive every round to win.' },
@@ -68,13 +87,17 @@ export class MapSelectScene extends Phaser.Scene {
   /** P3-34: the Challenge list is open. */
   private challengesOpen = false;
   private content: LoadoutContent = defaultLoadoutContent();
+  /** P5-53: the page of map cards on show. */
+  private page = 0;
 
   constructor() {
     super('MapSelect');
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     this.cfg = { ...remembered };
+    this.page = pageOfIndex(MAPS.findIndex((m) => m.id === this.cfg.mapId));
     this.challengesOpen = false;
     this.confirm = null;
     sharedAudio().setMusicMode('menu');
@@ -87,6 +110,8 @@ export class MapSelectScene extends Phaser.Scene {
       .setDepth(5);
     this.ui = this.add.container(0, 0).setDepth(10);
     this.render();
+    this.input.keyboard?.on('keydown-LEFT', () => this.turnPage(-1));
+    this.input.keyboard?.on('keydown-RIGHT', () => this.turnPage(1));
     this.input.keyboard?.on('keydown-ESC', () =>
       this.confirm ? this.closeConfirm() : this.back(),
     );
@@ -98,10 +123,18 @@ export class MapSelectScene extends Phaser.Scene {
       });
   }
 
-  /** A medal texture (or nothing when the art is missing) centred on (x, y). */
+  /** A medal texture (or nothing when the art is missing) centred on (x, y). P5-67: `medal-black` is real art. */
   private medal(c: Phaser.GameObjects.Container, key: string, x: number, y: number, size: number) {
     if (this.textures.exists(key)) c.add(this.add.image(x, y, key).setDisplaySize(size, size));
   }
+
+  /** P5-58: the difficulty choices: Easy, Medium, Hard, plus Breach once unlocked (P5-64). */
+  private difficultyChoices(profile: Pick<Profile, 'medals'> | null) {
+    return profile && breachUnlocked(profile) ? [...difficulties, breachDifficulty] : difficulties;
+  }
+
+  /** P5-58: challenge list page (rows per page: `LOADOUT_UI.challengeList.maxRows`). */
+  private challengePage = 0;
 
   private back(): void {
     remembered = { ...this.cfg };
@@ -136,6 +169,14 @@ export class MapSelectScene extends Phaser.Scene {
     this.confirm = null;
   }
 
+  private turnPage(d: number): void {
+    if (this.confirm || this.challengesOpen) return;
+    const pages = mapPageCount(MAPS.length);
+    if (pages < 2) return;
+    this.page = (this.page + d + pages) % pages;
+    this.render();
+  }
+
   private set(patch: Partial<MatchConfig>): void {
     this.cfg = { ...this.cfg, ...patch };
     this.challengeNote = null;
@@ -150,7 +191,10 @@ export class MapSelectScene extends Phaser.Scene {
     const left = (GAME_WIDTH - (card.w * 3 + card.gap * 2)) / 2;
     const profile = sharedMetaIfReady()?.profile ?? null;
 
-    MAPS.forEach((m, i) => {
+    const pages = mapPageCount(MAPS.length);
+    this.page = clampPage(this.page, pages);
+    if (pages > 1) this.pager(c, pages);
+    pageSlice(MAPS, this.page).forEach((m, i) => {
       const x = left + i * (card.w + card.gap);
       const on = m.id === this.cfg.mapId;
       const g = this.add.graphics();
@@ -178,11 +222,11 @@ export class MapSelectScene extends Phaser.Scene {
       c.add(frame);
       const tier = TIER[m.tier];
       const badge = this.add.graphics();
-      roundedBox(badge, tx + 10, ty + 10, 190, 38, tier.fill, 12);
+      roundedBox(badge, tx + 10, ty + 10, 190, 38, tier?.fill ?? C.grey, 12);
       c.add(badge);
       c.add(
         this.add
-          .text(tx + 105, ty + 29, tier.label, {
+          .text(tx + 105, ty + 29, tier?.label ?? tierLabel(m.tier), {
             ...textStyle(FS_BODY - 2, T.ink),
             strokeThickness: 0,
           })
@@ -207,12 +251,13 @@ export class MapSelectScene extends Phaser.Scene {
           .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))
           .setOrigin(0, 0),
       );
-      // P3-22: bronze / silver / gold slots for this map (Standard mode)
+      // P3-22: bronze / silver / gold slots for this map (Standard mode); P5-58: + the Breach
+      // (black) slot once Breach is unlocked (P5-64 `standardMedals`)
       const slots = profile
-        ? medalSlots(
+        ? standardMedals(
             profile,
             m.id,
-            difficulties.map((d) => d.id),
+            this.difficultyChoices(profile).map((d) => d.id),
           )
         : [];
       slots.forEach((slot, k) =>
@@ -240,14 +285,27 @@ export class MapSelectScene extends Phaser.Scene {
     });
 
     // Difficulty
-    const dw = 470;
+    // P5-58: a fourth (Breach) button once unlocked; the row keeps its width.
+    const diffs = this.difficultyChoices(profile);
     const dgap = 30;
-    const dleft = (GAME_WIDTH - (dw * 3 + dgap * 2)) / 2;
-    difficulties.forEach((d, i) => {
+    const dleft0 = (GAME_WIDTH - (470 * 3 + dgap * 2)) / 2;
+    const dw =
+      diffs.length > 3 ? (470 * 3 + dgap * 2 - dgap * (diffs.length - 1)) / diffs.length : 470;
+    const dleft = dleft0;
+    if (!diffs.some((d) => d.id === this.cfg.difficultyId)) this.cfg.difficultyId = 'medium';
+    diffs.forEach((d, i) => {
       const on = d.id === this.cfg.difficultyId;
       const x = dleft + i * (dw + dgap);
-      const fill = d.id === 'easy' ? C.green : d.id === 'medium' ? C.cyan : C.red;
-      const shade = d.id === 'easy' ? C.greenDark : d.id === 'medium' ? C.cyanDark : 0xb02f2f;
+      const fill =
+        d.id === 'easy' ? C.green : d.id === 'medium' ? C.cyan : d.id === 'hard' ? C.red : 0x3a3f4f;
+      const shade =
+        d.id === 'easy'
+          ? C.greenDark
+          : d.id === 'medium'
+            ? C.cyanDark
+            : d.id === 'hard'
+              ? 0xb02f2f
+              : 0x15171e;
       c.add(
         makeButton(this, {
           x,
@@ -263,19 +321,20 @@ export class MapSelectScene extends Phaser.Scene {
         this.add.text(x + dw / 2, L.diffY + 28, d.name, textStyle(FS_BIG, T.white)).setOrigin(0.5),
       );
       if (profile) {
-        const slot = medalSlots(profile, this.cfg.mapId, [d.id])[0];
+        const slot = standardMedals(profile, this.cfg.mapId, [d.id])[0];
         if (slot) this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44);
       }
-      c.add(
-        this.add
-          .text(
-            x + dw / 2,
-            L.diffY + 72,
-            `${d.lives} lives  |  $${d.startCash}  |  Round ${d.finalRound}  |  prices x${d.priceMultiplier}`,
-            textStyle(FS_BODY - 2, on ? T.white : T.grey, false),
-          )
-          .setOrigin(0.5),
-      );
+      const stats = this.add
+        .text(
+          x + dw / 2,
+          L.diffY + 72,
+          `${d.lives} lives  |  $${d.startCash}  |  Round ${d.finalRound}  |  prices x${d.priceMultiplier}`,
+          textStyle(FS_BODY - 2, on ? T.white : T.grey, false),
+        )
+        .setOrigin(0.5);
+      // G4 note: measure after layout and shrink so wide fonts never overflow the button.
+      stats.setScale(fitScale(stats.width, dw * DIFF_STATS_MAX_FILL));
+      c.add(stats);
     });
 
     // Mode
@@ -320,6 +379,7 @@ export class MapSelectScene extends Phaser.Scene {
         onClick: () => {
           if (profile && entry?.unlocked && available > 0) {
             this.challengesOpen = true;
+            this.challengePage = 0; // P5-58
           } else {
             this.challengeNote = entry?.text ?? 'Loading your profile...';
           }
@@ -376,13 +436,55 @@ export class MapSelectScene extends Phaser.Scene {
     if (this.challengesOpen && profile) this.challengeList(profile, map);
   }
 
+  /** P5-53: previous / next page buttons either side of the title, with a page counter. */
+  private pager(c: Phaser.GameObjects.Container, pages: number): void {
+    const { btn } = MAP_PAGING;
+    for (const [x, label, d] of [
+      [btn.margin, '◀', -1],
+      [GAME_WIDTH - btn.margin - btn.w, '▶', 1],
+    ] as const) {
+      c.add(
+        makeButton(this, {
+          x,
+          y: btn.y,
+          w: btn.w,
+          h: btn.h,
+          label,
+          fontSize: FS_BIG,
+          fill: C.cyan,
+          shade: C.cyanDark,
+          onClick: () => this.turnPage(d),
+        }),
+      );
+    }
+    c.add(
+      this.add
+        .text(
+          // G5 F6: beside the title row (left of the next arrow), not over the planet art below
+          GAME_WIDTH - btn.margin - btn.w - 56,
+          btn.y + btn.h / 2,
+          `${this.page + 1}/${pages}`,
+          textStyle(FS_BODY, T.white),
+        )
+        .setOrigin(0.5),
+    );
+  }
+
   /** P3-34: the Challenge list over the screen. */
   private challengeList(profile: Pick<Profile, 'medals'>, map: MapDef | undefined): void {
     const mapId = map?.id ?? '';
     const diffName = (id: string): string => difficulties.find((d) => d.id === id)?.name ?? id;
+    const modeRecords = loadModeRecords();
     drawChallengeList(this, this.ui, {
       mapName: map?.name ?? '',
+      // P5-58: paging (9+ challenges)
+      page: this.challengePage,
+      onPage: (p) => {
+        this.challengePage = p;
+        this.render();
+      },
       rows: challengeRows(this.content.challenges, diffName),
+      modeMedal: (id) => challengeModeMedal(id, modeRecords), // P5-67
       won: (challengeId) =>
         medalEarned(profile, {
           mapId,

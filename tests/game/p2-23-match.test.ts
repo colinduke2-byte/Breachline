@@ -34,7 +34,8 @@ describe('P2-23 match config', () => {
 
   it('default content keeps each difficulty final round (40/60/80), no authored cap', () => {
     const c = buildMatchContent(standardContent);
-    expect(c.difficulties.map((d) => d.finalRound)).toEqual([40, 60, 80]);
+    // P5-58: Boss Rush is a challenge override now; P5-64 mode difficulties follow the Standard three
+    expect(c.difficulties.slice(0, 3).map((d) => d.finalRound)).toEqual([40, 60, 80]);
   });
 
   it('every map x difficulty creates a world with the freeplay generator wired', () => {
@@ -160,7 +161,8 @@ describe('P2-23 win -> Continue (Freeplay)', () => {
       off();
       return res!;
     };
-    for (const round of [authored + 1, 150]) expect(ok(round)).toMatchObject({ ok: true, reason: null });
+    for (const round of [authored + 1, 150])
+      expect(ok(round)).toMatchObject({ ok: true, reason: null });
     w.enqueue({ type: 'startRound' });
     w.tick();
     expect(w.state.round).toBe(150);

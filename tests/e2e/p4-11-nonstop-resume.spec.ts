@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enqueue, tickUntil } from './simDrive';
 
 /**
  * P4-11 N1: a Nonstop match saved mid-round (the chained next round) opens paused after Continue
@@ -20,17 +21,13 @@ test('a mid-round Nonstop Continue opens paused', async ({ page }, info) => {
   const touch = info.project.use.hasTouch === true;
   await page.goto('/?challenge=nonstop&touch=0');
   await expect.poll(() => worldState(page), { timeout: 20_000 }).not.toBeNull();
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = (window as any).__breachlineTest.world;
-    w.enqueue({ type: 'placeTower', towerType: 'pulse-turret', x: 1000, y: 265 });
-    w.enqueue({ type: 'setSpeed', speed: 3 });
-    w.enqueue({ type: 'startRound' });
-  });
+  await enqueue(page, [
+    { type: 'placeTower', towerType: 'pulse-turret', x: 1000, y: 265 },
+    { type: 'startRound' },
+  ]);
   // Nonstop chains: round 2 starts while round 1 is still on the field (phase 'round').
-  await expect
-    .poll(async () => (await worldState(page))?.round, { timeout: 90_000 })
-    .toBeGreaterThanOrEqual(2);
+  // G5-D2: ticked from the page (deterministic) instead of waiting for the game loop.
+  await tickUntil(page, { round: 2 });
   await page.waitForTimeout(800); // let the IndexedDB write land
 
   await page.goto('/');

@@ -64,6 +64,58 @@ export const LOW_TIER = {
   toast: 'Running slow? Settings → Graphics: Low',
 } as const;
 
+/**
+ * P5-30 Graphics Low ("lite" views): what Low drops, beyond `reducedEffects` in Effects / TowerFx.
+ * - Units are single sprites: no overlay sprites except a boss's damage stage. The status and
+ *   modifier tells become a tint on the unit itself (first match wins, see `liteTint`), camo stays
+ *   50% alpha and flying stays larger and drawn above ground units.
+ * - At most `maxProjectiles` projectile sprites are drawn (the rest are hidden, hits are unaffected).
+ */
+export const GRAPHICS_LOW = {
+  tint: {
+    frozen: 0x8fe3ff,
+    stun: 0xfff07a,
+    burn: 0xff9a52,
+    vulnerable: 0xc890ff,
+    regen: 0xa8ffb0,
+  },
+  maxProjectiles: 96,
+} as const;
+
+/**
+ * P5-30 sprite pools: created up front so the first busy round does not add sprites (each add
+ * queues a full display-list depth sort), then grown in chunks of `growChunk` slots.
+ */
+export const POOLS = {
+  units: 256,
+  projectiles: 128,
+  /** Overlay sprites of one kind are created this many slots at a time. */
+  overlayChunk: 64,
+  growChunk: 128,
+} as const;
+
+/**
+ * P5-30 Graphics: Auto (the default). During a round, the p95 frame interval of each `windowMs`
+ * window is checked: above `dropAboveMs` the game switches to Low (with a toast); after
+ * `raiseWindows` windows in a row below `raiseBelowMs` it goes back to High. After `maxDrops`
+ * drops it stays Low for the rest of the page load (no flapping). Frames longer than
+ * `clampAboveMs` count as that long (a lone hitch stays out of the p95; a device slow on every
+ * frame still drops). The first `warmupMs` after a start or a switch are not measured. Off under
+ * automation (`navigator.webdriver`) unless `?autogfx=1`.
+ */
+export const AUTO_GRAPHICS = {
+  windowMs: 3000,
+  warmupMs: 1500,
+  /** ≈ 30 fps: p95 frame interval above this drops to Low. */
+  dropAboveMs: 34,
+  /** ≈ 50 fps: p95 below this (for `raiseWindows` windows) goes back to High. */
+  raiseBelowMs: 20,
+  raiseWindows: 3,
+  maxDrops: 2,
+  clampAboveMs: 250,
+  toast: 'Graphics: Auto switched to Low',
+} as const;
+
 /** Render depths in the play area (the HUD uses 1000+). */
 export const DEPTHS = {
   background: 0,

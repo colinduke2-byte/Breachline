@@ -78,6 +78,11 @@ Economy: **$1 per layer popped**. End-of-round bonus is **$100 + round number**.
 | **Carrier** (boss) | — | 4 Bulwarks | 1.0 | — | 200 HP |
 | **Dreadnought** (boss) | — | 4 Carriers | 0.25 | — | 700 HP |
 | **Titan** (boss) | — | 4 Dreadnoughts | 0.18 | — | 4000 HP |
+| Aegis (Wave 5) | teal | 2 Plated | 1.4 | — | 8-HP hex shield, refills after 2 s untouched |
+| Phantom (Wave 5) | pale green | 2 Voids | 2.0 | — | phased (untargetable) 0.8 s of every 2.5 s |
+| Mender (Wave 5) | green | 2 Prisms | 1.6 | — | heals 1 layer on every damaged non-boss unit within 90 px every 1.5 s |
+| Burrower (Wave 5) | brown | 2 Plated | 1.2 | — | 3-HP layer; underground (untargetable) on three ~15% stretches of the lane; ground only |
+| **Hive Queen** (boss, Wave 5) | gold | 2 Bulwarks + 4 Swarmers | 0.3 | — | 1200 HP; lays 3 Swarmers every 2 s (at most 12 alive, no pop cash) |
 
 **Visual identity (mixed swarm):**
 - **Spark → Swarmer** are little round robots with one big eye, color-coded by layer, and they get sleeker and faster-looking up the chain.
@@ -100,11 +105,16 @@ Children inherit `camo`, `regen` and `flying`. Visual tells:
 
 | Threat | First appears (Medium) | Answers (at least 2 must exist) |
 |---|---|---|
-| Camo | r22 | Sniper **A2 Thermal Scope**, Arc Coil **B1**, Arc **B4** aura, Commander Rook, Laser Lance **B3** |
-| Plated (kinetic-immune) | r28 | Missile Battery, Arc Coil, Laser Lance, Cryo **B2 Shatter**, Pulse **B2 AP Rounds**, Sniper **A1** |
+| Camo | r22 | Sniper **A2 Thermal Scope**, Arc Coil **B1**, Arc **B4** aura, Commander Rook, Laser Lance **B3**, Radar Array (reveals camo for every tower in its scan; **A4** strips it for good) |
+| Plated (kinetic-immune) | r28 | Missile Battery, Arc Coil, Laser Lance, Cryo **B2 Shatter**, Pulse **B2 AP Rounds**, Sniper **A1**, Inferno Projector (energy) |
 | Void (blast-immune) | r24 | anything kinetic/energy; Missile **B2 Frag** |
-| Flying | r15 | Pulse, Sniper, Arc Coil, Drone Bay, Laser Lance (ground-only: Scatter, Missile, Cryo) |
-| Bosses | r40 / r60 / r80 | Laser Lance ramp, Sniper A4, Missile A4/B3, Drone B1 |
+| Flying | r15 | Pulse, Sniper, Arc Coil, Drone Bay, Laser Lance, Gravity Well **B2** (ground-only: Scatter, Missile, Cryo, Inferno, Gravity Well base) |
+| Bosses | r40 / r60 / r80 | Laser Lance ramp, Sniper A4, Missile A4/B3, Drone B1, Inferno **B4 Meltdown Lance**, Radar **A3** aura |
+| Aegis shield (Wave 5) | r30 | burst and sustained DPS: Missile splash, Laser Lance, Inferno (pierce + burn), Arc chain, fast Pulse; slow single shots bounce |
+| Phantom blink (Wave 5) | r34 | coverage and fire rate: Pulse, Arc Coil, Inferno cone, Drone Bay, several towers along the lane |
+| Mender heal (Wave 5) | r39 | kill it first: Rail Sniper (Strong targeting), Missile splash, Laser Lance; burn and chain outpace the heal |
+| Burrower (Wave 5) | r42 | coverage along the lane (towers on more than one stretch), Rail Sniper (global), Drone Bay; Gravity Well pulls it back across open ground |
+| Hive Queen (Wave 5) | r50 / r70 (Hard r76 ×2) | a boss answer for her plus splash for the brood: Scatter, Missile, Inferno, Arc |
 
 Rounds 1–14 must be beatable by any single tower type, so new players aren't stuck. **RBE** (Red Bloon Equivalent; here, total layers) is computed automatically from the data and used for leak damage, round budgets and balance reports.
 
@@ -112,7 +122,7 @@ Rounds 1–14 must be beatable by any single tower type, so new players aren't s
 
 Every tower has: cost, footprint radius, range, attack interval, damage, pierce, damage type, `targets: ground | air | both`, camo detection (bool), and targeting modes (**First / Last / Strong / Close**).
 
-Upgrade rule: **one path to T4, other path max T2** (a 4/2 split is allowed, 3/3 is not). T3 and T4 unlock via tower XP (see 1.7).
+Upgrade rule (paths v2, Wave 6): every tower has **3 paths × 5 tiers**, BTD6 style: **one path up to T5, a second up to T2, the third stays at 0** (5-2-0, 2-0-5, 0-2-4…; never 3-3-0). Legacy 2×4 data still works (4/2). T3–T5 unlock via tower XP, earned live during a match (see 1.7).
 
 | # | Tower | Cost | Type | Targets | Role |
 |---|---|---|---|---|---|
@@ -172,7 +182,7 @@ Bought with Shards, max 3 of each per match: **Spike Strip** (pops 20 layers on 
 
 ### 1.7 Meta progression
 - **Player level** from match XP (target: **all unlocks within about 10 games**). Unlocks towers: start with Pulse, Scatter and Sniper; Missile at lvl 2, Cryo at 3, Arc at 4, Drone Bay at 5, Ore Extractor at 6, Laser Lance at 7. Vega unlocks at lvl 4. Max level 10.
-- **Tower XP**: each tower earns XP from its own pops. T3/T4 unlock after about 1–2 games / 3–4 games of using that tower (tuned by the balance runner). A settings toggle "Unlock all" skips all gating.
+- **Tower XP** (P5-56, BTD5 style: **live**): each tower TYPE earns XP from its own pops (0.2 per layer) and, for Ore, its payouts (0.1 per $), capped at 450 per type per match. XP earned in a match counts **at once**: crossing a gate unlocks that upgrade mid-match with a toast ("Pulse Turret: Rotary Cannon unlocked!"), and the profile gets the same XP at match end (no double count; it also works with no storage, e.g. a sandboxed frame). Gates (`xpRequired`, T3 / T4): Pulse, Scatter, Sniper, Missile, Laser, Ore 250 / 900; support scale Arc 100 / 500, Drone 100 / 600, Cryo 100 / 800. Target: heavy use unlocks T3 during the first match (about round 15–25) and T4 after 2–4 matches (the cap makes it at least 2). Measured with the balance runner's "Tower XP" section. A settings toggle "Unlock all" skips all gating.
 - **Research tree**: 1 point per player level. About 20 nodes in 4 branches (Kinetic, Ordnance, Tech, Logistics), each with small buffs (e.g. +5% range Pulse, starting cash +$50, Core regen 1 life/round).
 - **Shards**: per match = base × difficulty multiplier, plus a first-win bonus per map/difficulty. Spent on Support Drops and cosmetic tower skins (stretch).
 - **Medals**: per map × difficulty × mode, shown in map select.
@@ -443,6 +453,7 @@ breachline/
   - data-only tuning passes driven by the runner reports (many iterations, which is cheap on Sonnet)
   - 5-step tutorial, juice and polish, icons/manifest, README for friends
 - **Fable:** G4 reviews the balance reports (is Hard fair? any dominant tower?), performance numbers, PWA test results, and does a final plan audit
+- **Balance target, one-type wins (Orchestrator decision, G5 D3, 2026-11-29):** "no win where one tower type does more than 80% of the damage" applies to **mixed builds** (generalist, spotter, furnace and the other multi-tower bots). Single-tower bots such as `drone-air` are a Drone build by design: they may reach r80 and **win rarely** on Hard `default` (about 1 in 4 runs per cell or less), and such a win counts as a known issue, not a missed target. A tower that dominates mixed builds is still a finding.
 - ✅ **Done when:** **G4 PASS**, the site is deployed, and friends can install it and play
 
 #### Phase 5: Stretch

@@ -12,6 +12,12 @@
  * - muzzle flash (P2-14): on `projectileFired`, a short pooled flash (P4-02: two pooled, tinted
  *   dot Images per slot instead of Graphics circles).
  *
+ * - combat FX (P5-50): one pooled particle system (`COMBAT_FX` in effectsConfig.ts) on a shared
+ *   runtime sheet: per-damage-type hit sparks, layer-pop puffs tinted by the unit's colour,
+ *   a directional muzzle streak, tower recoil (read via `recoilFor`), upgrade flash + tier pips,
+ *   sell poof, placement dust, fortified clank and camo shimmer. All slots are created up
+ *   front, a per-frame spawn budget caps the spammy sources, and Low keeps essentials only.
+ *
  * `reducedEffects` (Graphics: Low) quarters the debris pool and disables shake
  * (`setReducedEffects` switches it live).
  * Event payloads are pooled by the sim: handlers copy the fields they need immediately.
@@ -19,10 +25,20 @@
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
-import { ensureDotTexture } from './fxTextures';
+import { MOD_CAMO, MOD_FORTIFIED } from '@sim/masks';
+import { DAMAGE_TYPES, type DamageType } from '@data/schemas';
+import { ensureDotTexture, ensureFxSheet } from './fxTextures';
 import { PLAY_AREA } from '../layout';
-import { JUICE } from './effectsConfig';
+import { COMBAT_FX, FX_FRAME_ASPECT, JUICE, type EmitterSpec } from './effectsConfig';
+import { hash01 } from './fxMath';
 import {
+  damageTypeOf,
+  driftFactor,
+  emitCount,
+  hexToInt,
+  particleAlpha,
+  popScale,
+  recoilOffset,
   floatAlpha,
   floatProgress,
   floatRise,
@@ -35,7 +51,21 @@ interface PopKeys {
   f0: string;
   f1: string;
   size: number;
+  color: number;
 }
+
+/** What the FX layer remembers about a placed tower (position survives its sale). */
+interface TowerInfo {
+  x: number;
+  y: number;
+  /** Index into DAMAGE_TYPES, -1 = not looked up yet (reset on upgrade). */
+  dmg: number;
+  kickStart: number;
+  kickX: number;
+  kickY: number;
+}
+
+const DEFAULT_DMG = Math.max(0, DAMAGE_TYPES.indexOf(COMBAT_FX.defaultDamageType));
 
 const LEAK_COLOR = 0xff3b3b;
 const LEAK_RADIUS = 70;
@@ -82,6 +112,33 @@ export class Effects {
   private bossX = 0;
   private bossY = 0;
   private offs: (() => void)[] = [];
+  // combat FX particles (struct of arrays over a fixed ring of Images)
+  private pImgs: Phaser.GameObjects.Image[] | null = null;
+  private pTried = false;
+  private pCap: number;
+  private pNext = 0;
+  private budget = 0;
+  private seed = 0;
+  private readonly pActive = new Uint8Array(COMBAT_FX.pool.high);
+  private readonly pStart = new Float64Array(COMBAT_FX.pool.high);
+  private readonly pLife = new Float64Array(COMBAT_FX.pool.high);
+  private readonly pX = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pY = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pVx = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pVy = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pDrag = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pS0 = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pS1 = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pAsp = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pAlpha = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pRot = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pSpin = new Float32Array(COMBAT_FX.pool.high);
+  private readonly pPop = new Uint8Array(COMBAT_FX.pool.high);
+  private towers = new Map<number, TowerInfo>();
+  /** Unit ids whose current layer is fortified / camo (rare, so a Set is cheap). */
+  private fortified = new Set<number>();
+  private camo = new Set<number>();
+  private readonly recoilOut: Offset = { x: 0, y: 0 };
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -89,6 +146,7 @@ export class Effects {
   ) {
     this.fullCap = FEEL.popPool;
     this.cap = this.capFor(reducedEffects);
+    this.pCap = this.poolFor(reducedEffects);
     this.popStart = new Float64Array(this.fullCap);
     this.popSize = new Float64Array(this.fullCap);
     this.popActive = new Uint8Array(this.fullCap);
@@ -107,11 +165,18 @@ export class Effects {
       : this.fullCap;
   }
 
-  /** Graphics Low/High, live: pop pool ÷4 and no shake when reduced. */
+  private poolFor(reduced: boolean): number {
+    return reduced ? COMBAT_FX.pool.low : COMBAT_FX.pool.high;
+  }
+
+  /** Graphics Low/High, live: pop pool ÷4, small particle pool, no shake, no recoil when reduced. */
   setReducedEffects(reduced: boolean): void {
     if (reduced === this.reducedEffects) return;
     this.reducedEffects = reduced;
     this.cap = this.capFor(reduced);
+    this.pCap = this.poolFor(reduced);
+    this.pNext = 0;
+    for (let i = this.pCap; i < COMBAT_FX.pool.high; i++) this.killParticle(i);
     this.popNext = 0;
     for (let i = this.cap; i < this.fullCap; i++) {
       this.popActive[i] = 0;
@@ -130,7 +195,12 @@ export class Effects {
       const k = u.def.visualKey;
       const f0 = tex.exists(`${k}-pop-0`) ? `${k}-pop-0` : k;
       const f1 = tex.exists(`${k}-pop-1`) ? `${k}-pop-1` : f0;
-      this.keys.set(u.def.id, { f0, f1, size: u.def.size * FEEL.unitDisplayPerSize });
+      this.keys.set(u.def.id, {
+        f0,
+        f1,
+        size: u.def.size * FEEL.unitDisplayPerSize,
+        color: hexToInt(u.def.layerColor),
+      });
     }
     this.exits = world.content.lanes.map((l) => ({
       lane: l.id,
@@ -147,11 +217,33 @@ export class Effects {
     this.bossCash = 0;
     this.floatStart.fill(-Infinity);
     this.muzzleStart.fill(-Infinity);
+    for (let i = 0; i < COMBAT_FX.pool.high; i++) this.killParticle(i);
+    this.towers = new Map();
+    for (const t of world.towerList())
+      this.towers.set(t.state.id, this.newInfo(t.state.x, t.state.y));
+    this.fortified = new Set();
+    this.camo = new Set();
     this.stopShake();
     const ev = world.events;
     this.offs = [
+      ev.on('unitSpawned', (e) => {
+        if (e.modifiers & MOD_FORTIFIED) this.fortified.add(e.unitId);
+        if (e.modifiers & MOD_CAMO) this.camo.add(e.unitId);
+      }),
+      ev.on('towerPlaced', (e) => {
+        this.towers.set(e.towerId, this.newInfo(e.x, e.y));
+        this.emitAll(COMBAT_FX.placeDust, e.x, e.y + FEEL.towerDisplay * 0.3, 0, 0, true);
+      }),
+      ev.on('towerUpgraded', (e) => this.onUpgrade(e.towerId, e.path, e.tier)),
+      ev.on('towerSold', (e) => {
+        const info = this.towers.get(e.towerId);
+        if (!info) return;
+        this.emit(COMBAT_FX.sellPoof, info.x, info.y, 0, 0, 0xffffff, true);
+        this.towers.delete(e.towerId);
+      }),
       ev.on('layerPopped', (e) => {
         this.spawnPop(e.unitType, e.x, e.y);
+        this.onPopFx(e.unitId, e.unitType, e.towerId, e.x, e.y);
         if (e.unitId === this.bossId) {
           this.bossCash += e.cash;
           this.bossX = e.x;
@@ -167,6 +259,8 @@ export class Effects {
         this.shake(JUICE.shakeMs, JUICE.shakeIntensity, JUICE.shakeCooldownMs);
       }),
       ev.on('unitRemoved', (e) => {
+        this.fortified.delete(e.unitId);
+        this.camo.delete(e.unitId);
         if (e.unitId !== this.bossId) return;
         if (e.reason === 'destroyed') {
           if (this.bossCash > 0) this.spawnFloat(this.bossX, this.bossY, this.bossCash);
@@ -185,13 +279,18 @@ export class Effects {
       ev.on('towerCash', (e) => {
         if (e.amount > 0) this.spawnFloat(e.x, e.y - FEEL.towerDisplay / 2, e.amount);
       }),
-      ev.on('projectileFired', (e) => this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY)),
+      ev.on('projectileFired', (e) => {
+        this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY);
+        this.onFire(e.towerId, e.x, e.y, e.dirX, e.dirY);
+      }),
     ];
   }
 
   /** Advance animations; `nowMs` is the scene clock. */
   update(nowMs: number): void {
     this.now = nowMs;
+    this.budget = this.reducedEffects ? COMBAT_FX.budget.low : COMBAT_FX.budget.high;
+    this.updateParticles(nowMs);
     const life = FEEL.popMs;
     for (let i = 0; i < this.fullCap; i++) {
       if (this.popActive[i] === 0) continue;
@@ -327,6 +426,229 @@ export class Effects {
     for (const im of this.muzzleCore ?? []) im.destroy();
     for (const t of this.floats ?? []) t.destroy();
     this.stopShake();
+  }
+
+  // ── combat FX (P5-50) ────────────────────────────────────────────────────────────────
+
+  /**
+   * Where a tower's head is kicked to by its last shot: the offset (px) TowerViews adds to the
+   * head. (0, 0) when idle, unknown, or in Graphics Low. Returns a reused object.
+   */
+  recoilFor(towerId: number, nowMs: number): Offset {
+    const out = this.recoilOut;
+    const info = this.towers.get(towerId);
+    if (!info || this.reducedEffects) {
+      out.x = 0;
+      out.y = 0;
+      return out;
+    }
+    return recoilOffset(
+      nowMs - info.kickStart,
+      COMBAT_FX.recoil.ms,
+      COMBAT_FX.recoil.px,
+      info.kickX,
+      info.kickY,
+      out,
+    );
+  }
+
+  /** Live particle count (tests, debug). */
+  get activeParticles(): number {
+    let n = 0;
+    for (let i = 0; i < this.pCap; i++) if (this.pActive[i] !== 0) n++;
+    return n;
+  }
+
+  private newInfo(x: number, y: number): TowerInfo {
+    return { x, y, dmg: -1, kickStart: -Infinity, kickX: 0, kickY: 0 };
+  }
+
+  /** Damage type index of a tower (cached; looked up again after an upgrade). */
+  private dmgOf(towerId: number, info: TowerInfo): number {
+    if (info.dmg >= 0) return info.dmg;
+    const t = this.world?.getTower(towerId);
+    const name = t ? damageTypeOf(t.loadout.behaviors) : null;
+    const i = name === null ? -1 : DAMAGE_TYPES.indexOf(name as DamageType);
+    info.dmg = i >= 0 ? i : DEFAULT_DMG;
+    return info.dmg;
+  }
+
+  private onPopFx(unitId: number, unitType: string, towerId: number, x: number, y: number): void {
+    const info = this.towers.get(towerId);
+    if (info) {
+      const type = DAMAGE_TYPES[this.dmgOf(towerId, info)] as DamageType;
+      this.emitAll(COMBAT_FX.hit[type], x, y, 0, 0, false);
+    }
+    const k = this.keys.get(unitType);
+    if (k) this.emit(COMBAT_FX.popPuff, x, y, 0, 0, k.color, false);
+    if (this.fortified.delete(unitId)) this.emitAll(COMBAT_FX.clank, x, y, 0, 0, true);
+    if (this.camo.has(unitId)) this.emit(COMBAT_FX.camoShimmer, x, y, 0, 0, 0xffffff, false);
+  }
+
+  private onFire(towerId: number, x: number, y: number, dirX: number, dirY: number): void {
+    const info = this.towers.get(towerId);
+    if (!info) return;
+    if (!this.reducedEffects) {
+      info.kickStart = this.now;
+      info.kickX = dirX;
+      info.kickY = dirY;
+    }
+    const tint = COMBAT_FX.muzzleTint[DAMAGE_TYPES[this.dmgOf(towerId, info)] as DamageType];
+    const f = COMBAT_FX.muzzleStreakForwardPx;
+    this.emit(COMBAT_FX.muzzleStreak, x + dirX * f, y + dirY * f, dirX, dirY, tint, false);
+  }
+
+  private onUpgrade(towerId: number, path: number, tier: number): void {
+    const info = this.towers.get(towerId);
+    if (!info) return;
+    info.dmg = -1;
+    const U = COMBAT_FX.upgrade;
+    const tint = U.pipColors[path] ?? 0xffffff;
+    this.emit(U.flash, info.x, info.y, 0, 0, tint, true);
+    this.emit(U.ring, info.x, info.y, 0, 0, tint, true);
+    const n = Math.max(1, Math.min(4, tier));
+    const left = info.x - ((n - 1) * U.pipSpacingPx) / 2;
+    for (let i = 0; i < n; i++) {
+      const x = left + i * U.pipSpacingPx;
+      const slot = this.emit(U.pip, x, info.y - U.pipRaisePx, 0, 0, tint, true);
+      // Later pips start later (a negative age keeps a slot hidden), so they pop in turn.
+      if (slot >= 0) this.pStart[slot] = this.now + i * U.pipStaggerMs;
+    }
+  }
+
+  private emitAll(
+    specs: readonly EmitterSpec[],
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    force: boolean,
+  ): void {
+    for (let i = 0; i < specs.length; i++) {
+      this.emit(specs[i] as EmitterSpec, x, y, dirX, dirY, 0xffffff, force);
+    }
+  }
+
+  private ensureParticles(): Phaser.GameObjects.Image[] | null {
+    if (this.pImgs) return this.pImgs;
+    if (this.pTried) return null;
+    this.pTried = true;
+    const key = ensureFxSheet(this.scene);
+    if (!key) return null;
+    const imgs: Phaser.GameObjects.Image[] = [];
+    for (let i = 0; i < COMBAT_FX.pool.high; i++) {
+      imgs.push(
+        this.scene.add
+          .image(-100, -100, key, 'dot')
+          .setDepth(DEPTHS.effects + COMBAT_FX.depthOffset)
+          .setVisible(false),
+      );
+    }
+    this.pImgs = imgs;
+    return imgs;
+  }
+
+  /**
+   * Emit one burst. `tint` replaces the spec colour when that is 'unit' or plain white.
+   * `force` skips the per-frame budget (rare, important events). Returns the last slot used,
+   * or -1 when nothing was spawned.
+   */
+  private emit(
+    spec: EmitterSpec,
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    tint: number,
+    force: boolean,
+  ): number {
+    const n = emitCount(spec.count, spec.low, this.reducedEffects);
+    if (n === 0) return -1;
+    const imgs = this.ensureParticles();
+    if (!imgs) return -1;
+    const aspect = FX_FRAME_ASPECT[spec.frame];
+    const baseAngle = dirX === 0 && dirY === 0 ? 0 : Math.atan2(dirY, dirX);
+    const spread = (spec.spreadDeg * Math.PI) / 180;
+    const color = spec.color === 'unit' || spec.color === 0xffffff ? tint : spec.color;
+    let last = -1;
+    for (let j = 0; j < n; j++) {
+      if (!force) {
+        if (this.budget <= 0) break;
+        this.budget--;
+      }
+      const i = this.pNext;
+      this.pNext = (i + 1) % this.pCap;
+      const r1 = hash01(++this.seed + x * 0.37 + y * 0.71);
+      const r2 = hash01(this.seed * 1.7 + y * 0.13);
+      const ang = baseAngle + (r1 - 0.5) * spread;
+      const speed = spec.speedMin + (spec.speedMax - spec.speedMin) * r2;
+      const rot = spec.frame === 'streak' ? ang : r1 * Math.PI * 2;
+      const im = imgs[i] as Phaser.GameObjects.Image;
+      im.setFrame(spec.frame);
+      im.setTint(color);
+      im.setPosition(x, y);
+      im.setDisplaySize(spec.size0, spec.size0 / aspect);
+      im.setAlpha(spec.alpha);
+      im.setRotation(rot);
+      im.setVisible(true);
+      this.pActive[i] = 1;
+      this.pStart[i] = this.now;
+      this.pLife[i] = spec.lifeMs;
+      this.pX[i] = x;
+      this.pY[i] = y;
+      this.pVx[i] = Math.cos(ang) * speed;
+      this.pVy[i] = Math.sin(ang) * speed;
+      this.pDrag[i] = spec.drag;
+      this.pS0[i] = spec.size0;
+      this.pS1[i] = spec.size1;
+      this.pAsp[i] = aspect;
+      this.pAlpha[i] = spec.alpha;
+      this.pRot[i] = rot;
+      this.pSpin[i] = (spec.spinDegPerSec * Math.PI) / 180;
+      this.pPop[i] = spec.curve === 'pop' ? 1 : 0;
+      last = i;
+    }
+    return last;
+  }
+
+  private killParticle(i: number): void {
+    if (this.pActive[i] === 0) return;
+    this.pActive[i] = 0;
+    this.pImgs?.[i]?.setVisible(false);
+  }
+
+  private updateParticles(nowMs: number): void {
+    const imgs = this.pImgs;
+    if (!imgs) return;
+    for (let i = 0; i < this.pCap; i++) {
+      if (this.pActive[i] === 0) continue;
+      const age = nowMs - (this.pStart[i] as number);
+      const im = imgs[i] as Phaser.GameObjects.Image;
+      if (age < 0) {
+        im.setVisible(false); // staggered: not started yet
+        continue;
+      }
+      const t = age / (this.pLife[i] as number);
+      if (t >= 1) {
+        this.pActive[i] = 0;
+        im.setVisible(false);
+        continue;
+      }
+      if (!im.visible) im.setVisible(true);
+      const sec = age / 1000;
+      const d = driftFactor(sec, this.pDrag[i] as number);
+      const s0 = this.pS0[i] as number;
+      const s1 = this.pS1[i] as number;
+      const size = this.pPop[i] === 1 ? s0 + (s1 - s0) * popScale(t) : s0 + (s1 - s0) * t;
+      const asp = this.pAsp[i] as number;
+      im.setPosition(
+        (this.pX[i] as number) + (this.pVx[i] as number) * d,
+        (this.pY[i] as number) + (this.pVy[i] as number) * d,
+      )
+        .setDisplaySize(size, size / asp)
+        .setAlpha(particleAlpha(t, this.pAlpha[i] as number))
+        .setRotation((this.pRot[i] as number) + (this.pSpin[i] as number) * sec);
+    }
   }
 
   private spawnPop(unitType: string, x: number, y: number): void {

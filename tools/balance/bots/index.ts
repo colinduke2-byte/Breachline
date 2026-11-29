@@ -6,12 +6,14 @@ import { arcCryo } from './arc-cryo';
 import { bulwark } from './bulwark';
 import { droneAir } from './drone-air';
 import { ecoRush } from './eco-rush';
+import { furnace } from './furnace';
 import { generalist } from './generalist';
 import { laserBoss } from './laser-boss';
 import { missileSniper } from './missile-sniper';
 import { naive } from './naive';
 import { pulseSpam } from './pulse-spam';
 import { scatter } from './scatter';
+import { spotter } from './spotter';
 
 export const BOTS: readonly BotDef[] = [
   generalist,
@@ -24,6 +26,9 @@ export const BOTS: readonly BotDef[] = [
   naive,
   scatter,
   bulwark,
+  // P5-60: Wave 5 towers
+  furnace,
+  spotter,
 ];
 
 export function botById(id: string): BotDef {

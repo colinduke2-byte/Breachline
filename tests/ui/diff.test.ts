@@ -37,7 +37,8 @@ describe('section diff', () => {
 
   it('flags only the changed sections', () => {
     const vm = base();
-    const t = new SectionTracker();
+    let now = 0;
+    const t = new SectionTracker(() => (now += 1000)); // P5-30: past the top-bar throttle
     t.update(vm);
     expect(t.update({ ...vm, version: vm.version + 1, cash: vm.cash + 5 })).toEqual(['top']);
     expect(

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P3-34: Menu -> MapSelect -> Loadout (pick a hero) -> Game shows the hero card; a Challenge
@@ -37,6 +38,15 @@ const activeScene = (page: Page) =>
     const g = (window as any).__breachline;
     const a = g?.scene.getScenes(true).map((s: { scene: { key: string } }) => s.scene.key) ?? [];
     return a.join(',');
+  });
+
+/** G5-D2: whether MapSelect's challenge list is up (false while another scene is active). */
+const challengesOpen = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const g = (window as any).__breachline;
+    const s = g?.scene.getScene('MapSelect');
+    return !!s && s.sys.isActive() && s.challengesOpen === true;
   });
 
 /** Writes a level-10 profile with a Medium win on Dustfall Mine and drops, then reloads. */
@@ -103,7 +113,7 @@ const loadoutState = (page: Page) =>
 
 async function shot(page: Page, name: string, project: string) {
   if (process.env.PW_SCREENSHOTS)
-    await page.screenshot({ path: `docs/screens/p3-34-${name}-${project}.png` });
+    await page.screenshot({ path: shotDir(`docs/screens/p3-34-${name}-${project}.png`) });
 }
 
 test('loadout: pick a hero, start, the hero card is in the shop', async ({ page }, info) => {
@@ -157,7 +167,13 @@ test('challenge: starts with its banner, no Cash Crate on the loadout', async ({
   await expect.poll(() => activeScene(page), { timeout: 20_000 }).toContain('Menu');
   await press(page, touch, PLAY);
   await expect.poll(() => activeScene(page)).toContain('MapSelect');
-  await press(page, touch, MAP_CHALLENGES);
+  // G5-D2: the Challenges button only opens the list once the profile has loaded (before that
+  // it shows "Loading your profile..."); WebKit's IndexedDB can be slower than the first tap.
+  // Press until the list is open instead of trusting one tap after a fixed wait.
+  await expect(async () => {
+    if (!(await challengesOpen(page))) await press(page, touch, MAP_CHALLENGES);
+    expect(await challengesOpen(page)).toBe(true);
+  }).toPass({ timeout: 20_000, intervals: [250, 500, 1000] });
   await page.waitForTimeout(400);
   await shot(page, 'challenges', project);
   const hasList = await activeScene(page);
@@ -167,8 +183,13 @@ test('challenge: starts with its banner, no Cash Crate on the loadout', async ({
     return (window as any).__breachline.scene.getScene('MapSelect').content.challenges.length;
   });
   test.skip(n === 0, 'no challenges in standardContent yet');
-  await press(page, touch, CHALLENGE_PLAY(0));
-  await expect.poll(() => activeScene(page)).toContain('Loadout');
+  // G5-D2: retry the row tap while the list is still up (a tap during the list's first frame
+  // can land before its buttons are interactive).
+  await expect(async () => {
+    if ((await activeScene(page)).includes('MapSelect') && (await challengesOpen(page)))
+      await press(page, touch, CHALLENGE_PLAY(0));
+    expect(await activeScene(page)).toContain('Loadout');
+  }).toPass({ timeout: 20_000, intervals: [500, 1000] });
   const st = await loadoutState(page);
   expect(st.config.mode).toBe('challenge');
   expect(st.drops.some((d: { id: string }) => d.id === 'cash-crate')).toBe(false);

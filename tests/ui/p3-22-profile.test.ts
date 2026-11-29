@@ -72,7 +72,10 @@ describe('profile: unlock list + tower XP bars', () => {
     const laser = rows.find((r) => r.id === 'laser-lance');
     expect(laser?.unlockLevel).toBe(7);
     expect(laser?.unlocked).toBe(false);
-    expect(unlockRows(content, { level: 7, towerXp: {} }).every((r) => r.unlocked)).toBe(true);
+    const maxUnlock = Math.max(...content.towers.map((t) => t.unlockLevel ?? 1)); // wave 5 adds later unlocks
+    expect(unlockRows(content, { level: maxUnlock, towerXp: {} }).every((r) => r.unlocked)).toBe(
+      true,
+    );
     expect(unlockRows(content, { level: 1, towerXp: {} }, true).every((r) => r.unlocked)).toBe(
       true,
     );
@@ -81,7 +84,7 @@ describe('profile: unlock list + tower XP bars', () => {
     const [pulse] = unlockRows(content, { level: 3, towerXp: { 'pulse-turret': 450 } });
     expect(pulse?.gates.map((g) => g.tier)).toEqual([3, 4]);
     const [t3, t4] = pulse?.gates ?? [];
-    expect(t3?.need).toBe(300);
+    expect(t3?.need).toBe(250); // P5-56 retune (was 300)
     expect(t3?.done).toBe(true);
     expect(t3?.frac).toBe(1);
     expect(t4?.need).toBe(900);

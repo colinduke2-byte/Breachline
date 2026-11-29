@@ -58,7 +58,7 @@ export interface ThreatGuide {
   bosses: { name: string; hp: number }[];
 }
 
-const TIER_LETTER = ['A', 'B'] as const;
+const TIER_LETTER = ['A', 'B', 'C'] as const; // P6-00: path C
 
 /** Every damage type found in a loadout (`{ amount, type }` specs, at any depth). */
 function damageTypesIn(l: TowerLoadout): Set<DamageType> {
@@ -82,7 +82,8 @@ function bypassesIn(l: TowerLoadout): Set<DamageType> {
   const out = new Set<DamageType>();
   walk(l, (key, v, parent) => {
     if ((key === 'bypassImmunity' || key === 'removeImmunity') && Array.isArray(v)) {
-      for (const t of v) if ((DAMAGE_TYPES as readonly string[]).includes(t)) out.add(t as DamageType);
+      for (const t of v)
+        if ((DAMAGE_TYPES as readonly string[]).includes(t)) out.add(t as DamageType);
     } else if (key === 'bypassImmunity' && v === true && parent?.['status'] === 'freeze') {
       out.add('cryo'); // a freeze that also works on cryo-immune units
     }
@@ -115,13 +116,19 @@ interface Stage {
   loadout: TowerLoadout;
 }
 
-/** The base loadout, then every upgrade tier of each path applied alone (A1..A4, B1..B4). */
+/**
+ * The base loadout, then every upgrade tier of each path applied alone (A1..A4, B1..B4; P6-00:
+ * any path count and tier count, e.g. A1..A5, B1..B5, C1..C5).
+ */
 function stages(def: TowerDef): Stage[] {
-  const out: Stage[] = [{ tier: null, loadout: resolveLoadout(def, [0, 0]) }];
-  for (let p = 0; p < 2; p++) {
-    for (let t = 1; t <= 4; t++) {
-      const tiers: [number, number] = p === 0 ? [t, 0] : [0, t];
-      const name = def.paths[p]!.tiers[t - 1]!.name;
+  const zero = def.paths.map(() => 0);
+  const out: Stage[] = [{ tier: null, loadout: resolveLoadout(def, zero) }];
+  for (let p = 0; p < def.paths.length; p++) {
+    const path = def.paths[p]!;
+    for (let t = 1; t <= path.tiers.length; t++) {
+      const tiers = zero.slice();
+      tiers[p] = t;
+      const name = path.tiers[t - 1]!.name;
       out.push({ tier: `${TIER_LETTER[p]}${t} ${name}`, loadout: resolveLoadout(def, tiers) });
     }
   }

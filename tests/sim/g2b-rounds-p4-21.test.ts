@@ -61,7 +61,7 @@ describe('P4-21 round walls', () => {
       71: 3863,
       73: 5494,
       75: 5116,
-      76: 6759,
+      // r76 left this list in P5-60: it is a boss round now (two fortified Hive Queens).
       77: 7272,
       79: 6635,
     };

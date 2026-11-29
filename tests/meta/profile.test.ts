@@ -146,7 +146,9 @@ describe('export codes (BL1)', () => {
     const head = code.indexOf(':', 4) + 1;
     let detected = 0;
     let tries = 0;
-    for (let i = head; i < code.length; i += 7) {
+    // The last characters carry lz-string padding bits: changing one can decode to the very same
+    // data (no corruption), so they are not sampled (P5-30: the default settings moved them).
+    for (let i = head; i < code.length - 2; i += 7) {
       const c = code[i]!;
       const swapped = code.slice(0, i) + (c === 'A' ? 'B' : 'A') + code.slice(i + 1);
       tries++;

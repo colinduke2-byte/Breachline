@@ -16,7 +16,16 @@
  *
  * so the second tower goes to the lane the first one left bare. Infinite-range towers (Rail Sniper)
  * and economy towers do not care where they stand: they take the spot that covers the LEAST path,
- * which keeps the good spots free. Validity comes from `world.check` (the sim's own placement
+ * which keeps the good spots free.
+ *
+ * P5-60, support placement (`SUPPORT_PLACED`: Radar Array, Juno): their value is in the towers they
+ * reach (range auras) as much as in the lane they cover (Radar's camo reveal, Juno's own shot), so
+ *
+ *   score(spot) = SUPPORT_TOWER_WEIGHT × reach(spot) + SUPPORT_LANE_WEIGHT × lane score above
+ *   reach       Σ spent of the non-hero attack towers within range of the spot / Σ spent of all of
+ *               them (0..1: "the share of the army this spot buffs")
+ *
+ * A bot should buy them after the towers they are meant to buff. Validity comes from `world.check` (the sim's own placement
  * rules, pad zones included); the planner never duplicates them.
  *
  * Seeded: each match draws a per-spot noise factor in [1 - NOISE, 1 + NOISE] from the run seed, so
@@ -46,6 +55,15 @@ export const NOISE = 0.12;
 const MAX_CONTRIBUTION = 1.5;
 /** Range used to measure how "central" a spot is for global/economy towers. */
 const CENTRALITY_RANGE = 160;
+/**
+ * P5-60: towers and heroes placed for the towers they reach (see the header). Explicit, because
+ * having an aura is not enough: Commander Rook has one but is placed for his attack, as before.
+ */
+export const SUPPORT_PLACED: ReadonlySet<string> = new Set(['radar', 'juno']);
+/** Weight of "share of the army in reach" for support placement. */
+export const SUPPORT_TOWER_WEIGHT = 2;
+/** Weight of the usual lane score for support placement. */
+export const SUPPORT_LANE_WEIGHT = 0.5;
 
 interface LaneSamples {
   id: string;
@@ -154,8 +172,41 @@ export class Planner {
     });
   }
 
+  /**
+   * P5-60: per spot, the share of the attack army's value (Σ spent of non-hero attack towers)
+   * within `range` of it. All zeros when there is no attack tower yet.
+   */
+  reach(range: number): Float64Array {
+    const out = new Float64Array(this.spots.length);
+    const army: { x: number; y: number; w: number }[] = [];
+    let total = 0;
+    for (const t of this.world.towerList()) {
+      if (t.state.hero) continue;
+      const def = this.world.content.towers.get(t.state.type)?.def;
+      if (!def || def.category !== 'attack') continue;
+      army.push({ x: t.state.x, y: t.state.y, w: t.state.spent });
+      total += t.state.spent;
+    }
+    if (total <= 0) return out;
+    const r2 = range * range;
+    for (let s = 0; s < this.spots.length; s++) {
+      const { x, y } = this.spots[s]!;
+      let c = 0;
+      for (const a of army) {
+        const dx = a.x - x;
+        const dy = a.y - y;
+        if (dx * dx + dy * dy <= r2) c += a.w;
+      }
+      out[s] = c / total;
+    }
+    return out;
+  }
+
   /** Spot indices, best first, for this placeable given what is already covered. */
-  rank(p: Placeable, opts: { airPriority: boolean; anywhere: boolean }): number[] {
+  rank(
+    p: Placeable,
+    opts: { airPriority: boolean; anywhere: boolean; support?: boolean },
+  ): number[] {
     const L = this.lanes.length;
     const scores = new Float64Array(this.spots.length);
     if (opts.anywhere) {
@@ -177,6 +228,12 @@ export class Planner {
         }
         scores[s] = c * this.noise[s]!;
       }
+      if (opts.support) {
+        const reach = this.reach(p.base.range);
+        for (let s = 0; s < this.spots.length; s++)
+          scores[s] =
+            SUPPORT_LANE_WEIGHT * scores[s]! + SUPPORT_TOWER_WEIGHT * reach[s]! * this.noise[s]!;
+      }
     }
     const idx = Array.from({ length: this.spots.length }, (_, i) => i);
     // Stable tie-break on index keeps the order deterministic.
@@ -191,7 +248,7 @@ export class Planner {
    */
   pick(
     p: Placeable,
-    opts: { airPriority: boolean; anywhere: boolean },
+    opts: { airPriority: boolean; anywhere: boolean; support?: boolean },
     cmdFor: (x: number, y: number) => Command,
   ): Spot | null {
     for (const s of this.rank(p, opts)) {
@@ -234,10 +291,15 @@ export function placementOpts(
 ): {
   airPriority: boolean;
   anywhere: boolean;
+  support: boolean;
 } {
   const airPriority = def.base.behaviors.some(
     (b) => b.kind === 'drone' && (b as { airPriority?: boolean }).airPriority === true,
   );
   const economy = isTower && (def as TowerDef).category === 'economy';
-  return { airPriority, anywhere: economy || def.base.range >= GLOBAL_RANGE };
+  return {
+    airPriority,
+    anywhere: economy || def.base.range >= GLOBAL_RANGE,
+    support: SUPPORT_PLACED.has(def.id),
+  };
 }

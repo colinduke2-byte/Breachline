@@ -106,7 +106,8 @@ describe('levels', () => {
   });
   it('levelProgress gives the bar, null span at max', () => {
     expect(levelProgress(400)).toEqual({ level: 2, into: 100, span: 450 });
-    expect(levelProgress(9000).span).toBeNull();
+    expect(levelProgress(9000).span).toBe(2100); // P5-62: level 10 is no longer the cap
+    expect(levelProgress(1e6).span).toBeNull();
   });
 });
 
@@ -116,7 +117,22 @@ describe('unlocks (PLAN §1.7)', () => {
       .filter((t) => isUnlocked(content, { level: 1 }, t.id))
       .map((t) => t.id);
     expect(at1.sort()).toEqual(['pulse-turret', 'rail-sniper', 'scatter-node']);
-    expect(unlocksBetween(content, 1, 10).map((u) => [u.id, u.level])).toEqual([
+    const V1 = new Set([
+      'missile-battery',
+      'cryo-emitter',
+      'arc-coil',
+      'vega',
+      'drone-bay',
+      'ore-extractor',
+      'laser-lance',
+      'juno',
+    ]);
+    // wave 5 towers unlock later in the same span; this pins the v1.0 order only
+    expect(
+      unlocksBetween(content, 1, 10)
+        .filter((u) => V1.has(u.id))
+        .map((u) => [u.id, u.level]),
+    ).toEqual([
       ['missile-battery', 2],
       ['cryo-emitter', 3],
       ['arc-coil', 4],
@@ -124,6 +140,7 @@ describe('unlocks (PLAN §1.7)', () => {
       ['drone-bay', 5],
       ['ore-extractor', 6],
       ['laser-lance', 7],
+      ['juno', 7], // hero (P5-40)
     ]);
     expect(isUnlocked(content, { level: 1 }, 'laser-lance', true)).toBe(true);
   });
@@ -237,14 +254,14 @@ describe('match XP and shards', () => {
   });
 });
 
-describe('tower XP (T3 300 / T4 900)', () => {
+describe('tower XP (P5-56: Pulse T3 250 / T4 900, cap 450 per match)', () => {
   it('pops and economy cash both count, capped per match', () => {
     expect(towerXpGain(100, 0)).toBe(20);
     expect(towerXpGain(0, 500)).toBe(50);
     expect(towerXpGain(1e6, 0)).toBe(PROGRESSION.towerXp.maxPerMatch);
   });
 
-  it('a heavily used tower opens T3 after 2 games and T4 after 4', () => {
+  it('a heavily used tower opens T3 in its first game and T4 in its second (never in one)', () => {
     let p = defaultProfile();
     const tiers: string[][] = [];
     for (let g = 0; g < 4; g++) {
@@ -252,8 +269,8 @@ describe('tower XP (T3 300 / T4 900)', () => {
       p = r.profile;
       tiers.push(r.summary.towers[0]!.tiersUnlocked.map((t) => `${t.path}:${t.tier}`));
     }
-    expect(tiers).toEqual([[], ['0:3', '1:3'], [], ['0:4', '1:4']]);
-    expect(p.towerXp['pulse-turret']).toBe(1000);
+    expect(tiers).toEqual([['0:3', '1:3'], ['0:4', '1:4'], [], []]);
+    expect(p.towerXp['pulse-turret']).toBe(4 * PROGRESSION.towerXp.maxPerMatch);
     expect(p.stats.pops).toBe(20000);
   });
 
@@ -316,7 +333,12 @@ describe('worldInputsFor', () => {
       supportDrops: { 'cash-crate': 2, removed: 4 },
     };
     expect(worldInputsFor(p, extra, 'standard', { unlockAll: false })).toEqual({
-      unlocks: { unlockAll: false, playerLevel: 3, towerXp: { 'pulse-turret': 320 } },
+      unlocks: {
+        unlockAll: false,
+        playerLevel: 3,
+        towerXp: { 'pulse-turret': 320 },
+        xpRates: { ...PROGRESSION.towerXp }, // P5-56
+      },
       research: ['k1'],
       supportDropInventory: { 'cash-crate': 2 },
     });

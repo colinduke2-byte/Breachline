@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shotDir } from './shotDir';
 
 /**
  * P3-20: match-end rewards screen (won / lost / sandbox) on the HUD preview scene, which feeds the
@@ -22,7 +23,7 @@ for (const v of VARIANTS) {
     await page.waitForTimeout(4000); // XP bar animation
     const project = info.project.name === 'desktop-chromium' ? 'desktop' : 'pixel7';
     const path = process.env.PW_SCREENSHOTS
-      ? `docs/screens/p3-20-${v.tag}-${project}.png`
+      ? shotDir(`docs/screens/p3-20-${v.tag}-${project}.png`)
       : info.outputPath(`p3-20-${v.tag}-${project}.png`);
     await page.screenshot({ path });
     expect(errors).toEqual([]);
