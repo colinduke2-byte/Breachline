@@ -328,3 +328,6 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 
 ## G6-exit-art (sonnet-builder) · requests
 - Both earlier requests are DONE by the follow-up (gate no-build polygons in the map JSON via `tools/gen-exit-blocked.ts`; `coreSpot()` y = midpoint of the ground exits). Nothing open.
+## 2026-11-29 · G6-fix-ui (opus-engineer) · edits outside the owned paths (please accept at merge)
+- **`src/game/ui/port.ts`** (fenced `// G6-fix-ui`, additive, optional fields): `UpgradeSlotVM.current` (the owned top tier: tier, name, description) and `next.gainsAbilities` (ability names the tier adds). The card needs "MAXED shows the owned tier's name"; the VM had no owned-tier text.
+- **`src/game/ui/simPort.ts` / `src/game/ui/mockPort.ts`** (fenced `// G6-fix-ui`): fill those fields. Conflict note for g6/t5: it edits the lock reason in the same `slot()` function; the G6-fix-ui lines sit at the `have`/`current` lookup, the return objects and `gainsAbilities`, not in the `switch (r.reason)`. The detail view shows any `next.lockDetail` text verbatim, so g6/t5's "Only one Tier 5 <Tower> allowed" appears without a HUD change as long as it arrives as `lockDetail` (e.g. through the `default:` / `REJECT_TEXT` branch).

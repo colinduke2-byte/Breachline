@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
-import { bakeGraphics, bakeTree } from '../bake';
+import { NO_BAKE, bakeGraphics, bakeTree } from '../bake';
 import { MatchEndPanel } from '../matchEnd';
 import type {
   HeroPanelVM,
@@ -34,6 +34,17 @@ import {
   slotPipCount,
 } from './upgradePanel3';
 import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
+import { CORNER, cornerLayout } from './cornerLayout'; // G6-fix-ui
+// G6-fix-ui: upgrade detail popover
+import {
+  DETAIL,
+  cardTitle,
+  detailPlacement,
+  ellipsize,
+  firstSentence,
+  upgradeDetailModel,
+  type DetailLineTone,
+} from './upgradeDetail';
 import {
   TONE_COLORS,
   bannerExpanded,
@@ -68,6 +79,7 @@ import {
 } from './theme';
 import {
   ABILITY_BAR,
+  abilityBarCapacity,
   abilityButtonX,
   abilityHotkey,
   groupAbilities,
@@ -169,6 +181,20 @@ export class Hud {
   private applySpeedFrom = -1;
   private speedPending = false;
   private shownCollectAll = -1;
+  // G6-fix-ui begin: upgrade detail popover state
+  private readonly detailC: Container;
+  /** Live cooldown sweeps of the abilities bar, and the VM version they show. */
+  private ringG: Phaser.GameObjects.Graphics | null = null;
+  private ringVersion = -1;
+  /** Open detail: which tower / path, and pinned (tap / click) vs hover (mouse over the card). */
+  private detail: { towerId: number; path: PathIndexVM; pinned: boolean } | null = null;
+  /** The detail changed in an input callback; redrawn in `update` (never inside the callback). */
+  private detailForce = false;
+  /** Path whose card body got the pointerdown (a release elsewhere, e.g. off the buy button, is no tap). */
+  private bodyDown: PathIndexVM | null = null;
+  /** Screen rects of the path cards of the current tower panel, by path index. */
+  private cardRects: { x: number; y: number; w: number; h: number }[] = [];
+  // G6-fix-ui end
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -191,6 +217,7 @@ export class Hud {
     this.challengeC = mk(0, DEPTH.overlay);
     this.bossC = mk(0, DEPTH.overlay);
     this.confirmC = mk(0, DEPTH.overlay);
+    this.detailC = mk(0, DEPTH.overlay); // G6-fix-ui
     this.toastsC = mk(0, DEPTH.toast);
     this.resultC = mk(0, DEPTH.result);
     // HUD roots ignore camera scroll, so the boss-hit shake only moves the play area.
@@ -204,6 +231,7 @@ export class Hud {
       this.challengeC,
       this.bossC,
       this.confirmC,
+      this.detailC, // G6-fix-ui
       this.toastsC,
       this.resultC,
     ])
@@ -254,6 +282,7 @@ export class Hud {
       this.bossC,
       this.toastsC,
       this.confirmC,
+      this.detailC, // G6-fix-ui
     ])
       bakeTree(this.scene, c);
   }
@@ -275,6 +304,7 @@ export class Hud {
       this.bossC,
       this.toastsC,
       this.confirmC,
+      this.detailC, // G6-fix-ui
       this.resultC,
     ])
       c.destroy();
@@ -314,6 +344,10 @@ export class Hud {
     if (this.sellGuard.expire(now) && this.sellFor !== null) this.midForce = true;
     if ((vm.collectAllTotal ?? 0) !== this.shownCollectAll) this.renderCollectAll(vm);
     if (this.midForce) this.renderMid(vm);
+    this.detailTick(vm); // G6-fix-ui
+    if (vm.version !== this.ringVersion && this.ringG && vm.abilities.length > 0) {
+      this.drawAbilityRings(groupAbilities(vm.abilities).slice(0, abilityBarCapacity()));
+    }
     // Remembered speed: only right after a round starts, press the speed button until it matches.
     // Once matched (or the player takes over) it never fights later speed changes.
     if (vm.phase !== this.lastPhase) {
@@ -389,22 +423,24 @@ export class Hud {
     c.removeAll(true);
     this.needsBake = true;
     if (total <= 0) return;
-    const w = 250;
-    const h = 52;
-    c.add(
-      makeButton(this.scene, {
-        x: ABILITY_BAR.margin,
-        y: GAME_HEIGHT - ABILITY_BAR.margin - ABILITY_BAR.size - 12 - h,
-        w,
-        h,
-        label: `Collect all ${formatCash(total)}${this.opts.touch ? '' : '  [C]'}`,
-        fontSize: FS_BODY,
-        fill: C.yellow,
-        shade: 0xc9a21c,
-        textColor: T.ink,
-        onClick: () => this.port.collectAll(),
-      }),
-    );
+    // G6-fix-ui: own row of the corner stack (cornerLayout.ts); dark label with no stroke, so the
+    // letters stay crisp on yellow (a 4 px ink stroke on ink text blurred them together)
+    const r = cornerLayout(0, true, 0).collect!;
+    const btn = makeButton(this.scene, {
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: r.h,
+      label: `Collect all ${formatCash(total)}${this.opts.touch ? '' : '  [C]'}`,
+      fontSize: CORNER.collectFont,
+      strokeThickness: 0,
+      fill: C.yellow,
+      shade: 0xc9a21c,
+      textColor: T.ink,
+      onClick: () => this.port.collectAll(),
+    });
+    btn.setName('collect-all');
+    c.add(btn);
   }
 
   private useAbility(a: AbilityGroup): void {
@@ -417,7 +453,9 @@ export class Hud {
     const vm = this.port.getViewModel();
     if (vm.result) return;
     if (ev.key === 'Escape') {
-      if (vm.placing || vm.aiming) this.port.cancelPlacement();
+      if (this.detail)
+        this.closeDetail(); // G6-fix-ui: Escape closes the detail first
+      else if (vm.placing || vm.aiming) this.port.cancelPlacement();
       else if (vm.selected) this.port.selectTower(null);
     } else if (ev.key === ' ') {
       this.pressStart(vm);
@@ -511,12 +549,14 @@ export class Hud {
     this.midForce = false;
     this.needsBake = true;
     this.midC.removeAll(true);
+    this.cardRects = []; // G6-fix-ui
     if (this.sellFor !== null && vm.selected?.towerId !== this.sellFor) {
       this.sellGuard.clear();
       this.sellFor = null;
     }
     if (vm.selected) this.renderTower(vm.selected);
     else this.renderShop(vm);
+    this.renderUpgradeDetail(vm); // G6-fix-ui: follows the selection VM (locks, affordability)
   }
 
   private renderShop(vm: Readonly<UiViewModel>): void {
@@ -888,7 +928,9 @@ export class Hud {
     const rects = pathCardRects(sel.paths.length, PAD, top, bottom, INNER_W, CARD_GAP);
     for (const slot of sel.paths) {
       const r = rects[slot.path];
-      if (r) this.renderPath(c, sel, slot, r.x, r.y, r.w, r.h, r.compact);
+      if (!r) continue;
+      this.cardRects[slot.path] = { x: c.x + r.x, y: c.y + r.y, w: r.w, h: r.h }; // G6-fix-ui
+      this.renderPath(c, sel, slot, r.x, r.y, r.w, r.h, r.compact);
     }
     // P6-00 end
   }
@@ -1125,14 +1167,52 @@ export class Hud {
     });
     // P6-00 end
     c.add(g);
+    // G6-fix-ui begin: the card BODY opens the detail (tap / click pins it, mouse hover peeks).
+    // Added before the buy button, so the button (on top) keeps press = buy, hold = repeat.
+    const body = s.add.zone(x + w / 2, y + h / 2, w, h).setName(`path-card-${slot.path}`);
+    body.setInteractive({ useHandCursor: true });
+    body.on('pointerover', (p: Phaser.Input.Pointer) => {
+      if (!p.wasTouch && !this.detail?.pinned) this.openDetail(sel.towerId, slot.path, false);
+    });
+    body.on('pointerdown', () => {
+      this.bodyDown = slot.path;
+    });
+    body.on('pointerup', () => {
+      if (this.bodyDown === slot.path) this.toggleDetail(sel.towerId, slot.path);
+      this.bodyDown = null;
+    });
+    c.add(body);
+    // G6-fix-ui end
 
     const next = slot.next;
     if (!next) {
+      // G6-fix-ui: MAXED names the owned top tier (top row, yellow) + a one-line summary
+      const ig = s.add.graphics();
+      this.drawInfoGlyph(ig, x + w - 22, y + 8 + topH + 4 + (FS_BODY + 4) / 2);
+      c.add(ig);
+      const pipsEnd = x + (pips.xs[pips.xs.length - 1] ?? 20) + pips.radius + 10;
       c.add(
         s.add
-          .text(x + w - 14, y + 8 + topH / 2, 'MAXED', textStyle(FS_BODY, T.yellow))
-          .setOrigin(1, 0.5),
+          .text(x + w - 12, y + 8 + topH / 2, cardTitle(slot), {
+            ...textStyle(FS_BODY - 2, T.yellow),
+            align: 'right',
+            wordWrap: { width: x + w - 12 - pipsEnd },
+          })
+          .setOrigin(1, 0.5)
+          .setMaxLines(2),
       );
+      const sumW = w - 20 - 34;
+      // yellow name + full pips say MAXED on the card; the detail spells it out
+      const sum = s.add.text(x + 10, y + 8 + topH + 6, '', textStyle(FS_BODY - 4, T.grey, false));
+      const full = firstSentence(slot.current?.description ?? '');
+      sum.setText(
+        ellipsize(full, (t) => {
+          sum.setText(t);
+          return sum.width <= sumW;
+        }),
+      );
+      if (full && y + 8 + topH + 6 + sum.height <= y + h - 2) c.add(sum);
+      else sum.destroy();
       return;
     }
     const inner = w - 20;
@@ -1179,9 +1259,13 @@ export class Hud {
     }
 
     let cy = y + 8 + topH + 4;
-    const name = s.add.text(x + 10, cy, `T${slot.owned + 1} ${next.name}`, {
+    // G6-fix-ui: capped cards name the owned tier; the "i" glyph marks the tappable body
+    const ig = s.add.graphics();
+    this.drawInfoGlyph(ig, x + w - 22, cy + (FS_BODY + 4) / 2);
+    c.add(ig);
+    const name = s.add.text(x + 10, cy, cardTitle(slot), {
       ...textStyle(FS_BODY, T.white),
-      wordWrap: { width: inner },
+      wordWrap: { width: inner - 34 },
     });
     name.setMaxLines(pathNameLines(h, compact)); // P6-00 / G5 F6
     c.add(name);
@@ -1216,6 +1300,188 @@ export class Hud {
     });
     desc.setMaxLines(Math.max(1, Math.floor(descRoom / lineH)));
     c.add(desc);
+  }
+
+  // ---------------------------------------------------------------- G6-fix-ui: upgrade detail
+
+  /** Small "i" badge marking a card body that opens the detail (visual only). */
+  private drawInfoGlyph(g: Phaser.GameObjects.Graphics, cx: number, cy: number): void {
+    g.fillStyle(C.panelDeep, 1);
+    g.fillCircle(cx, cy, 11);
+    g.lineStyle(2, C.cyan, 1);
+    g.strokeCircle(cx, cy, 11);
+    g.fillStyle(C.cyan, 1);
+    g.fillCircle(cx, cy - 5, 2);
+    g.fillRect(cx - 1.5, cy - 1, 3, 8);
+  }
+
+  private openDetail(towerId: number, path: PathIndexVM, pinned: boolean): void {
+    const d = this.detail;
+    if (d && d.towerId === towerId && d.path === path && (d.pinned || !pinned)) return;
+    this.detail = { towerId, path, pinned };
+    this.detailForce = true;
+  }
+
+  /** Tap / click on a card body: pins its detail, or closes it when it is already pinned. */
+  private toggleDetail(towerId: number, path: PathIndexVM): void {
+    const d = this.detail;
+    if (d && d.pinned && d.towerId === towerId && d.path === path) this.closeDetail();
+    else this.openDetail(towerId, path, true);
+  }
+
+  private closeDetail(): void {
+    if (!this.detail) return;
+    this.detail = null;
+    this.detailForce = true;
+  }
+
+  /**
+   * Per frame: a hover (unpinned) detail closes once the mouse leaves its card (polled, because
+   * a card rebuilt under a still pointer gets no pointerout); then any pending redraw.
+   */
+  private detailTick(vm: Readonly<UiViewModel>): void {
+    const d = this.detail;
+    if (d && !d.pinned) {
+      const p = this.scene.input.activePointer;
+      const r = this.cardRects[d.path];
+      const inside = r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+      if (p.wasTouch || !inside) this.closeDetail();
+    }
+    if (this.detailForce) this.renderUpgradeDetail(vm);
+  }
+
+  /**
+   * The detail popover of the open path (see upgradeDetail.ts): left of the side panel, aligned
+   * with its card. Rebuilt with the tower panel (so locks / affordability stay current) and when
+   * the detail opens, closes or switches path.
+   */
+  private renderUpgradeDetail(vm: Readonly<UiViewModel>): void {
+    this.detailForce = false;
+    this.needsBake = true;
+    const c = this.detailC;
+    c.removeAll(true);
+    const d = this.detail;
+    const sel = vm.selected;
+    if (!d) return;
+    const slot = sel && !sel.hero && sel.towerId === d.towerId ? sel.paths[d.path] : undefined;
+    if (!sel || !slot || vm.result) {
+      this.detail = null;
+      return;
+    }
+    const m = upgradeDetailModel(sel, slot);
+    const s = this.scene;
+    const W = DETAIL.w;
+    const P = DETAIL.pad;
+    const inner = W - P * 2;
+    const accent = PATH_ACCENTS[slot.path] ?? C.cyan;
+    const accentText = `#${accent.toString(16).padStart(6, '0')}`;
+    const box = s.add.container(0, 0).setName('upgrade-detail');
+    const items: Phaser.GameObjects.GameObject[] = [];
+    const add = <O extends Phaser.GameObjects.GameObject>(o: O): O => {
+      items.push(o);
+      return o;
+    };
+    const wrapText = (
+      x: number,
+      y: number,
+      text: string,
+      size: number,
+      color: string,
+      bold = true,
+      width = inner,
+    ): Phaser.GameObjects.Text =>
+      add(s.add.text(x, y, text, { ...textStyle(size, color, bold), wordWrap: { width } }));
+    const toneColor = (t: DetailLineTone): string =>
+      t === 'ok' ? T.green : t === 'warn' ? T.orange : T.grey;
+
+    let y = P - 4;
+    const header = wrapText(
+      P,
+      y,
+      m.header,
+      FS_BODY - 2,
+      accentText,
+      true,
+      inner - DETAIL.close - 8,
+    );
+    y = Math.max(y + header.height, 8 + DETAIL.close) + 2;
+    const title = wrapText(P, y, m.title, FS_TITLE, m.status === 'maxed' ? T.yellow : T.white);
+    y += title.height + 2;
+    if (m.cost !== null) {
+      const cost = wrapText(
+        P,
+        y,
+        `${formatCash(m.cost)}${m.status === 'locked' ? '  (locked)' : ''}`,
+        FS_BODY,
+        m.affordable && m.status === 'buy' ? T.green : T.grey,
+      );
+      y += cost.height + 4;
+    }
+    if (m.description) {
+      const desc = wrapText(P, y, m.description, FS_BODY, T.white, false);
+      y += desc.height + 8;
+    }
+    for (const line of m.gains) {
+      const t = wrapText(P, y, line, FS_BODY, T.cyan);
+      y += t.height + 2;
+    }
+    const rowH = FS_BODY + 6;
+    for (const dl of m.deltas) {
+      const val = add(
+        s.add
+          .text(W - P, y, formatDelta(dl), textStyle(FS_BODY, TONE_COLORS[deltaTone(dl)]))
+          .setOrigin(1, 0),
+      );
+      wrapText(
+        P,
+        y,
+        dl.label,
+        FS_BODY,
+        T.grey,
+        false,
+        Math.max(80, inner - val.width - 8),
+      ).setMaxLines(1);
+      y += rowH;
+    }
+    if (m.deltas.length > 0 || m.gains.length > 0) y += 4;
+    for (const n of m.notes) {
+      const t = wrapText(P, y, n.text, FS_BODY, toneColor(n.tone));
+      y += t.height + 2;
+    }
+    if (m.owned) {
+      y += 6;
+      const ot = wrapText(P, y, m.owned.title, FS_BODY - 2, T.grey);
+      y += ot.height;
+      const od = wrapText(P, y, m.owned.description, FS_BODY - 4, T.grey, false).setMaxLines(3);
+      y += od.height;
+    }
+    const h = y + P;
+
+    const bg = s.add.graphics();
+    roundedBox(bg, 0, 0, W, h, C.panelFill, 14, C.ink);
+    bg.lineStyle(3, accent, 1);
+    bg.strokeRoundedRect(4, 4, W - 8, h - 8, 11);
+    // Swallows taps on the popover, so they never reach the map (placement / deselect).
+    const block = s.add.zone(W / 2, h / 2, W, h).setInteractive();
+    box.add([bg, block, ...items]);
+    const close = makeButton(s, {
+      x: W - 8 - DETAIL.close,
+      y: 8,
+      w: DETAIL.close,
+      h: DETAIL.close,
+      fill: C.grey,
+      shade: 0x5b6577,
+      onClick: () => this.closeDetail(),
+    });
+    const xg = s.add.graphics();
+    drawX(xg, DETAIL.close / 2, DETAIL.close / 2 - 2, 8, C.white);
+    close.addAt(xg, 1);
+    close.setName('upgrade-detail-close');
+    box.add(close);
+    const cardY = this.cardRects[d.path]?.y ?? MID_Y;
+    const pos = detailPlacement(PANEL.x, cardY, h, GAME_HEIGHT);
+    box.setPosition(pos.x, pos.y);
+    c.add(box);
   }
 
   // ---------------------------------------------------------------- bottom bar
@@ -1272,24 +1538,30 @@ export class Hud {
     c.removeAll(true);
     const s = this.scene;
     const size = ABILITY_BAR.size;
-    groupAbilities(vm.abilities).forEach((a, i) => {
+    // G6-fix-ui: at most the buttons that fit the play area; static parts baked, the cooldown
+    // sweeps in ONE live Graphics redrawn on VM changes (drawAbilityRings), so a cooldown step no
+    // longer rebuilds + re-bakes the whole bar (G6 F5 hot spot with many T5 abilities).
+    const groups = groupAbilities(vm.abilities).slice(0, abilityBarCapacity());
+    const cy0 = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
+    const base = s.add.graphics();
+    groups.forEach((_, i) => {
       const cx = abilityButtonX(i);
-      const cy = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
-      const g = s.add.graphics();
-      g.fillStyle(C.panelFill, 1);
-      g.fillCircle(cx, cy, size / 2);
-      g.lineStyle(OUTLINE_W, C.ink, 1);
-      g.strokeCircle(cx, cy, size / 2);
-      // cooldown sweep ring (clockwise from 12 o'clock)
-      const r = size / 2 - 5;
-      g.lineStyle(6, C.panelDeep, 1);
-      g.strokeCircle(cx, cy, r);
-      g.lineStyle(6, a.ready ? C.orange : C.cyan, 1);
-      g.beginPath();
-      const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.001, a.readiness));
-      g.arc(cx, cy, r, -Math.PI / 2, end, false);
-      g.strokePath();
-      c.add(g);
+      base.fillStyle(C.panelFill, 1);
+      base.fillCircle(cx, cy0, size / 2);
+      base.lineStyle(OUTLINE_W, C.ink, 1);
+      base.strokeCircle(cx, cy0, size / 2);
+      base.lineStyle(6, C.panelDeep, 1);
+      base.strokeCircle(cx, cy0, size / 2 - 5);
+    });
+    c.add(base);
+    const rings = s.add.graphics();
+    rings.setData(NO_BAKE, true);
+    c.add(rings);
+    this.ringG = rings;
+    this.drawAbilityRings(groups);
+    groups.forEach((a, i) => {
+      const cx = abilityButtonX(i);
+      const cy = cy0;
       const icon = makeIcon(s, a.iconKey, 42, !a.ready);
       icon.setPosition(cx, cy);
       c.add(icon);
@@ -1339,6 +1611,25 @@ export class Hud {
     });
   }
 
+  /** G6-fix-ui: cooldown sweep rings (clockwise from 12 o'clock) into the live `ringG`. */
+  private drawAbilityRings(groups: readonly AbilityGroup[]): void {
+    const g = this.ringG;
+    if (!g || !g.active) return;
+    this.ringVersion = this.vm.version;
+    g.clear();
+    const size = ABILITY_BAR.size;
+    const cy = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
+    const r = size / 2 - 5;
+    groups.forEach((a, i) => {
+      const cx = abilityButtonX(i);
+      g.lineStyle(6, a.ready ? C.orange : C.cyan, 1);
+      g.beginPath();
+      const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.001, a.readiness));
+      g.arc(cx, cy, r, -Math.PI / 2, end, false);
+      g.strokePath();
+    });
+  }
+
   // ---------------------------------------------------------------- Support Drops (P3-33)
 
   /** Bottom-left, above the abilities row: one button per drop the player brought. */
@@ -1348,10 +1639,12 @@ export class Hud {
     const s = this.scene;
     const drops = vm.supportDrops ?? [];
     const size = DROP_SIZE;
-    const cy = GAME_HEIGHT - 24 - 76 - 14 - size / 2; // above the 76 px ability row
+    // G6-fix-ui: above the abilities bar AND the Collect all row (cornerLayout.ts)
+    const rects = cornerLayout(0, false, drops.length).drops;
+    const cy = (rects[0]?.y ?? 0) + size / 2;
     let note: string | null = null;
     drops.forEach((d, i) => {
-      const cx = 24 + size / 2 + i * (size + 12);
+      const cx = (rects[i]?.x ?? 0) + size / 2;
       const aiming = vm.aiming?.dropId === d.dropId;
       const dim = !d.usable;
       const g = s.add.graphics();

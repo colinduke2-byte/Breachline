@@ -977,6 +977,10 @@ export class SimUiPort implements UiPort {
     const cross = crosspathState(tiers, path, compiled.shape);
     const crosspath = cross === 'closed' || cross === 'capped' ? cross : null;
     const up = def.paths[path]?.tiers[owned];
+    // G6-fix-ui begin: the owned top tier of this path (MAXED / capped cards, detail view)
+    const have = owned > 0 ? def.paths[path]?.tiers[owned - 1] : undefined;
+    const current = have ? { tier: owned, name: have.name, description: have.description } : null;
+    // G6-fix-ui end
     if (!up) {
       return {
         path,
@@ -986,6 +990,7 @@ export class SimUiPort implements UiPort {
         pathName,
         lock: 'maxed',
         crosspath,
+        current, // G6-fix-ui
         next: null,
       };
     }
@@ -1022,6 +1027,12 @@ export class SimUiPort implements UiPort {
     const nextTiers = tiers.slice();
     nextTiers[path] = owned + 1;
     const nextLoadout = compiled.loadouts[tierIndex(nextTiers, compiled.tierBase)];
+    // G6-fix-ui: abilities the next tier adds (UI only, built on selection refresh)
+    const gainsAbilities = nextLoadout
+      ? nextLoadout.abilities
+          .filter((a) => !cur.abilities.some((b) => b.id === a.id))
+          .map((a) => a.name)
+      : [];
     return {
       path,
       nextTier: owned,
@@ -1030,6 +1041,7 @@ export class SimUiPort implements UiPort {
       pathName,
       lock,
       crosspath,
+      current, // G6-fix-ui
       next: {
         name: up.name,
         description: up.description,
@@ -1041,6 +1053,7 @@ export class SimUiPort implements UiPort {
         tier: owned + 1,
         xpRequired: up.xpRequired,
         lock,
+        gainsAbilities, // G6-fix-ui
       },
     };
   }

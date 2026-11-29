@@ -318,6 +318,9 @@ export function createMockUiPort(): MockUiPort {
     const crosspath: UpgradeSlotVM['crosspath'] =
       legal || owned >= maxTier ? null : owned === 0 ? 'closed' : 'capped';
     const tier = def.paths[path]?.tiers[owned];
+    // G6-fix-ui: the owned top tier
+    const have = owned > 0 ? def.paths[path]?.tiers[owned - 1] : undefined;
+    const current = have ? { tier: owned, name: have.name, description: have.description } : null;
     if (!tier)
       return {
         path,
@@ -327,6 +330,7 @@ export function createMockUiPort(): MockUiPort {
         pathName,
         lock: 'maxed',
         crosspath,
+        current, // G6-fix-ui
         next: null,
       };
     const xpNeed = tier.xpRequired ?? 0;
@@ -351,6 +355,7 @@ export function createMockUiPort(): MockUiPort {
       pathName,
       lock,
       crosspath,
+      current, // G6-fix-ui
       next: {
         name: tier.name,
         description: tier.description,
