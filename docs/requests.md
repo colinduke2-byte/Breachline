@@ -129,3 +129,11 @@ be tightened without a difficulty change.
 ## P5-54 (tier art)
 - `src/game/scenes/Game.ts`: after `this.towers = new TowerViews(this)` call `this.towers.setReducedEffects(this.settings.get().graphics === 'low')` (and on settings change) so the T4 glow is static on Graphics Low. TowerViews already honours `prefers-reduced-motion`.
 - `src/game/assets/entries.ts`: I appended a marked "tier art (P5-54)" block (20 mod overlays + 5 base-t2 entries); outside my owned paths but required by the atlas. New towers (P5-55, Stage B) should add `tower-<id>-mod-{a1,a2,b1,b2}` / `-base-t2` the same way; TowerViews picks them up automatically, and also needs an accent in `TIER_ART.accent`.
+## P5-50 (sonnet-builder): tower recoil needs a TowerViews hook
+`Effects.recoilFor(towerId, nowMs)` (src/game/views/Effects.ts) returns the head kick offset in px
+(zero when idle or in Graphics Low; one reused object, no allocation) and is tested, but nothing
+applies it: TowerViews (not owned by P5-50) positions the head. Request for the owner of
+TowerViews / Game.ts: pass the effects instance (or a `(id) => Offset` callback) into
+`TowerViews.draw` and set `head.setPosition(x + off.x, y + off.y)` each frame (the base stays
+put). Tuning is `COMBAT_FX.recoil` in effectsConfig.ts. TODO(P5-50): until then the muzzle streak
+is the only shot feedback.
