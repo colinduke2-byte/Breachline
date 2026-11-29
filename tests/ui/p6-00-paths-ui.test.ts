@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { exampleContentP6, exampleTriPathTower } from '@data/examples';
 import { TowerDefSchema } from '@data/schemas';
 import { loadContent } from '@data/validate';
+import { buildThreatGuide } from '@game/ui/help/threatGuide';
+import { pathLetter } from '@game/ui/matchEnd/model';
+import { COMBAT_FX } from '@game/views/effectsConfig';
 import {
+  resolveTowerLayers,
   tierHeadArtKey,
   tierModArtKey,
   towerHeadKey,
@@ -222,5 +226,25 @@ describe('tier art keys', () => {
       'tower-tri-head',
     );
     expect(towerHeadKeyResolved('tower-tri', def.paths, [1, 0, 2], all)).toBe('tower-tri-head');
+  });
+});
+
+describe('P6-00 follow-ups (views, effects, match end, help)', () => {
+  const def = TowerDefSchema.parse(JSON.parse(JSON.stringify(exampleTriPathTower)));
+  it('resolveTowerLayers handles path C and falls back down the path', () => {
+    const noT5 = (k: string) => !k.endsWith('5');
+    const l = resolveTowerLayers('tower-tri', def.paths, [0, 2, 5], noT5);
+    expect(l.head).toBe('tower-tri-c4');
+    expect(l.mods).toEqual(['tower-tri-mod-b1', 'tower-tri-mod-b2']);
+    expect(resolveTowerLayers('tower-tri', def.paths, [0, 0, 1], () => true).mods).toEqual([
+      'tower-tri-mod-c1',
+    ]);
+  });
+  it('a third upgrade pip colour; path letter C', () => {
+    expect(COMBAT_FX.upgrade.pipColors.length).toBe(3);
+    expect(pathLetter(2)).toBe('C');
+  });
+  it('the threat guide lists all 3 paths × 5 tiers without throwing', () => {
+    expect(() => buildThreatGuide(content)).not.toThrow();
   });
 });

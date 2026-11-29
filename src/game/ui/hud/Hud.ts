@@ -18,6 +18,7 @@ import type {
   UiPort,
   UiViewModel,
   UpgradeSlotVM,
+  PathIndexVM, // P6-00
 } from '../port';
 import { SectionTracker, type SectionKey } from './diff';
 // P6-00: 2 or 3 upgrade path cards
@@ -156,7 +157,7 @@ export class Hud {
   /** A pager tap asked for a shop redraw (done in `update`, never in the input callback). */
   private midForce = false;
   private readonly hold = new HoldRepeater();
-  private holdTarget: { towerId: number; path: 0 | 1 } | null = null;
+  private holdTarget: { towerId: number; path: PathIndexVM } | null = null; // P6-00: 0 | 1 | 2
   private readonly sellGuard = new SellGuard();
   private sellFor: number | null = null;
   private readonly speedMem: SpeedMemory;
@@ -338,12 +339,12 @@ export class Hud {
     return fired;
   }
 
-  private buyUpgrade(sel: SelectedTowerVM, path: 0 | 1): void {
+  private buyUpgrade(sel: SelectedTowerVM, path: PathIndexVM): void {
     if (this.consumeHoldFired()) return;
     this.port.upgrade(sel.towerId, path);
   }
 
-  private startHold(sel: SelectedTowerVM, path: 0 | 1): void {
+  private startHold(sel: SelectedTowerVM, path: PathIndexVM): void {
     this.holdTarget = { towerId: sel.towerId, path };
     this.hold.start(this.scene.time.now);
   }

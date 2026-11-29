@@ -125,6 +125,9 @@ describe('schema and validation', () => {
     const c = loadContent(copy(standardContent));
     expect(c.towers.length).toBeGreaterThanOrEqual(9);
     for (const t of c.towers) expect(pathShape(t)).toEqual([4, 4]);
+    // the wave-5 towers too
+    for (const id of ['gravity-well', 'radar', 'inferno'])
+      expect(c.towers.map((t) => t.id)).toContain(id);
   });
 
   it('rejects 1 or 4 paths, 3 or 6 tiers, and falling XP gates', () => {

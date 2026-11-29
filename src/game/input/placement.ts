@@ -126,8 +126,8 @@ export interface TowerLayers {
 
 /**
  * Every texture key for a tower at the given tiers, falling back safely when art is missing:
- * a missing plated base falls back to the plain base, a missing head to `<vk>-head`, and
- * missing mod overlays are skipped silently. `exists` is `scene.textures.exists`.
+ * a missing plated base falls back to the plain base, a missing head to the next lower head of
+ * the same path (P6-00) and then `<vk>-head`, and missing mod overlays are skipped silently. `exists` is `scene.textures.exists`.
  */
 export function resolveTowerLayers(
   towerVisualKey: string,
@@ -137,9 +137,8 @@ export function resolveTowerLayers(
 ): TowerLayers {
   const baseWanted = towerBaseKey(towerVisualKey, tiers);
   const base = exists(baseWanted) ? baseWanted : towerVisualKey;
-  const headWanted = towerHeadKey(towerVisualKey, paths, tiers);
-  const plainHead = `${towerVisualKey}-head`;
-  const head = exists(headWanted) ? headWanted : plainHead;
+  // P6-00: any path count; a missing head falls back down its own path, then to `<vk>-head`
+  const head = towerHeadKeyResolved(towerVisualKey, paths, tiers, exists);
   const mods = towerModKeys(towerVisualKey, tiers).filter((k) => exists(k));
   return { base, head, mods };
 }
@@ -216,18 +215,6 @@ export function towerHeadKeyResolved(
   return `${towerVisualKey}-head`;
 }
 
-/**
- * Mod overlay keys for any path count (draw order a1, a2, b1, b2, c1, c2): every owned tier
- * ≤ 2 of a path, skipping a path entirely once it reaches T3 (its head integrates them).
- * Generalises P5-54's `towerModKeys` (which knows paths A/B only).
- */
-export function towerModKeysN(towerVisualKey: string, tiers: readonly number[]): string[] {
-  const out: string[] = [];
-  for (let p = 0; p < tiers.length; p++) {
-    const owned = tiers[p] ?? 0;
-    if (owned > 2) continue;
-    for (let n = 1; n <= owned; n++) out.push(tierModArtKey(towerVisualKey, p, n));
-  }
-  return out;
-}
+/** Mod overlay keys for any path count (a1, a2, b1, b2, c1, c2): same as `towerModKeys`. */
+export const towerModKeysN = towerModKeys;
 // P6-00 end
