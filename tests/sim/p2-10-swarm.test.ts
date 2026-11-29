@@ -56,7 +56,26 @@ describe('P2-10 roster (PLAN 1.3)', () => {
   });
 
   it('derived RBE per unit', () => {
-    expect(Object.fromEntries(rbe)).toEqual({
+    // Only the original Swarm roster: Wave 5 units (aegis, phantom, ...) have their own tests.
+    const swarm = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, rbe.get(id)]));
+    expect(
+      swarm([
+        'spark',
+        'drone',
+        'striker',
+        'racer',
+        'swarmer',
+        'void',
+        'cryo',
+        'hybrid',
+        'plated',
+        'prism',
+        'bulwark',
+        'carrier',
+        'dreadnought',
+        'titan',
+      ]),
+    ).toEqual({
       spark: 1,
       drone: 2,
       striker: 3,

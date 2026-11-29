@@ -208,3 +208,6 @@ Adding `gravity-well` to the standard bundle trips four contract tests outside P
 - `tests/game/p2-31-fx.test.ts` "every ability id in the shipped towers has an fx entry": needs an fx entry for `event-horizon` (src/game/views, P5-50 area; ability icon key `ability-event-horizon` is already in the manifest).
 - Also: the audio soundMap guesses `gravity:burst`; the tower's fx kind is `pull` (main) and `burst` (Singularity implosion).
 - Art: TowerViews should draw `tower-gravity-base-t2` and the `tower-gravity-mod-*` overlays per P5-54 (they are registered in entries.ts).
+
+## P5-13 (Aegis/Phantom): dynamic shield ring in UnitViews
+The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws nothing for it (only the P5-00 phased alpha). Please add a ring or fade of the baked hex bubble keyed on shield fraction (and a break flash on `unitShieldBreak`). Aegis art already has a static hex bubble.

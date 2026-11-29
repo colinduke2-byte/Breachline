@@ -321,6 +321,10 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-gravity-implosion', 'towers/gravity-implosion.svg', 96, 96),
   e('ability-event-horizon', 'towers/gravity-ability-horizon.svg', 48, 48),
   // end P5-10
+  // P5-13 enemies I
+  ...unit('aegis'),
+  ...unit('phantom'),
+  // end P5-13
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */
