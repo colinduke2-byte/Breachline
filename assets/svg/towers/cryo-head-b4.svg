@@ -9,4 +9,8 @@
     <polygon points="68.8,60.0 48.0,72.0 27.2,60.0 27.2,36.0 48.0,24.0 68.8,36.0" fill="#58d6ff"/>
     <polygon points="59.3,54.5 48.0,61.0 36.7,54.5 36.7,41.5 48.0,35.0 59.3,41.5" fill="#ffffff"/>
   </g>  <circle cx="48" cy="48" r="4" fill="#b8f1ff" stroke="#1b2233" stroke-width="2.5"/>
+  <!-- p5-54 T4 power core -->
+  <circle cx="48" cy="48" r="11" fill="#58d6ff" opacity="0.4"/>
+  <circle cx="48" cy="48" r="3" fill="#ffffff"/>
+  <path d="M48 30 V35 M48 61 V66 M30 48 H35 M61 48 H66" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
 </svg>

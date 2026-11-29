@@ -67,12 +67,12 @@ export function confirmAnchor(ghost: Point, finger: Point | null, l: ConfirmLayo
 export function towerHeadKey(
   towerVisualKey: string,
   paths: readonly { tiers: readonly { visualKey?: string | undefined }[] }[],
-  tiers: readonly [number, number],
+  tiers: readonly number[],
 ): string {
   let best = -1;
   let key = `${towerVisualKey}-head`;
   for (let p = 0; p < paths.length; p++) {
-    const owned = tiers[p as 0 | 1] ?? 0;
+    const owned = tiers[p] ?? 0;
     const path = paths[p];
     if (!path) continue;
     for (let t = owned - 1; t >= 0; t--) {
@@ -90,7 +90,7 @@ export function towerHeadKey(
 }
 
 /** P5-54: tier overlay keys are `<visualKey>-mod-<a|b><1|2>`; plated base is `<visualKey>-base-t2`. */
-const PATH_LETTER = ['a', 'b'] as const;
+const PATH_LETTER = ['a', 'b', 'c'] as const;
 
 /** Total tiers at which the plated base replaces the plain one. */
 export const BASE_PLATING_MIN_TOTAL = 4;
@@ -101,10 +101,10 @@ export const MOD_MAX_TIER = 2;
  * Mod overlay keys to draw above the head, in draw order (a1, a2, b1, b2): every owned tier <= 2
  * on a path, skipping that path entirely once it reaches T3 (its T3/T4 head integrates them).
  */
-export function towerModKeys(towerVisualKey: string, tiers: readonly [number, number]): string[] {
+export function towerModKeys(towerVisualKey: string, tiers: readonly number[]): string[] {
   const out: string[] = [];
-  for (let p = 0; p < 2; p++) {
-    const owned = tiers[p as 0 | 1] ?? 0;
+  for (let p = 0; p < tiers.length && p < PATH_LETTER.length; p++) {
+    const owned = tiers[p] ?? 0;
     if (owned > MOD_MAX_TIER) continue;
     for (let n = 1; n <= owned; n++) out.push(`${towerVisualKey}-mod-${PATH_LETTER[p]}${n}`);
   }
@@ -112,8 +112,8 @@ export function towerModKeys(towerVisualKey: string, tiers: readonly [number, nu
 }
 
 /** Plated base key when the tower owns >= `BASE_PLATING_MIN_TOTAL` tiers in total. */
-export function towerBaseKey(towerVisualKey: string, tiers: readonly [number, number]): string {
-  return (tiers[0] ?? 0) + (tiers[1] ?? 0) >= BASE_PLATING_MIN_TOTAL
+export function towerBaseKey(towerVisualKey: string, tiers: readonly number[]): string {
+  return tiers.reduce((a, b) => a + b, 0) >= BASE_PLATING_MIN_TOTAL
     ? `${towerVisualKey}-base-t2`
     : towerVisualKey;
 }
@@ -132,7 +132,7 @@ export interface TowerLayers {
 export function resolveTowerLayers(
   towerVisualKey: string,
   paths: readonly { tiers: readonly { visualKey?: string | undefined }[] }[],
-  tiers: readonly [number, number],
+  tiers: readonly number[],
   exists: (key: string) => boolean,
 ): TowerLayers {
   const baseWanted = towerBaseKey(towerVisualKey, tiers);

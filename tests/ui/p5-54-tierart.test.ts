@@ -160,3 +160,10 @@ describe('P5-54 art for the five towers', () => {
     }
   });
 });
+
+describe('P5-54 helpers extend to a third path', () => {
+  it('emits c1/c2 overlays and counts all paths for plating', () => {
+    expect(towerModKeys(VK, [0, 0, 2])).toEqual(['tower-pulse-mod-c1', 'tower-pulse-mod-c2']);
+    expect(towerBaseKey(VK, [1, 1, 2])).toBe('tower-pulse-base-t2');
+  });
+});

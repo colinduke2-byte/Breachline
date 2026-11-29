@@ -137,3 +137,4 @@ TowerViews / Game.ts: pass the effects instance (or a `(id) => Offset` callback)
 `TowerViews.draw` and set `head.setPosition(x + off.x, y + off.y)` each frame (the base stays
 put). Tuning is `COMBAT_FX.recoil` in effectsConfig.ts. TODO(P5-50): until then the muzzle streak
 is the only shot feedback.
+- P5-54 applied the P5-50 recoil in TowerViews via `setRecoilSource`. Game.ts must wire it: `this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now))` (right after both are created). Until then no recoil shows. The kick is skipped on Low / Reduce motion (static flag) and Effects already returns zero on Low.

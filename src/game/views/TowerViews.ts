@@ -70,6 +70,7 @@ export class TowerViews {
   private dirty = true;
   private rangeKey = '';
   private glowClock = 0;
+  private recoilFor: ((towerId: number, nowMs: number) => { x: number; y: number }) | null = null;
   /** Graphics: Low or Reduce motion: the T4 glow is static. */
   private staticGlow =
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -77,6 +78,15 @@ export class TowerViews {
   constructor(private readonly scene: Phaser.Scene) {
     this.rangeGfx = scene.add.graphics().setDepth(DEPTHS.rangeUnder);
     this.makeGlowTexture();
+  }
+
+  /**
+   * P5-50 hook: head kick offset in px (`Effects.recoilFor`), applied to the head and mods along
+   * the aim vector. Skipped on Low / Reduce motion. TODO(P5-54): Game.ts must call this, see
+   * docs/requests.md.
+   */
+  setRecoilSource(fn: ((towerId: number, nowMs: number) => { x: number; y: number }) | null): void {
+    this.recoilFor = fn;
   }
 
   /** P5-54: Graphics Low keeps the T4 glow static. TODO(P5-54): Game.ts should call this, see docs/requests.md. */
@@ -158,6 +168,15 @@ export class TowerViews {
     if (v.pop >= TIER_ART.popMs) v.pop = -1;
   }
 
+  /** Kick the head and mods along the aim vector (base and glow stay put); allocation-free. */
+  private stepRecoil(v: TowerSprite): void {
+    const off = this.recoilFor!(v.id, this.scene.time.now);
+    const x = v.base.x + off.x;
+    const y = v.base.y + off.y;
+    v.head.setPosition(x, y);
+    for (let i = 0; i < v.mods.length; i++) v.mods[i]!.setPosition(x, y);
+  }
+
   private stepGlow(v: TowerSprite): void {
     const gl = v.glow;
     if (!gl) return;
@@ -219,6 +238,7 @@ export class TowerViews {
       v.angle += d > maxTurn ? maxTurn : d < -maxTurn ? -maxTurn : d;
       v.head.setRotation(v.angle);
       for (let m = 0; m < v.mods.length; m++) v.mods[m]!.setRotation(v.angle);
+      if (this.recoilFor && !this.staticGlow) this.stepRecoil(v);
     }
     if (sync) {
       for (const [id, v] of this.views) {
