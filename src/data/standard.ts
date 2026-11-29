@@ -37,6 +37,7 @@ import { railSniper } from './towers/sniper';
 import { infernoProjector } from './towers/inferno';
 // towers (P5) imports: append only
 import { radarArray } from './towers/radar';
+import { gravityWell } from './towers/gravity';
 // end towers (P5) imports
 import { units } from './units';
 // modes (P5-41) imports
@@ -83,6 +84,8 @@ export const standardContent: GameContentInput = {
     // towers (P5): append only
     infernoProjector,
     radarArray,
+    // towers (P5)
+    gravityWell,
     // end towers (P5)
   ],
   // heroes (P3-30)

@@ -151,7 +151,7 @@ describe('tree size and shape (P5-62)', () => {
 describe('Wave 5 tower nodes are hidden until the tower exists', () => {
   it('has one node per new tower, inactive without the tower', () => {
     expect(RESEARCH_TOWER_GATES.map((g) => g.towerId).sort()).toEqual([
-      'gravity',
+      'gravity-well',
       'inferno',
       'radar',
     ]);
@@ -164,7 +164,7 @@ describe('Wave 5 tower nodes are hidden until the tower exists', () => {
 
   it('adds each gated node when its tower is present, referencing the tower id', () => {
     const all = researchFor([
-      ...new Set([...RESEARCH_AVAILABLE_TOWERS, 'gravity', 'radar', 'inferno']),
+      ...new Set([...RESEARCH_AVAILABLE_TOWERS, 'gravity-well', 'radar', 'inferno']),
     ]);
     const shown = RESEARCH_TOWER_GATES.filter((g) =>
       RESEARCH_AVAILABLE_TOWERS.includes(g.towerId),

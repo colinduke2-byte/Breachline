@@ -56,6 +56,7 @@ export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   'supply-drop': 'abilityCash',
   // Wave 5 towers
   'phoenix-furnace': 'abilityBarrage',
+  'event-horizon': 'abilityFreeze',
 };
 export const DEFAULT_ABILITY: PresetName = 'abilityZap';
 

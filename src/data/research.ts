@@ -441,7 +441,7 @@ const extra = [
  */
 const TOWER_GATED: { towerId: string; node: Raw }[] = [
   {
-    towerId: 'gravity',
+    towerId: 'gravity-well',
     node: {
       id: 'tech-11',
       name: 'Singularity Tuning',
@@ -449,7 +449,7 @@ const TOWER_GATED: { towerId: string; node: Raw }[] = [
       branch: 'tech',
       cost: 1,
       requires: ['tech-1'],
-      effects: [buff('tech-11', ['gravity'], { mul: { range: 1.06 } })],
+      effects: [buff('tech-11', ['gravity-well'], { mul: { range: 1.06 } })],
     },
   },
   {
@@ -497,6 +497,7 @@ export const RESEARCH_AVAILABLE_TOWERS: readonly string[] = [
   // Wave 5 towers (add each id once the tower is in standard.ts)
   'inferno',
   'radar',
+  'gravity-well',
 ];
 
 /**

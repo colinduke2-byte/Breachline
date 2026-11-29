@@ -199,3 +199,12 @@ Also for the Orchestrator at P5-60: add `'gravity'`, `'radar'`, `'inferno'` to `
 - `src/game/assets/entries.ts` edited outside owned paths (one fenced `P5-11` block, 11 art keys plus `ability-satellite-uplink`, whose SVG lives in `assets/svg/towers/radar-ability-uplink.svg`).
 - P5-11 also touched outside its paths to keep `npm run check` green: one `satellite-uplink` entry in `src/game/views/fxConfig.ts` (ability flash + ring, fenced `P5-11`) and a `['radar', 7]` row in `tests/meta/progression.test.ts`. The profile test needs every tower unlocked at level 7, so new towers P5-10/12 should use unlockLevel <= 7 too (or that test should read the max level).
 - Also one line in `src/audio/soundMap.ts` (`satellite-uplink` -> abilityCharge, fenced `P5-11`): the ability-sound coverage test requires it.
+
+## From P5-10 (Gravity Well), for the Orchestrator / P5-60
+Adding `gravity-well` to the standard bundle trips four contract tests outside P5-10's paths. Left unedited on purpose, because the Radar and Inferno cards trip the same lines and edits would conflict on merge; P5-60 should update them once for all three towers:
+- `tests/sim/g2b-data.test.ts` "has exactly the nine towers": add `gravity-well` (and `radar-array` / `inferno-projector` ids as they land).
+- `tests/meta/progression.test.ts` "start with Pulse, Scatter, Sniper; Missile 2 ... Laser 7": add `['gravity-well', 7]`. Gravity Well is at unlock level 7 because `tests/ui/p3-22-profile.test.ts` requires every tower unlocked by level 7; if the new towers should unlock later (8-10), raise that assertion first.
+- `tests/audio/g2b-audio.test.ts` "every ability id in the tower data has a sound": needs a sound for ability `event-horizon` (src/audio, P5-52 area).
+- `tests/game/p2-31-fx.test.ts` "every ability id in the shipped towers has an fx entry": needs an fx entry for `event-horizon` (src/game/views, P5-50 area; ability icon key `ability-event-horizon` is already in the manifest).
+- Also: the audio soundMap guesses `gravity:burst`; the tower's fx kind is `pull` (main) and `burst` (Singularity implosion).
+- Art: TowerViews should draw `tower-gravity-base-t2` and the `tower-gravity-mod-*` overlays per P5-54 (they are registered in entries.ts).
