@@ -61,6 +61,11 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-burn', 'fx/fx-burn.svg', 64, 64),
   e('fx-stun', 'fx/fx-stun.svg', 64, 64),
   // end units (P2-12)
+  // units (P5-14)
+  ...unit('mender'),
+  ...unit('burrower'),
+  ...bossUnit('hive-queen', 208),
+  // end units (P5-14)
 
   e('tower-pulse', 'towers/pulse-base.svg', 96, 96),
   e('tower-pulse-head', 'towers/pulse-head-base.svg', 96, 96),

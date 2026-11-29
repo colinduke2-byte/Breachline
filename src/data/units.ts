@@ -2,6 +2,7 @@
  * Full Swarm roster (PLAN §1.3). RBE is derived, never written here (computeRbe):
  * spark 1, drone 2, striker 3, racer 4, swarmer 5, void 11, cryo 11, hybrid 23, plated 23,
  * prism 47, bulwark 104 (10-HP shell), carrier 616, dreadnought 3164, titan 16656.
+ * P5-14: mender 95, burrower 49, hive-queen 1428 (her Swarmer trail is outside the RBE).
  */
 import { defineUnits } from './schemas';
 
@@ -175,4 +176,57 @@ export const units = defineUnits([
     visualKey: 'unit-phantom',
   },
   // end P5-13
+  // P5-14: Enemies II (Mender, Burrower, Hive Queen). Append-only; P5-13 keeps its own block.
+  {
+    id: 'mender',
+    name: 'Mender',
+    layerColor: '#5fe08a',
+    speed: 1.6,
+    size: 13,
+    // Restores 1 layer to every other damaged non-boss unit within 90 px every 1.5 s. The aura
+    // has no "max targets" field (every unit in range heals); the card's "up to 4" is the
+    // practical crowd size at this radius. Never heals bosses or itself (P5-00 rule).
+    healAura: { radius: 90, interval: 1.5, layers: 1 },
+    children: [{ unit: 'prism', count: 2 }],
+    visualKey: 'unit-mender',
+  },
+  {
+    id: 'burrower',
+    name: 'Burrower',
+    layerColor: '#c28b4a',
+    speed: 1.2,
+    hp: 3,
+    size: 14,
+    // Ground only (no `flying`). Underground (untargetable, undamageable) on three stretches of
+    // the lane, about 15% each, so every tower gets a window and a gap.
+    phase: {
+      mode: 'segments',
+      ranges: [
+        [0.15, 0.3],
+        [0.45, 0.6],
+        [0.72, 0.87],
+      ],
+    },
+    children: [{ unit: 'plated', count: 2 }],
+    visualKey: 'unit-burrower',
+  },
+  {
+    id: 'hive-queen',
+    name: 'Hive Queen',
+    layerColor: '#e0a21e',
+    speed: 0.3,
+    hp: 1200,
+    boss: true,
+    fortifiable: true,
+    size: 52,
+    // Lays 3 Swarmers every 2 s behind her, at most 12 of her brood alive at once. They are not
+    // in her RBE and pay no pop cash (P5-00), so stalling her does not farm money.
+    spawnTrail: { unit: 'swarmer', count: 3, interval: 2, maxAlive: 12 },
+    children: [
+      { unit: 'bulwark', count: 2 },
+      { unit: 'swarmer', count: 4 },
+    ],
+    visualKey: 'unit-hive-queen',
+  },
+  // end P5-14
 ]);

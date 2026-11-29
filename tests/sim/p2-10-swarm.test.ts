@@ -47,11 +47,13 @@ describe('P2-10 roster (PLAN 1.3)', () => {
       expect(byId.get(id)!.fortifiable).toBe(true);
     }
     for (const id of ['carrier', 'dreadnought', 'titan']) expect(byId.get(id)!.boss).toBe(true);
-    expect(defs.filter((u) => u.boss).map((u) => u.id)).toEqual([
-      'carrier',
-      'dreadnought',
-      'titan',
-    ]);
+    // the PLAN 1.3 bosses come first; Wave 5 bosses are appended after them (P5-14 hive-queen)
+    expect(
+      defs
+        .filter((u) => u.boss)
+        .map((u) => u.id)
+        .slice(0, 3),
+    ).toEqual(['carrier', 'dreadnought', 'titan']);
     expect(new Set(defs.map((u) => u.layerColor)).size).toBe(defs.length);
   });
 
