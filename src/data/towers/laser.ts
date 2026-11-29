@@ -95,7 +95,7 @@ export const laserLance = defineTower({
         {
           name: 'Star Piercer',
           description:
-            'The beam reaches searing power and hits much harder. Gains an ability: a volley of sunspears that smites the strongest enemies in range.',
+            'The beam reaches searing power and hits much harder. Gains an ability: a volley of sunspears that smites the strongest units in range.',
           cost: 20000,
           xpRequired: 1800,
           visualKey: 'tower-laser-a5',
@@ -106,7 +106,7 @@ export const laserLance = defineTower({
               {
                 id: 'sunspear',
                 name: 'Sunspear Volley',
-                description: 'Calls down sunspears on the strongest enemies in range.',
+                description: 'Calls down sunspears on the strongest units in range.',
                 cooldown: 70,
                 iconKey: 'ability-sunspear',
                 effects: [
@@ -158,7 +158,7 @@ export const laserLance = defineTower({
         {
           name: 'Cathedral of Light',
           description:
-            'A great crown of beams locks onto many enemies at once, each strengthening the others even more.',
+            'A great crown of beams locks onto many units at once, each strengthening the others even more.',
           cost: 18000,
           xpRequired: 1800,
           visualKey: 'tower-laser-b5',
@@ -179,7 +179,7 @@ export const laserLance = defineTower({
       tiers: [
         {
           name: 'Diffuser Lens',
-          description: 'Adds a second, wide beam that cuts through a line of enemies.',
+          description: 'Adds a second, wide beam that cuts through a line of units.',
           cost: 400,
           patch: {
             addBehavior: [
@@ -198,7 +198,7 @@ export const laserLance = defineTower({
         },
         {
           name: 'Wide Aperture',
-          description: 'The scatter beam is wider and strikes more enemies.',
+          description: 'The scatter beam is wider and strikes more units.',
           cost: 700,
           patch: {
             add: { 'behaviors.scatter.width': 10, 'behaviors.scatter.pierce': 4 },
@@ -218,7 +218,7 @@ export const laserLance = defineTower({
         {
           name: 'Spectral Splitter',
           description:
-            'Scatter hits are stronger and mark enemies to take extra damage from all sources.',
+            'Scatter hits are stronger and mark units to take extra damage from all sources.',
           cost: 4200,
           xpRequired: 900,
           visualKey: 'tower-laser-c4',

@@ -306,7 +306,7 @@ export const infernoProjector = defineTower({
         },
         {
           name: 'Slow-Burn Resin',
-          description: 'Canisters hit harder and coat enemies in resin that slows them.',
+          description: 'Canisters hit harder and coat units in resin that slows them.',
           cost: 4600,
           xpRequired: 900,
           visualKey: 'tower-inferno-c4',

@@ -275,7 +275,7 @@ export const gravityWell = defineTower({
       tiers: [
         {
           name: 'Tidal Pulse',
-          description: 'Adds a field pulse that slows every enemy in range.',
+          description: 'Adds a field pulse that slows every unit in range.',
           cost: 350,
           patch: {
             addBehavior: [
@@ -291,13 +291,13 @@ export const gravityWell = defineTower({
         },
         {
           name: 'Undertow',
-          description: 'The tide slows enemies much more.',
+          description: 'The tide slows units much more.',
           cost: 650,
           patch: { mul: { 'behaviors.tide.status.factor': 0.8 } },
         },
         {
           name: 'Riptide',
-          description: 'The tide also drains enemies over time.',
+          description: 'The tide also drains units over time.',
           cost: 1600,
           xpRequired: 100,
           visualKey: 'tower-gravity-c3',
@@ -330,7 +330,7 @@ export const gravityWell = defineTower({
         {
           name: 'Tsunami Engine',
           description:
-            'The tide hits much harder. Gains an ability: a tsunami that slows and drains every enemy on the map.',
+            'The tide hits much harder. Gains an ability: a tsunami that slows and drains every unit on the map.',
           cost: 20000,
           xpRequired: 1200,
           visualKey: 'tower-gravity-c5',
@@ -342,7 +342,7 @@ export const gravityWell = defineTower({
                 id: 'tsunami',
                 name: 'Tsunami',
                 description:
-                  'A wave of tidal force slows and drains every enemy on the map for a while.',
+                  'A wave of tidal force slows and drains every unit on the map for a while.',
                 cooldown: 60,
                 iconKey: 'ability-tsunami',
                 effects: [
