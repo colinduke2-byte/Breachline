@@ -800,6 +800,12 @@ export class World {
     return this.s.phase === 'won' || this.s.phase === 'lost';
   }
 
+  /** Hotfix 1.0.1: true while commands wait for the next tick (lets the game step once after
+   *  a win so a queued `continueFreeplay` is applied even though the loop pauses on `isOver`). */
+  get hasPendingCommands(): boolean {
+    return this.pending.length > 0;
+  }
+
   /** Queue a command for the start of the next tick. Returns its sequence number. */
   enqueue(cmd: Command): number {
     const seq = this.s.nextCommandSeq++;

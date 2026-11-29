@@ -664,6 +664,17 @@ export class Hud {
         )
         .setOrigin(0, 0),
     );
+    // Hotfix 1.0.1: heroes show their pops like towers (right of the level line).
+    c.add(
+      s.add
+        .text(
+          PANEL.w - PAD - 2,
+          ry + 2,
+          `Pops ${formatCount(sel.pops)}`,
+          textStyle(FS_BODY, T.white),
+        )
+        .setOrigin(1, 0),
+    );
     const bx = PAD + 80;
     const by = ry + 34;
     const bw = INNER_W - 80;
