@@ -124,6 +124,7 @@ describe('unlocks (PLAN §1.7)', () => {
       ['drone-bay', 5],
       ['ore-extractor', 6],
       ['laser-lance', 7],
+      ['juno', 7], // hero (P5-40)
     ]);
     expect(isUnlocked(content, { level: 1 }, 'laser-lance', true)).toBe(true);
   });

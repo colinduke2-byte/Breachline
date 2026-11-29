@@ -26,6 +26,7 @@ import { makeButton, makeIcon, roundedBox, textStyle } from '../ui/hud/widgets';
 import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /** The lists the screen reads from `standardContent` (input-typed, so cast like the Profile scene). */
 export function defaultLoadoutContent(): LoadoutContent {
@@ -68,6 +69,7 @@ export class LoadoutScene extends Phaser.Scene {
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     this.confirm = null;
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);

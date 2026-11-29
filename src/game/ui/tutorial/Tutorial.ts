@@ -10,6 +10,7 @@ import { TUTORIAL_STEPS, TUTORIAL_UI as U } from '@data/tutorial';
 import type { SelectedTowerVM, UiPort, UiViewModel } from '../port';
 import { shopCardRects, shopDisplayOrder } from '../hud/format';
 import { C, T } from '../hud/theme';
+import { motionPrefs } from '../transitions';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
 import {
   currentHint,
@@ -250,7 +251,8 @@ export class Tutorial {
     g.clear();
     this.ringRect = a;
     if (!a) return;
-    const k = 0.5 + 0.5 * Math.sin((time / U.highlight.pulseMs) * Math.PI * 2);
+    // P5-51: Reduce motion holds the highlight steady (no pulse)
+    const k = motionPrefs().reduce ? 0.5 : 0.5 + 0.5 * Math.sin((time / U.highlight.pulseMs) * Math.PI * 2);
     g.lineStyle(U.highlight.width, U.highlight.color, 0.45 + 0.55 * k);
     const gr = U.highlight.grow * (0.5 + k);
     g.strokeRoundedRect(a.x - gr, a.y - gr, a.w + gr * 2, a.h + gr * 2, 16);

@@ -12,6 +12,7 @@ import { installRotateOverlay } from '../ui/rotateOverlay';
 import { startScene } from './lazy';
 import { openCreditsPanel } from './Credits';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /** P4-11: the storage warning's font size (small, bottom, centred). */
 const STORAGE_WARNING_FONT = 20;
@@ -36,6 +37,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     startMenuMusic();
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();

@@ -3,7 +3,7 @@
  * hot paths can use without string lookups. Runs once at `createWorld`; allocation is fine here.
  */
 import { deepFreeze, pathShape, resolveAllLoadouts, tierBase } from '@data/patch'; // P6-00
-import { computeRbe } from '@data/rbe';
+import { computeRbe, shieldRbe } from '@data/rbe';
 import type {
   DifficultyDef,
   GameContent,
@@ -27,8 +27,10 @@ export interface CompiledUnit {
   readonly def: UnitDef;
   /** px per second at speed 1.0 × rules.baseUnitSpeed. */
   readonly speedPx: number;
-  /** RBE of all children (excluding this layer's own HP). */
+  /** RBE of all children (excluding this layer's own HP and its shield). */
   readonly childRbe: number;
+  /** P5-00: RBE of this layer's shield (`shieldRbe`, 0 without one). */
+  readonly shieldRbe: number;
   readonly immunityMask: number;
   readonly children: readonly { readonly type: number; readonly count: number }[];
 }
@@ -213,7 +215,8 @@ export function compileContent(
     index,
     def,
     speedPx: def.speed * content.rules.baseUnitSpeed,
-    childRbe: (rbe.get(def.id) as number) - def.hp,
+    childRbe: (rbe.get(def.id) as number) - def.hp - shieldRbe(def),
+    shieldRbe: shieldRbe(def), // P5-00
     immunityMask: damageMask(def.immunities),
     children: def.children.map((c) => ({ type: unitIndex.get(c.unit) as number, count: c.count })),
   }));

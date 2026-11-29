@@ -36,6 +36,11 @@ import { exampleChallenges } from './challenges';
 import { exampleDamageHero, exampleHeroes, exampleSupportHero } from './hero-patterns';
 import { exampleResearch } from './research-patterns';
 import { exampleSupportDrops } from './support-drops';
+// P5-00
+import { exampleGravityWell } from './gravity-well';
+import { exampleInfernoCone } from './inferno-cone';
+import { exampleRadarArray } from './radar-array';
+import { exampleP5Units } from './units-p5';
 // P6-00
 import { exampleTriPathTower } from './tri-path-tower';
 
@@ -74,6 +79,11 @@ export {
   exampleResearch,
   exampleSupportDrops,
   exampleSupportHero,
+  // P5-00
+  exampleGravityWell,
+  exampleInfernoCone,
+  exampleP5Units,
+  exampleRadarArray,
   // P6-00
   exampleTriPathTower,
 };
@@ -149,6 +159,22 @@ export const exampleContentP3: GameContentInput = {
 };
 // end P3-02
 
+// P5-00
+/** The Wave 5 primitive example towers: `pull`, `cone` (+ cone ability), `reveal`. */
+export const exampleTowersP5 = [exampleGravityWell, exampleInfernoCone, exampleRadarArray];
+
+/**
+ * `exampleContentP3` plus the P5-00 examples: the three towers above and the unit extensions
+ * (`ex-aegis` shield, `ex-phantom` timed phase, `ex-burrower` segment phase, `ex-mender` heal
+ * aura, `ex-hive` spawn-trail boss). Kept separate so `exampleContent` (and the golden replay)
+ * is unchanged. Validated and exercised in tests/sim/p5-00-*.test.ts.
+ */
+export const exampleContentP5: GameContentInput = {
+  ...exampleContentP3,
+  units: [...(exampleContentP3.units ?? []), ...exampleP5Units],
+  towers: [...(exampleContentP3.towers ?? []), ...exampleTowersP5],
+};
+// end P5-00
 // P6-00
 /**
  * `exampleContent` plus the 3 paths × 5 tiers reference tower (upgrade paths v2). Separate so the

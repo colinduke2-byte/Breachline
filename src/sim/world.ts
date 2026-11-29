@@ -12,14 +12,18 @@
  *      b. match timers: ability cooldowns, timed-effect and buff durations (P2-01); expired
  *         timed effects end here
  *   4. recompute buffs / auras into each tower's `buffs` and switch loadout variants (P2-01
- *      `stepBuffs`; runs in every phase; see src/sim/buffs.ts for the order)
+ *      `stepBuffs`; runs in every phase; see src/sim/buffs.ts for the order); P5-00: then
+ *      `reveal` behaviors mark units in their radius revealed (and strip camo) (`stepReveal`)
  *   5. tower behaviors `update` (ascending tower id), then the `world.drones` view is rebuilt
  *   6. projectiles, every phase (fire order): homing re-aim, move, swept collision → damage
  *      pipeline, expiry
  *   7. round phase only: status ticks (burn damage, expiry; P2-01 src/sim/status.ts) and regen
  *      growth (P2-02 `stepRegen`), then units move (× the status speed factor × the freeplay
  *      speed scale); leaks cost lives; lives ≤ 0 → `gameLost`. P3-02: a unit crossing a track
- *      hazard takes its hit as it moves; then spent / expired hazards are removed
+ *      hazard takes its hit as it moves; then spent / expired hazards are removed.
+ *      P5-00: between regen and movement `stepUnitExt` runs the unit extensions in store order
+ *      (pull immunity countdown, shield recharge, phase timers, heal pulses, trail spawns);
+ *      after movement `refreshPhased` recomputes the phased flag
  *   8. compact the unit store and the projectile pool (dead removed; survivors keep their order)
  *   9. round phase only: round end check → bonus cash, `roundEnded`, maybe `gameWon`
  *  10. aggregated pop `cashChanged`, `tick++`, flush events
@@ -194,6 +198,7 @@ import {
   type RoundScaling,
 } from './rounds'; // P2-02
 import { SpatialGrid, sortIndices } from './spatial';
+import type { UnitDef } from '@data/schemas'; // P5-00
 import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade } from './upgrades';
 // P2-01
@@ -573,6 +578,18 @@ export class World {
   private readonly lanePhase: number;
   private readonly roundPressure: number;
   // end P4-04
+  // ── P5-00: which extension features the content uses (fast paths skip the rest) ──
+  private readonly hasShield: boolean;
+  private readonly hasPhase: boolean;
+  private readonly hasHeal: boolean;
+  private readonly hasTrail: boolean;
+  /** Any of the four unit features above. */
+  private readonly extUnits: boolean;
+  private readonly hasPull: boolean;
+  private readonly hasReveal: boolean;
+  /** Per unit type: the `spawnTrail.unit` type index, -1 none. */
+  private readonly trailType: Int32Array;
+  // ── end P5-00 ──
 
   constructor(config: WorldConfig, seed: number) {
     this.seed = seed >>> 0;
@@ -665,6 +682,20 @@ export class World {
     this.regenTable = buildRegenTable(this.content.units);
     this.bossBelow = this.computeBossBelow();
     this.internDroneKeys();
+    // P5-00
+    const defs = this.content.units.map((u) => u.def);
+    this.hasShield = defs.some((u) => u.shield !== undefined);
+    this.hasPhase = defs.some((u) => u.phase !== undefined);
+    this.hasHeal = defs.some((u) => u.healAura !== undefined);
+    this.hasTrail = defs.some((u) => u.spawnTrail !== undefined);
+    this.extUnits = this.hasShield || this.hasPhase || this.hasHeal || this.hasTrail;
+    this.hasPull = this.usesKind('pull');
+    this.hasReveal = this.usesKind('reveal');
+    this.trailType = new Int32Array(defs.length).fill(-1);
+    defs.forEach((u, t) => {
+      if (u.spawnTrail) this.trailType[t] = this.content.unitIndex.get(u.spawnTrail.unit) ?? -1;
+    });
+    // end P5-00
 
     const d = this.content.difficulty;
     // P4-03: regen ceiling = the match's starting lives (same expression as `lives` below)
@@ -833,6 +864,7 @@ export class World {
         this.stepTimers(); // 3b
       }
       this.stepBuffs(); // 4 (P2-01)
+      if (this.hasReveal) this.stepReveal(); // 4 (P5-00: camo reveal / strip)
       this.stepBehaviors(); // 5
       this.refreshDrones(); // 5 (P2-02: render view of the drones)
       this.stepProjectiles(); // 6
@@ -840,7 +872,9 @@ export class World {
         // 7. status ticks (P2-01) + regen (P2-02), then movement
         this.status.tick(DT, this.store.count, this.statusHost); // P2-01
         this.stepRegen(); // P2-02
+        if (this.extUnits || this.hasPull) this.stepUnitExt(); // P5-00
         this.stepUnits();
+        if (this.hasPhase && !this.isOver) this.refreshPhased(); // P5-00
         if (s.hazards.length > 0 && !this.isOver) this.sweepHazards(DT); // P3-02
         this.grid.invalidate();
       }
@@ -1924,7 +1958,12 @@ export class World {
    */
   private layerHp(type: number, mods: number): number {
     const def = (this.content.units[type] as (typeof this.content.units)[number]).def;
-    const base = Math.ceil(def.hp * (mods & MOD_FORTIFIED ? 2 : 1) * this.ruleMods.unitHpMul);
+    return this.scaledHp(def.hp * (mods & MOD_FORTIFIED ? 2 : 1));
+  }
+
+  /** P5-00: `layerHp`'s scaling of an authored HP (also used for shield HP). */
+  private scaledHp(authored: number): number {
+    const base = Math.ceil(authored * this.ruleMods.unitHpMul);
     if (base <= 1 || this.scaling.hpMul === 1) return base;
     const scaled = Math.round(base * this.scaling.hpMul);
     return scaled > base ? scaled : base;
@@ -1954,6 +1993,7 @@ export class World {
     u.y[i] = y;
     u.prevX[i] = x;
     u.prevY[i] = y;
+    if (this.extUnits) this.initLayerExt(i, type); // P5-00
     const e = this.events.push('unitSpawned');
     e.unitId = id;
     e.unitType = (this.content.units[type] as (typeof this.content.units)[number]).def.id;
@@ -2076,9 +2116,10 @@ export class World {
   private affects(i: number, targets: number, seesCamo: boolean, bit: number, bypass: number) {
     const u = this.store;
     if (u.alive[i] !== 1) return false;
+    if (u.phased[i] === 1) return false; // P5-00
     const mods = u.mods[i] as number;
     if ((targets & (mods & MOD_FLYING ? HIT_AIR : HIT_GROUND)) === 0) return false;
-    if (mods & MOD_CAMO && !seesCamo) return false;
+    if (mods & MOD_CAMO && !seesCamo && u.revealed[i] !== 1) return false; // P5-00 reveal
     if (bit !== 0) {
       const cu = this.content.units[u.type[i] as number] as (typeof this.content.units)[number];
       if (cu.immunityMask & bit & ~bypass & ~this.removedImmunities(i)) return false;
@@ -2176,6 +2217,36 @@ export class World {
           dy / len,
           area.length,
           area.width,
+          null,
+          targets,
+          seesCamo,
+          bit,
+          bypass,
+          out,
+        );
+        break;
+      }
+      // P5-00: aimed like 'line'
+      case 'cone': {
+        if (!src) break;
+        let dx: number;
+        let dy: number;
+        if (Number.isFinite(px) && Number.isFinite(py)) {
+          dx = px - src.state.x;
+          dy = py - src.state.y;
+        } else {
+          dx = src.state.aimX;
+          dy = src.state.aimY;
+        }
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (!(len > 0)) break;
+        n = this.coneQuery(
+          src.state.x,
+          src.state.y,
+          dx / len,
+          dy / len,
+          area.angle,
+          area.length,
           null,
           targets,
           seesCamo,
@@ -2339,7 +2410,7 @@ export class World {
   }
 
   /**
-   * Remaining RBE = layers left (G0 F8). HP multipliers (rules `unitHpMul`, freeplay scaling)
+   * Remaining RBE = layers left (G0 F8). P5-00: plus the shield's RBE × the shield left. HP multipliers (rules `unitHpMul`, freeplay scaling)
    * make layers tougher but never add layers, so the current layer counts as its authored RBE
    * (hp × 2 if fortified) scaled by its remaining HP fraction, rounded up; children count their
    * authored RBE. Used for leak cost and `strong` targeting.
@@ -2350,6 +2421,12 @@ export class World {
     const layer = cu.def.hp * ((u.mods[i] as number) & MOD_FORTIFIED ? 2 : 1);
     const max = u.maxHp[i] as number;
     const own = max > 0 ? Math.ceil((layer * (u.hp[i] as number)) / max) : 0;
+    // P5-00: the shield's RBE (src/data/rbe.ts) scaled by the shield left, rounded up
+    if (cu.shieldRbe > 0) {
+      const smax = this.shieldMax(u.type[i] as number);
+      const sh = u.shield[i] as number;
+      if (smax > 0 && sh > 0) return own + Math.ceil((cu.shieldRbe * sh) / smax) + cu.childRbe;
+    }
     return own + cu.childRbe;
   }
 
@@ -2442,6 +2519,7 @@ export class World {
     proj: number,
   ): number {
     if (!this.store.isAlive(i) || !(amount > 0)) return 0;
+    if (this.hasPhase && this.store.phased[i] === 1) return 0; // P5-00: phased = undamageable
     if (credit) credit.state.used = true;
     if (this.status.active > 0) amount += this.status.bonusDamage(i); // P2-01 vulnerable
     const bit = DAMAGE_BIT[dmg.type];
@@ -2474,8 +2552,29 @@ export class World {
       if (cu.def.boss) mult *= dmg.vsBoss;
       if (mods & MOD_FLYING) mult *= dmg.vsFlying;
       if (mods & MOD_FORTIFIED && dmg.ignoreFortified) mult *= 2;
-      const eff = raw * mult;
+      let eff = raw * mult;
       if (!(eff > 0)) return popped;
+      // P5-00: the layer's shield absorbs first; any damage restarts its recharge delay
+      if (this.hasShield && cu.def.shield) {
+        u.shieldWait[i] = cu.def.shield.rechargeDelay;
+        const sh = u.shield[i] as number;
+        if (sh > 0) {
+          if (eff < sh) {
+            u.shield[i] = sh - eff;
+            return popped;
+          }
+          u.shield[i] = 0;
+          eff -= sh;
+          const b = this.events.push('unitShieldBreak');
+          b.unitId = u.id[i] as number;
+          b.unitType = cu.def.id;
+          b.x = u.x[i] as number;
+          b.y = u.y[i] as number;
+          b.towerId = towerId;
+          if (!(eff > 0)) return popped;
+        }
+      }
+      // end P5-00
       const hp = u.hp[i] as number;
       if (eff < hp) {
         u.hp[i] = hp - eff;
@@ -2531,6 +2630,11 @@ export class World {
       u.maxHp[i] = chp;
       u.mods[i] = childMods;
       u.regen[i] = c.rules.regenInterval; // P2-02: a pop restarts the regen countdown
+      // P5-00: the new layer gets its own shield / timers; extras keep the parent's reveal
+      if (this.extUnits) this.initLayerExt(i, first.type);
+      if (this.hasReveal && u.revealed[i] === 1)
+        for (let e = extraFrom; e < extraTo; e++) u.revealed[e] = 1;
+      // end P5-00
       if (proj >= 0)
         for (let e = extraFrom; e < extraTo; e++) this.proj.addHit(proj, u.id[e] as number);
       if (!(raw > 0)) return popped;
@@ -2607,6 +2711,7 @@ export class World {
       throw new Error('applyStatus: the status is not from the content (pass the def object)');
     }
     if (!this.store.isAlive(ref)) return;
+    if (this.hasPhase && this.store.phased[ref] === 1) return; // P5-00: phased = no statuses
     if (!this.statusApplies(status, ref, this.removedImmunities(ref))) return;
     let amount = 0;
     if (status.status === 'burn') {
@@ -2733,6 +2838,7 @@ export class World {
   private projectileCanHit(i: number, k: number, bit: number, bypass: number): boolean {
     const u = this.store;
     if (u.alive[k] !== 1) return false;
+    if (this.hasPhase && u.phased[k] === 1) return false; // P5-00: shots pass through
     const p = this.proj;
     const domain = (u.mods[k] as number) & MOD_FLYING ? HIT_AIR : HIT_GROUND;
     if (((p.targets[i] as number) & domain) === 0) return false;
@@ -2877,6 +2983,7 @@ export class World {
       const k = near[q] as number;
       const uid = u.id[k] as number;
       if (uid === exceptId || uid >= firstNewId) continue;
+      if (this.hasPhase && u.phased[k] === 1) continue; // P5-00
       const domain = (u.mods[k] as number) & MOD_FLYING ? HIT_AIR : HIT_GROUND;
       if ((targets & domain) === 0) continue;
       const cu = c.units[u.type[k] as number] as (typeof c.units)[number];
@@ -2977,6 +3084,7 @@ export class World {
       u.hp[i] = hp;
       u.maxHp[i] = hp;
       u.regen[i] = interval;
+      if (this.extUnits) this.initLayerExt(i, up); // P5-00: the new layer's shield / timers
       const rg = u.regrown[i] as number; // G2a F6: the grown layer pays no pop cash
       if (rg >= 0) u.regrown[i] = rg + 1;
       const e = this.events.push('unitRegrew');
@@ -3057,16 +3165,404 @@ export class World {
 
   // ── end P2-02 ──
 
+  // ── P5-00: unit extensions (shield, phase, heal, trail), pull, cone, reveal ──────────────
+
+  /**
+   * P5-00: full shield HP of a layer of `type` (0 if its def has no shield), scaled like layer HP
+   * (`rules.unitHpMul`, freeplay). Views draw `units.shield[i] / shieldMax(units.type[i])`.
+   */
+  shieldMax(type: number): number {
+    const sd = (this.content.units[type] as (typeof this.content.units)[number] | undefined)?.def
+      .shield;
+    return sd ? this.scaledHp(sd.hp) : 0;
+  }
+
+  /** Does any tower loadout, ability `addBehavior` or hero level of the content use `kind`? */
+  private usesKind(kind: BehaviorKind): boolean {
+    const scan = (l: TowerLoadout): boolean =>
+      l.behaviors.some((b) => b.kind === kind) ||
+      l.abilities.some((a) =>
+        a.effects.some((fx) => fx.effect === 'addBehavior' && fx.behavior.kind === kind),
+      );
+    for (const t of this.content.towers.values())
+      for (const l of t.loadouts) if (l && scan(l)) return true;
+    for (const v of this.content.variants.heroes.values())
+      for (const row of v.table) if (row) for (const l of row) if (scan(l)) return true;
+    return false;
+  }
+
+  /**
+   * A slot just got a new layer of `type` (spawn, pop in place, regen or heal growth): full
+   * shield, recharge ready, phase / heal / trail timers restart, phased flag recomputed. Keeps
+   * `trailOwner` and `pullCd` (they belong to the unit, not the layer).
+   */
+  private initLayerExt(i: number, type: number): void {
+    const u = this.store;
+    const def = (this.content.units[type] as (typeof this.content.units)[number]).def;
+    u.shield[i] = def.shield ? this.scaledHp(def.shield.hp) : 0;
+    u.shieldWait[i] = 0;
+    u.phaseT[i] = 0;
+    u.healT[i] = 0;
+    u.trailT[i] = 0;
+    u.phased[i] = def.phase ? (this.phasedNow(i, def) ? 1 : 0) : 0;
+  }
+
+  /** Is unit slot i (current layer def `def`) phased right now? */
+  private phasedNow(i: number, def: UnitDef): boolean {
+    const ph = def.phase;
+    if (!ph) return false;
+    const u = this.store;
+    if (ph.mode === 'timed') {
+      const cycle = ph.off + ph.on;
+      const t = u.phaseT[i] as number;
+      const m = t - Math.floor(t / cycle) * cycle;
+      return m >= ph.off - 1e-9;
+    }
+    const lane = this.content.lanes[u.lane[i] as number] as LanePath;
+    const f = lane.length > 0 ? (u.distance[i] as number) / lane.length : 0;
+    const rs = ph.ranges;
+    for (let k = 0; k < rs.length; k++) {
+      const r = rs[k] as readonly [number, number];
+      if (f >= r[0] && f <= r[1]) return true;
+    }
+    return false;
+  }
+
+  /** Tick step 7, after movement: recompute `phased`; `unitPhase` on every change. */
+  private refreshPhased(): void {
+    const u = this.store;
+    const c = this.content;
+    for (let i = 0; i < u.count; i++) {
+      if (u.alive[i] !== 1) continue;
+      const def = (c.units[u.type[i] as number] as (typeof c.units)[number]).def;
+      const now = def.phase && this.phasedNow(i, def) ? 1 : 0;
+      if (now === u.phased[i]) continue;
+      u.phased[i] = now;
+      const e = this.events.push('unitPhase');
+      e.unitId = u.id[i] as number;
+      e.phased = now === 1;
+      e.x = u.x[i] as number;
+      e.y = u.y[i] as number;
+    }
+  }
+
+  /**
+   * Tick step 4 (every phase, after the buffs): clear `revealed`, then every `reveal` behavior
+   * marks the live units within its radius (centre to edge) and, with `strip`, removes their camo
+   * for good. Towers in ascending id, behaviors in loadout order, units in store order.
+   */
+  private stepReveal(): void {
+    const u = this.store;
+    const c = this.content;
+    u.revealed.fill(0, 0, u.count);
+    for (let t = 0; t < this.towers.length; t++) {
+      const rt = this.towers[t] as TowerRuntime;
+      const defs = rt.loadout.behaviors;
+      for (let b = 0; b < defs.length; b++) {
+        const def = defs[b] as (typeof defs)[number];
+        if (def.kind !== 'reveal') continue;
+        const r = def.radius ?? buffedRange(rt.loadout.range, rt.buffs);
+        const x = rt.state.x;
+        const y = rt.state.y;
+        const slack = r + c.maxUnitSize;
+        const n = this.nearby(x - slack, y - slack, x + slack, y + slack);
+        for (let q = 0; q < n; q++) {
+          const k = this.near[q] as number;
+          const reach = r + (c.units[u.type[k] as number] as (typeof c.units)[number]).def.size;
+          const dx = (u.x[k] as number) - x;
+          const dy = (u.y[k] as number) - y;
+          if (dx * dx + dy * dy > reach * reach) continue;
+          u.revealed[k] = 1;
+          if (def.strip) u.mods[k] = (u.mods[k] as number) & ~MOD_CAMO;
+        }
+      }
+    }
+  }
+
+  /**
+   * Tick step 7 (round phase), before movement, store order over the units alive at its start
+   * (trail spawns appended here wait for the next tick): pull immunity countdown, shield
+   * recharge, timed-phase clock, heal pulses, trail spawns. Allocation-free.
+   */
+  private stepUnitExt(): void {
+    const u = this.store;
+    const c = this.content;
+    const n = u.count;
+    for (let i = 0; i < n; i++) {
+      if (u.alive[i] !== 1) continue;
+      if (this.hasPull) {
+        const cd = u.pullCd[i] as number;
+        if (cd > 0) u.pullCd[i] = cd - DT > 1e-9 ? cd - DT : 0;
+      }
+      if (!this.extUnits) continue;
+      const def = (c.units[u.type[i] as number] as (typeof c.units)[number]).def;
+      const sd = def.shield;
+      if (sd) {
+        const max = this.scaledHp(sd.hp);
+        const sh = u.shield[i] as number;
+        if (sh < max) {
+          const wait = (u.shieldWait[i] as number) - DT;
+          if (wait > 1e-9) u.shieldWait[i] = wait;
+          else {
+            u.shieldWait[i] = 0;
+            const next = sh + sd.rechargeRate * DT;
+            u.shield[i] = next < max ? next : max;
+          }
+        }
+      }
+      if (def.phase && def.phase.mode === 'timed') u.phaseT[i] = (u.phaseT[i] as number) + DT;
+      const ha = def.healAura;
+      if (ha) {
+        const t = (u.healT[i] as number) + DT;
+        if (t >= ha.interval - 1e-9) {
+          u.healT[i] = t - ha.interval;
+          this.healPulse(i, ha.radius, ha.layers);
+        } else u.healT[i] = t;
+      }
+      const st = def.spawnTrail;
+      if (st) {
+        const t = (u.trailT[i] as number) + DT;
+        if (t >= st.interval - 1e-9) {
+          u.trailT[i] = t - st.interval;
+          this.trailSpawn(i, st.count, st.maxAlive ?? 0);
+        } else u.trailT[i] = t;
+      }
+    }
+  }
+
+  /**
+   * One heal pulse of the healer at slot h: every OTHER live non-boss unit within `radius`
+   * (centre to edge), in store order, gets up to `layers` layers back (refill a damaged layer to
+   * full HP, else grow one layer toward its origin, as regen; grown layers pay no pop cash).
+   */
+  private healPulse(h: number, radius: number, layers: number): void {
+    const u = this.store;
+    const c = this.content;
+    const hx = u.x[h] as number;
+    const hy = u.y[h] as number;
+    const slack = radius + c.maxUnitSize;
+    const m = this.nearby(hx - slack, hy - slack, hx + slack, hy + slack);
+    const near = this.near;
+    sortIndices(near, m); // store order (nothing below queries, so `near` stays ours)
+    const nt = c.units.length;
+    let healed = 0;
+    for (let q = 0; q < m; q++) {
+      const k = near[q] as number;
+      if (k === h || u.alive[k] !== 1) continue;
+      let cu = c.units[u.type[k] as number] as (typeof c.units)[number];
+      if (cu.def.boss) continue;
+      const dx = (u.x[k] as number) - hx;
+      const dy = (u.y[k] as number) - hy;
+      const reach = radius + cu.def.size;
+      if (dx * dx + dy * dy > reach * reach) continue;
+      let left = layers;
+      let any = false;
+      while (left > 0) {
+        if ((u.hp[k] as number) < (u.maxHp[k] as number)) {
+          u.hp[k] = u.maxHp[k] as number;
+        } else {
+          const up = regenParent(this.regenTable, nt, u.origin[k] as number, u.type[k] as number);
+          if (up < 0) break;
+          cu = c.units[up] as (typeof c.units)[number];
+          if (cu.def.boss) break; // never heal into a boss layer
+          u.type[k] = up;
+          const hp = this.layerHp(up, u.mods[k] as number);
+          u.hp[k] = hp;
+          u.maxHp[k] = hp;
+          const rg = u.regrown[k] as number; // G2a F6: a grown layer pays no pop cash
+          if (rg >= 0) u.regrown[k] = rg + 1;
+          this.initLayerExt(k, up);
+          const g = this.events.push('unitRegrew');
+          g.unitId = u.id[k] as number;
+          g.unitType = cu.def.id;
+        }
+        left--;
+        any = true;
+      }
+      if (any) healed++;
+    }
+    const e = this.events.push('unitHeal');
+    e.unitId = u.id[h] as number;
+    e.x = hx;
+    e.y = hy;
+    e.radius = radius;
+    e.healed = healed;
+  }
+
+  /**
+   * Trail spawn of the spawner at slot i: `count` units of its trail type at its lane position,
+   * the j-th `rules.childSpread × j / (count - 1)` px behind it (clamped at the lane start), with
+   * its inherited modifiers, `trailOwner` = its id, paying no pop cash (`regrown` -1). With
+   * `maxAlive` > 0, only as many as keep its live trail spawns at or below it.
+   */
+  private trailSpawn(i: number, count: number, maxAlive: number): void {
+    const u = this.store;
+    const type = this.trailType[u.type[i] as number] as number;
+    if (type < 0) return;
+    const id = u.id[i] as number;
+    let room = count;
+    if (maxAlive > 0) {
+      let alive = 0;
+      for (let k = 0; k < u.count; k++) if (u.alive[k] === 1 && u.trailOwner[k] === id) alive++;
+      room = maxAlive - alive < count ? maxAlive - alive : count;
+    }
+    if (room <= 0) return;
+    const laneIdx = u.lane[i] as number;
+    const d0 = u.distance[i] as number;
+    const seg = u.seg[i] as number;
+    const mods = (u.mods[i] as number) & INHERITED_MODS;
+    const spread = this.content.rules.childSpread;
+    for (let j = 0; j < room; j++) {
+      const off = count > 1 ? (spread * j) / (count - 1) : 0;
+      const d = d0 - off > 0 ? d0 - off : 0;
+      const k = this.spawnUnit(type, type, laneIdx, d, this.layerHp(type, mods), mods, id, seg);
+      u.trailOwner[k] = id;
+      u.regrown[k] = -1;
+    }
+    const e = this.events.push('unitSpawnTrail');
+    e.unitId = id;
+    e.unitType = (this.content.units[type] as (typeof this.content.units)[number]).def.id;
+    e.count = room;
+    e.x = u.x[i] as number;
+    e.y = u.y[i] as number;
+  }
+
+  /** `ctx.pullUnit` (see BehaviorContext). */
+  private pull(
+    self: TowerSelf,
+    ref: number,
+    distance: number,
+    bossMul: number,
+    regrab: number,
+  ): boolean {
+    const u = this.store;
+    if (!u.isAlive(ref) || u.phased[ref] === 1 || (u.pullCd[ref] as number) > 0) return false;
+    this.markUsed(self);
+    const c = this.content;
+    const cu = c.units[u.type[ref] as number] as (typeof c.units)[number];
+    const back = cu.def.boss ? distance * bossMul : distance;
+    const d0 = u.distance[ref] as number;
+    const d = d0 - back > 0 ? d0 - back : 0;
+    u.pullCd[ref] = regrab;
+    if (d === d0) return true;
+    const lane = c.lanes[u.lane[ref] as number] as LanePath;
+    const seg = lane.locate(d, u.seg[ref] as number);
+    u.distance[ref] = d;
+    u.seg[ref] = seg;
+    u.x[ref] = lane.xAt(d, seg);
+    u.y[ref] = lane.yAt(d, seg);
+    this.grid.invalidate(); // positions changed: later queries this tick rebuild the grid
+    return true;
+  }
+
+  /**
+   * Units whose hitbox touches the arc at (x, y) around (dx, dy) (normalized), `angle` degrees
+   * wide in total and `length` long, nearest first (ties: store order), into `out`; returns the
+   * count (truncated to `out.length`). Filter: `self` → `targetable`, else `affects`.
+   * Inside = centre in the wedge (within length + size), or within size of either edge segment.
+   */
+  private coneQuery(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    angle: number,
+    length: number,
+    self: TowerSelf | null,
+    targets: number,
+    seesCamo: boolean,
+    bit: number,
+    bypass: number,
+    out: Int32Array,
+  ): number {
+    const u = this.store;
+    const c = this.content;
+    const slack = length + c.maxUnitSize;
+    const n = this.nearby(x - slack, y - slack, x + slack, y + slack);
+    if (this.cand.length < n) {
+      let cap = this.cand.length;
+      while (cap < n) cap *= 2;
+      this.cand = new Int32Array(cap);
+      this.candT = new Float64Array(cap);
+    }
+    const full = angle >= 360;
+    const half = angle / 2;
+    const ch = cosDeg(half);
+    const sh = sinDeg(half);
+    // edge directions: dir rotated by ±half
+    const e1x = dx * ch - dy * sh;
+    const e1y = dx * sh + dy * ch;
+    const e2x = dx * ch + dy * sh;
+    const e2y = -dx * sh + dy * ch;
+    const cand = this.cand;
+    const candT = this.candT;
+    let m = 0;
+    for (let q = 0; q < n; q++) {
+      const k = this.near[q] as number;
+      if (
+        self
+          ? !this.targetable(k, self, bit, bypass)
+          : !this.affects(k, targets, seesCamo, bit, bypass)
+      )
+        continue;
+      const size = (c.units[u.type[k] as number] as (typeof c.units)[number]).def.size;
+      const ux = (u.x[k] as number) - x;
+      const uy = (u.y[k] as number) - y;
+      const d2 = ux * ux + uy * uy;
+      const reach = length + size;
+      if (d2 > reach * reach) continue;
+      const len = Math.sqrt(d2);
+      let inside = full || len <= size || ux * dx + uy * dy >= len * ch;
+      if (!inside) {
+        let t = ux * e1x + uy * e1y;
+        t = t < 0 ? 0 : t > length ? length : t;
+        let ex = ux - e1x * t;
+        let ey = uy - e1y * t;
+        inside = ex * ex + ey * ey <= size * size;
+        if (!inside) {
+          t = ux * e2x + uy * e2y;
+          t = t < 0 ? 0 : t > length ? length : t;
+          ex = ux - e2x * t;
+          ey = uy - e2y * t;
+          inside = ex * ex + ey * ey <= size * size;
+        }
+      }
+      if (!inside) continue;
+      let j = m++;
+      while (
+        j > 0 &&
+        ((candT[j - 1] as number) > len ||
+          ((candT[j - 1] as number) === len && (cand[j - 1] as number) > k))
+      ) {
+        cand[j] = cand[j - 1] as number;
+        candT[j] = candT[j - 1] as number;
+        j--;
+      }
+      cand[j] = k;
+      candT[j] = len;
+    }
+    const k = m < out.length ? m : out.length;
+    for (let q = 0; q < k; q++) out[q] = cand[q] as number;
+    return k;
+  }
+  // ── end P5-00 ─────────────────────────────────────────────────────────────────────────────
+
   // ── behavior context ─────────────────────────────────────────────────────────────────────
 
   private targetable(i: number, self: TowerSelf, dmgBit: number, bypass: number): boolean {
     const u = this.store;
     if (u.alive[i] !== 1) return false;
+    if (u.phased[i] === 1) return false; // P5-00 (0 unless the content has phasing)
     const mods = u.mods[i] as number;
     const flying = (mods & MOD_FLYING) !== 0;
     const targets = self.loadout.targets;
     if (flying ? targets === 'ground' : targets === 'air') return false;
-    if (mods & MOD_CAMO && !(self.loadout.camoDetection || self.buffs.grantCamo)) return false;
+    if (
+      mods & MOD_CAMO &&
+      !(self.loadout.camoDetection || self.buffs.grantCamo) &&
+      u.revealed[i] !== 1 // P5-00: a `reveal` behavior shows it to everyone
+    )
+      return false;
     if (dmgBit !== 0) {
       const immune = (
         this.content.units[u.type[i] as number] as (typeof this.content.units)[number]
@@ -3252,6 +3748,26 @@ export class World {
         e.unitId = unitId;
       },
       // end P2-01
+      // P5-00
+      queryCone(self, x, y, dirX, dirY, angle, length, damage, out): number {
+        return world.coneQuery(
+          x,
+          y,
+          dirX,
+          dirY,
+          angle,
+          length,
+          self,
+          0,
+          false,
+          dmgBitOf(damage),
+          bypassOf(damage),
+          out,
+        );
+      },
+      pullUnit: (self, ref, distance, bossMul, regrab) =>
+        world.pull(self, ref, distance, bossMul, regrab),
+      // end P5-00
       aim(self, dirX, dirY) {
         const st = (self as TowerRuntime).state;
         st.aimX = dirX;

@@ -5,8 +5,14 @@ export { PRESETS, PRESET_NAMES } from './presets';
 export type { PresetName } from './presets';
 export { renderSfx, sfx } from './sfxr';
 export type { SfxParams } from './sfxr';
-export { renderTrack, pickMusicMode, trackSeconds, MUSIC_SAMPLE_RATE } from './music';
-export { MUSIC_TRACKS, MUSIC_MODES } from './musicTracks';
+export {
+  renderTrack,
+  pickMusicMode,
+  musicModeForMap,
+  trackSeconds,
+  MUSIC_SAMPLE_RATE,
+} from './music';
+export { MUSIC_TRACKS, MUSIC_MODES, MAP_MUSIC } from './musicTracks';
 export type { MusicMode } from './musicTracks';
 export { sharedAudio } from './shared';
 export type { SimAudioOptions } from './events';

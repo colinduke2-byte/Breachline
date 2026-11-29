@@ -19,8 +19,23 @@ Colin (2026-11-28): more towers, enemies, upgrades and maps, plus anything else 
 - Maps: `cinder-rift`, `orbit-nine`
 - Hero: `juno`
 
+**Added 00:26 (Colin):** P5-15 Drone Bay rework. Hotfix 1.0.1 (freeplay continue + hero pops) on main.
+
 **Added 00:05 (Colin: "anything else that would make it feel like a more full game like btd5, more upgrades for research and other things"):**
 - P5-62 Research 2.0 · P5-63 Tower Labs · P5-64 Breach difficulty, Deflation and medals · P5-65 daily crate, stats, bestiary, Support Drops
 - P5-22 Tidewater Docks and P5-23 Crystal Caverns maps
 - These start as running agents free up (the box is CPU-bound).
 - Earlier additions: P5-54/55 per-tier tower art; P5-56 live tower XP.
+
+**Integration TODO (Orchestrator / P5-60 at stage C):**
+- Game.ts: call `musicModeForMap(mapId, bossAlive)` + `setBossLayer(alive)` (P5-52)
+- Confirm the new towers' audio fx kinds (P5-52 guessed burst/beam/ramp)
+- Tower recoil wired in TowerViews (P5-54)
+- Labs and Stats/Bestiary Menu buttons (P5-63/65 requests)
+- Full `npm run check` once the box is quiet
+- Daily Challenge hooks in Game.ts / matchConfigFromParams (`withDailyChallenge`, `dailySeed`, no seed increment on Restart) (P5-41)
+- Challenge-level round set + start cash so Boss Rush doesn't need its own difficulty; `unitSpeedMul` rule for the "Fast units" daily (P5-41 requests → Opus)
+- Challenge list paging (Boss Rush is the 6th row) + `drawDailyCard` in MapSelect (→ P5-53 or integration)
+- Juno Overclock point-target single-tower selector (P5-40 request → Opus, optional)
+- Colin playtest (00:53, Dustfall Hard, a Pulse-heavy build): r70–79 felt easy with **$29.7k banked unspent at r76**, then **lost at r80** (Titan). For P5-60: smooth the curve. The r70s need more pressure, r80 less of a cliff, and the late-game cash glut needs a sink (Labs/T5s will help). Colin said "nvm about the difficulty", so this is a feel issue, not a mandate to make Hard harder overall.
+- P5-51 requests: `reduceMotion` in SettingsSchema (Opus) + a toggle (P5-53); `addPressSpring` in makeButton; a HUD life-counter shake hook; shared boss-bar geometry.

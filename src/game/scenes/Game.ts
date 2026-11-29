@@ -38,6 +38,8 @@ import { PickupViews } from '../views/PickupViews';
 import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
+import { bindJuice } from '../views/Juice'; // P5-51
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
 const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
@@ -158,6 +160,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.settings = new SettingsStore();
+    installSceneTransitions(this); // P5-51
     this.audio = sharedAudio();
     this.audio.setMusicVolume(this.settings.get().musicVolume);
     this.audio.setSfxVolume(this.settings.get().sfxVolume);
@@ -232,6 +235,9 @@ export class GameScene extends Phaser.Scene {
     this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
     this.units.setReducedEffects(this.settings.get().graphics === 'low'); // P4-02
+    // P5-54: tier-art recoil from P5-50 Effects, and the Low-graphics T4 glow
+    this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now));
+    this.towers.setReducedEffects(this.settings.get().graphics === 'low');
     // P4-02: no suggestion under automation (e2e runs on software GL) or when already Low.
     this.lowTier =
       lowTierSuggested || navigator.webdriver || this.settings.get().graphics === 'low'
@@ -311,6 +317,7 @@ export class GameScene extends Phaser.Scene {
       onMenu: () => this.leaveToMenu(),
       matchSummary: () => this.matchSummary,
     });
+    bindJuice(this, this.port, this.settings); // P5-51
     // P4-10: first-run tutorial (first Easy Dustfall game; `?tutorial=1` forces it)
     if (
       shouldRunTutorial({
@@ -572,6 +579,7 @@ export class GameScene extends Phaser.Scene {
       this.effects.setReducedEffects(st.graphics === 'low');
       this.towerFx.setReducedEffects(st.graphics === 'low');
       this.units.setReducedEffects(st.graphics === 'low'); // P4-02
+      this.towers.setReducedEffects(st.graphics === 'low'); // P5-54
     }
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }
