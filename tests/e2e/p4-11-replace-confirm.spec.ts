@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enqueue, tickUntil } from './simDrive';
 
 /**
  * P4-11: with a saved match, starting a new Standard match asks "Replace your saved match?" at
@@ -49,24 +50,12 @@ test('a saved match asks before a new one replaces it', async ({ page }, info) =
       { timeout: 20_000 },
     )
     .toBe(true);
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = (window as any).__breachlineTest.world;
-    w.enqueue({ type: 'placeTower', towerType: 'pulse-turret', x: 1000, y: 265 });
-    w.enqueue({ type: 'setSpeed', speed: 3 });
-    w.enqueue({ type: 'startRound' });
-  });
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const w = (window as any).__breachlineTest.world;
-          return `${w.state.round}:${w.state.phase}`;
-        }),
-      { timeout: 60_000 },
-    )
-    .toBe('1:build');
+  // G5-D2: tick the sim from the page (deterministic) instead of waiting for the game loop.
+  await enqueue(page, [
+    { type: 'placeTower', towerType: 'pulse-turret', x: 1000, y: 265 },
+    { type: 'startRound' },
+  ]);
+  await tickUntil(page, { round: 1, phase: 'build' });
   await page.waitForTimeout(600); // let the IndexedDB write land
 
   await page.goto('/');

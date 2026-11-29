@@ -45,23 +45,33 @@ async function scenes(page: Page): Promise<string[]> {
 const waitScene = (page: Page, key: string) =>
   expect.poll(() => scenes(page), { timeout: 20_000, intervals: [100] }).toContain(key);
 
-function shooter(
-  page: Page,
-  info: { project: { name: string }; outputPath: (n: string) => string },
-) {
+/**
+ * G5-D2: screenshots only with `PW_SCREENSHOTS=1`. Each one costs 0.5-1.5 s on software-GL
+ * Chromium (more on CI), and 16 of them ran this spec past its budget; the assertions don't need
+ * them (a failure keeps the Playwright trace).
+ */
+function shooter(page: Page, info: { project: { name: string } }) {
   const tag = info.project.name === 'desktop-chromium' ? 'desktop' : 'pixel7';
-  return (name: string) =>
-    page.screenshot({
-      path: process.env.PW_SCREENSHOTS
-        ? shotDir(`docs/screens/p4-25-${name}-${tag}.png`)
-        : info.outputPath(`p4-25-${name}-${tag}.png`),
-    });
+  return async (name: string): Promise<void> => {
+    if (!process.env.PW_SCREENSHOTS) return;
+    await page.screenshot({ path: shotDir(`docs/screens/p4-25-${name}-${tag}.png`) });
+  };
 }
+
+/** The Menu help panel's open state and page (G5-D2: wait on it, not on fixed timeouts). */
+const helpPage = (page: Page): Promise<{ open: boolean; page: number; count: number }> =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const h = (window as any).__breachline.scene.getScene('Menu').help;
+    // the Menu drops its panel (help = null) once it closes
+    if (!h) return { open: false, page: -1, count: 0 };
+    return { open: h.isOpen === true, page: h.page as number, count: h.pageCount as number };
+  });
 
 test('menu: ? opens the help, every page shows, Settings has How to play + Replay tutorial', async ({
   page,
 }, info) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const touch = info.project.use.hasTouch === true;
@@ -72,8 +82,8 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
   await shot('0-menu');
 
   await press(page, touch, HELP_BTN);
-  await page.waitForTimeout(300);
-  for (const name of [
+  await expect.poll(() => helpPage(page), { timeout: 20_000 }).toMatchObject({ open: true, page: 0 });
+  const pages = [
     '1-controls',
     '2-damage',
     '3-counters',
@@ -87,7 +97,9 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
     '10-challenges-1',
     '11-challenges-2',
     '12-challenges-3',
-  ]) {
+  ];
+  expect((await helpPage(page)).count).toBe(pages.length);
+  for (const [i, name] of pages.entries()) {
     // every page must fit its content area (no clipping, no scrolling)
     const fit = await page.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,11 +113,12 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
     // >= 10% slack whatever font the engine resolves for system-ui (G4 F2)
     expect(fit.used, `${name} scale ${fit.scale}`).toBeLessThanOrEqual(fit.room * 0.9);
     await shot(name);
+    if (i === pages.length - 1) break; // Next is dimmed on the last page
     await press(page, touch, NEXT);
-    await page.waitForTimeout(250);
+    await expect.poll(async () => (await helpPage(page)).page, { timeout: 20_000 }).toBe(i + 1);
   }
   await press(page, touch, CLOSE);
-  await page.waitForTimeout(250);
+  await expect.poll(async () => (await helpPage(page)).open, { timeout: 20_000 }).toBe(false);
 
   // Settings (menu): How to play opens, Replay tutorial clears the flag
   await page.evaluate((k) => localStorage.setItem(k, '{"done":true}'), FLAG);
