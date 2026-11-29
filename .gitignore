@@ -6,3 +6,4 @@ playwright-report/
 test-results/
 dist-artifact/
 .cache/
+/node_modules
