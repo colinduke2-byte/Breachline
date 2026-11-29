@@ -344,7 +344,7 @@ describe('P5-53 help: new mechanics', () => {
     const pages = buildHelpPages({
       ...base,
       unitNames: { aegis: 'Aegis', phantom: 'Phantom', mender: 'Mender' },
-      towerNames: { gravity: 'Gravity Well' },
+      towerNames: { 'gravity-well': 'Gravity Well' }, // P5-61: the real tower id
     });
     const page = pages.find((p) => p.id === 'mechanics');
     expect(page).toBeDefined();

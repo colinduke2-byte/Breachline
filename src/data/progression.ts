@@ -80,3 +80,119 @@ export const progression = {
 export const researchBonus = progression.researchBonus;
 
 export type ProgressionTable = typeof progression;
+
+// ── P5-61 achievements (fenced block; append-only) ─────────────────────────────────────────────
+// There was no achievements system before this card (nothing in progression.ts, src/meta or the
+// UI), so this block defines the DATA: one flat list of conditions that reference real content
+// ids (pinned in tests/sim/p5-61-meta.test.ts). TODO(P5-61, docs/requests.md "Achievements"): the
+// tracker (profile field, evaluation at match end, daily-streak counter, Stats screen list and
+// unlock toast) lives in src/meta and src/game, which this card does not own.
+export type AchievementCondition =
+  /** Win a Standard match on this map (any difficulty). */
+  | { kind: 'mapWin'; mapId: string }
+  /** Lifetime pops of this unit type (counts layers popped by towers or the hero). */
+  | { kind: 'popUnit'; unitId: string; count: number }
+  /** Win a Standard match on `difficultyId` placing ONLY these tower types. */
+  | { kind: 'towerOnlyWin'; towerIds: readonly string[]; difficultyId: string }
+  /** Win this Challenge (any map). */
+  | { kind: 'challengeWin'; challengeId: string }
+  /** Play the Daily Challenge on this many consecutive UTC days. */
+  | { kind: 'dailyStreak'; days: number };
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  description: string;
+  /** Shards paid once on unlock. */
+  shards: number;
+  condition: AchievementCondition;
+}
+
+export const achievements: readonly AchievementDef[] = [
+  // P5-61
+  {
+    id: 'rift-walker',
+    name: 'Rift Walker',
+    description: 'Win a match on Cinder Rift.',
+    shards: 40,
+    condition: { kind: 'mapWin', mapId: 'cinder-rift' },
+  },
+  {
+    id: 'orbital-defender',
+    name: 'Orbital Defender',
+    description: 'Win a match on Orbit Nine.',
+    shards: 40,
+    condition: { kind: 'mapWin', mapId: 'orbit-nine' },
+  },
+  {
+    id: 'ghost-hunter',
+    name: 'Ghost Hunter',
+    description: 'Pop 1,000 Phantoms.',
+    shards: 60,
+    condition: { kind: 'popUnit', unitId: 'phantom', count: 1000 },
+  },
+  {
+    id: 'shield-breaker',
+    name: 'Shield Breaker',
+    description: 'Pop 500 Aegis.',
+    shards: 50,
+    condition: { kind: 'popUnit', unitId: 'aegis', count: 500 },
+  },
+  {
+    id: 'field-medic-down',
+    name: 'Medic Down',
+    description: 'Pop 500 Menders.',
+    shards: 50,
+    condition: { kind: 'popUnit', unitId: 'mender', count: 500 },
+  },
+  {
+    id: 'dig-deeper',
+    name: 'Dig Deeper',
+    description: 'Pop 500 Burrowers.',
+    shards: 50,
+    condition: { kind: 'popUnit', unitId: 'burrower', count: 500 },
+  },
+  {
+    id: 'queen-slayer',
+    name: 'Queen Slayer',
+    description: 'Pop 5 Hive Queens.',
+    shards: 80,
+    condition: { kind: 'popUnit', unitId: 'hive-queen', count: 5 },
+  },
+  {
+    id: 'event-horizon',
+    name: 'Event Horizon',
+    description: 'Win on Easy using only Gravity Wells.',
+    shards: 100,
+    condition: { kind: 'towerOnlyWin', towerIds: ['gravity-well'], difficultyId: 'easy' },
+  },
+  {
+    id: 'rush-hour',
+    name: 'Rush Hour',
+    description: 'Beat Boss Rush.',
+    shards: 150,
+    condition: { kind: 'challengeWin', challengeId: 'boss-rush' },
+  },
+  {
+    id: 'night-owl',
+    name: 'Night Owl',
+    description: 'Beat Graveyard Shift.',
+    shards: 100,
+    condition: { kind: 'challengeWin', challengeId: 'graveyard-shift' },
+  },
+  {
+    id: 'fireproof',
+    name: 'Fireproof',
+    description: 'Beat Firewall.',
+    shards: 100,
+    condition: { kind: 'challengeWin', challengeId: 'firewall' },
+  },
+  {
+    id: 'daily-habit',
+    name: 'Daily Habit',
+    description: 'Play the Daily Challenge 7 days in a row.',
+    shards: 120,
+    condition: { kind: 'dailyStreak', days: 7 },
+  },
+  // end P5-61
+];
