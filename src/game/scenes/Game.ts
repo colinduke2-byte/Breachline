@@ -21,6 +21,7 @@ import {
   matchConfigFromParams,
   matchConfigFromSave,
   saveConfigOf,
+  labsEnabled,
   withLoadoutInputs,
   worldConfigFor,
   type MatchConfig,
@@ -198,7 +199,14 @@ export class GameScene extends Phaser.Scene {
       meta.beginNewMatch(); // a stale save this match replaces
       // P3-34: the Loadout's hero and Support Drops on top of the profile's inputs.
       inputs = withLoadoutInputs(
-        worldInputsFor(meta.profile, content, config.mode, this.settings.get()),
+        // P5-63: Tower Labs (off in Challenges / Daily / Sandbox or when toggled off on Loadout)
+        worldInputsFor(
+          meta.profile,
+          content,
+          config.mode,
+          this.settings.get(),
+          labsEnabled(config) ? meta.labs : undefined,
+        ),
         config,
       );
       return makeWorld(inputs, seed++ >>> 0);
