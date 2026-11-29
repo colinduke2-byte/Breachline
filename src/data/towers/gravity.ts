@@ -149,7 +149,7 @@ export const gravityWell = defineTower({
         {
           name: 'Collapse Core',
           description:
-            'The well drags and crushes harder and cycles faster. Gains an ability: a black hole that drags everything nearby back along the road and crushes it.',
+            'Drags and crushes harder, more often. Ability: Black Hole drags everything nearby back and crushes it.',
           cost: 22000,
           xpRequired: 1200,
           visualKey: 'tower-gravity-a5',

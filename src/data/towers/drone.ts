@@ -309,7 +309,7 @@ export const droneBay = defineTower({
         {
           name: 'Overwatch Eye',
           description:
-            'Sees the whole lane, paints targets harder and lets nearby towers see camo and shoot further. Gains an ability: a barrage on the whole screen.',
+            'Sees the whole lane and helps nearby towers see camo and shoot further. Ability: a barrage on the whole screen.',
           cost: 17000,
           xpRequired: 1200,
           visualKey: 'tower-drone-c5',

@@ -4,17 +4,17 @@
  * Unit-tested in tests/game/placement.test.ts.
  */
 
+import { BOSS_BAR_RECT, cornerLayout } from '../ui/hud/cornerLayout'; // G6-polish
+import { resultText } from '../ui/rejectText'; // G6-polish
+import type { CommandResult } from '@sim/commands';
+
 export interface Point {
   x: number;
   y: number;
 }
 
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export type { Rect } from '../ui/hud/cornerLayout';
+import type { Rect } from '../ui/hud/cornerLayout';
 
 /**
  * Ghost position for a pointer. Touch draws the ghost `touchOffset` px ABOVE the finger so the
@@ -218,3 +218,64 @@ export function towerHeadKeyResolved(
 /** Mod overlay keys for any path count (a1, a2, b1, b2, c1, c2): same as `towerModKeys`. */
 export const towerModKeysN = towerModKeys;
 // P6-00 end
+
+// G6-polish begin: no towers under the on-map HUD (bottom-left corner stack, boss bar)
+/** Reject text when the ghost overlaps an on-map HUD widget (UI-layer rule, not a sim issue). */
+export const HUD_REJECT_TEXT = 'Too close to the controls';
+
+/**
+ * The ghost result `SimUiPort.placementResult` returns when the ghost overlaps an on-map HUD
+ * widget: red ghost, and `ghostRejectText` labels it with `HUD_REJECT_TEXT` (matched by identity).
+ */
+export const GHOST_UNDER_HUD: CommandResult = Object.freeze({
+  ok: false,
+  reason: 'invalidPlacement',
+}) as CommandResult;
+
+/** Label for a failed ghost check: the HUD text for `GHOST_UNDER_HUD`, else the sim reason's text. */
+export function ghostRejectText(check: CommandResult): string | null {
+  if (check === GHOST_UNDER_HUD) return HUD_REJECT_TEXT;
+  return resultText(check);
+}
+
+/** What the HUD currently draws over the play area (counts as the Hud renders them). */
+export interface HudOnMap {
+  /** Abilities bar buttons shown (already capped to `abilityBarCapacity`). */
+  abilities: number;
+  /** "Collect all" is showing. */
+  collect: boolean;
+  /** Support Drop buttons shown. */
+  drops: number;
+  /** The boss HP bar is showing. */
+  boss: boolean;
+}
+
+/**
+ * Rects of every HUD widget drawn over the play area right now, from the same geometry the Hud
+ * uses (`cornerLayout`, `BOSS_BAR_RECT`). Allocates; call per ghost move, not per tick.
+ */
+export function hudRectsOnMap(h: HudOnMap): Rect[] {
+  const l = cornerLayout(h.abilities, h.collect, h.drops);
+  const out: Rect[] = [...l.abilities, ...l.drops];
+  if (l.collect) out.push(l.collect);
+  if (h.boss) out.push(BOSS_BAR_RECT);
+  return out;
+}
+
+/** True when the circle (`x`, `y`, `radius`) shares area with the rect (touching does not count). */
+export function circleOverlapsRect(x: number, y: number, radius: number, r: Rect): boolean {
+  const dx = x - clamp(x, r.x, r.x + r.w);
+  const dy = y - clamp(y, r.y, r.y + r.h);
+  return dx * dx + dy * dy < radius * radius;
+}
+
+/**
+ * True when a tower drawn at (`x`, `y`) with visual `radius` would sit (partly) under any of
+ * `rects`. Use the art radius (`FEEL.towerDisplay / 2`) or the footprint, whichever is larger,
+ * so the tower can't hide behind a button.
+ */
+export function overlapsHud(x: number, y: number, radius: number, rects: readonly Rect[]): boolean {
+  for (const r of rects) if (circleOverlapsRect(x, y, radius, r)) return true;
+  return false;
+}
+// G6-polish end

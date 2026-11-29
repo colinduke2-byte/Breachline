@@ -7,7 +7,7 @@ import type Phaser from 'phaser';
 import type { CommandResult } from '@sim/commands';
 import type { TowerDef } from '@data/schemas';
 import { DEPTHS, FEEL } from '../config';
-import { rejectText } from '../ui/rejectText';
+import { ghostRejectText } from '../input/placement'; // G6-polish
 
 const OK = 0x3ddc84;
 const BAD = 0xff5d5d;
@@ -88,7 +88,7 @@ export class GhostView {
     this.head.setPosition(pos.x, pos.y).setAlpha(ok ? 0.85 : 0.5);
     if (check && !check.ok) {
       this.label
-        .setText(rejectText(check.reason, check.detail))
+        .setText(ghostRejectText(check) ?? '') // G6-polish: HUD overlap text
         .setPosition(pos.x, pos.y - FEEL.towerDisplay / 2 - 6)
         .setVisible(true);
     }
