@@ -20,7 +20,12 @@ function world(): World {
   const r = validateAll(copy(standardContent), { partial: true });
   expect(r.errors).toEqual([]);
   return createWorld(
-    { content: r.content!, mapId: 'dustfall-mine', difficultyId: 'medium', rules: { infiniteCash: true } },
+    {
+      content: r.content!,
+      mapId: 'dustfall-mine',
+      difficultyId: 'medium',
+      rules: { infiniteCash: true },
+    },
     7,
   );
 }
@@ -28,12 +33,19 @@ function world(): World {
 function tower(path: [number, number]): { w: World; id: number } {
   const w = world();
   const id = placeAt(w, 'scatter-node', SPOT.x, SPOT.y);
-  for (let i = 0; i < path[0]; i++) expect(exec(w, { type: 'upgradeTower', towerId: id, path: 0 }).ok).toBe(true);
-  for (let i = 0; i < path[1]; i++) expect(exec(w, { type: 'upgradeTower', towerId: id, path: 1 }).ok).toBe(true);
+  for (let i = 0; i < path[0]; i++)
+    expect(exec(w, { type: 'upgradeTower', towerId: id, path: 0 }).ok).toBe(true);
+  for (let i = 0; i < path[1]; i++)
+    expect(exec(w, { type: 'upgradeTower', towerId: id, path: 1 }).ok).toBe(true);
   return { w, id };
 }
 
-function popsAgainst(unit: string, path: [number, number], mods: ('flying')[] = [], ticks = 60 * 6): number {
+function popsAgainst(
+  unit: string,
+  path: [number, number],
+  mods: 'flying'[] = [],
+  ticks = 60 * 6,
+): number {
   const { w } = tower(path);
   let pops = 0;
   w.events.on('layerPopped', () => pops++);
@@ -51,7 +63,10 @@ describe('P2-25 Scatter Node', () => {
     expect(scatterNode.cost).toBe(300);
     expect(scatterNode.unlockLevel).toBe(1);
     expect(scatterNode.base.targets).toBe('ground');
-    expect(scatterNode.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    // P6-11: the original 2 paths x 4 tiers (T5 and path C are covered by p6-11-paths.test.ts)
+    expect(
+      scatterNode.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name)),
+    ).toEqual([
       ['Fast Cycle', 'Wide Burst', 'Plasma Ring', 'Supernova Ring'],
       ['Long Shards', 'Incendiary', 'Blade Disc', 'Maelstrom'],
     ]);

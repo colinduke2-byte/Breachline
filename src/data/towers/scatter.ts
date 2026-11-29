@@ -1,5 +1,5 @@
 /**
- * Scatter Node (PLAN §1.4): ground-only 360-degree burst of shards, 2 paths x 4 tiers.
+ * Scatter Node (PLAN §1.4): ground-only 360-degree burst of shards, 3 paths x 5 tiers (P6-11).
  * Patterns copied from `../examples/projectile-patterns.ts` (ring), `status-patterns.ts`
  * (burn) and `ability-patterns.ts` (addBehavior).
  *
@@ -11,6 +11,11 @@
  * - Ground-only: the sim skips flying units for `targets: 'ground'` towers.
  * - Tuning numbers are first-pass; the balance runner (Phase 4) owns the final values.
  * - No dedicated blade/nova projectile art exists in the manifest: all shards use `proj-scatter`.
+ *
+ * P6-11 (paths v2): T5 for A (Nova Singularity, 32-shard ring + nova storm ability) and B (Cyclone
+ *   Engine, blades with more pierce, burn and a faster Maelstrom), and path C "Shrapnel":
+ *   `onImpact` / `onExpire` fragment sub-munitions (energy, so they hit Plated). Only path C touches
+ *   `onImpact`/`onExpire`; fragments are credited to the Scatter Node like its own shots.
  */
 import { defineTower } from '../schemas';
 
@@ -80,6 +85,48 @@ export const scatterNode = defineTower({
               'behaviors.main.projectile.visualKey': 'proj-scatter-nova',
             },
             add: { 'behaviors.main.projectile.pierce': 1 },
+          },
+        },
+        {
+          name: 'Nova Singularity',
+          description:
+            'An enormous, faster ring of powerful shards. Gains an ability: a nova storm in every direction.',
+          cost: 17000,
+          xpRequired: 1800,
+          visualKey: 'tower-scatter-a5',
+          patch: {
+            set: { 'behaviors.main.count': 32, 'behaviors.main.projectile.damage.amount': 3 },
+            add: { 'behaviors.main.projectile.pierce': 2 },
+            mul: { 'behaviors.main.interval': 0.7 },
+            addAbility: [
+              {
+                id: 'nova-storm',
+                name: 'Nova Storm',
+                description: 'Floods the area with piercing nova shards for a while.',
+                cooldown: 55,
+                iconKey: 'ability-maelstrom',
+                effects: [
+                  {
+                    effect: 'addBehavior',
+                    duration: 6,
+                    behavior: {
+                      kind: 'projectile',
+                      id: 'nova-storm',
+                      interval: 0.2,
+                      count: 24,
+                      spreadDeg: 360,
+                      projectile: {
+                        speed: 600,
+                        damage: { amount: 2, type: 'energy' },
+                        pierce: 6,
+                        lifetime: 0.4,
+                        visualKey: 'proj-scatter-nova',
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
           },
         },
       ],
@@ -160,6 +207,132 @@ export const scatterNode = defineTower({
                 ],
               },
             ],
+          },
+        },
+        {
+          name: 'Cyclone Engine',
+          description:
+            'Whirling blades reach far and set everything ablaze. Maelstrom recharges much faster.',
+          cost: 16000,
+          xpRequired: 1800,
+          visualKey: 'tower-scatter-b5',
+          patch: {
+            add: { range: 40, 'behaviors.main.projectile.pierce': 8 },
+            mul: { 'abilities.maelstrom.cooldown': 0.6 },
+            append: {
+              'behaviors.main.projectile.onHit': [
+                {
+                  status: 'burn',
+                  stackKey: 'cyclone-burn',
+                  duration: 4,
+                  tickInterval: 0.5,
+                  damage: { amount: 2, type: 'energy' },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    },
+    {
+      name: 'Shrapnel',
+      tiers: [
+        {
+          name: 'Frag Casing',
+          description: 'Shards that hit split into fragments.',
+          cost: 350,
+          patch: {
+            set: {
+              'behaviors.main.projectile.onImpact': {
+                count: 2,
+                spreadDeg: 60,
+                projectile: {
+                  speed: 420,
+                  damage: { amount: 1, type: 'energy' },
+                  pierce: 1,
+                  lifetime: 0.25,
+                  visualKey: 'proj-scatter',
+                  onHit: [],
+                },
+              },
+            },
+          },
+        },
+        {
+          name: 'Wide Fragments',
+          description: 'More fragments in a wider spray.',
+          cost: 650,
+          patch: {
+            set: {
+              'behaviors.main.projectile.onImpact.count': 4,
+              'behaviors.main.projectile.onImpact.spreadDeg': 140,
+            },
+          },
+        },
+        {
+          name: 'Flechette Bloom',
+          description: 'Shards also burst into a ring of fragments where they run out.',
+          cost: 1300,
+          xpRequired: 250,
+          visualKey: 'tower-scatter-c3',
+          patch: {
+            set: {
+              'behaviors.main.projectile.onExpire': {
+                count: 6,
+                spreadDeg: 360,
+                projectile: {
+                  speed: 300,
+                  damage: { amount: 1, type: 'energy' },
+                  pierce: 1,
+                  lifetime: 0.3,
+                  visualKey: 'proj-scatter',
+                  onHit: [],
+                },
+              },
+            },
+          },
+        },
+        {
+          name: 'Razor Cascade',
+          description: 'Fragments hit harder, fly in every direction and burn.',
+          cost: 3900,
+          xpRequired: 900,
+          visualKey: 'tower-scatter-c4',
+          patch: {
+            set: {
+              'behaviors.main.projectile.onImpact.count': 6,
+              'behaviors.main.projectile.onImpact.spreadDeg': 360,
+              'behaviors.main.projectile.onExpire.count': 8,
+            },
+            add: { 'behaviors.main.projectile.onImpact.projectile.damage.amount': 1 },
+            append: {
+              'behaviors.main.projectile.onImpact.projectile.onHit': [
+                {
+                  status: 'burn',
+                  stackKey: 'razor-burn',
+                  duration: 3,
+                  tickInterval: 0.5,
+                  damage: { amount: 1, type: 'energy' },
+                },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Fractal Detonation',
+          description: 'Every hit erupts into a storm of powerful, burning fragments.',
+          cost: 16000,
+          xpRequired: 1800,
+          visualKey: 'tower-scatter-c5',
+          patch: {
+            set: {
+              'behaviors.main.projectile.onImpact.count': 10,
+              'behaviors.main.projectile.onExpire.count': 14,
+            },
+            add: {
+              'behaviors.main.projectile.onImpact.projectile.damage.amount': 2,
+              'behaviors.main.projectile.onImpact.projectile.pierce': 1,
+            },
           },
         },
       ],

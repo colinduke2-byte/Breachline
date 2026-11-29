@@ -18,12 +18,21 @@ function world(): World {
   const r = validateAll(copy(standardContent), { partial: true });
   expect(r.errors).toEqual([]);
   return createWorld(
-    { content: r.content!, mapId: 'dustfall-mine', difficultyId: 'medium', rules: { infiniteCash: true } },
+    {
+      content: r.content!,
+      mapId: 'dustfall-mine',
+      difficultyId: 'medium',
+      rules: { infiniteCash: true },
+    },
     7,
   );
 }
 
-function sniper(w: World, tiers: [number, number] = [0, 0], at: { x: number; y: number } = SPOT): number {
+function sniper(
+  w: World,
+  tiers: [number, number] = [0, 0],
+  at: { x: number; y: number } = SPOT,
+): number {
   const id = placeAt(w, 'rail-sniper', at.x, at.y);
   for (const p of [0, 1] as const)
     for (let i = 0; i < tiers[p]!; i++)
@@ -52,11 +61,18 @@ describe('P2-26 Rail Sniper', () => {
     expect(railSniper.cost).toBe(350);
     expect(railSniper.unlockLevel).toBe(1);
     expect(railSniper.base.targets).toBe('both');
-    expect(railSniper.base.behaviors?.[0]).toMatchObject({ kind: 'chain', jumps: 0, jumpRadius: 0 });
-    expect(railSniper.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
-      ['Full Metal', 'Thermal Scope', 'Penetrator', 'Deadeye'],
-      ['Quick Bolt', 'Burst Fire', 'Supply Drop', 'Overwatch'],
-    ]);
+    expect(railSniper.base.behaviors?.[0]).toMatchObject({
+      kind: 'chain',
+      jumps: 0,
+      jumpRadius: 0,
+    });
+    // P6-11: the original 2 paths x 4 tiers (T5 and path C are covered by p6-11-paths.test.ts)
+    expect(railSniper.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual(
+      [
+        ['Full Metal', 'Thermal Scope', 'Penetrator', 'Deadeye'],
+        ['Quick Bolt', 'Burst Fire', 'Supply Drop', 'Overwatch'],
+      ],
+    );
   });
 
   it('every legal tier combination resolves', () => {

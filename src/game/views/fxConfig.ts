@@ -74,6 +74,34 @@ export const TOWER_FX = {
       { kind: 'ring', ms: 360, radius: 70, color: 0xffffff },
     ],
     strafe: [{ kind: 'ring', ms: 640, radius: 180, color: 0xff9a5a }],
+    // P6-11 T5 abilities
+    'bullet-tempest': [
+      { kind: 'ring', ms: 520, radius: 140, color: 0xffd93a },
+      { kind: 'ring', ms: 700, radius: 80, color: 0xff9a3c },
+    ],
+    'rail-barrage': [{ kind: 'column', ms: 480, width: 60, color: 0x7ee8ff }],
+    'zero-point': [
+      { kind: 'column', ms: 600, width: 70, color: 0xffffff },
+      { kind: 'ring', ms: 600, radius: 110, color: 0xffd93a },
+    ],
+    'orbital-volley': [{ kind: 'column', ms: 520, width: 50, color: 0x3fd0f0 }],
+    'nova-storm': [
+      { kind: 'ring', ms: 640, radius: 160, color: 0xff9a3c },
+      { kind: 'ring', ms: 840, radius: 100, color: 0xffd93a },
+    ],
+    'carpet-bomb': [
+      { kind: 'column', ms: 520, width: 80, color: 0xff6a3a },
+      { kind: 'ring', ms: 640, radius: 190, color: 0xffa05a },
+    ],
+    quake: [
+      { kind: 'ring', ms: 700, radius: 200, color: 0x9fe8ff },
+      { kind: 'ring', ms: 500, radius: 110, color: 0xffffff },
+    ],
+    firestorm: [
+      { kind: 'ring', ms: 760, radius: 190, color: 0xff6a1a },
+      { kind: 'ring', ms: 520, radius: 100, color: 0xffd93a },
+    ],
+    // end P6-11
     // P3-32 hero abilities (ids from src/data/heroes). Rally / Overload Beam fire at the hero.
     rally: [
       { kind: 'ring', ms: 700, radius: 170, color: 0x7dffb0 },

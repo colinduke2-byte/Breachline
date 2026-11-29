@@ -269,7 +269,13 @@ describe('tower XP (P5-56: Pulse T3 250 / T4 900, cap 450 per match)', () => {
       p = r.profile;
       tiers.push(r.summary.towers[0]!.tiersUnlocked.map((t) => `${t.path}:${t.tier}`));
     }
-    expect(tiers).toEqual([['0:3', '1:3'], ['0:4', '1:4'], [], []]);
+    // P5-56 cap 450/match + P6-11 path C and T5 (T3 250, T4 900, T5 1800)
+    expect(tiers).toEqual([
+      ['0:3', '1:3', '2:3'],
+      ['0:4', '1:4', '2:4'],
+      [],
+      ['0:5', '1:5', '2:5'],
+    ]);
     expect(p.towerXp['pulse-turret']).toBe(4 * PROGRESSION.towerXp.maxPerMatch);
     expect(p.stats.pops).toBe(20000);
   });
