@@ -151,17 +151,14 @@ export function shopCardMetrics(h: number, hero = false): ShopCardMetrics {
     };
   }
   const F = SHOP_CARD_FIT;
+  // Largest font in [minFont, maxFont] that leaves the icon at least minIcon (else minFont).
+  const iconRoom = (f: number): number =>
+    h - F.padBottom - shopTextBoxH(f, 1) - shopTextBoxH(f, 2) - F.iconGap - F.padTop;
   let font: number = F.maxFont;
-  let costTop = 0;
-  let nameY = 0;
-  let icon = 0;
-  for (;;) {
-    costTop = h - F.padBottom - shopTextBoxH(font, 1);
-    nameY = costTop - shopTextBoxH(font, 2);
-    icon = nameY - F.iconGap - F.padTop;
-    if (icon >= F.minIcon || font <= F.minFont) break;
-    font--;
-  }
+  while (font > F.minFont && iconRoom(font) < F.minIcon) font--;
+  const costTop = h - F.padBottom - shopTextBoxH(font, 1);
+  const nameY = costTop - shopTextBoxH(font, 2);
+  const icon = iconRoom(font);
   const iconSize = Math.max(0, Math.min(F.maxIcon, icon));
   // A capped icon leaves spare room: the name follows the icon, the cost stays on the bottom.
   const iconY = F.padTop + iconSize / 2;
