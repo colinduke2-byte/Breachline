@@ -613,3 +613,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Balance (`--loadout none`, 2 seeds, all bots): generalist wins Easy 100%, Medium 86%, Hard 20% lives (3/3 seeds at 13/26/57%; Dustfall Hard 62-75%); all PLAN 3.5 targets met. Tuned `roundPressure` easy 0.9, medium 0.95, hard 0.85 (1.0 made Hard a coin flip for the generalist).
 - Tests: tests/sim/p5-20-cinder-rift.test.ts (21), tests/e2e/p5-20-cinder-rift.spec.ts (port 5320).
 - Outside owned paths / TODO: one line in src/game/assets/entries.ts (manifest key). MapSelect.ts still has a hardcoded map list, so the map is not on the picker until P5-53 (see docs/requests.md); reachable via `?map=cinder-rift`.
+## P5-55 (sonnet-builder): upgrade art for Arc, Drone Bay, Ore, Laser Lance
+- Also refreshed 4 bases + 20 heads (T3/T4 glow halos, hub shading, rim lights; anchors unchanged). 16 mod overlays (`<tower>-mod-a1/a2/b1/b2.svg`, 96x96 head frame) + 4 `-base-t2` plates + 4 drone craft variants (`drone-craft-a1..b2.svg`); flavour per PLAN 1.4 (coil rings, dish, crystals, vault, split emitter, prism, ...). Registered in entries.ts, atlas rebuilt.
+- Sheet: docs/screens/p5-55-tiers-sheet.png (composed per P5-54 draw order). Test: tests/ui/p5-55-tier-art.test.ts.
+- TODO: DroneView craft variants not wired (requests.md); entries.ts edited outside owned paths.
