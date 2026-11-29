@@ -56,14 +56,7 @@ describe('formatting', () => {
 describe('lifetimeRows', () => {
   it('shows pops, matches, W/L, best round, play time, boss kills and the favourites', () => {
     const profile = defaultProfile(0);
-    profile.stats = {
-      ...profile.stats,
-      pops: 12345,
-      matches: 9,
-      wins: 5,
-      losses: 4,
-      bestRound: 61,
-    };
+    profile.stats = { ...profile.stats, pops: 12345, matches: 9, wins: 5, losses: 4, bestRound: 61 };
     const rows = Object.fromEntries(lifetimeRows(profile, played, content));
     expect(rows['Swarm popped']).toBe('12,345');
     expect(rows['Matches']).toBe('9');
@@ -137,10 +130,7 @@ describe('dailyView', () => {
     const v = dailyView(emptyExtras(), NOW);
     expect(v.claimable).toBe(true);
     expect(v.text).toContain('day 1 of 14');
-    const three = dailyView(
-      { daily: { lastClaim: '2026-11-09', streak: 2, boostMatches: 0 } },
-      NOW,
-    );
+    const three = dailyView({ daily: { lastClaim: '2026-11-09', streak: 2, boostMatches: 0 } }, NOW);
     expect(three.text).toContain('streak bonus');
   });
   it('once claimed shows the streak and the boost', () => {
