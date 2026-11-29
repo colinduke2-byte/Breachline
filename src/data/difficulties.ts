@@ -36,6 +36,9 @@ export const difficulties: DifficultyDef[] = [
     // layers move in steps (a 4-HP layer is unchanged until r76); only bosses and big layers follow
     // the curve smoothly. Starts after r72, where the
     // no-loadout generalist on Dustfall and the default one on Rimeholm are at their limit.
-    lateScaling: { fromRound: 72, hpPerRound: 0.04, speedPerRound: 0.02 },
+    // P5-60 (Colin's playtest: r70s easy with cash banked, then a loss to the Titan at r80): the
+    // ramp starts at r64 with a gentler slope, so r70-r77 carry MORE than before and r80 less
+    // (r70 x1.09 HP / x1.05 speed, r76 x1.18 / x1.11, r80 x1.24 / x1.14; was r76 x1.16, r80 x1.32).
+    lateScaling: { fromRound: 64, hpPerRound: 0.015, speedPerRound: 0.009 },
   },
 ];

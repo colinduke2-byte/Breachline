@@ -149,8 +149,7 @@ export class BotRunner {
 
   /** Next unmet goal for `round`, or null when everything (incl. MAX_REPEAT repeats) is done. */
   private nextGoal(round: number): Goal | null {
-    const live = (g: Goal): boolean =>
-      !this.dropped.has(g) && this.available(g) && !this.met(g);
+    const live = (g: Goal): boolean => !this.dropped.has(g) && this.available(g) && !this.met(g);
     for (const g of this.bot.goals)
       if (g.due !== undefined && round >= g.due - DUE_LEAD && live(g)) return g;
     for (const g of this.bot.goals) if (live(g)) return g;

@@ -227,6 +227,15 @@ test('frame time with ~300 units on screen', async ({ page }, info) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().towers))
     .toBe(2);
+  // G4-delta-3 M3: wait until the turrets have actually fired (a pop) before the stats window, so
+  // the printed frame time is for a firing load and not an idle-tower one on a slow runner.
+  await expect
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .poll(() => page.evaluate(() => (window as any).__breachlineTest.counts().projectiles), {
+      timeout: 30_000,
+      intervals: [100],
+    })
+    .toBeGreaterThan(0);
   await page.waitForTimeout(1500); // fill the 60-frame stats window at full load
   const s = await state(page);
   const stats = await page.evaluate(() =>

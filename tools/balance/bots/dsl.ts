@@ -17,6 +17,10 @@ export const A = 'arc-coil';
 export const D = 'drone-bay';
 export const O = 'ore-extractor';
 export const L = 'laser-lance';
+// P5-60: Wave 5 towers
+export const G = 'gravity-well';
+export const RA = 'radar';
+export const I = 'inferno';
 
 export function have(
   tower: string,

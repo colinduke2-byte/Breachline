@@ -1446,6 +1446,14 @@ export const GameRulesSchema = z.object({
       regenChance: z.number().min(0).max(1),
       flyingChance: z.number().min(0).max(1),
       fortifiedChance: z.number().min(0).max(1),
+      /**
+       * P5-60 (optional): one extra "special" group per round of a unit picked uniformly from
+       * these ids (the Wave 5 mechanic units, which are too light for the heaviest-fit rule to
+       * ever pick), worth `specialShare` of the budget; the other groups share the rest. Drawn
+       * after the regular groups. Absent = no special group (pre-P5-60 freeplay).
+       */
+      specialUnits: z.array(IdSchema).min(1).optional(),
+      specialShare: z.number().min(0).max(0.5).optional(),
     })
     .refine((g) => g.groupsMin <= g.groupsMax, 'groupsMin must be <= groupsMax')
     .optional(),

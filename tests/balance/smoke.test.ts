@@ -106,6 +106,53 @@ describe('placement planner (P4-01)', () => {
   });
 });
 
+describe('support placement (P5-60)', () => {
+  const content = standardGameContent();
+  const dust = () => createWorld({ content, mapId: 'dustfall-mine', difficultyId: 'medium' }, 1);
+  const place = (w: ReturnType<typeof dust>, type: string, x: number, y: number) => {
+    w.enqueue({ type: 'placeTower', towerType: type, x, y });
+    w.tick();
+  };
+
+  it('Radar Array and Juno are support-placed; Rook and Gravity Well are not', () => {
+    const def = (id: string) =>
+      content.towers.find((t) => t.id === id) ?? content.heroes.find((h) => h.id === id)!;
+    expect(placementOpts(def('radar'), true).support).toBe(true);
+    expect(placementOpts(def('juno'), false).support).toBe(true);
+    expect(placementOpts(def('commander-rook'), false).support).toBe(false);
+    expect(placementOpts(def('gravity-well'), true).support).toBe(false);
+  });
+
+  it('reach() is the share of attack-tower value in range, and the Radar goes next to the army', () => {
+    const w = dust();
+    const p = new Planner(w, 1);
+    expect(Math.max(...p.reach(150))).toBe(0); // no army yet
+    // Two Pulse Turrets on the lane: put them where the planner itself would.
+    const pulse = content.towers.find((t) => t.id === 'pulse-turret')!;
+    const po = placementOpts(pulse, true);
+    const cmd = (x: number, y: number) => ({
+      type: 'placeTower' as const,
+      towerType: pulse.id,
+      x,
+      y,
+    });
+    for (let i = 0; i < 2; i++) {
+      const s = p.pick(pulse, po, cmd)!;
+      place(w, pulse.id, s.x, s.y);
+      p.record(pulse, s, po);
+    }
+    const reach = p.reach(160);
+    expect(Math.max(...reach)).toBeCloseTo(1, 6); // some spot reaches both
+    const radar = content.towers.find((t) => t.id === 'radar')!;
+    const ro = placementOpts(radar, true);
+    const at = p.pick(radar, ro, (x, y) => ({ type: 'placeTower', towerType: radar.id, x, y }))!;
+    const near = w
+      .towerList()
+      .filter((t) => Math.hypot(t.state.x - at.x, t.state.y - at.y) <= radar.base.range);
+    expect(near.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('buy policy engine (P4-01)', () => {
   const content = standardGameContent();
   const world = () => createWorld({ content, mapId: 'dustfall-mine', difficultyId: 'easy' }, 1);

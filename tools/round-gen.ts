@@ -82,7 +82,17 @@ interface Slot {
   lane?: 'auto' | 'air';
   /** Guaranteed count on the slot's first round (so milestone rounds are clearly visible). */
   introMin?: number;
+  /**
+   * P5-60: error diffusion instead of `max(1, round(x))`. A heavy unit with a small share (a Mender
+   * is 95 RBE) would otherwise be rounded UP to one every round and push the round over budget; with
+   * diffusion the fraction carries to the next generated round, so 0.3 per round is one every
+   * three or four rounds and the slot's RBE matches its share over time. Deterministic (rounds are
+   * composed in order by `emit`).
+   */
+  diffuse?: boolean;
 }
+/** Carried fraction per diffused slot (see `Slot.diffuse`); reset by `emit`. */
+const carry = new Map<Slot, number>();
 const camo: ModifierKey[] = ['camo'];
 const regen: ModifierKey[] = ['regen'];
 const flying: ModifierKey[] = ['flying'];
@@ -123,6 +133,17 @@ const SLOTS: readonly Slot[] = [
   { unit: 'hybrid', from: 50, to: 80, share: 0.12, mods: regen },
   { unit: 'plated', from: 56, to: 80, share: 0.1, mods: regen },
   { unit: 'prism', from: 62, to: 80, share: 0.12, mods: regen },
+  // P5-60: Wave 5 units. Each takes a share of the same budget (RBE-neutral: adding a slot thins
+  // the others), so the rounds get harder through the units' mechanics, not through more income.
+  // Debuts: Aegis r30 (shield: burst and DPS), Phantom r34 (hand-placed below; blinks: coverage and
+  // fire rate), Mender r39 (heals the crowd: focus it), Burrower r42 (underground stretches:
+  // coverage along the lane). Hive Queen is a milestone boss at r50 and r70 (HAND / BOSSES).
+  { unit: 'aegis', from: 30, to: 80, share: 0.12, introMin: 4, diffuse: true },
+  { unit: 'phantom', from: 35, to: 80, share: 0.1, diffuse: true },
+  { unit: 'phantom', from: 52, to: 80, share: 0.06, mods: camo, diffuse: true },
+  { unit: 'mender', from: 39, to: 80, share: 0.07, introMin: 2, diffuse: true },
+  { unit: 'burrower', from: 42, to: 80, share: 0.1, introMin: 3, diffuse: true },
+  { unit: 'aegis', from: 64, to: 80, share: 0.08, mods: flying, lane: 'air', diffuse: true },
 ];
 
 // ── Boss rounds (hand-placed) ────────────────────────────────────────────────────────────
@@ -145,10 +166,17 @@ const BOSSES: Readonly<Record<number, BossGroup[]>> = {
     { unit: 'dreadnought', count: 1, spacing: 1, delay: 6 },
     { unit: 'carrier', count: 2, spacing: 12, delay: 20 },
   ],
-  70: [{ unit: 'dreadnought', count: 2, spacing: 20, delay: 6 }],
-  74: [{ unit: 'dreadnought', count: 1, mods: ['fortified'], spacing: 1, delay: 6 }],
-  78: [
+  // P5-60: the Hive Queen joins the two Dreadnoughts (milestone), half-way through the window.
+  70: [
     { unit: 'dreadnought', count: 2, spacing: 20, delay: 6 },
+    { unit: 'hive-queen', count: 1, spacing: 1, delay: 24 },
+  ],
+  74: [{ unit: 'dreadnought', count: 1, mods: ['fortified'], spacing: 1, delay: 6 }],
+  // P5-60: graded boss checks up to the Titan (r70 7.8k, r74 3.9k, r76 5.3k, r78 11.1k boss RBE,
+  // r80 16.7k), so a defence short of boss damage finds out with lives and rounds to spare.
+  76: [{ unit: 'hive-queen', count: 2, mods: ['fortified'], spacing: 14, delay: 4 }],
+  78: [
+    { unit: 'dreadnought', count: 3, spacing: 16, delay: 6 },
     { unit: 'carrier', count: 2, mods: ['fortified'], spacing: 10, delay: 30 },
   ],
   80: [{ unit: 'titan', count: 1, spacing: 1, delay: 8 }],
@@ -170,7 +198,18 @@ const THEME_BY_DIGIT: readonly Theme[] = [
   'normal', // 9
 ];
 /** Units that are slow/tanky: they get spread files (or, in mixed rounds, one tight pack). */
-const TANKY = new Set(['void', 'cryo', 'hybrid', 'plated', 'prism', 'bulwark']);
+const TANKY = new Set([
+  'void',
+  'cryo',
+  'hybrid',
+  'plated',
+  'prism',
+  'bulwark',
+  // P5-60
+  'aegis',
+  'mender',
+  'burrower',
+]);
 /** Budget multiplier for the round after a boss round. */
 const BREATHER_BUDGET = 0.8;
 /** P4-21: budget multiplier for generated camo-theme rounds (r26 was a wall on Rimeholm Hard). */
@@ -327,12 +366,15 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('swarmer', 8, 0.9, 20, REGEN),
   ],
   // r34 signature: camo and regen theme, thin and sneaky.
+  // P5-60: the Phantom debut (5, spread) replaces a third of the camo Strikers, a Plated and six
+  // regen Swarmers (RBE +10%: Phantoms are worth more than their layers).
   34: [
     h('swarmer', 10, 0.7, 0, CAMO),
     h('racer', 14, 0.45, 5, REGEN),
-    h('striker', 12, 0.9, 10, CAMO),
-    h('plated', 5, 2.2, 6),
-    h('swarmer', 20, 0.2, 22, REGEN),
+    h('striker', 8, 0.9, 10, CAMO),
+    h('phantom', 5, 1.8, 3),
+    h('plated', 4, 2.2, 6),
+    h('swarmer', 14, 0.2, 22, REGEN),
     h('hybrid', 6, 1.8, 14),
   ],
   // r36 prism debut (signature): few, very tanky, spaced.
@@ -371,14 +413,16 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('void', 12, 1.5, 14, REGEN),
   ],
   // r50 signature: half-century rush, three tight packs.
+  // P5-60: the Hive Queen debut leads the rush; the escort is trimmed (one Swarmer pack, the Bulwarks
+  // and the regen Voids) so the round stays near its old RBE plus the Queen (her brood pays nothing).
   50: [
     h('swarmer', 30, 0.12, 0),
+    h('hive-queen', 1, 1, 6),
     h('prism', 6, 0.35, 18),
     h('hybrid', 14, 0.25, 28),
     h('racer', 24, 0.8, 8, FLY, 'air'),
-    h('bulwark', 3, 3.5, 4),
-    h('swarmer', 30, 0.12, 38),
-    h('void', 12, 0.3, 44, REGEN),
+    h('aegis', 4, 1.5, 34),
+    h('swarmer', 20, 0.12, 40),
   ],
   // r56 signature: flying Hybrid/Prism wave across both lanes.
   56: [
@@ -435,7 +479,9 @@ const bossRounds = (): Set<number> =>
     [
       ...Object.keys(BOSSES),
       ...Object.keys(HAND).filter((r) =>
-        HAND[Number(r)]!.some((g) => ['carrier', 'dreadnought', 'titan'].includes(g.unit)),
+        HAND[Number(r)]!.some((g) =>
+          ['carrier', 'dreadnought', 'titan', 'hive-queen'].includes(g.unit),
+        ),
       ),
     ].map(Number),
   );
@@ -506,10 +552,38 @@ function composeRound(round: number): OutGroup[] {
   const counts = active.map((s, k) => {
     const fortified = s.mods?.includes('fortified') ?? false;
     const per = rbeOf(s.unit, fortified);
-    let count = Math.max(1, Math.round((total * s.share * eff[k]!) / shareSum / per));
+    const exact = (total * s.share * eff[k]!) / shareSum / per;
+    let count: number;
+    if (s.diffuse) {
+      const acc = (carry.get(s) ?? 0) + exact;
+      count = Math.floor(acc + 0.5);
+      carry.set(s, acc - count);
+    } else count = Math.max(1, Math.round(exact));
     if (round === s.from && s.introMin) count = Math.max(count, s.introMin);
     return count;
   });
+  // P5-60: a debut's `introMin` must not push a generated round over its budget (r39 was +35% with
+  // three Menders on top): the RBE it adds is taken off the other groups. Every earlier debut is a
+  // hand-authored round, so this only touches the Wave 5 debuts.
+  const forced = active.map((s, k) => {
+    if (round !== s.from || !s.introMin) return 0;
+    const per = rbeOf(s.unit, s.mods?.includes('fortified') ?? false);
+    const natural = Math.round((total * s.share * eff[k]!) / shareSum / per);
+    return Math.max(0, counts[k]! - natural) * per;
+  });
+  const extra = forced.reduce((a, b) => a + b, 0);
+  if (extra > 0) {
+    const otherRbe = active.reduce(
+      (a, s, k) =>
+        a +
+        (forced[k]! > 0 ? 0 : counts[k]! * rbeOf(s.unit, s.mods?.includes('fortified') ?? false)),
+      0,
+    );
+    const scale = Math.max(0.5, 1 - extra / Math.max(1, otherRbe));
+    active.forEach((_, k) => {
+      if (forced[k]! === 0) counts[k] = Math.max(1, Math.round(counts[k]! * scale));
+    });
+  }
   // N1: cap the camo (and, P4-21, flying) share of RBE; the RBE taken off goes to the other groups.
   const rbeOfSlot = (s: Slot): number => rbeOf(s.unit, s.mods?.includes('fortified') ?? false);
   const sumRbe = (pick: (k: number) => boolean): number =>
@@ -533,6 +607,7 @@ function composeRound(round: number): OutGroup[] {
   capShare('regen', REGEN_SHARE_CAP_EARLY, REGEN_SHARE_CAP_LATE);
   active.forEach((s, k) => {
     const count = counts[k]!;
+    if (count <= 0) return; // a diffused slot with nothing due this round (P5-60)
     // Density decides the spacing; the window only ever tightens it (never stretches it).
     let spacing = Math.min(MAX_SPACING, Math.max(MIN_SPACING, densityOf(theme, s, k, round)));
     if (count > 1)
@@ -576,6 +651,7 @@ function roundRbe(groups: OutGroup[]): number {
 }
 
 function emit(): string {
+  carry.clear();
   const lines: string[] = [];
   const table: string[] = [];
   for (let r = 11; r <= 80; r++) {

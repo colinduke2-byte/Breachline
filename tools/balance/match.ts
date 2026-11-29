@@ -125,6 +125,8 @@ export function runMatch(
   const rounds: RoundStat[] = [];
   let reached = 0;
   let aborted = '';
+  /** Round ticks played (P5-60: match duration). */
+  let roundTicksTotal = 0;
   const pushRound = (r: number, livesBefore: number, peak: number, ms: number): void => {
     let worth = world.state.cash;
     for (const t of world.towerList()) worth += t.state.spent;
@@ -173,13 +175,15 @@ export function runMatch(
           aborted = `r${r}: more than ${UNIT_CAP} live units (regen growth outran the defence); match stopped`;
       }
       world.tick();
+      roundTicksTotal++;
       if (++roundTicks >= ROUND_TICK_CAP) {
         runner.notes.push(`r${r}: round hit the ${ROUND_TICK_CAP}-tick cap`);
         break;
       }
     }
     if (reached < r || over()) {
-      if (rounds[rounds.length - 1]?.round !== r) pushRound(r, livesBefore, peak, Math.round(now() - tr));
+      if (rounds[rounds.length - 1]?.round !== r)
+        pushRound(r, livesBefore, peak, Math.round(now() - tr));
       reached = r;
     }
   } else
@@ -204,6 +208,7 @@ export function runMatch(
         world.tick();
         ticks++;
       }
+      roundTicksTotal += ticks + 1;
       reached = r;
       pushRound(r, livesBefore, peak, Math.round(now() - tr));
       if (ticks >= ROUND_TICK_CAP)
@@ -243,6 +248,7 @@ export function runMatch(
     notes: runner.notes,
     abilities,
     hash: hashString(JSON.stringify(world.snapshot())),
+    simSeconds: Math.round(roundTicksTotal / 60),
     ms: Math.round(now() - t0),
     cpuMs: cpuMsSince(cpu0),
   };

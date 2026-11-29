@@ -462,6 +462,9 @@ test('artifact in <iframe sandbox="allow-scripts">: plays, saves fall back to me
   await expect.poll(() => menuTexts(f), { timeout: 10_000 }).toContain(MEMORY_NOTICE);
   const input: Input = { touch, mode: 'native' };
   await playToFirstTower(page, f, input, { checkHotkey: !touch });
+  // G4-delta-3 M2: native taps reach the sandboxed frame on every touch project now, so the
+  // synthetic fallback must not let a regression of that kind pass with only a log line.
+  expect(input.mode).toBe('native');
   expect(errors).toEqual([]);
 });
 
