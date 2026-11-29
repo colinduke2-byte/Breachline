@@ -16,8 +16,7 @@
  * figure, and tests/sim/p5-63-labs.test.ts pins "all Labs cost 30-40 matches" and "level 1 of a
  * Lab is affordable after 1-2 matches".
  */
-import { z } from 'zod';
-import { ResearchNodeDefSchema, type ResearchNodeDef } from './schemas';
+import { LabDefSchema, ResearchNodeDefSchema, type ResearchNodeDef } from './schemas';
 
 /** Tuning shared by every Lab. */
 export const LAB_TUNING = {
@@ -190,37 +189,8 @@ export const labs: LabDef[] = [
   },
 ];
 
-/** Authoring check: five levels, buffs only on the four stats, ~3% steps (<= 5%) before the perk. */
-const LabBuffSchema = z
-  .object({
-    add: z
-      .object({ range: z.number(), rate: z.number(), damage: z.number(), pierce: z.number() })
-      .partial()
-      .strict()
-      .optional(),
-    mul: z
-      .object({
-        range: z.number().min(1).max(1.2),
-        rate: z.number().min(1).max(1.2),
-        damage: z.number().min(1).max(1.2),
-        pierce: z.number().min(1).max(1.2),
-      })
-      .partial()
-      .strict()
-      .optional(),
-  })
-  .strict();
-export const LabDefSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  blurb: z.string().min(1),
-  steps: z.array(LabBuffSchema).length(4),
-  perk: z.object({
-    name: z.string().min(1),
-    description: z.string().min(1),
-    buff: LabBuffSchema,
-  }),
-});
+// P5-58: the schema moved to src/data/schemas.ts (`LabDefSchema`, golden rule 2); re-exported.
+export { LabDefSchema };
 for (const lab of labs) LabDefSchema.parse(lab);
 
 /** Level `n` (1-based) of `lab`'s buff. */

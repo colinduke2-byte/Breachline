@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
-import { difficulties } from '@data/difficulties';
+import { breachDifficulty, difficulties } from '@data/difficulties';
+import { breachUnlocked, standardMedals } from '@meta/medals'; // P5-58 (P5-64)
 import { standardContent } from '@data/standard';
 import { PROGRESSION, medalEarned } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
@@ -21,7 +22,7 @@ import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { drawChallengeList } from '../ui/loadout/ChallengeList';
 import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
-import { challengeEntry, medalSlots } from '../ui/profile/mapMedals';
+import { challengeEntry } from '../ui/profile/mapMedals';
 import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { defaultLoadoutContent } from './Loadout';
@@ -120,10 +121,34 @@ export class MapSelectScene extends Phaser.Scene {
       });
   }
 
-  /** A medal texture (or nothing when the art is missing) centred on (x, y). */
-  private medal(c: Phaser.GameObjects.Container, key: string, x: number, y: number, size: number) {
+  /**
+   * A medal texture (or nothing when the art is missing) centred on (x, y). P5-58: the `black`
+   * style (Breach) draws a black ring over its fallback art until `medal-black` exists.
+   */
+  private medal(
+    c: Phaser.GameObjects.Container,
+    key: string,
+    x: number,
+    y: number,
+    size: number,
+    black = false,
+  ) {
     if (this.textures.exists(key)) c.add(this.add.image(x, y, key).setDisplaySize(size, size));
+    if (black && key !== 'medal-black') {
+      const g = this.add.graphics();
+      g.lineStyle(Math.max(3, size / 9), 0x000000, 1);
+      g.strokeCircle(x, y, size / 2 - size / 18);
+      c.add(g);
+    }
   }
+
+  /** P5-58: the difficulty choices: Easy, Medium, Hard, plus Breach once unlocked (P5-64). */
+  private difficultyChoices(profile: Pick<Profile, 'medals'> | null) {
+    return profile && breachUnlocked(profile) ? [...difficulties, breachDifficulty] : difficulties;
+  }
+
+  /** P5-58: challenge list page (rows per page: `LOADOUT_UI.challengeList.maxRows`). */
+  private challengePage = 0;
 
   private back(): void {
     remembered = { ...this.cfg };
@@ -240,12 +265,13 @@ export class MapSelectScene extends Phaser.Scene {
           .text(x + 20, ty + card.thumbH + 12, m.name, textStyle(32, T.white))
           .setOrigin(0, 0),
       );
-      // P3-22: bronze / silver / gold slots for this map (Standard mode)
+      // P3-22: bronze / silver / gold slots for this map (Standard mode); P5-58: + the Breach
+      // (black) slot once Breach is unlocked (P5-64 `standardMedals`)
       const slots = profile
-        ? medalSlots(
+        ? standardMedals(
             profile,
             m.id,
-            difficulties.map((d) => d.id),
+            this.difficultyChoices(profile).map((d) => d.id),
           )
         : [];
       slots.forEach((slot, k) =>
@@ -255,6 +281,7 @@ export class MapSelectScene extends Phaser.Scene {
           x + card.w - 20 - (slots.length - k) * 44 + 22,
           ty + card.thumbH + 30,
           40,
+          slot.style === 'black',
         ),
       );
       c.add(
@@ -273,14 +300,27 @@ export class MapSelectScene extends Phaser.Scene {
     });
 
     // Difficulty
-    const dw = 470;
+    // P5-58: a fourth (Breach) button once unlocked; the row keeps its width.
+    const diffs = this.difficultyChoices(profile);
     const dgap = 30;
-    const dleft = (GAME_WIDTH - (dw * 3 + dgap * 2)) / 2;
-    difficulties.forEach((d, i) => {
+    const dleft0 = (GAME_WIDTH - (470 * 3 + dgap * 2)) / 2;
+    const dw =
+      diffs.length > 3 ? (470 * 3 + dgap * 2 - dgap * (diffs.length - 1)) / diffs.length : 470;
+    const dleft = dleft0;
+    if (!diffs.some((d) => d.id === this.cfg.difficultyId)) this.cfg.difficultyId = 'medium';
+    diffs.forEach((d, i) => {
       const on = d.id === this.cfg.difficultyId;
       const x = dleft + i * (dw + dgap);
-      const fill = d.id === 'easy' ? C.green : d.id === 'medium' ? C.cyan : C.red;
-      const shade = d.id === 'easy' ? C.greenDark : d.id === 'medium' ? C.cyanDark : 0xb02f2f;
+      const fill =
+        d.id === 'easy' ? C.green : d.id === 'medium' ? C.cyan : d.id === 'hard' ? C.red : 0x3a3f4f;
+      const shade =
+        d.id === 'easy'
+          ? C.greenDark
+          : d.id === 'medium'
+            ? C.cyanDark
+            : d.id === 'hard'
+              ? 0xb02f2f
+              : 0x15171e;
       c.add(
         makeButton(this, {
           x,
@@ -296,8 +336,9 @@ export class MapSelectScene extends Phaser.Scene {
         this.add.text(x + dw / 2, L.diffY + 28, d.name, textStyle(FS_BIG, T.white)).setOrigin(0.5),
       );
       if (profile) {
-        const slot = medalSlots(profile, this.cfg.mapId, [d.id])[0];
-        if (slot) this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44);
+        const slot = standardMedals(profile, this.cfg.mapId, [d.id])[0];
+        if (slot)
+          this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44, slot.style === 'black');
       }
       const stats = this.add
         .text(
@@ -354,6 +395,7 @@ export class MapSelectScene extends Phaser.Scene {
         onClick: () => {
           if (profile && entry?.unlocked && available > 0) {
             this.challengesOpen = true;
+            this.challengePage = 0; // P5-58
           } else {
             this.challengeNote = entry?.text ?? 'Loading your profile...';
           }
@@ -449,6 +491,12 @@ export class MapSelectScene extends Phaser.Scene {
     const diffName = (id: string): string => difficulties.find((d) => d.id === id)?.name ?? id;
     drawChallengeList(this, this.ui, {
       mapName: map?.name ?? '',
+      // P5-58: paging (9+ challenges)
+      page: this.challengePage,
+      onPage: (p) => {
+        this.challengePage = p;
+        this.render();
+      },
       rows: challengeRows(this.content.challenges, diffName),
       won: (challengeId) =>
         medalEarned(profile, {

@@ -63,6 +63,42 @@ export const VIEWS = {
     explosionScale: 1.4,
     explosionPool: 6,
   },
+  // P5-58: shield ring + break flash (Aegis), heal pulse (Mender), soft drop shadows (P5-57)
+  unitFx: {
+    /** Ring radius as a fraction of the unit's display size; thickness px; colours. */
+    shieldRadiusFrac: 0.62,
+    shieldWidth: 3,
+    shieldColor: 0x7fe3ff,
+    shieldAlpha: 0.85,
+    /** Faint full circle under the arc (what is left to break). */
+    shieldBackAlpha: 0.2,
+    /** Break flash: expanding ring (static on Reduce motion; off on Low). */
+    breakMs: 320,
+    breakRadius: 14,
+    breakGrow: 1.8,
+    breakColor: 0xffffff,
+    /** Heal pulse: ring out to the event radius (off on Low; static on Reduce motion). */
+    healMs: 450,
+    healStartFrac: 0.3,
+    healColor: 0x7dff9a,
+    healAlpha: 0.55,
+    /** Slots for flashes + pulses in flight (oldest recycled). */
+    pool: 48,
+    depth: 22,
+  },
+  shadow: {
+    /** Baked blob texture (radial gradient), px. */
+    key: '__soft-shadow',
+    texSize: 64,
+    alpha: 0.3,
+    /** Display width = footprint × widthScale; height = width × squash; offset down. */
+    widthScale: 1.1,
+    squash: 0.55,
+    dy: 3,
+    towerDepth: 9,
+    unitDepth: 19,
+  },
+  // end P5-58
 } as const;
 
 /** Status bits of `world.statusMask` (mirror of STATUS_* in src/sim/status.ts). */

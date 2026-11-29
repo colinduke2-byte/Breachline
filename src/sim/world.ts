@@ -209,7 +209,7 @@ import type { UnitDef } from '@data/schemas'; // P5-00
 import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade } from './upgrades';
 // P2-01
-import { SUPPORTED_EFFECTS, selectTowers } from './abilities';
+import { SUPPORTED_EFFECTS, pickPointTower, selectTowers } from './abilities';
 import { buffWins } from './buffs';
 import { StatusStore, type StatusEntrySnapshot, type StatusHost, type StatusView } from './status';
 import type { TowerFxKind } from './behaviors/types';
@@ -574,6 +574,11 @@ export class World {
   /** P4-03: lives regen (`livesPerRound`) never lifts lives above this (`rules.livesRegenCap`). */
   private livesRegenCeiling = Infinity;
   private researchRoundBonus = 0;
+  // P5-58: Command research multipliers (products of every owned node)
+  private researchHeroXpMul = 1;
+  private researchCooldownMul = 1;
+  private researchDropPowerMul = 1;
+  // end P5-58
   /** Hero ids `placeHero` accepts this match (before `heroPlaced`, unlocks and rules). */
   private readonly heroPick: readonly string[];
   // end P3-02
@@ -622,12 +627,8 @@ export class World {
 
   constructor(config: WorldConfig, seed: number) {
     this.seed = seed >>> 0;
-    this.content = compileContent(config.content, config.mapId, config.difficultyId);
-    // P4-04
-    this.lanePhase = lanePhase(this.seed, this.content.groundLanes.length);
-    this.roundPressure = roundPressureFor(this.content.map, this.content.difficulty.id);
-    // end P4-04
     // P3-02: challenge = mode 'challenge' + its rules under config.rules
+    // (P5-58: resolved first, its match-level overrides shape the compiled difficulty)
     this.challenge = null;
     if (config.challenge !== undefined) {
       const ch = config.content.challenges.find((c) => c.id === config.challenge);
@@ -642,8 +643,25 @@ export class World {
       }
       this.challenge = ch;
     }
+    this.content = compileContent(
+      config.content,
+      config.mapId,
+      config.difficultyId,
+      this.challenge, // P5-58
+    );
+    // P4-04 (P5-58: a challenge with its own round set has no map round pressure)
+    this.lanePhase = lanePhase(this.seed, this.content.groundLanes.length);
+    this.roundPressure =
+      this.challenge?.roundSet !== undefined
+        ? 1
+        : roundPressureFor(this.content.map, this.content.difficulty.id);
+    // end P4-04
     this.mode = config.mode ?? (this.challenge ? 'challenge' : 'standard');
-    this.ruleMods = RuleModifiersSchema.parse({ ...this.challenge?.rules, ...config.rules });
+    this.ruleMods = RuleModifiersSchema.parse({
+      ...this.content.difficulty.rules, // P5-58: difficulty rules (Breach) under the challenge's
+      ...this.challenge?.rules,
+      ...config.rules,
+    });
     this.heroPick =
       config.hero === undefined
         ? [...this.content.heroes.keys()]
@@ -700,6 +718,17 @@ export class World {
           case 'roundBonus':
             this.researchRoundBonus += e.add;
             break;
+          // P5-58
+          case 'heroXpMul':
+            this.researchHeroXpMul *= e.mul;
+            break;
+          case 'abilityCooldownMul':
+            this.researchCooldownMul *= e.mul;
+            break;
+          case 'supportDropPowerMul':
+            this.researchDropPowerMul *= e.mul;
+            break;
+          // end P5-58
         }
       }
     }
@@ -1148,6 +1177,20 @@ export class World {
       : reject('invalidPlacement', 'offTrack');
   }
 
+  /** P5-58: every `buffTowers` effect with scope `point` finds a tower near (x, y). */
+  private pointTowersOk(
+    effects: readonly Effect[],
+    src: TowerRuntime | null,
+    x?: number,
+    y?: number,
+  ): boolean {
+    for (const e of effects) {
+      if (e.effect !== 'buffTowers' || e.selector.scope !== 'point') continue;
+      if (!pickPointTower(e.selector, src, this.towers, x ?? NaN, y ?? NaN)) return false;
+    }
+    return true;
+  }
+
   private validate(cmd: Command): CommandResult {
     if (cmd.type === 'continueFreeplay') {
       return this.s.phase === 'won' && this.mode === 'standard' && !this.s.freeplay
@@ -1220,6 +1263,8 @@ export class World {
           return reject('targetRequired');
         }
         if (!this.effectsSupported(ability.effects)) return reject('notImplemented');
+        // P5-58: a point-scope buff needs a tower near the point
+        if (!this.pointTowersOk(ability.effects, t, cmd.x, cmd.y)) return reject('targetRequired');
         return this.hazardPointCheck(ability.effects, cmd.x, cmd.y); // P3-02
       }
       case 'startRound': {
@@ -1250,6 +1295,7 @@ export class World {
         // P3-02: Zero Tolerance (noLifeGain) makes life drops useless, so they are unavailable
         if (this.ruleMods.noLifeGain && d.effects.some((e) => e.effect === 'grantLives'))
           return reject('supportDropUnavailable');
+        if (!this.pointTowersOk(d.effects, null, cmd.x, cmd.y)) return reject('targetRequired'); // P5-58
         return this.hazardPointCheck(d.effects, cmd.x, cmd.y);
       }
       // P3-02
@@ -1396,7 +1442,7 @@ export class World {
         const t = this.findTower(cmd.towerId) as TowerRuntime;
         const i = t.loadout.abilities.findIndex((a) => a.id === cmd.abilityId);
         const ability = t.loadout.abilities[i] as AbilityDef;
-        t.state.abilityCooldowns[i] = ability.cooldown;
+        t.state.abilityCooldowns[i] = ability.cooldown * this.researchCooldownMul; // P5-58
         t.state.used = true;
         this.runEffects(ability.effects, 'ability', t, cmd.x ?? NaN, cmd.y ?? NaN);
         const hasPoint = ability.targeting === 'point';
@@ -1605,6 +1651,12 @@ export class World {
           const bi = v.buffIndex.get(fx.buff) ?? -1;
           const mod = v.effectMod.get(fx) ?? -1;
           const range = tower ? tower.loadout.range : 0;
+          // P5-58: scope `point` buffs exactly one tower (validate() checked there is one)
+          if (fx.selector.scope === 'point') {
+            const t = pickPointTower(fx.selector, tower, this.towers, px, py);
+            if (t) this.addTimed(t.state.id, tower ? tower.state.id : -1, bi, mod, fx.duration);
+            break;
+          }
           for (const t of this.towers) {
             if (selectTowers(fx.selector, tower, range, t))
               this.addTimed(t.state.id, tower ? tower.state.id : -1, bi, mod, fx.duration);
@@ -1620,7 +1672,9 @@ export class World {
         case 'strike': {
           const buf = this.selectArea(fx.area, tower, px, py, fx.damage, fx.requiresCamoDetection);
           const cap = fx.pierce ?? buf.n;
-          const amount = tower ? buffedDamage(fx.damage.amount, tower.buffs) : fx.damage.amount;
+          const amount = tower
+            ? buffedDamage(fx.damage.amount, tower.buffs)
+            : fx.damage.amount * this.researchDropPowerMul; // P5-58: drops only
           const id = tower ? tower.state.id : -1;
           for (let q = 0; q < buf.n && q < cap; q++)
             this.hitUnit(buf.out[q] as number, amount, fx.damage, id, tower, -1);
@@ -1682,7 +1736,11 @@ export class World {
     // P3-02: cash spent on towers / upgrades trains the hero
     if (reason === 'towerBought' || reason === 'upgradeBought') {
       const hero = this.heroRuntime();
-      if (hero) this.grantHeroXp(hero, heroXpForCash(this.content.rules, amount));
+      if (hero)
+        this.grantHeroXp(
+          hero,
+          heroXpForCash(this.content.rules, amount) * this.researchHeroXpMul, // P5-58
+        );
     }
   }
 
@@ -1738,7 +1796,8 @@ export class World {
       y: snap.y,
       dirX: snap.dirX,
       dirY: snap.dirY,
-      popsLeft: fx.pops,
+      // P5-58: Support Drop power (research) scales a drop's pops
+      popsLeft: tower ? fx.pops : Math.max(1, Math.round(fx.pops * this.researchDropPowerMul)),
       left: fx.duration ?? -1,
     };
     this.s.hazards.push(h);
@@ -1941,7 +2000,8 @@ export class World {
     // end P4-03
     if (this.isOver) return;
     const hero = this.heroRuntime();
-    if (hero) this.grantHeroXp(hero, heroXpForRound(this.content.rules, s.round));
+    if (hero)
+      this.grantHeroXp(hero, heroXpForRound(this.content.rules, s.round) * this.researchHeroXpMul); // P5-58
     if (chain) {
       this.startRound(); // Nonstop: straight into the next round
       return;
@@ -3216,6 +3276,8 @@ export class World {
       this.scaling,
       c.difficulty.lateScaling, // G4-fix-balance-2
     );
+    this.scaling.speedMul *= this.ruleMods.unitSpeedMul; // P5-58 (Daily "Fast units")
+    this.scaling.popCash *= this.ruleMods.popCashMul; // P5-58 (Deflation, Half Cash)
     if (this.scaling.hpMul !== before) this.bossBelow = this.computeBossBelow();
   }
 

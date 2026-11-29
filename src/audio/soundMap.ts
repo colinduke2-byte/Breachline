@@ -25,15 +25,15 @@ export const TOWER_FX_SOUNDS: Readonly<Record<string, PresetName>> = {
   'arc-coil:chain': 'arcZap',
   'cryo-emitter:burst': 'cryoPulse',
   'laser-lance:ramp': 'laserHum',
-  // P5-52 (TODO: confirm the fx kinds the P5-10..12 behaviors emit; these cover burst/beam/ramp)
-  'gravity:burst': 'gravityPull',
-  'gravity:beam': 'gravityHum',
-  'gravity:ramp': 'gravityHum',
-  'radar:burst': 'radarPing',
-  'radar:beam': 'radarPing',
-  'inferno:beam': 'infernoLoop',
-  'inferno:ramp': 'infernoLoop',
-  'inferno:burst': 'infernoLoop',
+  // P5-58: the fx kinds the Wave 5 behaviors actually emit, keyed by the real tower ids
+  // (`gravity-well`, `inferno`). Gravity Well: `pull` (main pulse), `burst` (the Singularity
+  // implosion). Inferno: `cone` (main and the Phoenix Furnace ring). Radar's `reveal` behavior
+  // emits no towerFx (its Satellite Uplink sound is in ABILITY_SOUNDS).
+  'gravity-well:pull': 'gravityPull',
+  'gravity-well:burst': 'gravityHum',
+  'inferno:cone': 'infernoLoop',
+  'radar:burst': 'radarPing', // P5-52 guess kept: the Radar emits no towerFx today
+  // end P5-58
   '*:chain': 'arcZap',
   '*:burst': 'cryoPulse',
   '*:beam': 'laserHum',
@@ -103,3 +103,9 @@ export const UNIT_SOUND_FALLBACK = {
 } as const satisfies Record<string, PresetName>;
 /** Optional `unitShieldHit` event (not in P5-00's list; see docs/requests.md): shield absorbed a hit. */
 export const SHIELD_HIT_SOUND: PresetName = 'aegisHit';
+
+/**
+ * P5-58 (P5-56): `towerUpgradeUnlocked` (a tier unlocked mid-match by live tower XP). Reuses the
+ * rising ability-charge preset; `attachSimAudio` plays it at most once per frame's tick batch.
+ */
+export const UPGRADE_UNLOCK_SOUND: PresetName = 'abilityCharge';

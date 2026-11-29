@@ -79,7 +79,13 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
     '4-camo',
     '5-flying',
     '6-threats',
-    '7-modes',
+    '7-mechanics',
+    // P5-58: towers and the challenge list got their own pages
+    '8-mechanics-towers',
+    '9-modes',
+    '10-challenges-1',
+    '11-challenges-2',
+    '12-challenges-3',
   ]) {
     // every page must fit its content area (no clipping, no scrolling)
     const fit = await page.evaluate(() => {

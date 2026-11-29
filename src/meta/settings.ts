@@ -18,6 +18,20 @@ export interface Settings {
   autoStart: boolean;
   /** Stored only; Phase 3 reads it to unlock every tower/map. */
   unlockAll: boolean;
+  /**
+   * P5-58: Reduce motion (no slides, zooms, shakes, springs). null = follow the OS
+   * `prefers-reduced-motion` (default); a boolean is the player's choice and wins. Read it through
+   * `effectiveReduceMotion`, never directly.
+   */
+  reduceMotion: boolean | null;
+}
+
+/** P5-58: the Reduce-motion value in effect: the player's choice, else the OS preference. */
+export function effectiveReduceMotion(
+  s: Pick<Settings, 'reduceMotion'>,
+  osPrefersReduced: boolean,
+): boolean {
+  return s.reduceMotion ?? osPrefersReduced;
 }
 
 // The interface above documents the fields; the schema must produce exactly this shape.
@@ -29,6 +43,14 @@ void settingsShapeMatches;
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze(SettingsSchema.parse({}));
 
 export const SETTINGS_KEY = 'breachline.settings.v1';
+
+/**
+ * P5-58 migration: P5-53 stored Reduce motion under its own key ('1' / '0') before the field
+ * existed. `SettingsStore` folds it in once (when the stored settings have no `reduceMotion`
+ * yet) and the next save writes it into the settings object. The old key is left in place
+ * (harmless; never read again once the field is saved).
+ */
+export const LEGACY_REDUCE_MOTION_KEY = 'breachline.reduceMotion.v1';
 
 export type SettingsListener = (
   s: Readonly<Settings>,
@@ -86,13 +108,30 @@ export class SettingsStore {
   }
 
   private load(): Settings {
+    let out: Settings;
+    let raw: unknown = null;
     try {
       const text = this.storage?.getItem(SETTINGS_KEY);
-      if (!text) return { ...DEFAULT_SETTINGS };
-      return sanitizeSettings(JSON.parse(text));
+      raw = text ? JSON.parse(text) : null;
+      out = raw === null ? { ...DEFAULT_SETTINGS } : sanitizeSettings(raw);
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      out = { ...DEFAULT_SETTINGS };
     }
+    // P5-58: migrate the pre-schema Reduce-motion key
+    const has =
+      typeof raw === 'object' &&
+      raw !== null &&
+      typeof (raw as { reduceMotion?: unknown }).reduceMotion === 'boolean';
+    if (!has) {
+      try {
+        const legacy = this.storage?.getItem(LEGACY_REDUCE_MOTION_KEY);
+        if (legacy === '1') out.reduceMotion = true;
+        else if (legacy === '0') out.reduceMotion = false;
+      } catch {
+        /* unreadable: keep the default (follow the OS) */
+      }
+    }
+    return out;
   }
 
   private save(): void {

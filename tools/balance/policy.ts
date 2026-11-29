@@ -280,12 +280,31 @@ export class BotRunner {
           if (!p) continue;
           cmd = { ...cmd, x: p.x, y: p.y };
           res = this.world.check(cmd);
+          // P5-58: a point-scope tower buff (Juno Overclock) aims at the costliest other tower
+          if (!res.ok && res.reason === 'targetRequired') {
+            const best = this.costliestTowerBut(t.state.id);
+            if (!best) continue;
+            cmd = { ...cmd, x: best.x, y: best.y };
+            res = this.world.check(cmd);
+          }
         }
         if (!res.ok) continue;
         this.world.enqueue(cmd);
         onUse(id);
       }
     }
+  }
+
+  /** P5-58: position of the tower (not `except`) with the most cash spent on it, or null. */
+  private costliestTowerBut(except: number): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null;
+    let spent = -1;
+    for (const o of this.world.towerList()) {
+      if (o.state.id === except || o.state.spent <= spent) continue;
+      spent = o.state.spent;
+      best = { x: o.state.x, y: o.state.y };
+    }
+    return best;
   }
 
   /** The boss with the most HP, else the unit furthest along its lane. */

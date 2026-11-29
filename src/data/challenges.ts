@@ -8,18 +8,16 @@ import { standardRounds } from './rounds/standard';
 import {
   defineChallenges,
   defineRoundSet,
-  type DifficultyDef,
   type RoundSetInput,
   type SpawnGroupInput,
 } from './schemas';
 
 // P5-61: Graveyard Shift (camo-heavy; recommended map Orbit Nine, recommended tower Radar Array).
-// TODO(P5-61 / requests.md "Challenge round override"): like Boss Rush, a Challenge cannot pick its
-// own round set or map, so it rides on its own difficulty (`graveyard-shift`, bundled in
-// standard.ts next to the Boss Rush one; the Standard difficulty buttons never list it).
+// P5-58: a Challenge on Medium with match-level overrides (`roundSet`, `startCash`, `finalRound`,
+// `shardMultiplier`) and `livesOverride`, like Boss Rush; no own difficulty any more.
 export const GRAVEYARD_SHIFT = {
   challengeId: 'graveyard-shift',
-  difficultyId: 'graveyard-shift',
+  difficultyId: 'medium',
   roundSetId: 'graveyard-shift',
   recommendedMapId: 'orbit-nine',
   finalRound: 30,
@@ -35,16 +33,8 @@ export const GRAVEYARD_SHIFT = {
   ] as readonly (readonly [number, number, number])[],
 } as const;
 
-export const graveyardShiftDifficulty: DifficultyDef = {
-  id: GRAVEYARD_SHIFT.difficultyId,
-  name: 'Graveyard Shift',
-  lives: 100,
-  startCash: 850,
-  priceMultiplier: 1,
-  finalRound: GRAVEYARD_SHIFT.finalRound,
-  shardMultiplier: 2,
-  roundSet: GRAVEYARD_SHIFT.roundSetId,
-};
+/** P5-58: the match numbers (were the `graveyard-shift` difficulty; Medium prices). */
+export const GRAVEYARD_SHIFT_MATCH = { lives: 100, startCash: 850, shardMultiplier: 2 } as const;
 
 /** Standard rounds 1-30 with every group camo from round 5, plus a camo Phantom group every 5th round. */
 export const graveyardShiftRounds: RoundSetInput = defineRoundSet({
@@ -120,7 +110,12 @@ export const challenges = defineChallenges([
       'Only bosses, in escalating combos, from Carriers to Titans. Rich start, no mercy.',
     difficulty: BOSS_RUSH.difficultyId,
     iconKey: 'medal-challenge',
-    rules: {},
+    // P5-58: match-level overrides (no own difficulty any more)
+    roundSet: BOSS_RUSH.roundSetId,
+    finalRound: BOSS_RUSH.finalRound,
+    startCash: BOSS_RUSH.match.startCash,
+    shardMultiplier: BOSS_RUSH.match.shardMultiplier,
+    rules: { livesOverride: BOSS_RUSH.match.lives },
   },
   // P5-64: more mode-style challenges (Deflation, Half Cash, Double HP).
   {
@@ -130,7 +125,16 @@ export const challenges = defineChallenges([
       'A fixed $20,000 war chest and no income at all: no pop cash, no round bonus, no economy towers. Rounds 31 to 60.',
     difficulty: DEFLATION.difficultyId,
     iconKey: 'medal-challenge',
-    rules: { bannedCategories: ['economy'], supportDropsDisabled: true },
+    // P5-58: match-level overrides on Medium (was its own difficulty) and an exact no-pop-cash rule
+    roundSet: DEFLATION.roundSetId,
+    finalRound: DEFLATION.finalRound,
+    startCash: DEFLATION.startCash,
+    shardMultiplier: DEFLATION.shardMultiplier,
+    rules: {
+      bannedCategories: ['economy'],
+      supportDropsDisabled: true,
+      popCashMul: DEFLATION.popCashMul,
+    },
   },
   {
     id: HALF_CASH.challengeId,
@@ -138,7 +142,11 @@ export const challenges = defineChallenges([
     description: 'Half the starting cash and half of every cash payout. Medium rules otherwise.',
     difficulty: HALF_CASH.difficultyId,
     iconKey: 'medal-challenge',
-    rules: {},
+    // P5-58: match-level overrides on Medium (was its own difficulty)
+    roundSet: HALF_CASH.roundSetId,
+    startCash: HALF_CASH.startCash,
+    shardMultiplier: HALF_CASH.shardMultiplier,
+    rules: { popCashMul: HALF_CASH.popCashMul },
   },
   {
     id: 'double-hp',
@@ -156,7 +164,12 @@ export const challenges = defineChallenges([
       'Nearly every enemy is camo, and Phantoms drift through the dark. Best on Orbit Nine with a Radar Array.',
     difficulty: GRAVEYARD_SHIFT.difficultyId,
     iconKey: 'medal-challenge',
-    rules: {},
+    // P5-58: match-level overrides
+    roundSet: GRAVEYARD_SHIFT.roundSetId,
+    finalRound: GRAVEYARD_SHIFT.finalRound,
+    startCash: GRAVEYARD_SHIFT_MATCH.startCash,
+    shardMultiplier: GRAVEYARD_SHIFT_MATCH.shardMultiplier,
+    rules: { livesOverride: GRAVEYARD_SHIFT_MATCH.lives },
   },
   {
     id: 'firewall',

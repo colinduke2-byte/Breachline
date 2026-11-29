@@ -80,7 +80,8 @@ export interface SelectableTower {
  *   radius  distance <= sel.radius (source excluded unless includeSelf)
  *   global  every tower (source excluded unless includeSelf)
  * then `towerIds` (target type) and `categories` (target category). Without a source only
- * `global` can match. Allocation-free.
+ * `global` can match. P5-58: `point` never matches here (it has no anchor without the chosen
+ * point); use `pickPointTower`. Allocation-free.
  */
 export function selectTowers(
   sel: TowerSelector,
@@ -93,6 +94,7 @@ export function selectTowers(
     if (!isSelf) return false;
   } else {
     if (isSelf && !sel.includeSelf) return false;
+    if (sel.scope === 'point') return false; // P5-58: see pickPointTower
     if (sel.scope !== 'global') {
       if (!src) return false;
       const r = sel.scope === 'range' ? srcRange : (sel.radius as number);
@@ -105,4 +107,37 @@ export function selectTowers(
   if (sel.categories && (target.category === null || !sel.categories.includes(target.category)))
     return false;
   return true;
+}
+
+/**
+ * P5-58: the ONE tower a `point` selector picks: nearest to (px, py) among `towers` within
+ * `sel.radius` of the point that pass `towerIds` / `categories` (the source `src` is skipped
+ * unless `includeSelf`). Ties keep the earliest in `towers` (placement order). Null when none
+ * qualifies or the point is not finite. Allocation-free.
+ */
+export function pickPointTower<T extends SelectableTower>(
+  sel: TowerSelector,
+  src: SelectableTower | null,
+  towers: readonly T[],
+  px: number,
+  py: number,
+): T | null {
+  if (sel.scope !== 'point' || !(Number.isFinite(px) && Number.isFinite(py))) return null;
+  const r = sel.radius as number;
+  let best: T | null = null;
+  let bestD = r * r;
+  for (let i = 0; i < towers.length; i++) {
+    const t = towers[i] as T;
+    if (src !== null && src.id === t.id && !sel.includeSelf) continue;
+    if (sel.towerIds && !sel.towerIds.includes(t.type)) continue;
+    if (sel.categories && (t.category === null || !sel.categories.includes(t.category))) continue;
+    const dx = t.x - px;
+    const dy = t.y - py;
+    const d = dx * dx + dy * dy;
+    if (d < bestD || (best === null && d === bestD)) {
+      best = t;
+      bestD = d;
+    }
+  }
+  return best;
 }

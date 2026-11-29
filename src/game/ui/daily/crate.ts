@@ -19,6 +19,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../../layout';
 import { C, DEPTH, FS_BIG, FS_BODY, T } from '../hud/theme';
 import { makeButton, makeIcon, roundedBox, textStyle } from '../hud/widgets';
 import { crateHeading, crateLines } from './lines';
+import { motionPrefs } from '../transitions'; // P5-58
 
 const CX = GAME_WIDTH / 2;
 const CRATE = { y: 400, w: 220, h: 150, lidH: 46, openMs: 350 } as const;
@@ -110,6 +111,12 @@ export function showCrateOverlay(
       hint.setVisible(false);
       skipBtn?.setVisible(false);
       body.setVisible(false);
+      // P5-58: Reduce motion skips the lid animation
+      if (motionPrefs().reduce) {
+        lid.setVisible(false);
+        showReward();
+        return;
+      }
       scene.tweens.add({
         targets: lid,
         y: -CRATE.lidH,

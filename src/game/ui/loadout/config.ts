@@ -10,5 +10,7 @@ export const LOADOUT_UI = {
   stepBtn: { w: 64, h: 64 },
   back: { x: 150, y: 806, w: 240, h: 76 },
   start: { w: 380, h: 88, y: 800 },
+  /** P5-58: the Labs toggle between Back and Start (same row); the note text moves above it. */
+  labsToggle: { x: 420, w: 300, noteAbove: 28 },
   challengeList: { x: 110, y: 96, w: 1380, rowH: 118, gap: 14, maxRows: 5 },
 } as const;

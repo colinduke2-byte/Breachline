@@ -2,7 +2,7 @@
   "id": "orbit-nine",
   "name": "Orbit Nine",
   "flavor": "Station Nine stopped answering. Its airlocks didn't.",
-  "tier": "advanced",
+  "tier": "expert",
   "size": {
     "w": 1280,
     "h": 900
