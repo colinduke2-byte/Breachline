@@ -794,3 +794,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Gunship interval mul 0.85 -> 0.89 in `src/data/towers/drone.ts` (one lever, one iteration).
 - 2-seed slice (3 maps, Hard, default loadout): drone-air wins 4/6 -> 2/6; generalist and spotter unchanged (6/6). Details in `docs/balance/g5-drone-trim.md`.
 - No TODOs; Spectre speed and drone-air research preset left untouched as reserve levers.
+
+## G5-D1 Hard r78 runaway (opus-engineer, g5/d1)
+- Root cause, from an instrumented replay of furnace s3: Mender self-replication, not the Dreadnoughts. `healAura` grew units toward `origin`, and P4-03 resets `origin` at splits of regen units only, so the other Menders healed a popped Mender's Prism children back into full Menders. Inside the held pack, 242 → 10k+ live units in 5 s.
+- Fix: a heal never grows a unit into a split layer (`buildSplitTable` in src/sim/modifiers.ts, `healPulse` guard in world.ts, fenced `// G5-D1`). Safety net: `rules.liveUnitSoftCap` 2500. Over it, round spawns wait (`WorldState.spawnHold`, optional) and so do due trail spawns; nothing is skipped and RBE/cash stay exact. Both contract additions are flagged in docs/tasks/G5-D1.md.
+- Results: the repro peaks at 146 live units (was 10,211) and seed 3 now wins r80. The 2-seed Hard slice (Dustfall, Orbit Nine, Cinder Rift, 12 bots, 72 runs) has no runaways, max 425 live units. Golden c24c6ebc → dca10523 (content hash only). Tests: tests/sim/g5-d1-heal-split.test.ts, g5-d1-soft-cap.test.ts.
+- Suggested Sonnet cards: (1) a runner "soft cap hit" flag plus a matrix assertion (docs/requests.md); (2) the D3 re-run should include Mender rounds, because Menders got slightly weaker; (3) re-baseline the perf harness hard3x case.
