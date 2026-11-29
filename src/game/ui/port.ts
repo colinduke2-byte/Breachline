@@ -69,6 +69,13 @@ export interface UpgradeSlotVM {
    */
   crosspath?: null | 'closed' | 'capped';
   // P6-00 end
+  // G6-fix-ui begin (optional: older fakes keep compiling)
+  /**
+   * The highest tier OWNED on this path (absent / null when `owned` is 0). MAXED and capped
+   * cards name it; the upgrade detail view shows it with its description.
+   */
+  current?: null | { tier: number; name: string; description: string };
+  // G6-fix-ui end
   next: null | {
     name: string;
     description: string;
@@ -86,6 +93,9 @@ export interface UpgradeSlotVM {
     /** P6-00 lock reason (`lockReason` is the pre-P6 field, kept for the current HUD). */
     lock?: UpgradeLockVM;
     // P6-00 end
+    // G6-fix-ui
+    /** Names of abilities this tier adds (in the next loadout, not in the current one). */
+    gainsAbilities?: string[];
   };
 }
 
