@@ -52,6 +52,14 @@ import {
 import { MATCH_DISCARD_TEXT, checkMatchSave, type MatchSave } from './matchSave';
 import { addSessionGains, defaultProfile, migrateProfile } from './profile';
 import { mergeLabLevels, sanitizeLabLevels, type LabLevels } from './labs'; // P5-63
+import { loadDeviceExtras, type ExtrasStorage } from './extras'; // G5 F2
+import {
+  bindProfileStateSource,
+  foldDeviceState,
+  profileLabs,
+  withLabs,
+  type DeviceState,
+} from './profileState'; // G5 F2
 import { applyTowerXpOnly, consumeSupportDrops } from './progression';
 import type { Profile } from './schema';
 import { PAID_AWARDS_KEPT, quitToken, quitTowerXpFromSave, type MetaHost } from './session';
@@ -59,7 +67,10 @@ import { SettingsStore, sanitizeSettings, type Settings } from './settings';
 
 export const PROFILE_KEY = 'profile';
 export const MATCH_KEY = 'match';
-/** P5-63: Tower Lab levels (`LabLevels` JSON). Own key until ProfileSchema gets a `labs` field. */
+/**
+ * P5-63: the OLD home of the Tower Lab levels (`LabLevels` JSON). G5 F2: read once, folded into
+ * `Profile.labs`, then deleted in the same transaction as the profile write that holds them.
+ */
 export const LABS_KEY = 'labs';
 /** Prefix of backup copies of an unreadable / newer-version profile (never overwritten). */
 export const PROFILE_BACKUP_PREFIX = 'profile.backup.';
@@ -91,6 +102,11 @@ export interface MetaServiceOptions {
   now?: () => number;
   /** Default: a fresh `SettingsStore().get()` (other scenes own their own stores). */
   readSettings?: () => Readonly<Settings>;
+  /**
+   * G5 F2: where the old per-device extras record (achievements, daily crate) is read for the
+   * one-time fold. Default: localStorage when `kv` is not injected, none when it is.
+   */
+  extrasStorage?: ExtrasStorage | null;
   /** Applies imported settings on a 'replace' import. Default: `new SettingsStore().set(s)`. */
   writeSettings?: (s: Settings) => void;
   /** `navigator.storage.persist()` (PLAN §2.5). Called once, on the first match save. */
@@ -144,9 +160,11 @@ export class MetaService implements MetaHost {
   private chain: Promise<unknown> = Promise.resolve();
   private profileDirty = false;
   private matchDirty = false;
-  /** P5-63 */
-  private labLevels: LabLevels = {};
-  private labsDirty = false;
+  /** G5 F2: this device's pre-G5 state, read at load (folded into profiles that lack it). */
+  private device: DeviceState = { labs: null, extras: null };
+  /** G5 F2: the old `labs` key still exists (deleted with the next profile write). */
+  private labsKeyPending = false;
+  private readonly extrasStorage: ExtrasStorage | null | undefined;
   private persistAsked = false;
   private writeFailing = false;
   /** A match moved from the localStorage fallback: delete its copy once the primary has it. */
@@ -167,6 +185,8 @@ export class MetaService implements MetaHost {
     this.readSettings = opts.readSettings ?? (() => new SettingsStore().get());
     this.writeSettings = opts.writeSettings ?? ((s) => new SettingsStore().set(s));
     this.persistFn = opts.persist ?? defaultPersist;
+    this.extrasStorage =
+      opts.extrasStorage !== undefined ? opts.extrasStorage : opts.kv ? null : undefined;
   }
 
   /** Load the profile and the match save. Never rejects. */
@@ -249,6 +269,27 @@ export class MetaService implements MetaHost {
         if (bad) this.notices.push(PROFILE_NOTICE[bad.error]);
       }
     }
+    // ── G5 F2: fold this device's old Labs key and extras (achievements, crate) in, once ──
+    const lr = await this.readSafe(this.kv, LABS_KEY);
+    if (lr.status === 'error') this.unread.add(slotKey('primary', LABS_KEY));
+    else if (lr.status === 'found') {
+      this.device.labs = parse(lr.value);
+      this.labsKeyPending = true;
+    }
+    if (this.extrasStorage !== null) {
+      try {
+        const ex = loadDeviceExtras(this.extrasStorage);
+        this.device.extras = { achievements: ex.achievements, daily: ex.daily };
+      } catch {
+        /* unreadable: nothing to fold */
+      }
+    }
+    const folded = foldDeviceState(this.p, this.device);
+    if (folded !== this.p) {
+      this.p = folded;
+      if (this.profileBase === 'stored') write = true;
+    }
+
     if (prim.kind === 'error') {
       this.notices.push(STORAGE_NOTICE.readFailed);
       this.sessionBase = this.p;
@@ -268,11 +309,6 @@ export class MetaService implements MetaHost {
     if (mms && this.mirror && !this.mirrorMatchStale && pm !== 'error') {
       await this.mirror.delete(MATCH_KEY); // older than the primary's: drop it
     }
-
-    // ── P5-63 labs: the primary's copy (a failed read is retried before any write) ──
-    const lr = await this.readSafe(this.kv, LABS_KEY);
-    if (lr.status === 'found') this.labLevels = sanitizeLabLevels(parse(lr.value));
-    else if (lr.status === 'error') this.unread.add(slotKey('primary', LABS_KEY));
 
     if (this.kv.kind === 'memory' && !this.mirror) this.notices.push(STORAGE_NOTICE.memory);
     if (write) this.profileDirty = true;
@@ -305,20 +341,17 @@ export class MetaService implements MetaHost {
     this.schedule();
   }
 
-  /** P5-63: Tower Lab levels (read-only). */
+  /** P5-63: Tower Lab levels (read-only). G5 F2: `Profile.labs`. */
   get labs(): LabLevels {
-    return this.labLevels;
+    return profileLabs(this.p);
   }
 
-  /** P5-63: replace the Lab levels and (a purchase) the profile together: one transaction. */
+  /**
+   * P5-63: replace the Lab levels and (a purchase) the profile together. G5 F2: one profile
+   * commit (the levels are `Profile.labs`), so they can never be written apart from the Shards.
+   */
   commitLabs(levels: LabLevels, profile?: Profile): void {
-    this.labLevels = levels;
-    this.labsDirty = true;
-    if (profile) {
-      this.p = profile;
-      this.profileDirty = true;
-    }
-    this.schedule();
+    this.commit(withLabs(profile ?? this.p, levels));
   }
 
   /** The resume slot (validated at load), or null. */
@@ -357,6 +390,16 @@ export class MetaService implements MetaHost {
    * confirms first (`hasSavedMatch`).
    */
   beginNewMatch(): void {
+    this.discardMatch();
+  }
+
+  /**
+   * Settle and clear the stored save without resuming it: pay its unpaid tower XP (P5-56, the
+   * quit token stops a second payment), consume the Support Drops it used, clear the slot.
+   * G5 F12: Game.ts calls this when `restoreMatch` rejects the save (a content change), so a
+   * discarded match still pays its tower XP like a quit. No-op without a save.
+   */
+  discardMatch(): void {
     const old = this.match;
     if (!old) return;
     // P5-56: tower XP of the given-up match, once (token shared with MatchSession.abandon)
@@ -370,7 +413,7 @@ export class MetaService implements MetaHost {
       }
     }
     // end P5-56
-    const used = (old.snapshot as WorldSnapshot).state?.supportDropsUsed ?? {};
+    const used = (old.snapshot as Partial<WorldSnapshot> | null)?.state?.supportDropsUsed ?? {};
     const delta: Record<string, number> = {};
     for (const [id, n] of Object.entries(used)) {
       const d = n - (old.progress.dropsConsumed[id] ?? 0);
@@ -440,6 +483,8 @@ export class MetaService implements MetaHost {
       this.unread.delete(slotKey(slot, PROFILE_KEY));
       const base = this.sessionBase;
       if (r.kind === 'valid' && base) {
+        // G5 F2: fold the device state into the recovered copy too, like `base` got at load
+        r.profile = foldDeviceState(r.profile, this.device);
         // N2: add what this session earned / spent since boot to the profile just read. A
         // placeholder base anchors on the read; a mirror base on whichever copy is newer.
         const anchor =
@@ -462,8 +507,11 @@ export class MetaService implements MetaHost {
       if (lr.status !== 'error') {
         this.unread.delete(slotKey('primary', LABS_KEY));
         if (lr.status === 'found') {
-          this.labLevels = mergeLabLevels(this.labLevels, sanitizeLabLevels(parse(lr.value)));
-          this.labsDirty = true;
+          // G5 F2: the fold this key missed at load (per-Lab max: no purchase is lost)
+          const old = sanitizeLabLevels(parse(lr.value));
+          this.p = withLabs(this.p, mergeLabLevels(profileLabs(this.p), old));
+          this.labsKeyPending = true;
+          this.profileDirty = true;
         }
       }
     }
@@ -489,7 +537,7 @@ export class MetaService implements MetaHost {
 
   private async write(): Promise<void> {
     if (this.unread.size > 0) await this.retryUnread();
-    if (!this.profileDirty && !this.matchDirty && !this.labsDirty) return;
+    if (!this.profileDirty && !this.matchDirty) return;
 
     let profileJson: string | null = null;
     if (this.profileDirty) {
@@ -511,11 +559,11 @@ export class MetaService implements MetaHost {
     if (wroteMatch) {
       entries.push({ key: MATCH_KEY, value: this.match ? JSON.stringify(this.match) : null });
     }
-    const wroteLabs = this.labsDirty && this.canWrite('primary', LABS_KEY);
-    if (wroteLabs) entries.push({ key: LABS_KEY, value: JSON.stringify(this.labLevels) });
+    // G5 F2: the old Labs key goes in the same transaction as the profile that now holds them
+    const dropLabsKey = wroteProfile && this.labsKeyPending && this.canWrite('primary', LABS_KEY);
+    if (dropLabsKey) entries.push({ key: LABS_KEY, value: null });
     if (wroteProfile) this.profileDirty = false;
     if (wroteMatch) this.matchDirty = false;
-    if (wroteLabs) this.labsDirty = false;
 
     let ok = true;
     if (entries.length > 0) {
@@ -528,8 +576,7 @@ export class MetaService implements MetaHost {
         // Keep them dirty unless something newer was queued meanwhile (still dirty anyway).
         if (wroteProfile) this.profileDirty = true;
         if (wroteMatch) this.matchDirty = true;
-        if (wroteLabs) this.labsDirty = true;
-      }
+      } else if (dropLabsKey) this.labsKeyPending = false;
     }
     if (profileJson !== null && this.mirror && this.canWrite('mirror', PROFILE_KEY)) {
       try {
@@ -558,7 +605,11 @@ let sharedSync: MetaService | null = null;
 
 /** The app-wide service (opened on first call). */
 export function sharedMeta(): Promise<MetaService> {
-  shared ??= MetaService.open().then((m) => (sharedSync = m));
+  shared ??= MetaService.open().then((m) => {
+    sharedSync = m;
+    bindProfileStateSource(() => m.profile); // G5 F2: `loadExtras()` overlays this profile
+    return m;
+  });
   return shared;
 }
 

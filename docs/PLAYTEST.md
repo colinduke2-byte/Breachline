@@ -97,6 +97,17 @@ Desktop harness (P5-30): `PW_CHANNEL=chrome PW_PORT=5430 PERF_THROTTLE=4 PERF_ON
 | | iPhone 13 / | | | Low | | | | |
 | | iPhone 13 / | | | Auto (toast? when?) | | | | |
 
+**Slow devices play slower, not worse (G5 F13, Orchestrator decision).** The sim steps at a
+fixed 60 ticks/s but is fed the browser's smoothed frame time, capped per frame. On a device that
+can't keep up, a match therefore runs in mild slow motion (a round takes longer in wall time)
+instead of skipping ticks or spiralling. That is accepted for a tower defense game: nothing is
+missed and the result is the same as on a fast device. When filling in the table, note it if a
+round felt clearly slower than on desktop at the same speed; that is the cue to try Low.
+
+**Graphics after the 1.1 update (G5 F8).** 1.0.x stored High as its default, so a device that
+never touched the setting moves to **Auto** once on the first launch of 1.1. Low stays Low. A
+choice made after that (High included) is kept.
+
 ### Safari Web Inspector (Mac), for a frame-by-frame view
 1. iPhone: Settings -> Apps -> Safari -> Advanced -> turn on **Web Inspector**.
 2. Mac Safari: Settings -> Advanced -> turn on **Show features for web developers** (older macOS:
@@ -122,6 +133,8 @@ install/offline behavior.
 
 ## Save codes: "Merge" is generous (by design)
 Importing a save code with **Merge** keeps the best of both profiles field by field (XP, Shards, tower XP, Support Drops, stats, medals: the higher value; unlocks: both). It is not a sum, so importing the same code twice changes nothing, but it is generous: export a code, spend Shards on drops, then merge the old code back and you get the Shards back and keep the drops. That is accepted for a friends-only game (G3 F4 decision). Use **Replace** to make a device match a code exactly.
+
+Since 1.1 (G5 F2/F5) a code also carries Tower Lab levels, unlocked achievements and the daily crate state, because they cost or paid Shards: Replace restores them together with the Shards, an achievement or a crate already paid on one device is not paid again on another, and Merge keeps the higher Lab level, both sides' achievements and the later crate claim. Lifetime stats, the Bestiary and the mode boards stay per device.
 
 ## Saves on iPhone / private browsing
 Progress lives in IndexedDB with a copy of the profile in localStorage. If the browser can't store anything (some private modes), the menu says "Progress can't be saved in this browser mode". If the saved progress can't be read on a boot, the game says so, plays on without overwriting it and merges it back in once it can be read.

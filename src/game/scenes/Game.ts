@@ -223,7 +223,7 @@ export class GameScene extends Phaser.Scene {
           resumedMidRound = r.world.state.phase === 'round'; // P4-11 N1
           return r.world;
         }
-        meta.clearMatch();
+        meta.discardMatch(); // G5 F12: settle it like a quit (its unpaid tower XP), then clear
         discardText = MATCH_DISCARD_TEXT[r.reason];
       }
       this.session?.abandon(); // Restart: the running match is given up (P5-56: only its tower XP is paid)

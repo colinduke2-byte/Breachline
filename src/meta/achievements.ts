@@ -2,14 +2,16 @@
  * Achievements tracker (P5-66): pure evaluation and persistence helpers. No Phaser, no DOM, no clock
  * (callers pass the UTC day). The DATA (conditions, shard rewards) lives in src/data/progression.ts
  * (`achievements`, fenced P5-61); the unlocked ids with their date live in the per-device extras
- * (src/meta/extras.ts, `Extras.achievements`) and the lifetime counters they read are the P5-65
- * stats (`Extras.stats`, `Extras.daily`).
+ * in the Profile since G5 F5 (`Profile.achievements`, src/meta/profileState.ts; `Extras.achievements`
+ * is its display echo) and the lifetime counters they read are the P5-65 stats (`Extras.stats`,
+ * per device) and the crate streak (`Profile.daily`).
  *
  * Evaluation points: `MatchSession.award` (after the match is folded into the extras) and a daily
  * crate claim (`unlockAfterClaim`). Unlocks pay their one-time shards into the Profile.
  */
 import { achievements as ACHIEVEMENTS, type AchievementDef } from '@data/progression';
 import type { Extras } from './extras';
+import { profileAchievements, withProfileState } from './profileState'; // G5 F5
 import type { Profile } from './schema';
 
 /** The finished match, as the achievements see it. */
@@ -100,7 +102,11 @@ export function evaluateAchievements(
   return out;
 }
 
-/** Records the unlocks (day key) and pays their shards (pure). Same objects when nothing is new. */
+/**
+ * Records the unlocks (day key) and pays their shards (pure). Same objects when nothing is new.
+ * G5 F5: the unlocks go into the PROFILE (`Profile.achievements`, with the Shards, in one commit)
+ * and into the returned extras as the display echo.
+ */
 export function applyUnlocks(
   profile: Profile,
   ex: Extras,
@@ -109,14 +115,20 @@ export function applyUnlocks(
   now: number,
 ): { profile: Profile; extras: Extras } {
   if (newly.length === 0) return { profile, extras: ex };
-  const achievements = { ...ex.achievements };
+  const achievements = { ...ex.achievements, ...profileAchievements(profile) };
   let shards = 0;
   for (const d of newly) {
+    if (achievements[d.id] !== undefined) continue; // already paid (G5 F5)
     achievements[d.id] = day;
     shards += Math.max(0, d.shards);
   }
   return {
-    profile: shards > 0 ? { ...profile, shards: profile.shards + shards, updatedAt: now } : profile,
+    profile: {
+      ...profile,
+      shards: profile.shards + shards,
+      achievements: { ...achievements },
+      updatedAt: now,
+    },
     extras: { ...ex, achievements },
   };
 }
@@ -132,7 +144,8 @@ export function unlockAfterClaim(
   now: number,
   defs: readonly AchievementDef[] = ACHIEVEMENTS,
 ): { profile: Profile; extras: Extras; unlocked: UnlockedAchievement[] } {
-  const newly = evaluateAchievements(ex, null, ex.achievements, defs);
-  const r = applyUnlocks(profile, ex, newly, day, now);
+  const view = withProfileState(ex, profile); // G5 F5: streak + unlocked ids from the profile
+  const newly = evaluateAchievements(view, null, view.achievements, defs);
+  const r = applyUnlocks(profile, view, newly, day, now);
   return { ...r, unlocked: toUnlockedLines(newly) };
 }

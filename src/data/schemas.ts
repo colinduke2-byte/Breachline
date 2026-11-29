@@ -1651,8 +1651,34 @@ const volume = (fallback: number) =>
  * parses to valid settings, each bad field falling back to its default (the defaults ARE this
  * schema: `SettingsSchema.parse({})`). Volumes are clamped to 0..1; unknown keys are dropped.
  */
+/**
+ * G5 F8: format version of a stored settings object. 1.0.x objects have no `settingsVersion`
+ * (= version 1) and stored `graphics: 'high'` as their DEFAULT, so nobody chose it: the step
+ * 1 → 2 (`migrateSettingsRaw`) maps a stored 'high' to 'auto' once and keeps 'low'. From version
+ * 2 on, every stored graphics value is the player's choice and is kept.
+ */
+export const SETTINGS_VERSION = 2;
+
+/**
+ * G5 F8: the one-time settings migration, on the raw object (before validation). Pure; a
+ * non-object becomes {} (all defaults). Runs inside `SettingsSchema`, so every path that parses
+ * settings (the settings store, a stored profile's mirror, an imported save code) gets it.
+ */
+export function migrateSettingsRaw(v: unknown): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    return { settingsVersion: SETTINGS_VERSION };
+  }
+  const o = v as Record<string, unknown>;
+  if (o.settingsVersion !== undefined) return { ...o, settingsVersion: SETTINGS_VERSION };
+  return {
+    ...o,
+    graphics: o.graphics === 'high' ? 'auto' : o.graphics,
+    settingsVersion: SETTINGS_VERSION,
+  };
+}
+
 export const SettingsSchema = z.preprocess(
-  (v) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : {}),
+  migrateSettingsRaw,
   z.object({
     musicVolume: volume(0.5),
     sfxVolume: volume(0.8),
@@ -1664,6 +1690,9 @@ export const SettingsSchema = z.preprocess(
     // by the game layer: `effectiveReduceMotion` in src/meta/settings.ts); true/false = the
     // player's choice, which wins over the OS.
     reduceMotion: z.boolean().nullable().catch(null),
+    // G5 F8: written on every save, so a later load knows the graphics value was chosen.
+    // Optional in the type only (hand-built Settings in tests); every parse sets it.
+    settingsVersion: z.literal(SETTINGS_VERSION).optional(),
   }),
 );
 export type SettingsData = z.output<typeof SettingsSchema>;
@@ -1692,6 +1721,16 @@ export const ProfileStatsSchema = z.object({
   bestRound: NonNegInt.default(0),
 });
 export type ProfileStats = z.infer<typeof ProfileStatsSchema>;
+
+/** G5 F5: the daily crate's claim state (`DailyState` in src/meta/extras.ts is the same shape). */
+export const DailyStateSchema = z.object({
+  /** UTC date key of the last claimed crate (`YYYY-MM-DD`), '' = never. */
+  lastClaim: z.string(),
+  /** Consecutive UTC days claimed, ending at `lastClaim`. */
+  streak: NonNegInt,
+  /** Awarded matches left that earn the XP boost. */
+  boostMatches: NonNegInt,
+});
 
 /**
  * The persisted player profile (PLAN §1.7, §2.6). JSON-safe. `level` is stored for display but
@@ -1723,6 +1762,18 @@ export const ProfileSchema = z.object({
    * newest last, capped). Optional: profiles written before G3 have none.
    */
   paidAwards: z.array(z.string()).optional(),
+  // ── G5 F2 / F5: Shard-bearing state that used to live per device. Optional, so 1.0.1 and
+  // early wave-5 profiles still parse (profile version unchanged). Absent = not folded in yet:
+  // `MetaService` folds the old per-device keys in once at load (`foldDeviceState` in
+  // src/meta/profileState.ts) and from then on the profile is the only source. They travel in
+  // save codes and in the mirror like every other profile field. Read them through
+  // `profileLabs` / `profileAchievements` / `profileDaily` (src/meta/profileState.ts).
+  /** Tower Lab level per Lab id (= tower id), 1..max (absent = 0). Bought with Shards (P5-63). */
+  labs: MetaCount.optional(),
+  /** Unlocked achievement id -> UTC day key (`YYYY-MM-DD`). Each paid its Shards once (P5-66). */
+  achievements: z.record(z.string(), z.string()).optional(),
+  /** Daily crate state (P5-65): it pays Shards, so claiming twice must be impossible. */
+  daily: DailyStateSchema.optional(),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 

@@ -8,6 +8,7 @@
  */
 import { dailyReward, type DailyReward } from '@data/dailyReward';
 import type { DailyState, Extras } from './extras';
+import { withDaily } from './profileState'; // G5 F5
 import { PROGRESSION } from './progression';
 import type { Profile, Progression } from './schema';
 
@@ -155,12 +156,23 @@ export function claimDailyReward(
 export const xpBoostMul = (daily: Readonly<DailyState>, cfg: DailyReward = dailyReward): number =>
   daily.boostMatches > 0 ? 1 + cfg.xpBoost.bonus : 1;
 
-/** Claim against the extras object (convenience for the UI layer). */
+/**
+ * Claim against the profile (convenience for the UI layer). G5 F5: the claim state is the
+ * PROFILE's (`Profile.daily`); `extras.daily` is used only for a profile that has none yet (not
+ * folded). The new state goes into the returned profile, and into the returned extras as the
+ * display echo.
+ */
 export function claimInto(
   profile: Profile,
   extras: Readonly<Extras>,
   now: number,
 ): { profile: Profile; extras: Extras; reward: CrateReward } | null {
-  const r = claimDailyReward(profile, extras.daily, now);
-  return r ? { profile: r.profile, extras: { ...extras, daily: r.daily }, reward: r.reward } : null;
+  const r = claimDailyReward(profile, profile.daily ?? extras.daily, now);
+  return r
+    ? {
+        profile: withDaily(r.profile, r.daily),
+        extras: { ...extras, daily: r.daily },
+        reward: r.reward,
+      }
+    : null;
 }
