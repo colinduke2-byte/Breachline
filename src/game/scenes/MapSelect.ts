@@ -23,6 +23,8 @@ import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { drawChallengeList } from '../ui/loadout/ChallengeList';
 import { challengeConfig, challengeRows, type LoadoutContent } from '../ui/loadout/model';
 import { challengeEntry } from '../ui/profile/mapMedals';
+import { challengeModeMedal } from '../ui/profile/medalBoardView'; // P5-67
+import { loadModeRecords } from '@meta/modeRecords';
 import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { defaultLoadoutContent } from './Loadout';
@@ -121,25 +123,9 @@ export class MapSelectScene extends Phaser.Scene {
       });
   }
 
-  /**
-   * A medal texture (or nothing when the art is missing) centred on (x, y). P5-58: the `black`
-   * style (Breach) draws a black ring over its fallback art until `medal-black` exists.
-   */
-  private medal(
-    c: Phaser.GameObjects.Container,
-    key: string,
-    x: number,
-    y: number,
-    size: number,
-    black = false,
-  ) {
+  /** A medal texture (or nothing when the art is missing) centred on (x, y). P5-67: `medal-black` is real art. */
+  private medal(c: Phaser.GameObjects.Container, key: string, x: number, y: number, size: number) {
     if (this.textures.exists(key)) c.add(this.add.image(x, y, key).setDisplaySize(size, size));
-    if (black && key !== 'medal-black') {
-      const g = this.add.graphics();
-      g.lineStyle(Math.max(3, size / 9), 0x000000, 1);
-      g.strokeCircle(x, y, size / 2 - size / 18);
-      c.add(g);
-    }
   }
 
   /** P5-58: the difficulty choices: Easy, Medium, Hard, plus Breach once unlocked (P5-64). */
@@ -281,7 +267,6 @@ export class MapSelectScene extends Phaser.Scene {
           x + card.w - 20 - (slots.length - k) * 44 + 22,
           ty + card.thumbH + 30,
           40,
-          slot.style === 'black',
         ),
       );
       c.add(
@@ -337,8 +322,7 @@ export class MapSelectScene extends Phaser.Scene {
       );
       if (profile) {
         const slot = standardMedals(profile, this.cfg.mapId, [d.id])[0];
-        if (slot)
-          this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44, slot.style === 'black');
+        if (slot) this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44);
       }
       const stats = this.add
         .text(
@@ -489,6 +473,7 @@ export class MapSelectScene extends Phaser.Scene {
   private challengeList(profile: Pick<Profile, 'medals'>, map: MapDef | undefined): void {
     const mapId = map?.id ?? '';
     const diffName = (id: string): string => difficulties.find((d) => d.id === id)?.name ?? id;
+    const modeRecords = loadModeRecords();
     drawChallengeList(this, this.ui, {
       mapName: map?.name ?? '',
       // P5-58: paging (9+ challenges)
@@ -498,6 +483,7 @@ export class MapSelectScene extends Phaser.Scene {
         this.render();
       },
       rows: challengeRows(this.content.challenges, diffName),
+      modeMedal: (id) => challengeModeMedal(id, modeRecords), // P5-67
       won: (challengeId) =>
         medalEarned(profile, {
           mapId,

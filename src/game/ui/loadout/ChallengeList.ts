@@ -2,6 +2,8 @@ import type Phaser from 'phaser';
 import { GAME_WIDTH } from '../../layout';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, makeIcon, roundedBox, textStyle } from '../hud/widgets';
+import { drawMedal } from '../profile/medalDraw';
+import type { ModeCard } from '../profile/medalBoardView';
 import { LOADOUT_UI } from './config';
 import type { ChallengeRow } from './model';
 
@@ -12,6 +14,8 @@ export interface ChallengeListOpts {
   won: (challengeId: string) => boolean;
   onPick: (row: ChallengeRow) => void;
   onClose: () => void;
+  /** P5-67: the mode medal for a row (Boss Rush, Deflation), or null for an ordinary challenge. */
+  modeMedal?: (challengeId: string) => ModeCard | null;
   /** P5-58: page shown (clamped), `LOADOUT_UI.challengeList.maxRows` rows per page. */
   page?: number;
   /** P5-58: called with the new page by the Prev / Next buttons (shown when there are 2+ pages). */
@@ -52,14 +56,23 @@ export function drawChallengeList(
     const g = scene.add.graphics();
     roundedBox(g, L.x, y, L.w, L.rowH, C.panelFill, 20);
     c.add(g);
-    const icon = makeIcon(
-      scene,
-      row.challenge.iconKey ?? 'medal-challenge',
-      72,
-      !o.won(row.challenge.id),
-    );
-    icon.setPosition(L.x + 56, y + L.rowH / 2);
-    c.add(icon);
+    const mm = o.modeMedal?.(row.challenge.id) ?? null;
+    if (mm) {
+      // P5-67: the mode's own medal art, ringed in the tier colour when earned
+      drawMedal(scene, c, mm.textureKey, L.x + 56, y + L.rowH / 2, 72, {
+        dim: mm.style === null,
+        ringStyle: mm.style,
+      });
+    } else {
+      const icon = makeIcon(
+        scene,
+        row.challenge.iconKey ?? 'medal-challenge',
+        72,
+        !o.won(row.challenge.id),
+      );
+      icon.setPosition(L.x + 56, y + L.rowH / 2);
+      c.add(icon);
+    }
     c.add(
       scene.add
         .text(L.x + 120, y + 14, row.challenge.name, textStyle(FS_BIG, T.white))
@@ -78,8 +91,13 @@ export function drawChallengeList(
         .text(
           L.x + L.w - 330,
           y + L.rowH / 2,
-          `${row.difficultyName}${o.won(row.challenge.id) ? '  (won)' : ''}`,
-          textStyle(FS_BODY, o.won(row.challenge.id) ? T.green : T.cyan),
+          mm
+            ? `${row.difficultyName}  |  ${mm.label}`
+            : `${row.difficultyName}${o.won(row.challenge.id) ? '  (won)' : ''}`,
+          textStyle(
+            FS_BODY,
+            mm ? (mm.style ? T.green : T.cyan) : o.won(row.challenge.id) ? T.green : T.cyan,
+          ),
         )
         .setOrigin(1, 0.5),
     );

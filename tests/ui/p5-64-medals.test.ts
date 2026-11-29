@@ -71,11 +71,11 @@ describe('Standard medals', () => {
     expect(mapMedalStyle(defaultProfile(0), 'dustfall-mine')).toBeNull();
   });
 
-  it('a Breach win fills the black slot (gold art until medal-black exists), per map', () => {
+  it('a Breach win fills the black slot (medal-black art), per map', () => {
     const p = withMedals({ ...win('dustfall-mine', 'hard'), ...win('dustfall-mine', 'breach') });
     const s = standardMedals(p, 'dustfall-mine');
     expect(s.map((x) => x.style)).toEqual([null, null, 'gold', 'black']);
-    expect(s[3]!.textureKey).toBe('medal-gold');
+    expect(s[3]!.textureKey).toBe('medal-black');
     expect(mapMedalStyle(p, 'dustfall-mine')).toBe('black');
     expect(mapMedalStyle(p, 'verdant-hollow')).toBeNull();
   });
@@ -95,7 +95,7 @@ describe('Standard medals', () => {
   });
 
   it('the progression medal kind for a Breach win is a drawable art kind', () => {
-    expect(medalKindFor({ mapId: 'a', difficultyId: 'breach', mode: 'standard' })).toBe('gold');
+    expect(medalKindFor({ mapId: 'a', difficultyId: 'breach', mode: 'standard' })).toBe('black');
     expect(medalKindFor({ mapId: 'a', difficultyId: 'hard', mode: 'standard' })).toBe('gold');
     expect(medalKindFor({ mapId: 'a', difficultyId: 'nope', mode: 'standard' })).toBeNull();
     expect(medalKindFor({ mapId: 'a', difficultyId: 'breach', mode: 'sandbox' })).toBeNull();
@@ -127,7 +127,7 @@ describe('Breach match outcome', () => {
     const b = matchShards(outcome('breach') as never, content, false);
     expect(b.base).toBe(h.base * 2);
     const r = applyMatchOutcome(defaultProfile(0), outcome('breach') as never, content as never, 1);
-    expect(r.summary.medal).toMatchObject({ kind: 'gold', isNew: true });
+    expect(r.summary.medal).toMatchObject({ kind: 'black', isNew: true });
     expect(r.profile.medals[medalKey(outcome('breach'))]).toMatchObject({ wins: 1 });
     expect(breachUnlocked(r.profile)).toBe(false); // a Breach win alone does not need Hard
     expect(standardMedals(r.profile, 'dustfall-mine')[3]!.style).toBe('black');

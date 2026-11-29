@@ -6,7 +6,11 @@ import { SettingsStore } from '@meta/settings';
 import { GAME_WIDTH } from '../layout';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, makeIcon, roundedBox, textStyle } from '../ui/hud/widgets';
-import { PROFILE_UI as P } from '../ui/profile/config';
+import { MEDAL_BOARD_UI as MB, PROFILE_UI as P } from '../ui/profile/config';
+import { medalBoardView } from '../ui/profile/medalBoardView';
+import { drawMedal } from '../ui/profile/medalDraw';
+import { loadModeRecords } from '@meta/modeRecords';
+import { MapDefSchema } from '@data/schemas';
 import {
   dropOwnedLabel,
   dropRows,
@@ -45,6 +49,7 @@ export class ProfileScene extends Phaser.Scene {
   private meta: MetaService | null = null;
   private ui!: Phaser.GameObjects.Container;
   private message = '';
+  private showMedals = false; // P5-67
   private token = 0;
 
   constructor() {
@@ -54,6 +59,7 @@ export class ProfileScene extends Phaser.Scene {
   init(data: ProfileSceneData): void {
     this.content = data?.content ?? defaultProfileContent();
     this.message = '';
+    this.showMedals = false;
   }
 
   create(): void {
@@ -127,9 +133,27 @@ export class ProfileScene extends Phaser.Scene {
     const profile = meta.profile;
     const unlockAll = new SettingsStore().get().unlockAll;
 
-    this.renderLeft(profile);
-    this.renderTowers(unlockRows(this.content, profile, unlockAll));
-    this.renderShop(profile);
+    if (this.showMedals) {
+      this.renderMedals(profile);
+    } else {
+      this.renderLeft(profile);
+      this.renderTowers(unlockRows(this.content, profile, unlockAll));
+      this.renderShop(profile);
+    }
+    // P5-67: toggle between the profile and the medal board
+    this.ui.add(
+      makeButton(this, {
+        ...MB.toggle,
+        label: this.showMedals ? 'Profile' : 'Medals',
+        fontSize: FS_BIG,
+        fill: C.orange,
+        shade: C.orangeDark,
+        onClick: () => {
+          this.showMedals = !this.showMedals;
+          this.render();
+        },
+      }),
+    );
 
     this.ui.add(
       makeButton(this, {
@@ -141,6 +165,85 @@ export class ProfileScene extends Phaser.Scene {
         onClick: () => this.back(),
       }),
     );
+  }
+
+  /** P5-67: maps x {Easy, Medium, Hard, Breach} plus the mode medals, from `medalBoard()`. */
+  private renderMedals(profile: MetaService['profile']): void {
+    const maps = ((standardContent.maps ?? []) as unknown[]).map((m) => {
+      const d = MapDefSchema.parse(m);
+      return { id: d.id, name: d.name };
+    });
+    const view = medalBoardView(profile, loadModeRecords(), maps);
+    const a = MB.maps;
+    this.panel(a.x, a.y, a.w, a.h);
+    this.text(a.nameX, 134, 'MEDALS', textStyle(FS_BODY, T.cyan)).setOrigin(0, 0.5);
+    this.text(
+      a.x + a.w - 24,
+      134,
+      `${view.earned} / ${view.total} earned`,
+      textStyle(FS_BODY - 2, T.grey, false),
+    ).setOrigin(1, 0.5);
+    view.headers.forEach((h, k) => {
+      this.text(
+        a.slotsX + k * MB.slotW + MB.slotW / 2,
+        a.headY,
+        h,
+        textStyle(FS_BODY - 4, h === 'Breach' ? T.orange : T.grey, false),
+      ).setOrigin(0.5);
+    });
+    const rowH = Math.min(a.maxRowH, (a.y + a.h - a.firstY - 16) / Math.max(1, view.rows.length));
+    view.rows.forEach((r, i) => {
+      const y = a.firstY + i * rowH;
+      this.text(
+        a.nameX,
+        y + rowH / 2,
+        r.name,
+        textStyle(FS_BODY, r.highest ? T.white : T.grey),
+      ).setOrigin(0, 0.5);
+      r.slots.forEach((s, k) => {
+        const x = a.slotsX + k * MB.slotW + MB.slotW / 2;
+        drawMedal(
+          this,
+          this.ui,
+          s.locked ? 'icon-lock' : s.textureKey,
+          x - 34,
+          y + rowH / 2,
+          Math.min(MB.slotIcon, rowH - 8),
+          { dim: s.dim },
+        );
+        if (s.caption)
+          this.text(
+            x + 10,
+            y + rowH / 2,
+            s.caption,
+            textStyle(FS_BODY - 8, s.style ? T.green : T.grey, false),
+          ).setOrigin(0, 0.5);
+      });
+    });
+    const b = MB.modes;
+    this.panel(b.x, b.y, b.w, b.h);
+    this.text(b.x + 24, 134, 'MODE MEDALS', textStyle(FS_BODY, T.cyan)).setOrigin(0, 0.5);
+    view.modes.forEach((m, i) => {
+      const y = b.firstY + i * (b.cardH + 14);
+      const g = this.add.graphics();
+      roundedBox(g, b.x + 14, y, b.w - 28, b.cardH, C.panelDeep, 14);
+      this.ui.add(g);
+      drawMedal(this, this.ui, m.textureKey, b.x + 70, y + b.cardH / 2, MB.modeIcon, {
+        dim: m.style === null,
+        ringStyle: m.style,
+      });
+      this.text(b.x + 136, y + 28, m.name, textStyle(FS_BIG, T.white)).setOrigin(0, 0);
+      this.text(
+        b.x + 136,
+        y + 72,
+        m.label,
+        textStyle(FS_BODY, m.style ? T.green : T.grey),
+      ).setOrigin(0, 0);
+      this.text(b.x + 136, y + 104, m.progress, textStyle(FS_BODY - 4, T.grey, false)).setOrigin(
+        0,
+        0,
+      );
+    });
   }
 
   private renderLeft(profile: MetaService['profile']): void {

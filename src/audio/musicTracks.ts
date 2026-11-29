@@ -8,15 +8,16 @@
  * - arp/lead: `0`..`3` chord tone index, `4`..`7` the same tones an octave up
  * - drums: `k` kick, `s` snare, `h` closed hat, `o` open hat
  */
-export type MusicMode = 'menu' | 'game' | 'boss' | 'cinder' | 'orbit' | 'bossLayer';
+export type MusicMode =
+  'menu' | 'game' | 'boss' | 'cinder' | 'orbit' | 'crystal' | 'tidewater' | 'bossLayer';
 
 /** P5-52: map id -> its own in-match track (maps not listed use `game`). */
 export const MAP_MUSIC: Readonly<Record<string, MusicMode>> = {
   'cinder-rift': 'cinder',
   'orbit-nine': 'orbit',
-  // P5-58: the Wave 5 maps reuse existing loops until they get their own
-  'crystal-caverns': 'orbit', // crystalline, spacious
-  'tidewater-docks': 'game', // the bright default bed
+  // P5-67: their own loops
+  'crystal-caverns': 'crystal', // shimmering, resonant
+  'tidewater-docks': 'tidewater', // breezy, upbeat
 };
 
 export interface Chord {
@@ -199,6 +200,65 @@ export const MUSIC_TRACKS: Readonly<Record<MusicMode, MusicTrackDef>> = {
     duty: 0.5,
     lowpass: 2800,
   },
+  // P5-67 Crystal Caverns: shimmering and resonant. Slow, open major-seventh colours, a high
+  // bell-like arp that rings over a soft sustained bass; almost no percussion.
+  crystal: {
+    id: 'crystal',
+    bpm: 78,
+    chords: [
+      { root: 43, tones: MAJ7 },
+      { root: 40, tones: MIN7 },
+      { root: 45, tones: SUS },
+      { root: 41, tones: MAJ7 },
+      { root: 43, tones: MAJ7 },
+      { root: 40, tones: MIN7 },
+      { root: 38, tones: SUS },
+      { root: 36, tones: MAJ7 },
+    ],
+    bass: 'r . . . . . . . . . . . 5 . . .',
+    arp: '4 . 5 . 6 . 7 . 6 . 5 . 4 . 2 .',
+    lead: [
+      '7 . . . . . . . 6 . . . . . . .',
+      '. . . . 5 . . . . . . . 7 . . .',
+      '6 . . . . . 7 . . . . . . . . .',
+      '. . . . 7 . . . . . 5 . . . . .',
+    ],
+    drums: '. . . . . . . . . . . . . . h .',
+    mix: { bass: 0.45, arp: 0.34, lead: 0.28, drums: 0.08 },
+    leadWave: 'triangle',
+    arpWave: 'triangle',
+    duty: 0.5,
+    lowpass: 7500,
+  },
+  // P5-67 Tidewater Docks: breezy and upbeat. Major, off-beat bass and a light bouncing lead.
+  tidewater: {
+    id: 'tidewater',
+    bpm: 112,
+    chords: [
+      { root: 41, tones: MAJ7 },
+      { root: 36, tones: MAJ7 },
+      { root: 43, tones: DOM7 },
+      { root: 38, tones: MIN7 },
+      { root: 41, tones: MAJ7 },
+      { root: 36, tones: MAJ7 },
+      { root: 43, tones: DOM7 },
+      { root: 43, tones: SUS },
+    ],
+    bass: 'r . . r . . 5 . r . . r . . 5 .',
+    arp: '. 0 . 2 . 1 . 3 . 0 . 2 . 1 . 3',
+    lead: [
+      '4 . 5 . 6 . . 5 . . 4 . . . . .',
+      '. 5 . 6 . 7 . . 6 . . . 5 . . .',
+      '6 . 7 . . 6 . 5 . . 4 . 5 . . .',
+      '. . 5 . 4 . . 6 . 5 . . 4 . . .',
+    ],
+    drums: 'k . . h s . . h k . . h s . h .',
+    mix: { bass: 0.48, arp: 0.22, lead: 0.28, drums: 0.24 },
+    leadWave: 'triangle',
+    arpWave: 'square',
+    duty: 0.25,
+    lowpass: 6800,
+  },
   // P5-52 boss theme layer: a low pulse and sparse stabs mixed over any track while a boss lives.
   bossLayer: {
     id: 'bossLayer',
@@ -231,5 +291,7 @@ export const MUSIC_MODES: readonly MusicMode[] = [
   'boss',
   'cinder',
   'orbit',
+  'crystal',
+  'tidewater',
   'bossLayer',
 ];
