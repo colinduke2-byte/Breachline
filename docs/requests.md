@@ -211,3 +211,8 @@ Adding `gravity-well` to the standard bundle trips four contract tests outside P
 
 ## P5-13 (Aegis/Phantom): dynamic shield ring in UnitViews
 The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws nothing for it (only the P5-00 phased alpha). Please add a ring or fade of the baked hex bubble keyed on shield fraction (and a break flash on `unitShieldBreak`). Aegis art already has a static hex bubble.
+
+## From P5-22 (Tidewater Docks)
+- `tests/sim/p5-21-orbit-nine.test.ts` "every anti-air tower ... 300 px of the air lane" now fails for `radar` (range 130 can put at most 260 px of a straight lane in one circle). Suggest the same fix P5-22 uses: require `min(300, 1.8 x range)`. `tests/sim/p3-21-research-data.test.ts` "keeps the original 20 nodes" also fails (43 nodes after wave-5 research); neither is caused by P5-22. Same radar rule applies to Cinder Rift if its test grows an anti-air check.
+- `tier: "expert"` is not a schema tier; Tidewater is `beginner`, so no change needed from this card.
+- Edited outside owned paths (one fenced line/block each): `src/game/views/Ambient.ts` (`tide` theme + map id), `src/game/assets/entries.ts`, `src/data/modes/dailyPool.ts` (map id in the daily pool).

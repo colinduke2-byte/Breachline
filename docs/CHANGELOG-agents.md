@@ -683,3 +683,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Art: `assets/svg/units/unit-{mender,burrower}*.svg` (+2 pop frames) and `unit-hive-queen*.svg` (208 px body, 3 crack overlays, 4 pop frames: amber egg-sac abdomen, green carapace, gold crest, red eyes); registered in `entries.ts` (`// units (P5-14)`), atlas rebuilt. Boss Rush: Hive Queen guests at r15 (+30 s) and r25 (fortified, +20 s).
 - Tests: `tests/sim/p5-14-enemies2.test.ts` (RBE, heal limits incl. bosses/radius/no cash, burrow windows by lane fraction, trail cap + determinism + snapshot restore, children, fortified).
 - TODO: no "max 4 targets" or "priority target" field exists on healAura/UnitDef (every unit in radius heals; targeting is per-tower), left as is, noted in the report. Hive Queen solo round r30 waits for a longer Boss Rush.
+
+## P5-22 Tidewater Docks (sonnet-builder)
+- New beginner map `tidewater-docks`: one 3,700 px boardwalk ground lane zig-zagging between five columns (no self-crossings, documented in the test), air lane over the bay, water as five no-build polygons (two slips, two bay halves, NE harbour), crane and container stacks, two pontoon pad zones for Drone Bay. Pressure easy .85 / medium .9 / hard 1.
+- `tools/gen-tidewater-docks-bg.ts` (uses the P5-57 helpers: AO, laneEdge, softPolyShadow, grade) writes `assets/svg/maps/bg-tidewater-docks.svg`; map card thumbnail is that background. Registered in standard.ts, entries.ts, dailyPool.ts and an Ambient `tide` theme (one fenced edit each).
+- Balance (2 seeds, loadout none): generalist wins Easy 100%, Medium 93%, Hard 74% lives left (Dustfall Hard 72%); naive dies r26; all PLAN targets met. Tests: `tests/sim/p5-22-tidewater-docks.test.ts`, e2e `tests/e2e/p5-22-tidewater-docks.spec.ts` (port 5322).
+- Left as notes: coverage test uses min(300, 1.8 x range) because Radar (range 130) can never put 300 px of a straight lane in one circle.
