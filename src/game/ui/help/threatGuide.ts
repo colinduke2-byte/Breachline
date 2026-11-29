@@ -114,6 +114,8 @@ interface Stage {
   /** `null` = the base loadout. */
   tier: string | null;
   loadout: TowerLoadout;
+  /** Upgrade path index of this stage (-1 for the base loadout). P6-12: paths can be 4 or 5 tiers. */
+  path: number;
 }
 
 /**
@@ -122,14 +124,18 @@ interface Stage {
  */
 function stages(def: TowerDef): Stage[] {
   const zero = def.paths.map(() => 0);
-  const out: Stage[] = [{ tier: null, loadout: resolveLoadout(def, zero) }];
+  const out: Stage[] = [{ tier: null, loadout: resolveLoadout(def, zero), path: -1 }];
   for (let p = 0; p < def.paths.length; p++) {
     const path = def.paths[p]!;
     for (let t = 1; t <= path.tiers.length; t++) {
       const tiers = zero.slice();
       tiers[p] = t;
       const name = path.tiers[t - 1]!.name;
-      out.push({ tier: `${TIER_LETTER[p]}${t} ${name}`, loadout: resolveLoadout(def, tiers) });
+      out.push({
+        tier: `${TIER_LETTER[p]}${t} ${name}`,
+        loadout: resolveLoadout(def, tiers),
+        path: p,
+      });
     }
   }
   return out;
@@ -145,8 +151,9 @@ function firstSources(
   const base = st[0]!;
   if (has(base.loadout)) return [{ tower: name, tier: null, hero }];
   const out: TowerSource[] = [];
-  for (let p = 0; p < 2; p++) {
-    const hit = st.slice(1 + p * 4, 5 + p * 4).find((s) => has(s.loadout));
+  const paths = Math.max(...st.map((s) => s.path)) + 1; // P6-12: was a hardcoded 2 paths x 4 tiers
+  for (let p = 0; p < paths; p++) {
+    const hit = st.find((s) => s.path === p && has(s.loadout));
     if (hit) out.push({ tower: name, tier: hit.tier, hero });
   }
   return out;

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <circle cx="48" cy="48" r="47" fill="#58d6ff" opacity="0.10"/>
+  <circle cx="48" cy="48" r="44" fill="#58d6ff" opacity="0.16"/>
+  <circle cx="48" cy="48" r="36" fill="#58d6ff" opacity="0.28"/>
+  <circle cx="48" cy="48" r="36" fill="none" stroke="#58d6ff" stroke-width="3" opacity="0.85"/>
+  <g stroke="#1b2233" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="67.63,44.18 94,48 67.63,51.82" fill="#b8f1ff"/><polygon points="64.58,59.18 76.28,76.28 59.18,64.58" fill="#58d6ff"/><polygon points="51.82,67.63 48,94 44.18,67.63" fill="#b8f1ff"/><polygon points="36.82,64.58 19.72,76.28 31.42,59.18" fill="#58d6ff"/><polygon points="28.37,51.82 2,48 28.37,44.18" fill="#b8f1ff"/><polygon points="31.42,36.82 19.72,19.72 36.82,31.42" fill="#58d6ff"/><polygon points="44.18,28.37 48,2 51.82,28.37" fill="#b8f1ff"/><polygon points="59.18,31.42 76.28,19.72 64.58,36.82" fill="#58d6ff"/>
+    <polygon points="67.05,59 56.5,62.72 48,70 39.5,62.72 28.95,59 31,48 28.95,37 39.5,33.28 48,26 56.5,33.28 67.05,37 65,48" fill="#b8f1ff"/>
+    <circle cx="48" cy="48" r="14" fill="#f4f8ff"/>
+  </g>
+  <g stroke="#1a8fb0" stroke-width="3.5" stroke-linecap="round" transform="translate(48 48)"><path d="M0 -11 V11 M-9.5 -5.5 L9.5 5.5 M-9.5 5.5 L9.5 -5.5"/></g>
+  <circle cx="48" cy="48" r="5" fill="#58d6ff" stroke="#1b2233" stroke-width="2"/>
+  <circle cx="48" cy="48" r="2" fill="#ffffff"/>
+  <circle cx="39" cy="38" r="2.2" fill="#ffffff" opacity="0.9"/>
+</svg>

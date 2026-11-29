@@ -38,7 +38,7 @@ describe('P2-20 Drone Bay', () => {
     expect(droneBay.cost).toBe(700);
     expect(droneBay.unlockLevel).toBe(5);
     expect(droneBay.base.targets).toBe('both');
-    expect(droneBay.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(droneBay.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([
       ['Twin Drones', 'Homing Darts', 'Gunship', 'Spectre Swarm'],
       ['Missile Pods', 'Interceptor AI', 'Strafing Run', 'Orbital Carrier'],
     ]);

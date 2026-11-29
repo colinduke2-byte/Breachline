@@ -72,7 +72,14 @@ describe('help pages', () => {
 describe('threat guide is generated from the data', () => {
   it('lists every tower with camoDetection (base or via a tier) and no other', () => {
     const detectors = new Set(guide.camoDetectors.filter((s) => !s.hero).map((s) => s.tower));
-    expect([...detectors].sort()).toEqual(['Arc Coil', 'Laser Lance', 'Rail Sniper']);
+    // P6-12: Cryo B5 Glacial Bastion and Drone C1 Recon Optics add camo sight
+    expect([...detectors].sort()).toEqual([
+      'Arc Coil',
+      'Cryo Emitter',
+      'Drone Bay',
+      'Laser Lance',
+      'Rail Sniper',
+    ]);
     const labels = guide.camoDetectors.map(sourceLabel);
     expect(labels).toContain('Rail Sniper A2 Thermal Scope');
     expect(labels).toContain('Laser Lance B3 Thermal Optics');

@@ -37,7 +37,7 @@ describe('P2-29 Arc Coil', () => {
     expect(arcCoil.unlockLevel).toBe(4);
     expect(arcCoil.base.targets).toBe('both');
     expect(arcCoil.base.behaviors?.[0]).toMatchObject({ kind: 'chain', damage: { type: 'energy' } });
-    expect(arcCoil.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(arcCoil.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([
       ['Longer Chains', 'Capacitor', 'Storm Coil', 'Tempest'],
       ['Signal Scanner', 'Ionize', 'Overcharge Grid', 'Command Relay'],
     ]);
