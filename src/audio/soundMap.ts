@@ -25,6 +25,15 @@ export const TOWER_FX_SOUNDS: Readonly<Record<string, PresetName>> = {
   'arc-coil:chain': 'arcZap',
   'cryo-emitter:burst': 'cryoPulse',
   'laser-lance:ramp': 'laserHum',
+  // P5-52 (TODO: confirm the fx kinds the P5-10..12 behaviors emit; these cover burst/beam/ramp)
+  'gravity:burst': 'gravityPull',
+  'gravity:beam': 'gravityHum',
+  'gravity:ramp': 'gravityHum',
+  'radar:burst': 'radarPing',
+  'radar:beam': 'radarPing',
+  'inferno:beam': 'infernoLoop',
+  'inferno:ramp': 'infernoLoop',
+  'inferno:burst': 'infernoLoop',
   '*:chain': 'arcZap',
   '*:burst': 'cryoPulse',
   '*:beam': 'laserHum',
@@ -64,3 +73,29 @@ export const STATUS_SOUNDS = {
   burn: 'burnBlip',
   stun: 'stunBlip',
 } as const satisfies Record<string, PresetName>;
+
+/**
+ * P5-52: unit sounds by unit id (reserved ids from docs/tasks/WAVE5.md). Missing content is fine:
+ * a table entry for a unit that is not in the data simply never fires.
+ */
+export const UNIT_SOUNDS = {
+  /** `unitShieldBreak` for these unit types. */
+  shieldBreak: { aegis: 'aegisBreak' },
+  /** `unitPhase` (phantom blink) by unit type. */
+  phase: { phantom: 'phantomBlink' },
+  /** `unitHeal` (mender chime) by healer unit type. */
+  heal: { mender: 'menderChime' },
+  /** `unitSpawnTrail` (burrower dig, Hive Queen brood) by unit type. */
+  spawnTrail: { burrower: 'burrowerDig', 'hive-queen': 'hiveQueenScreech' },
+  /** Boss spawn screech overrides `bossSpawn` for these boss types. */
+  bossSpawn: { 'hive-queen': 'hiveQueenScreech' },
+} as const satisfies Record<string, Record<string, PresetName>>;
+/** Fallbacks when the event's unit type is missing or not tabled. */
+export const UNIT_SOUND_FALLBACK = {
+  shieldBreak: 'aegisBreak',
+  phase: 'phantomBlink',
+  heal: 'menderChime',
+  spawnTrail: 'burrowerDig',
+} as const satisfies Record<string, PresetName>;
+/** Optional `unitShieldHit` event (not in P5-00's list; see docs/requests.md): shield absorbed a hit. */
+export const SHIELD_HIT_SOUND: PresetName = 'aegisHit';

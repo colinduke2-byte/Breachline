@@ -125,3 +125,11 @@ Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-
 tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
+
+## P5-52 (sonnet-builder): wire the new audio (Game scene, Credits)
+- **Map music** (`src/game/scenes/Game.ts`, not owned by P5-52): replace `pickMusicMode('game', ...)` with `musicModeForMap(mapId, alive)` from `@audio/index` (both the initial `setMusicMode` and `onBossChange`). `cinder-rift` -> `cinder`, `orbit-nine` -> `orbit`, others `game`, boss alive -> `boss`.
+- **Boss theme layer**: in `onBossChange` also call `this.audio.setBossLayer(alive)` (it fades in/out over whatever track plays; also call `setBossLayer(false)` on scene shutdown).
+- **UI clicks**: `simPort`'s `playSound('uiTap')` already rotates through three clicks. A hover sound (`uiHover`) exists for UI owners to use if wanted.
+- **Events**: P5-52 subscribes by name (no type checks) to `unitShieldBreak`, `unitPhase`, `unitHeal`, `unitSpawnTrail` and reads only an optional `unitType: string`. If P5-00 payloads name the unit differently, adjust `unitTypeOf` in `src/audio/events.ts` (fallback sounds play meanwhile). Also asked (optional, Opus): a `unitShieldHit` event (shield absorbed a hit without breaking) so `aegisHit` can play.
+- **Tower fx kinds**: Gravity/Radar/Inferno sounds are keyed `gravity|radar|inferno` + `burst|beam|ramp` in `TOWER_FX_SOUNDS`. If P5-10..12 use other behaviour kinds, add the key there.
+- **Credits**: no change needed. Everything is procedural (no samples), and `src/game/scenes/Credits.ts` already says so.
