@@ -1,6 +1,6 @@
 /**
  * The standard content bundle (Phase 2): rules + difficulties + units + all 9 towers + rounds +
- * 3 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
+ * 4 maps, ready for `loadContent(standardContent, { partial: true })` and `createWorld`.
  * Rounds 1-10 are hand-authored (rounds/standard.ts); rounds 11-80 are the committed output of
  * tools/round-gen.ts (11-14 frozen, milestone/boss rounds hand-placed inside the generator). Keep the
  * `partial` flag in tests until every difficulty's `finalRound` has a round.
@@ -14,6 +14,9 @@ import cinderRiftJson from './maps/cinder-rift.json';
 import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
+// maps (P5-21) imports
+import orbitNineJson from './maps/orbit-nine.json';
+// end maps (P5-21) imports
 import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
@@ -48,6 +51,9 @@ export const rimeholmColony = MapDefSchema.parse(rimeholmColonyJson);
 // maps (P5)
 export const cinderRift = MapDefSchema.parse(cinderRiftJson);
 // end maps (P5)
+// maps (P5-21)
+export const orbitNine = MapDefSchema.parse(orbitNineJson);
+// end maps (P5-21)
 
 export { pulseTurret, standardRounds, units };
 
@@ -90,5 +96,8 @@ export const standardContent: GameContentInput = {
     // maps (P5): append only
     cinderRift,
     // end maps (P5)
+    // maps (P5-21)
+    orbitNine,
+    // end maps (P5-21)
   ],
 };
