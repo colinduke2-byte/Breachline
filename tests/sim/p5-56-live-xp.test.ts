@@ -93,7 +93,8 @@ describe('P5-56 live tower XP', () => {
     expect(w.towerXpEarned(PULSE)).toBe(w.towerXp(PULSE));
     expect(w.state.towerXpPops[PULSE]).toBe(w.getTower(id)!.state.pops);
     const t3s = events.filter((e) => e.tier === 3);
-    expect(t3s.map((e) => e.path).sort()).toEqual([0, 1]);
+    const pulsePaths = [0, 1, 2].slice(0, w.content.towers.get(PULSE)!.def.paths.length);
+    expect(t3s.map((e) => e.path).sort()).toEqual(pulsePaths); // P6-11: Pulse has path C;
     expect(t3s.find((e) => e.path === 0)).toMatchObject({
       towerType: PULSE,
       name: T3.name,
