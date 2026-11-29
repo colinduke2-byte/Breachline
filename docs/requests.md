@@ -125,3 +125,12 @@ Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-
 tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
+
+## P5-50 (sonnet-builder): tower recoil needs a TowerViews hook
+`Effects.recoilFor(towerId, nowMs)` (src/game/views/Effects.ts) returns the head kick offset in px
+(zero when idle or in Graphics Low; one reused object, no allocation) and is tested, but nothing
+applies it: TowerViews (not owned by P5-50) positions the head. Request for the owner of
+TowerViews / Game.ts: pass the effects instance (or a `(id) => Offset` callback) into
+`TowerViews.draw` and set `head.setPosition(x + off.x, y + off.y)` each frame (the base stays
+put). Tuning is `COMBAT_FX.recoil` in effectsConfig.ts. TODO(P5-50): until then the muzzle streak
+is the only shot feedback.
