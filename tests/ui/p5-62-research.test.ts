@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMMAND_PENDING,
+  COMMAND_NODES,
   RESEARCH_AVAILABLE_TOWERS,
   RESEARCH_TOWER_GATES,
   research,
@@ -60,13 +60,13 @@ const costOf = (ids: Iterable<string>) =>
   [...ids].reduce((s, id) => s + (research.find((n) => n.id === id)?.cost ?? 0), 0);
 
 describe('tree size and shape (P5-62)', () => {
-  it('has about 50 nodes: 40 active plus the staged Command branch', () => {
-    expect(research.length).toBeGreaterThanOrEqual(40);
-    expect(research.length + COMMAND_PENDING.length).toBeGreaterThanOrEqual(46);
-    expect(research.length + COMMAND_PENDING.length).toBeLessThanOrEqual(56);
+  it('has about 50 nodes: 40 plus the Command branch (P5-58: live)', () => {
+    expect(research.length).toBeGreaterThanOrEqual(46);
+    expect(research.length).toBeLessThanOrEqual(56);
+    for (const n of COMMAND_NODES) expect(research.map((x) => x.id)).toContain(n.id);
   });
 
-  it('has 5 branches (Command is staged, see docs/requests.md) with 8+ nodes each', () => {
+  it('has 5 branches with 8+ nodes each', () => {
     expect(BRANCHES.map((b) => b.id)).toEqual([
       'kinetic',
       'ordnance',
@@ -74,14 +74,13 @@ describe('tree size and shape (P5-62)', () => {
       'logistics',
       'command',
     ]);
-    for (const b of ['kinetic', 'ordnance', 'tech', 'logistics'] as const)
+    for (const b of ['kinetic', 'ordnance', 'tech', 'logistics', 'command'] as const)
       expect(research.filter((n) => n.branch === b).length).toBeGreaterThanOrEqual(8);
-    expect(COMMAND_PENDING.length).toBeGreaterThanOrEqual(7);
-    expect(COMMAND_PENDING.every((n) => n.branch === 'command')).toBe(true);
+    expect(COMMAND_NODES.every((n) => n.branch === 'command')).toBe(true);
   });
 
   it('every branch has a capstone that needs at least 8 points in its ancestors', () => {
-    for (const b of ['kinetic', 'ordnance', 'tech', 'logistics'] as const) {
+    for (const b of ['kinetic', 'ordnance', 'tech', 'logistics', 'command'] as const) {
       const cap = research.find((n) => n.id === `${b}-10`)!;
       expect(cap.cost).toBeGreaterThanOrEqual(2);
       expect(costOf(closure(cap.id))).toBeGreaterThanOrEqual(8);
@@ -93,23 +92,21 @@ describe('tree size and shape (P5-62)', () => {
     }
   });
 
-  it('the staged Command capstone also needs 8+ points before it, using hero ids that exist', () => {
-    const byId = new Map(COMMAND_PENDING.map((n) => [n.id, n]));
-    const seen = new Set<string>();
-    const walk = (id: string) => {
-      for (const r of byId.get(id)!.requires) {
-        seen.add(r);
-        walk(r);
-      }
-    };
-    const cap = COMMAND_PENDING.find((n) => n.requires.length === 2)!;
-    walk(cap.id);
-    expect([...seen].reduce((s, id) => s + byId.get(id)!.cost, 0)).toBeGreaterThanOrEqual(8);
+  it('Command buffs name hero ids that exist and uses each Command effect kind (P5-58)', () => {
     const heroes = new Set((standardContent.heroes ?? []).map((h) => h.id));
-    for (const n of COMMAND_PENDING)
-      for (const e of n.effects)
+    const kinds = new Set<string>();
+    for (const n of COMMAND_NODES)
+      for (const e of n.effects) {
+        kinds.add(e.effect);
         if (e.effect === 'towerBuff')
           for (const t of e.selector.towerIds ?? []) expect(heroes.has(t)).toBe(true);
+        // the 10% node limit
+        if (e.effect === 'heroXpMul' || e.effect === 'supportDropPowerMul')
+          expect(e.mul).toBeLessThanOrEqual(1.1);
+        if (e.effect === 'abilityCooldownMul') expect(e.mul).toBeGreaterThanOrEqual(0.9);
+      }
+    for (const k of ['heroXpMul', 'abilityCooldownMul', 'supportDropPowerMul'])
+      expect(kinds.has(k)).toBe(true);
   });
 
   it('has multi-rank nodes of 1 to 3 ranks that chain through requires', () => {
@@ -130,7 +127,7 @@ describe('tree size and shape (P5-62)', () => {
 
   it('stays within the limits: mul <= 1.10, no pathMods, unique stackKeys, unique ids', () => {
     const keys: string[] = [];
-    for (const n of [...research, ...COMMAND_PENDING])
+    for (const n of research)
       for (const e of n.effects)
         if (e.effect === 'towerBuff') {
           keys.push(e.buff.stackKey);
@@ -139,7 +136,7 @@ describe('tree size and shape (P5-62)', () => {
           for (const m of Object.values(e.buff.mul)) expect(m).toBeLessThanOrEqual(1.1);
         }
     expect(new Set(keys).size).toBe(keys.length);
-    const ids = [...research, ...COMMAND_PENDING].map((n) => n.id);
+    const ids = research.map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -211,7 +208,8 @@ describe('points and levels', () => {
     const tree = research.reduce((s, n) => s + n.cost, 0);
     const maps = (standardContent.maps ?? []).length;
     const ratio = (total + maps) / tree; // every map gold
-    expect(ratio).toBeGreaterThan(0.6);
+    // P5-58: the live Command branch grew the tree (65 points); balance (P5-60/61) owns the ratio
+    expect(ratio).toBeGreaterThan(0.5);
     expect(ratio).toBeLessThan(0.85);
     expect(total).toBeLessThan(tree); // choices matter
   });

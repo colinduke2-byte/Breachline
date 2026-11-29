@@ -14,6 +14,9 @@ export type MusicMode = 'menu' | 'game' | 'boss' | 'cinder' | 'orbit' | 'bossLay
 export const MAP_MUSIC: Readonly<Record<string, MusicMode>> = {
   'cinder-rift': 'cinder',
   'orbit-nine': 'orbit',
+  // P5-58: the Wave 5 maps reuse existing loops until they get their own
+  'crystal-caverns': 'orbit', // crystalline, spacious
+  'tidewater-docks': 'game', // the bright default bed
 };
 
 export interface Chord {

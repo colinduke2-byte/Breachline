@@ -74,38 +74,25 @@ export const breachDifficulty: DifficultyDef = {
   // in 8 rounds). r72: HP x1.24, r76: x1.32, r80: HP x1.40 / speed x1.16 (Hard r80: x1.32 / x1.16).
   // No pop-cash cut: more HP is more layers, which pays for itself.
   lateScaling: { fromRound: 60, hpPerRound: 0.02, speedPerRound: 0.008 },
+  // P5-58: research `startLives` / `livesPerRound` and `grantLives` never add lives on Breach
+  rules: { noLifeGain: true },
 };
 
 /** Deflation: a fixed war chest, no income, the mid-game rounds (standard r31-r60 as r1-r30). */
 export const DEFLATION = {
   challengeId: 'deflation',
-  difficultyId: 'deflation',
+  /** P5-58: a Challenge on Medium with match-level overrides (no own difficulty). */
+  difficultyId: 'medium',
   roundSetId: 'deflation',
   /** First standard round of the set (rounds are renumbered to start at 1). */
   firstStandardRound: 31,
   finalRound: 30,
   startCash: 20000,
-  /**
-   * Pop cash multiplier. The schema needs a value above 0 (`lateScaling.popCashMul`), so "no pop
-   * cash" is a trickle: $1 per 100,000 pops. TODO(P5-64, requests.md): a `noPopCash` rule.
-   */
-  popCashMul: 0.00001,
+  /** P5-58: `RuleModifiers.popCashMul` 0 = pops pay nothing (exact, from round 1). */
+  popCashMul: 0,
+  shardMultiplier: 3,
   // Score = `scoreOf` in src/meta/modeRecords.ts (rounds survived, time breaks ties), as Boss Rush.
 } as const;
-
-export const deflationDifficulty: DifficultyDef = {
-  id: DEFLATION.difficultyId,
-  name: 'Deflation',
-  lives: 150,
-  startCash: DEFLATION.startCash,
-  priceMultiplier: 1,
-  finalRound: DEFLATION.finalRound,
-  shardMultiplier: 3,
-  roundSet: DEFLATION.roundSetId,
-  // From round 1 (the lowest the schema allows): round 1 itself still pays pop cash, see
-  // DEFLATION.popCashMul. HP and speed are untouched.
-  lateScaling: { fromRound: 1, hpPerRound: 0, speedPerRound: 0, popCashMul: DEFLATION.popCashMul },
-};
 
 /** Standard rounds 31-60 renumbered 1-30, with no end-of-round bonus (no income at all). */
 export const deflationRounds: RoundSetInput = defineRoundSet({
@@ -126,33 +113,24 @@ export const deflationRounds: RoundSetInput = defineRoundSet({
 /** Half Cash: half the start cash and half of every cash source (the Medium rules otherwise). */
 export const HALF_CASH = {
   challengeId: 'half-cash',
-  difficultyId: 'half-cash',
+  /** P5-58: a Challenge on Medium with match-level overrides (no own difficulty). */
+  difficultyId: 'medium',
   roundSetId: 'half-cash',
   startCash: 325,
+  /** P5-58: `RuleModifiers.popCashMul` (every pop, from round 1). */
   popCashMul: 0.5,
+  shardMultiplier: 2,
+  finalRound: 60,
   /** The end-of-round bonus is `rules.roundBonusBase + roundBonusPerRound * round`, halved. */
   roundBonusBase: 100,
   roundBonusPerRound: 1,
 } as const;
 
-export const halfCashDifficulty: DifficultyDef = {
-  id: HALF_CASH.difficultyId,
-  name: 'Half Cash',
-  lives: 150,
-  startCash: HALF_CASH.startCash,
-  priceMultiplier: 1,
-  finalRound: 60,
-  shardMultiplier: 2,
-  roundSet: HALF_CASH.roundSetId,
-  // Round 1 pays full pop cash (fromRound >= 1); everything after is halved. HP and speed same.
-  lateScaling: { fromRound: 1, hpPerRound: 0, speedPerRound: 0, popCashMul: HALF_CASH.popCashMul },
-};
-
 /** The Standard rounds 1-60 with every end-of-round bonus halved (rounded down). */
 export const halfCashRounds: RoundSetInput = defineRoundSet({
   id: HALF_CASH.roundSetId,
   rounds: standardRounds.rounds
-    .filter((r) => r.round <= halfCashDifficulty.finalRound)
+    .filter((r) => r.round <= HALF_CASH.finalRound)
     .map((r) => ({
       round: r.round,
       groups: r.groups,
@@ -162,11 +140,8 @@ export const halfCashRounds: RoundSetInput = defineRoundSet({
     })),
 });
 
-export const modes2Difficulties: DifficultyDef[] = [
-  breachDifficulty,
-  deflationDifficulty,
-  halfCashDifficulty,
-];
+/** P5-58: Deflation and Half Cash are Challenge overrides on Medium now; only Breach remains. */
+export const modes2Difficulties: DifficultyDef[] = [breachDifficulty];
 export const modes2RoundSets: RoundSetInput[] = [deflationRounds, halfCashRounds];
 
 /**

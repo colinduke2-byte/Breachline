@@ -7,6 +7,7 @@ import {
   DEFAULT_SHOT,
   IMPACT_SOUNDS,
   SHIELD_HIT_SOUND,
+  UPGRADE_UNLOCK_SOUND, // P5-58
   UNIT_SOUNDS,
   UNIT_SOUND_FALLBACK,
   RAMP_DETUNE_CENTS,
@@ -168,6 +169,17 @@ export function attachSimAudio(
   unitEvent('unitHeal', UNIT_SOUNDS.heal, UNIT_SOUND_FALLBACK.heal);
   unitEvent('unitSpawnTrail', UNIT_SOUNDS.spawnTrail, UNIT_SOUND_FALLBACK.spawnTrail);
   offs.push(loose.on('unitShieldHit', () => void audio.play(SHIELD_HIT_SOUND)));
+  // P5-58 (P5-56): the unlock sting, once per tick batch (several unlocks can share one pop; the
+  // flag clears in a microtask, after every tick of the frame has flushed its events)
+  let unlockPlayed = false;
+  offs.push(
+    loose.on('towerUpgradeUnlocked', () => {
+      if (unlockPlayed) return;
+      unlockPlayed = true;
+      queueMicrotask(() => (unlockPlayed = false));
+      void audio.play(UPGRADE_UNLOCK_SOUND);
+    }),
+  );
   return () => {
     for (const off of offs) off();
   };

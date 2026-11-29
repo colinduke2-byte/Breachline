@@ -4,8 +4,10 @@ import { standardContent } from '../../src/data/standard';
 import { buildHelpPages } from '../../src/game/ui/help/helpPages';
 import { HELP_TEXT } from '../../src/game/ui/help/helpContent';
 
-const page = buildHelpPages().find((p) => p.id === 'mechanics')!;
-const text = page.blocks
+// P5-58: the mechanics are split over 'mechanics' (units) and 'mechanics-towers'
+const text = buildHelpPages()
+  .filter((p) => p.id.startsWith('mechanics'))
+  .flatMap((p) => p.blocks)
   .flatMap((b) => (b.kind === 'text' || b.kind === 'heading' ? [b.text] : []))
   .join('\n');
 

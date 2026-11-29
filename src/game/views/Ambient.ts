@@ -12,7 +12,7 @@
  * Pure view code: it reads the map geometry once and never touches the sim.
  */
 import type Phaser from 'phaser';
-import type { SettingsStore } from '@meta/settings';
+import { effectiveReduceMotion, type SettingsStore } from '@meta/settings'; // P5-58
 import { DEPTHS } from '../config';
 import { ensureFxSheet } from './fxTextures';
 
@@ -548,11 +548,16 @@ export function installAmbient(
 ): Ambient {
   const amb = new Ambient(scene, map, {
     low: settings.get().graphics === 'low',
-    reduceMotion: prefersReducedMotion(),
+    reduceMotion: effectiveReduceMotion(settings.get(), prefersReducedMotion()), // P5-58
   });
   const onUpdate = (time: number): void => amb.update(time);
   scene.events.on('update', onUpdate);
-  const off = settings.subscribe((st) => amb.setLow(st.graphics === 'low'));
+  const off = settings.subscribe((st, changed) => {
+    amb.setLow(st.graphics === 'low');
+    // P5-58: the Reduce-motion setting follows live
+    if (changed.includes('reduceMotion'))
+      amb.setReduceMotion(effectiveReduceMotion(st, prefersReducedMotion()));
+  });
   scene.events.once('shutdown', () => {
     scene.events.off('update', onUpdate);
     off();

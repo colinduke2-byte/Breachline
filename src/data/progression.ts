@@ -74,19 +74,17 @@ export const progression = {
   challengeUnlockDifficulty: 'medium',
   /** Most of one Support Drop a profile can hold. */
   supportDropMaxOwned: 99,
+  /** P5-62: extra research points beyond one per player level (P5-58: in ProgressionSchema). */
+  researchBonus: {
+    /** Medal kind (see `medals`) that pays a bonus point, once per map. */
+    medalKind: 'gold',
+    /** Points per map with that medal (any difficulty whose Standard medal is that kind). */
+    pointsPerMap: 1,
+  },
 };
 
-/**
- * P5-62: extra research points beyond one per player level. Kept next to (not inside) the
- * progression table because `ProgressionSchema` is Opus-owned; it is validated by its own small
- * schema in `src/meta/progression.ts`. TODO(P5-62, docs/requests.md): fold into ProgressionSchema.
- */
-export const researchBonus = {
-  /** Medal kind (see `progression.medals`) that pays a bonus point, once per map. */
-  medalKind: 'gold',
-  /** Points per map with that medal (any difficulty whose Standard medal is that kind). */
-  pointsPerMap: 1,
-};
+/** @deprecated P5-58: now `progression.researchBonus` (validated by `ProgressionSchema`). */
+export const researchBonus = progression.researchBonus;
 
 export type ProgressionTable = typeof progression;
 

@@ -39,8 +39,10 @@ describe('help pages', () => {
     expect(
       buildHelpPages()
         .map((p) => p.id)
-        .filter((id) => id !== 'mechanics'),
+        .filter((id) => !id.startsWith('mechanics') && !id.startsWith('challenges')),
     ).toEqual(['controls', 'damage', 'counters', 'camo', 'flying', 'threats', 'modes']);
+    // P5-58: the challenge list has its own page(s) after Modes
+    expect(buildHelpPages().map((p) => p.id)).toContain('challenges');
   });
 
   it('controls cover PC and phone', () => {

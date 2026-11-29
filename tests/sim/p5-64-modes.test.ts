@@ -23,13 +23,20 @@ import { candidateSpots } from './standard-harness';
 const content = loadContent(copy(standardContent), { partial: true });
 const hard = difficulties.find((d) => d.id === 'hard')!;
 const diff = (id: string) => content.difficulties.find((d) => d.id === id)!;
+/** P5-58: the difficulty a challenge actually plays (its match-level overrides applied). */
+const played = (challenge: string) =>
+  createWorld({ content, mapId: 'dustfall-mine', difficultyId: 'medium', challenge }, 1).content
+    .difficulty;
 
 describe('P5-64 data', () => {
   it('the bundle validates with the new difficulties, round sets and challenges', () => {
     const r = validateAll(copy(standardContent), { partial: true });
     expect(r.errors).toEqual([]);
+    // P5-58: Deflation and Half Cash are Challenge overrides on Medium, not difficulties
     for (const id of [BREACH.id, DEFLATION.difficultyId, HALF_CASH.difficultyId])
       expect(diff(id), id).toBeDefined();
+    expect(content.difficulties.map((d) => d.id)).not.toContain('deflation');
+    expect(content.difficulties.map((d) => d.id)).not.toContain('half-cash');
     for (const id of ['deflation', 'half-cash', 'double-hp'])
       expect(
         content.challenges.some((c) => c.id === id),
@@ -100,7 +107,7 @@ describe('Breach', () => {
 });
 
 describe('Deflation', () => {
-  const d = diff(DEFLATION.difficultyId);
+  const d = played(DEFLATION.challengeId);
   const rs = content.roundSets.find((r) => r.id === DEFLATION.roundSetId)!;
 
   it('is standard rounds 31-60 renumbered 1-30, with no round bonus anywhere', () => {
@@ -118,11 +125,11 @@ describe('Deflation', () => {
     expect(d.roundSet).toBe(DEFLATION.roundSetId);
   });
 
-  it('has the fixed war chest and a pop-cash multiplier that is effectively zero', () => {
+  it('has the fixed war chest and no pop cash at all (P5-58: `popCashMul` 0)', () => {
     expect(d.startCash).toBe(20000);
-    expect(d.lateScaling!.popCashMul!).toBeLessThan(0.0001);
-    expect(d.lateScaling!.hpPerRound).toBe(0);
-    expect(d.lateScaling!.speedPerRound).toBe(0);
+    const c = challenges.find((x) => x.id === DEFLATION.challengeId)!;
+    expect(c.rules.popCashMul).toBe(0);
+    expect(d.lateScaling).toBeUndefined();
   });
 
   it('the challenge bans economy towers and support drops; the Ore Extractor is locked', () => {
@@ -130,7 +137,12 @@ describe('Deflation', () => {
     expect(c.rules.bannedCategories).toContain('economy');
     expect(c.rules.supportDropsDisabled).toBe(true);
     const w = createWorld(
-      { content, mapId: 'dustfall-mine', difficultyId: d.id, challenge: DEFLATION.challengeId },
+      {
+        content,
+        mapId: 'dustfall-mine',
+        difficultyId: DEFLATION.difficultyId,
+        challenge: DEFLATION.challengeId,
+      },
       5,
     );
     expect(w.state.cash).toBe(20000);
@@ -143,7 +155,7 @@ describe('Deflation', () => {
       {
         content,
         mapId: 'dustfall-mine',
-        difficultyId: d.id,
+        difficultyId: DEFLATION.difficultyId,
         challenge: DEFLATION.challengeId,
         rules: { infiniteLives: true },
       },
@@ -170,30 +182,26 @@ describe('Deflation', () => {
       let guard = 0;
       while (w.state.phase === 'round' && guard++ < 60 * 400) w.tick();
     };
-    // Round 1 still pays pop cash (the schema's lowest `lateScaling.fromRound` is 1, so the
-    // multiplier starts at round 2; see DEFLATION.popCashMul and requests.md). Rounds 2+ do not.
-    play();
-    expect(w.state.round).toBe(1);
-    pops = 0;
-    earned = 0;
+    // P5-58: exact, from round 1 (`popCashMul` 0)
     const before = w.state.cash;
+    play();
     play();
     expect(w.state.round).toBe(2);
     expect(pops).toBeGreaterThan(50); // the towers really fought
-    expect(earned).toBeLessThanOrEqual(2); // ~$0.00001 per pop, and no round bonus
-    expect(w.state.cash).toBeLessThanOrEqual(before + 2);
+    expect(earned).toBe(0); // no pop cash and no round bonus
+    expect(w.state.cash).toBe(before);
     expect(roundBonus(1, content.rules, 0)).toBe(0);
   });
 });
 
 describe('Half Cash', () => {
-  const d = diff(HALF_CASH.difficultyId);
+  const d = played(HALF_CASH.challengeId);
   const rs = content.roundSets.find((r) => r.id === HALF_CASH.roundSetId)!;
   const medium = difficulties.find((x) => x.id === 'medium')!;
 
   it('halves start cash, pop cash and every round bonus; otherwise Medium', () => {
     expect(d.startCash).toBe(Math.floor(medium.startCash / 2));
-    expect(d.lateScaling!.popCashMul).toBe(0.5);
+    expect(challenges.find((x) => x.id === HALF_CASH.challengeId)!.rules.popCashMul).toBe(0.5);
     expect(d.lives).toBe(medium.lives);
     expect(d.finalRound).toBe(medium.finalRound);
     expect(d.priceMultiplier).toBe(medium.priceMultiplier);
@@ -217,7 +225,12 @@ describe('Half Cash', () => {
 
   it('a headless world starts at $325', () => {
     const w = createWorld(
-      { content, mapId: 'dustfall-mine', difficultyId: d.id, challenge: HALF_CASH.challengeId },
+      {
+        content,
+        mapId: 'dustfall-mine',
+        difficultyId: HALF_CASH.difficultyId,
+        challenge: HALF_CASH.challengeId,
+      },
       9,
     );
     expect(w.state.cash).toBe(325);

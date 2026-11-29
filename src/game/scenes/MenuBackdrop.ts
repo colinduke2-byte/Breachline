@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
+import { isReduceMotion } from '../ui/settings/reduceMotion'; // P5-58
 import { C, FONT, T } from '../ui/hud/theme';
 
 /**
@@ -88,8 +89,7 @@ function bakeStrip(scene: Phaser.Scene, s: (typeof STRIPS)[number]): void {
 
 /** Parallax silhouettes of towers and units plus twinkling stars; static under Reduce motion. */
 function animateBackdrop(scene: Phaser.Scene): void {
-  const reduce =
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = isReduceMotion(); // P5-58: the setting (OS preference only as the default)
   if (typeof scene.make?.graphics !== 'function') return;
   const strips: Phaser.GameObjects.TileSprite[] = [];
   for (const s of STRIPS) {
