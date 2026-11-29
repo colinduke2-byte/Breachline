@@ -4,14 +4,15 @@
  * Pure TypeScript: the storage object is injected so tests do not need a DOM.
  */
 import { SettingsSchema, type SettingsData } from '@data/schemas';
-export type GraphicsQuality = 'low' | 'high';
+/** P5-30: 'auto' (default) = High until the frame time says Low (src/game/loop/autoGraphics.ts). */
+export type GraphicsQuality = 'auto' | 'low' | 'high';
 
 export interface Settings {
   /** 0..1 */
   musicVolume: number;
   /** 0..1 */
   sfxVolume: number;
-  /** Low = `reducedEffects` (pop pool ÷4, no shake). */
+  /** Low = `reducedEffects` (single-sprite units, fewer FX, no shake); Auto picks Low or High. */
   graphics: GraphicsQuality;
   /** Default for the in-match Auto-start toggle. */
   autoStart: boolean;

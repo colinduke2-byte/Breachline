@@ -11,6 +11,12 @@
  *   4/2 (chain arcs, beams, drones, freeze fields, splash, ...), round 70 at 3x speed, the swarm
  *   topped up to ~500 live units with mixed late-game types, Graphics High (FX on).
  * - hard3xLow: the same with Graphics Low (what the device tier would fall back to).
+ * - hard3xAuto (P5-30): the same with Graphics Auto (`?autogfx=1` turns it on under automation);
+ *   asserts that Auto drops to Low on this (software GL) box and records the Low frames after it.
+ * - hard3xAB (P5-30): the hard3x swarm, with Graphics switched High / Low every `AB_SLICE_MS` for
+ *   `AB_SLICES` slices in the same page. Interleaving cancels the load drift of a shared box
+ *   (separate High and Low runs differ 2x in sim ms/tick on identical work). Reports, per level,
+ *   the median / p95 of render (cpu - sim) and of cpu at 60 fps, and Low / High ratios.
  *
  * Every row also reports the 50th / 95th / 99th percentile of the per-frame cpu time and frame
  * interval over the sampling window (recorded per frame by a listener the test installs), the
@@ -19,6 +25,9 @@
  * frame's sim share to `speed` ticks (what a 60 fps device runs) and keeps the per-frame rest.
  * Budget: 16.7 ms at x1, so about 67 ms at x4. It also counts the frames that ran a full
  * display-list depth sort (Phaser sorts the whole list after any add / setDepth).
+ * P5-30 adds "render": per-frame cpu minus the sim share (views + HUD + Phaser's render
+ * submission, the part Graphics Low can change; the sim is identical on every level), and the
+ * number of visible display objects at the end of the window.
  *
  * Each scenario runs at every rate in `PERF_THROTTLE` (default `1,4`). cpu = PRE_STEP→POST_RENDER
  * (our JS + Phaser's render submission), frame = frame interval. In this container the frame
@@ -73,6 +82,14 @@ export interface PerfRow {
   /** Share of frames that ran a full display-list depth sort, and the list length. */
   sortFrames: number;
   displayList: number;
+  /** P5-30: per-frame cpu minus sim (views + HUD + render submission), avg and p95 (ms). */
+  renderMs: number;
+  p95RenderMs: number;
+  /** P5-30: visible objects in the Game scene's display list, and unit overlay sprites. */
+  drawnObjects: number;
+  overlays: number;
+  /** P5-30: the views ran Graphics Low during the window. */
+  low: boolean;
 }
 
 const THROTTLES = (process.env.PERF_THROTTLE ?? '1,4').split(',').map(Number);
@@ -91,9 +108,27 @@ const HARD_MIX = [
   'scatter-node',
   'pulse-turret',
   'rail-sniper',
+  // P5-30: wave-5 towers
+  'inferno',
+  'radar',
+  'gravity-well',
 ];
 /** Late-Hard unit mix for the top-up spawner (all ground lane 0; the sim routes air types). */
-const HARD_SWARM = ['plated', 'prism', 'hybrid', 'cryo', 'void', 'racer', 'swarmer', 'bulwark'];
+const HARD_SWARM = [
+  'plated',
+  'prism',
+  'hybrid',
+  'cryo',
+  'void',
+  'racer',
+  'swarmer',
+  'bulwark',
+  // P5-30: wave-5 units
+  'aegis',
+  'phantom',
+  'mender',
+  'burrower',
+];
 const HARD_LIVE = 500;
 
 const TOWER_MIX = [
@@ -107,7 +142,9 @@ const TOWER_MIX = [
   'laser-lance',
 ];
 
-async function boot(page: Page, query: string, graphics?: 'low' | 'high'): Promise<void> {
+type Gfx = 'low' | 'high' | 'auto';
+
+async function boot(page: Page, query: string, graphics?: Gfx): Promise<void> {
   if (graphics) {
     await page.addInitScript((g) => {
       localStorage.setItem('breachline.settings.v1', JSON.stringify({ graphics: g }));
@@ -336,6 +373,14 @@ async function measure(
   const fr = await readFrames(page);
   const speed = await speedOf(page);
   const c60 = cpuAt60(fr, speed);
+  const render = fr.cpu.map((c, i) => c - (fr.sim[i] as number));
+  const vis = await page.evaluate(() => {
+    const w = window as any;
+    const list = w.__breachline.scene.getScene('Game').children.list as { visible: boolean }[];
+    // Builds before P5-30 have no graphics() hook (baseline runs): overlays -1, level unknown.
+    const g = w.__breachlineTest.graphics?.() ?? { overlays: -1, low: false };
+    return { drawn: list.filter((o) => o.visible).length, overlays: g.overlays, low: g.low };
+  });
   const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
   if (process.env.PERF_TOP) {
     printTop(profile, Number(process.env.PERF_TOP));
@@ -381,6 +426,11 @@ async function measure(
     p99Cpu60Ms: pct(c60, 99),
     sortFrames: fr.sorts / Math.max(1, fr.cpu.length),
     displayList: fr.listLen,
+    renderMs: sum(render) / Math.max(1, render.length),
+    p95RenderMs: pct(render, 95),
+    drawnObjects: vis.drawn,
+    overlays: vis.overlays,
+    low: vis.low,
   };
   rows.push(row);
   console.log(
@@ -391,7 +441,9 @@ async function measure(
       `frame p50 ${row.p50FrameMs.toFixed(1)} p95 ${row.p95FrameMs.toFixed(1)} p99 ${row.p99FrameMs.toFixed(1)} ms\n` +
       `[perf]   ${row.ticksPerFrame.toFixed(1)} ticks/frame, sim ${row.simPerTickMs.toFixed(2)} ms/tick; ` +
       `cpu at 60 fps (${speed} ticks/frame): avg ${row.avgCpu60Ms.toFixed(1)} p95 ${row.p95Cpu60Ms.toFixed(1)} p99 ${row.p99Cpu60Ms.toFixed(1)} ms; ` +
-      `depth sorts in ${(100 * row.sortFrames).toFixed(0)}% of frames (display list ${row.displayList})`,
+      `depth sorts in ${(100 * row.sortFrames).toFixed(0)}% of frames (display list ${row.displayList})\n` +
+      `[perf]   render (cpu - sim): avg ${row.renderMs.toFixed(1)} p95 ${row.p95RenderMs.toFixed(1)} ms; ` +
+      `${row.drawnObjects} visible objects, ${row.overlays} unit overlays, graphics ${row.low ? 'Low' : 'High'}`,
   );
 }
 
@@ -478,8 +530,9 @@ async function throttleCpu(page: Page, rate: number): Promise<void> {
  * live units (at most 10 spawns per 100 ms), so the towers never clear it. The timer is a few
  * port calls per 200 ms, negligible next to a frame.
  */
-async function hard3x(page: Page, throttle: number, graphics: 'low' | 'high'): Promise<void> {
-  await boot(page, 'seed=1&debug=1&touch=0&difficulty=hard&mode=sandbox', graphics);
+async function hard3x(page: Page, throttle: number, graphics: Gfx): Promise<void> {
+  const auto = graphics === 'auto' ? '&autogfx=1' : '';
+  await boot(page, `seed=1&debug=1&touch=0&difficulty=hard&mode=sandbox${auto}`, graphics);
   const placed = await placeTowers(page, 25, HARD_MIX);
   expect(placed).toBeGreaterThanOrEqual(24);
   await upgradeAll(page);
@@ -499,18 +552,139 @@ async function hard3x(page: Page, throttle: number, graphics: 'low' | 'high'): P
     { live: HARD_LIVE, swarm: HARD_SWARM },
   );
   await throttleCpu(page, throttle);
+  const lowNow = async (): Promise<boolean> =>
+    page.evaluate(() => (window as any).__breachlineTest.graphics().low);
   await measure(
     page,
-    graphics === 'low' ? 'hard3x Low' : 'hard3x High',
+    graphics === 'low' ? 'hard3x Low' : graphics === 'auto' ? 'hard3x Auto' : 'hard3x High',
     throttle,
-    async () => (await sample(page)).units >= HARD_LIVE * 0.8,
+    // Auto: wait for the switch (software GL is far below 30 fps), then measure the Low frames.
+    async () =>
+      (await sample(page)).units >= HARD_LIVE * 0.8 && (graphics !== 'auto' || (await lowNow())),
     12,
   );
+  if (graphics === 'auto') {
+    const g = await page.evaluate(() => (window as any).__breachlineTest.graphics());
+    console.log(`[perf]   auto: drops ${g.autoDrops}, last window p95 ${g.lastP95} ms`);
+    expect(g.low).toBe(true);
+    expect(g.autoDrops).toBe(1);
+  }
+}
+
+/** `PERF_AB=slices,ms`: at x4 this box draws about 1 frame/s, so slices are long. */
+const [AB_SLICES, AB_SLICE_MS] = (process.env.PERF_AB ?? '12,6000').split(',').map(Number) as [
+  number,
+  number,
+];
+/** Frames skipped after each switch (the switch itself re-tints / hides sprites). */
+const AB_SKIP = 1;
+
+export interface AbRow {
+  scenario: string;
+  throttle: number;
+  frames: { high: number; low: number };
+  renderP50: { high: number; low: number };
+  renderAvg: { high: number; low: number };
+  renderP95: { high: number; low: number };
+  cpu60Avg: { high: number; low: number };
+  cpu60P95: { high: number; low: number };
+  drawn: { high: number; low: number };
+  units: number;
+}
+const abRows: AbRow[] = [];
+
+async function hard3xAB(page: Page, throttle: number): Promise<void> {
+  await boot(page, 'seed=1&debug=1&touch=0&difficulty=hard&mode=sandbox', 'high');
+  const placed = await placeTowers(page, 25, HARD_MIX);
+  expect(placed).toBeGreaterThanOrEqual(24);
+  await upgradeAll(page);
+  await page.evaluate(() => (window as any).__breachlineTest.port.sandboxSkipToRound(70));
+  await page.waitForTimeout(200);
+  await start(page, 3);
+  await page.evaluate(
+    ({ live, swarm }) => {
+      const h = (window as any).__breachlineTest;
+      let k = 0;
+      setInterval(() => {
+        const n = Math.min(10, live - h.counts().units);
+        for (let i = 0; i < n; i++) h.port.sandboxSpawn(swarm[k++ % swarm.length], [], 0);
+      }, 100);
+    },
+    { live: HARD_LIVE, swarm: HARD_SWARM },
+  );
+  await throttleCpu(page, throttle);
+  await expect
+    .poll(async () => (await sample(page)).units >= HARD_LIVE * 0.8, {
+      timeout: 120_000,
+      intervals: [250],
+    })
+    .toBe(true);
+  await installFrameRecorder(page);
+  const render: Record<'high' | 'low', number[]> = { high: [], low: [] };
+  const c60: Record<'high' | 'low', number[]> = { high: [], low: [] };
+  const drawn: Record<'high' | 'low', number[]> = { high: [], low: [] };
+  for (let k = 0; k < AB_SLICES; k++) {
+    const level = k % 2 === 0 ? 'low' : 'high';
+    await page.evaluate((g) => {
+      (window as any).__breachline.scene.getScene('Game').settings.set({ graphics: g });
+    }, level);
+    await resetFrames(page);
+    await page.waitForTimeout(AB_SLICE_MS);
+    const fr = await readFrames(page);
+    const speed = await speedOf(page);
+    const cs = cpuAt60(fr, speed);
+    for (let i = AB_SKIP; i < fr.cpu.length; i++) {
+      render[level].push((fr.cpu[i] as number) - (fr.sim[i] as number));
+      c60[level].push(cs[i] as number);
+    }
+    drawn[level].push(
+      await page.evaluate(
+        () =>
+          (
+            (window as any).__breachline.scene.getScene('Game').children.list as {
+              visible: boolean;
+            }[]
+          ).filter((o) => o.visible).length,
+      ),
+    );
+  }
+  const avg = (xs: number[]): number => xs.reduce((a, x) => a + x, 0) / Math.max(1, xs.length);
+  const both = <T>(f: (l: 'high' | 'low') => T): { high: T; low: T } => ({
+    high: f('high'),
+    low: f('low'),
+  });
+  const row: AbRow = {
+    scenario: 'hard3x A/B',
+    throttle,
+    frames: both((l) => render[l].length),
+    renderP50: both((l) => pct(render[l], 50)),
+    renderAvg: both((l) => avg(render[l])),
+    renderP95: both((l) => pct(render[l], 95)),
+    cpu60Avg: both((l) => avg(c60[l])),
+    cpu60P95: both((l) => pct(c60[l], 95)),
+    drawn: both((l) => avg(drawn[l])),
+    units: (await sample(page)).units,
+  };
+  abRows.push(row);
+  const r = (k: keyof AbRow): string => {
+    const v = row[k] as { high: number; low: number };
+    return `High ${v.high.toFixed(1)} Low ${v.low.toFixed(1)} (Low/High ${(v.low / v.high).toFixed(2)})`;
+  };
+  console.log(
+    `[perf] hard3x A/B x${throttle} (${row.frames.high} / ${row.frames.low} frames, ${row.units} units)\n` +
+      `[perf]   render avg ${r('renderAvg')}; p50 ${r('renderP50')}; p95 ${r('renderP95')}\n` +
+      `[perf]   cpu at 60 fps avg ${r('cpu60Avg')}; p95 ${r('cpu60P95')}\n` +
+      `[perf]   visible objects ${r('drawn')}`,
+  );
+  expect(row.frames.high).toBeGreaterThan(5);
+  expect(row.frames.low).toBeGreaterThan(5);
 }
 
 const SCENARIOS: Record<string, (page: Page, throttle: number) => Promise<void>> = {
   hard3x: (page, throttle) => hard3x(page, throttle, 'high'),
   hard3xLow: (page, throttle) => hard3x(page, throttle, 'low'),
+  hard3xAuto: (page, throttle) => hard3x(page, throttle, 'auto'),
+  hard3xAB: (page, throttle) => hard3xAB(page, throttle),
   r1: async (page, throttle) => {
     await boot(page, 'seed=1&debug=1&touch=0&difficulty=hard');
     await placeTowers(page, 2, ['pulse-turret']);
@@ -577,5 +751,9 @@ for (const [name, run] of Object.entries(SCENARIOS)) {
 }
 
 test.afterAll(() => {
-  if (process.env.PERF_OUT) writeFileSync(process.env.PERF_OUT, JSON.stringify(rows, null, 2));
+  if (process.env.PERF_OUT)
+    writeFileSync(
+      process.env.PERF_OUT,
+      JSON.stringify(abRows.length ? [...rows, ...abRows] : rows, null, 2),
+    );
 });

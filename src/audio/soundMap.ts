@@ -74,6 +74,24 @@ export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   'mother-lode': 'abilityCash',
   detonate: 'abilityStrike',
   // end P6-12
+  // P6-13
+  sunspear: 'abilityStrike',
+  'black-hole': 'abilityFreeze',
+  tsunami: 'abilityFreeze',
+  'targeting-lock': 'abilityCharge',
+  'orbital-overdrive': 'abilityBarrage',
+  blackout: 'abilityZap',
+  // end P6-13
+  // P6-11
+  'bullet-tempest': 'abilityBarrage',
+  'rail-barrage': 'abilityStrike',
+  'zero-point': 'abilityStrike',
+  'orbital-volley': 'abilityBarrage',
+  'nova-storm': 'abilityBarrage',
+  'carpet-bomb': 'abilityStrike',
+  quake: 'abilityStrike',
+  firestorm: 'abilityBarrage',
+  // end P6-11
 };
 export const DEFAULT_ABILITY: PresetName = 'abilityZap';
 

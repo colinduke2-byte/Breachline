@@ -54,7 +54,7 @@ describe('P5-12 Inferno Projector data', () => {
     expect(infernoProjector.base.targets).toBe('ground');
     expect(infernoProjector.base.camoDetection ?? false).toBe(false);
     expect(infernoProjector.base.behaviors?.[0]?.kind).toBe('cone');
-    expect(infernoProjector.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(infernoProjector.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
       ['Hotter Mix', 'Long Nozzle', 'White Flame', 'Phoenix Furnace'],
       ['Wide Spray', 'Slag', 'Thermite', 'Meltdown Lance'],
     ]);

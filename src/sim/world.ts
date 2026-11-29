@@ -100,6 +100,12 @@
  *                         throws), `difficultyId` must equal the challenge's difficulty (throws
  *                         otherwise), and its rules apply under `rules` (fields in `rules` win).
  *   Per-tower pops for tower XP: `towerList()[i].state.pops` (and `layerPopped.towerId`).
+ *
+ *   P5-56 live tower XP (src/sim/towerXp.ts): `unlocks.xpRates` (= `progression.towerXp`) turns
+ *   on per-TYPE XP this match from pops and economy $ (`state.towerXpPops` / `towerXpCash`).
+ *   `world.towerXp(type)` = start XP + `world.towerXpEarned(type)`; the `upgradeTower` gate uses
+ *   it, and `towerUpgradeUnlocked` fires once per tier whose `xpRequired` it crosses (never with
+ *   `unlockAll`). The meta layer pays `towerXpEarned` into the profile at the award.
  */
 import { tierIndex, type Tiers } from '@data/patch';
 import {
@@ -165,6 +171,7 @@ import {
 import { DT, GRID_CELL, SNAPSHOT_VERSION, secondsToTicks } from './constants';
 import { isUndoSale, priceOf, roundBonus, sellValue } from './economy';
 import { EventQueue, type CashReason, type LivesReason } from './events';
+import { nextXpGate, towerXpFrom, type TowerXpRates } from './towerXp'; // P5-56
 import {
   DAMAGE_BIT,
   INHERITED_MODS,
@@ -222,6 +229,13 @@ export interface Unlocks {
   unlockAll: boolean;
   playerLevel: number;
   towerXp: Readonly<Record<string, number>>;
+  // P5-56
+  /**
+   * Tower-XP rates (`progression.towerXp`). Set = XP earned this match counts LIVE (upgrade gate,
+   * `towerUpgradeUnlocked`). Omitted = no XP is earned in the sim (gates use `towerXp` only).
+   */
+  xpRates?: TowerXpRates;
+  // end P5-56
 }
 
 export interface WorldConfig {
@@ -375,6 +389,15 @@ export interface WorldState {
   hazards: HazardState[];
   /** P3-02: next hazard id (never reused in a match). */
   nextHazardId: number;
+  // P5-56
+  /**
+   * Layers popped this match per tower TYPE (heroes excluded; sold towers keep theirs). Tower-XP
+   * source with `towerXpCash`. Absent in old snapshots (restore seeds it from the towers).
+   */
+  towerXpPops: Record<string, number>;
+  /** Economy $ paid out this match per tower type (`towerCash` amounts > 0). */
+  towerXpCash: Record<string, number>;
+  // end P5-56
 }
 
 export interface QueuedCommand {
@@ -444,6 +467,12 @@ export interface WorldInternals {
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+// P5-56
+const bumpRec = (rec: Record<string, number>, key: string, n: number): void => {
+  if (n > 0) rec[key] = (rec[key] ?? 0) + n;
+};
+// end P5-56
 
 /** Live tower = serializable state + compiled def + effective loadout. Implements `TowerSelf`. */
 class TowerRuntime implements TowerSelf {
@@ -628,6 +657,8 @@ export class World {
       unlockAll: config.unlocks?.unlockAll ?? config.unlocks === undefined,
       playerLevel: config.unlocks?.playerLevel ?? 1,
       towerXp: config.unlocks?.towerXp ?? {},
+      // P5-56
+      ...(config.unlocks?.xpRates ? { xpRates: { ...config.unlocks.xpRates } } : {}),
     };
     this.inventory = config.supportDropInventory ?? {};
     this.registry = config.behaviors ?? createDefaultRegistry();
@@ -728,8 +759,66 @@ export class World {
       popCarry: 0, // G2a F3
       hazards: [], // P3-02
       nextHazardId: 1,
+      towerXpPops: {}, // P5-56
+      towerXpCash: {},
     };
+    this.refreshXpGates(); // P5-56
   }
+
+  // P5-56 ── live tower XP ─────────────────────────────────────────────────────────────────
+
+  /** Tower XP of `type` right now: the profile's start XP + XP earned this match. */
+  towerXp(type: string): number {
+    return (this.unlocks.towerXp[type] ?? 0) + this.towerXpEarned(type);
+  }
+
+  /** Tower XP `type` earned this match (0 without `unlocks.xpRates`). What the profile gains. */
+  towerXpEarned(type: string): number {
+    const r = this.unlocks.xpRates;
+    if (!r) return 0;
+    return towerXpFrom(this.s.towerXpPops[type] ?? 0, this.s.towerXpCash[type] ?? 0, r);
+  }
+
+  /** Next `xpRequired` above the live XP per type (derived; rebuilt on restore). */
+  private readonly xpGate = new Map<string, number>();
+
+  private refreshXpGates(): void {
+    this.xpGate.clear();
+    if (this.unlocks.unlockAll || !this.unlocks.xpRates) return; // no events, no checks
+    for (const [type, ct] of this.content.towers)
+      this.xpGate.set(type, nextXpGate(ct.def, this.towerXp(type)));
+  }
+
+  /** One pop / some economy $ by tower `t`. Heroes earn no tower XP. Hot path: no allocations. */
+  private addTowerXp(t: TowerRuntime, pops: number, cash: number): void {
+    if (!t.compiled) return;
+    const type = t.state.type;
+    if (pops > 0) this.s.towerXpPops[type] = (this.s.towerXpPops[type] ?? 0) + pops;
+    if (cash > 0) this.s.towerXpCash[type] = (this.s.towerXpCash[type] ?? 0) + cash;
+    const gate = this.xpGate.get(type);
+    if (gate === undefined || gate === Infinity) return;
+    const xp = this.towerXp(type);
+    if (xp < gate) return;
+    // crossed one or more gates: one event per (path, tier) in (previous gate, xp]
+    const before = gate;
+    const paths = t.compiled.def.paths;
+    for (let p = 0; p < paths.length; p++) {
+      const tiers = paths[p]!.tiers;
+      for (let k = 0; k < tiers.length; k++) {
+        const req = tiers[k]!.xpRequired;
+        if (req < before || req > xp) continue;
+        const e = this.events.push('towerUpgradeUnlocked');
+        e.towerType = type;
+        e.path = p as 0 | 1 | 2;
+        e.tier = k + 1;
+        e.name = tiers[k]!.name;
+        e.xp = xp;
+        e.xpRequired = req;
+      }
+    }
+    this.xpGate.set(type, nextXpGate(t.compiled.def, xp));
+  }
+  // end P5-56
 
   // ── public API ───────────────────────────────────────────────────────────────────────────
 
@@ -949,6 +1038,16 @@ export class World {
     this.s.hazards ??= []; // P3-02: older snapshots
     this.s.nextHazardId ??= 1;
     this.towers = this.s.towers.map((ts) => this.runtimeFor(ts)); // P3-02: heroes too
+    // P5-56: pre-P5-56 snapshots have no per-type XP counters: seed pops from the standing
+    // towers (sold towers' pops and economy $ before the save are not recoverable).
+    if (!this.s.towerXpPops) {
+      this.s.towerXpPops = {};
+      for (const t of this.towers)
+        if (t.compiled) bumpRec(this.s.towerXpPops, t.state.type, t.state.pops);
+    }
+    this.s.towerXpCash ??= {};
+    this.refreshXpGates();
+    // end P5-56
     this.roundDef = this.s.round > 0 ? this.roundFor(this.s.round) : null;
     this.updateScaling(); // P2-02
     // G2a F1: `TowerRuntime.buffs` is derived state (tick step 4), but the snapshot's pending
@@ -1090,7 +1189,7 @@ export class World {
         if (!c.ok) return reject(c.reason);
         const up = t.compiled.def.paths[cmd.path]?.tiers[t.state.tiers[cmd.path] ?? 0]; // P6-00
         if (!up) return reject('maxTier');
-        const xp = this.unlocks.towerXp[t.state.type] ?? 0;
+        const xp = this.towerXp(t.state.type); // P5-56: live XP
         if (!this.unlocks.unlockAll && up.xpRequired > xp) return reject('upgradeLocked');
         if (!this.canAfford(this.price(up.cost))) return reject('insufficientCash');
         return OK;
@@ -2595,7 +2694,10 @@ export class World {
       // G2a F6: a regrown layer (or any layer of a unit made by popping one) pays nothing
       const rg = u.regrown[i] as number;
       const cash = rg === 0 ? this.payPop() : 0; // F3: whole dollars via the carry
-      if (credit) credit.state.pops++;
+      if (credit) {
+        credit.state.pops++;
+        this.addTowerXp(credit, 1, 0); // P5-56
+      }
       const kids = cu.children;
       const first = kids[0];
       const pe = this.events.push('layerPopped');
@@ -3695,6 +3797,7 @@ export class World {
       grantCash(self, amount) {
         world.markUsed(self);
         world.changeCash(amount, 'economy', self.id);
+        if (amount > 0) world.addTowerXp(self as TowerRuntime, 0, amount); // P5-56
         // P2-02: position for the floating "+$N"
         if (amount !== 0) {
           const e = world.events.push('towerCash');

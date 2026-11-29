@@ -28,7 +28,7 @@ const TABLE: Record<string, { cost: number; unlock: number }> = {
   'missile-battery': { cost: 600, unlock: 2 },
   'cryo-emitter': { cost: 400, unlock: 3 },
   'arc-coil': { cost: 550, unlock: 4 },
-  'drone-bay': { cost: 850, unlock: 5 },
+  'drone-bay': { cost: 700, unlock: 5 },
   'ore-extractor': { cost: 1000, unlock: 6 },
   'laser-lance': { cost: 750, unlock: 7 },
 };
@@ -45,11 +45,29 @@ describe('G2b F4: PLAN §1.4 / §1.7 table', () => {
       expect(t.unlockLevel).toBe(row.unlock);
     });
 
+  // P5-56: live tower XP retune (was 300 / 900 everywhere); support towers have their own scale
+  const XP_GATES: Record<string, [number, number]> = {
+    'pulse-turret': [250, 900],
+    'scatter-node': [250, 900],
+    'rail-sniper': [250, 900],
+    'missile-battery': [250, 900],
+    'cryo-emitter': [100, 800],
+    'arc-coil': [100, 500],
+    'drone-bay': [100, 600],
+    'ore-extractor': [250, 900],
+    'laser-lance': [250, 900],
+    // wave 5 (P5-56 values): Gravity on the support scale; Radar never pops or pays, so it is
+    // ungated (0 / 0) until an assist-XP source exists
+    'gravity-well': [100, 600],
+    radar: [0, 0],
+    inferno: [250, 900],
+  };
   for (const t of towers)
-    it(`${t.id}: every path's T3 and T4 carry xpRequired 300 / 900`, () => {
+    it(`${t.id}: every path's T3 and T4 carry the P5-56 xpRequired gates`, () => {
+      const [t3, t4] = XP_GATES[t.id]!;
       for (const path of t.paths) {
-        expect(path.tiers[2]!.xpRequired).toBe(300);
-        expect(path.tiers[3]!.xpRequired).toBe(900);
+        expect(path.tiers[2]!.xpRequired).toBe(t3);
+        expect(path.tiers[3]!.xpRequired).toBe(t4);
         expect(path.tiers[0]!.xpRequired).toBe(0);
         expect(path.tiers[1]!.xpRequired).toBe(0);
       }

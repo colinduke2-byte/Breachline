@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <circle data-p6-13="1" cx="48" cy="48" r="47" fill="#ff6a3c" opacity="0.22"/><circle cx="48" cy="48" r="41" fill="#ffb347" opacity="0.3"/><circle cx="48" cy="48" r="41" fill="none" stroke="#ffd93a" stroke-width="3" opacity="0.9"/>
+  <g transform="rotate(22 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff6a3c" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(67 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff4f6a" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(112 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff6a3c" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(157 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff4f6a" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(202 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff6a3c" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(247 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff4f6a" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(292 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff6a3c" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g transform="rotate(337 48 48)"><path d="M72 48 Q76.8 36 84.80000000000001 40 Q81.6 46 88 52 Q78.4 56 72 48 Z" fill="#ff4f6a" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/></g>
+  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="44,40 62,34 88,20 88,76 62,62 44,56" fill="#f4f8ff"/>
+    <rect x="86" y="18" width="8" height="60" rx="3" fill="#ffd93a"/>
+    <circle cx="48" cy="48" r="24" fill="#ff6a3c"/>
+  </g>
+  <circle cx="48" cy="48" r="17" fill="#ffb347" stroke="#1b2233" stroke-width="3"/>
+  <polygon points="63.0,48.0 55.4,51.1 58.6,58.6 51.1,55.4 48.0,63.0 44.9,55.4 37.4,58.6 40.6,51.1 33.0,48.0 40.6,44.9 37.4,37.4 44.9,40.6 48.0,33.0 51.1,40.6 58.6,37.4 55.4,44.9" fill="#ffd93a" stroke="#1b2233" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="48" cy="48" r="7" fill="#ffffff" stroke="#1b2233" stroke-width="2.5"/>
+  <circle cx="48" cy="48" r="3" fill="#ff4f6a"/>
+  <path d="M92 48 Q95 40 96 48 Q95 56 92 48 Z" fill="#fff" stroke="#1b2233" stroke-width="1.5"/>
+  <path d="M14 9 L15.5 12.5 L19 14 L15.5 15.5 L14 19 L12.5 15.5 L9 14 L12.5 12.5 Z" fill="#ffd93a" stroke="#1b2233" stroke-width="1"/><path d="M84 82 L85.2 84.8 L88 86 L85.2 87.2 L84 90 L82.8 87.2 L80 86 L82.8 84.8 Z" fill="#fff" stroke="#1b2233" stroke-width="1"/><circle cx="37" cy="36" r="2.2" fill="#ffffff" opacity="0.9"/>
+</svg>

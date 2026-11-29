@@ -117,7 +117,10 @@ const GOLDEN = {
   // G4-fix-balance-2: b27995dc → 84865b76, content hash only: the Hard difficulty gained
   // `lateScaling`. With that field removed from src/data/difficulties.ts the hash is exactly
   // 'b27995dc' (this run is Medium, rounds 1–5). Every number is unchanged.
-  hash: '84865b76',
+  // P5-56: 84865b76 → 79869c64, shape only: the snapshot gained the live tower-XP counters
+  // `state.towerXpPops` ({ 'pulse-turret': 153 }, = the run's 153 pops) and `towerXpCash` ({}).
+  // With those two fields stripped the hash is exactly '84865b76'. Every number is unchanged.
+  hash: '79869c64',
   cash: 468,
   lives: 136,
   pops: 153,

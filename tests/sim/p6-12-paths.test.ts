@@ -178,14 +178,22 @@ describe('P6-12 data', () => {
       });
 
       it('T3/T4/T5 XP gates rise, T5 is about twice T4 and costs 3x+ the T4', () => {
+        const GATES: Record<string, [number, number]> = {
+          'cryo-emitter': [100, 800],
+          'arc-coil': [100, 500],
+          'drone-bay': [100, 600],
+          'ore-extractor': [250, 900],
+        };
         for (const p of def.paths) {
+          expect(p.tiers[2]!.xpRequired).toBe(GATES[def.id]![0]);
+          expect(p.tiers[3]!.xpRequired).toBe(GATES[def.id]![1]);
+          expect(p.tiers[4]!.xpRequired).toBe(2 * GATES[def.id]![1]);
           const t3 = p.tiers[2]!;
           const t4 = p.tiers[3]!;
           const t5 = p.tiers[4]!;
           expect(t3.xpRequired).toBeLessThan(t4.xpRequired ?? 0);
           expect(t4.xpRequired!).toBeLessThan(t5.xpRequired!);
-          expect(t5.xpRequired! / t4.xpRequired!).toBeGreaterThanOrEqual(1.8);
-          expect(t5.xpRequired! / t4.xpRequired!).toBeLessThanOrEqual(2.2);
+          expect(t5.xpRequired! / t4.xpRequired!).toBe(2);
           expect(t5.cost).toBeGreaterThanOrEqual(3 * t4.cost);
           expect(t5.cost).toBeLessThanOrEqual(5 * t4.cost);
           expect(p.tiers[0]!.xpRequired ?? 0).toBe(0);

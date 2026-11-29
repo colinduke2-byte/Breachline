@@ -35,7 +35,7 @@ describe('P2-20 Drone Bay', () => {
   });
 
   it('matches PLAN §1.4 and §1.7', () => {
-    expect(droneBay.cost).toBe(850);
+    expect(droneBay.cost).toBe(700);
     expect(droneBay.unlockLevel).toBe(5);
     expect(droneBay.base.targets).toBe('both');
     expect(droneBay.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([

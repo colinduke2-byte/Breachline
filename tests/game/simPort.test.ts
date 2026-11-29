@@ -131,10 +131,13 @@ describe('SimUiPort view model', () => {
     let sel = rich.port.getViewModel().selected!;
     expect(sel.paths[0].owned).toBe(3);
     expect(sel.paths[1].next!.lockReason).toBe('pathCapped');
-    rich.port.upgrade(id, 0);
-    rich.tick();
+    // P6-11: 5-tier paths now (the standard Pulse Turret has T5)
+    for (let i = 0; i < 2; i++) {
+      rich.port.upgrade(id, 0);
+      rich.tick();
+    }
     sel = rich.port.getViewModel().selected!;
-    expect(sel.paths[0]).toMatchObject({ owned: 4, nextTier: 4, next: null });
+    expect(sel.paths[0]).toMatchObject({ owned: 5, nextTier: 5, next: null });
 
     const locked = makePort({
       rules: { infiniteCash: true },
@@ -149,11 +152,11 @@ describe('SimUiPort view model', () => {
     locked.port.update(16);
     expect(locked.port.getViewModel().selected!.paths[0].next).toMatchObject({
       lockReason: 'needsXp',
-      lockDetail: 'Needs 300 tower XP',
+      lockDetail: 'Needs 250 more XP', // P5-56: remaining XP (Pulse T3 = 250)
     });
     locked.port.upgrade(t, 0);
     locked.port.update(16);
-    expect(locked.port.getViewModel().toasts.at(-1)?.text).toBe('Needs 300 tower XP');
+    expect(locked.port.getViewModel().toasts.at(-1)?.text).toBe('Needs 250 more XP');
   });
 
   it('upgrade without cash toasts "Not enough cash"', () => {

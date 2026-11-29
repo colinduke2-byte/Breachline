@@ -84,7 +84,7 @@ export const cryoEmitter = defineTower({
           name: 'Permafrost',
           description: 'Units stay slowed after they thaw.',
           cost: 1100,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-cryo-a3',
           patch: {
             append: {
@@ -96,7 +96,7 @@ export const cryoEmitter = defineTower({
           name: 'Absolute Zero',
           description: 'Gains an ability that freezes every ground unit on screen.',
           cost: 3500,
-          xpRequired: 900,
+          xpRequired: 800, // P5-56
           visualKey: 'tower-cryo-a4',
           patch: {
             addAbility: [
@@ -127,7 +127,7 @@ export const cryoEmitter = defineTower({
           description:
             'Hits far harder and reaches further. Absolute Zero becomes Ice Age: the whole screen freezes, cracks and shatters.',
           cost: 15000,
-          xpRequired: 1800,
+          xpRequired: 1600,
           visualKey: 'tower-cryo-a5',
           patch: {
             set: { 'behaviors.main.damage.amount': 4 },
@@ -205,7 +205,7 @@ export const cryoEmitter = defineTower({
           name: 'Cryo Lance',
           description: 'Also fires slowing bolts at single targets.',
           cost: 1200,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-cryo-b3',
           patch: {
             addBehavior: [
@@ -230,7 +230,7 @@ export const cryoEmitter = defineTower({
           name: 'Glacier Core',
           description: 'The field freezes cryo-immune units too.',
           cost: 3200,
-          xpRequired: 900,
+          xpRequired: 800, // P5-56
           visualKey: 'tower-cryo-b4',
           patch: { set: { 'behaviors.main.status.bypassImmunity': true } },
         },
@@ -239,7 +239,7 @@ export const cryoEmitter = defineTower({
           description:
             'Lances fire in rapid, piercing volleys that burst into freezing shrapnel. The bastion sees camo units.',
           cost: 14000,
-          xpRequired: 1800,
+          xpRequired: 1600,
           visualKey: 'tower-cryo-b5',
           patch: {
             set: {
@@ -308,7 +308,7 @@ export const cryoEmitter = defineTower({
           description:
             'Mines burst on contact and freeze everything around them. They last longer.',
           cost: 1300,
-          xpRequired: 300,
+          xpRequired: 100,
           visualKey: 'tower-cryo-c3',
           patch: {
             set: {
@@ -325,7 +325,7 @@ export const cryoEmitter = defineTower({
           name: 'Minefield Doctrine',
           description: 'Lays a fan of mines at once, much faster, and each bursts wider.',
           cost: 3600,
-          xpRequired: 900,
+          xpRequired: 800,
           visualKey: 'tower-cryo-c4',
           patch: {
             set: { 'behaviors.mines.count': 3, 'behaviors.mines.spreadDeg': 50 },
@@ -343,7 +343,7 @@ export const cryoEmitter = defineTower({
           description:
             'A carpet of huge, brittle mines that leave survivors vulnerable. Gains an ability: a cold-snap barrage on a chosen point.',
           cost: 16000,
-          xpRequired: 1800,
+          xpRequired: 1600,
           visualKey: 'tower-cryo-c5',
           patch: {
             set: { 'behaviors.mines.count': 5, 'behaviors.mines.spreadDeg': 70 },

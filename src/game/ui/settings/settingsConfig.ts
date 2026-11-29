@@ -26,6 +26,14 @@ export const SETTINGS_UI = {
   dimAlpha: 0.75,
 } as const;
 
+/** P5-30: the Graphics choices, left to right (Auto is the default, see AUTO_GRAPHICS). */
+export const GRAPHICS_OPTIONS = ['auto', 'low', 'high'] as const;
+export const GRAPHICS_LABELS: Record<(typeof GRAPHICS_OPTIONS)[number], string> = {
+  auto: 'Auto',
+  low: 'Low',
+  high: 'High',
+};
+
 export interface Rect {
   x: number;
   y: number;

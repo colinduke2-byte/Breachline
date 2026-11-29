@@ -1567,7 +1567,8 @@ export const SettingsSchema = z.preprocess(
   z.object({
     musicVolume: volume(0.5),
     sfxVolume: volume(0.8),
-    graphics: z.enum(['low', 'high']).catch('high'),
+    // P5-30: 'auto' (the default) switches between High and Low from the measured frame time.
+    graphics: z.enum(['auto', 'low', 'high']).catch('auto'),
     autoStart: z.boolean().catch(false),
     unlockAll: z.boolean().catch(false),
   }),
@@ -1658,7 +1659,19 @@ export const MatchSaveSchema = z.object({
   label: z.object({ mapName: z.string(), round: z.number().int().min(0) }),
   inputs: z.object({
     unlocks: z
-      .object({ unlockAll: z.boolean(), playerLevel: z.number().int(), towerXp: SaveCountSchema })
+      .object({
+        unlockAll: z.boolean(),
+        playerLevel: z.number().int(),
+        towerXp: SaveCountSchema,
+        // P5-56: live tower XP rates (`Unlocks.xpRates`); absent in older saves
+        xpRates: z
+          .object({
+            perPop: z.number().nonnegative(),
+            perCash: z.number().nonnegative(),
+            maxPerMatch: z.number().int().positive(),
+          })
+          .optional(),
+      })
       .optional(),
     research: z.array(z.string()).optional(),
     supportDropInventory: SaveCountSchema.optional(),
@@ -1669,6 +1682,8 @@ export const MatchSaveSchema = z.object({
     pops: SaveCountSchema,
     cash: SaveCountSchema,
     dropsConsumed: SaveCountSchema,
+    /** P5-56: tower XP already paid per type this match (Freeplay: the win). Absent = legacy. */
+    xpPaid: SaveCountSchema.optional(),
   }),
   snapshot: z.looseObject({ v: z.number(), seed: z.number(), contentHash: z.string() }),
 });

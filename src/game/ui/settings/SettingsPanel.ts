@@ -9,7 +9,12 @@ import type Phaser from 'phaser';
 import { C, FONT, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
 import type { SettingsStore } from '../../../meta/settings';
-import { SETTINGS_UI as U, settingsButtonRects } from './settingsConfig';
+import {
+  GRAPHICS_LABELS,
+  GRAPHICS_OPTIONS,
+  SETTINGS_UI as U,
+  settingsButtonRects,
+} from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
 import type { SaveCodeMeta } from './saveCodeFlow';
 import { closeDialogs } from './saveCodeDialog';
@@ -455,15 +460,15 @@ export class SettingsPanel {
   private segmented(root: Container, x0: number, y: number, label: string): void {
     const s = this.scene;
     this.label(root, x0, y, label);
-    const segW = 120;
-    const sx = x0 + U.panel.w - U.padX - segW * 2;
+    const segW = 110; // P5-30: three segments (Auto / Low / High)
+    const sx = x0 + U.panel.w - U.padX - segW * GRAPHICS_OPTIONS.length;
     const g = s.add.graphics();
-    const texts = (['low', 'high'] as const).map((k, i) =>
+    const texts = GRAPHICS_OPTIONS.map((k, i) =>
       s.add
         .text(
           sx + segW * i + segW / 2,
           y + U.minTouch / 2,
-          k === 'low' ? 'Low' : 'High',
+          GRAPHICS_LABELS[k],
           textStyle(FS_BODY, T.white),
         )
         .setOrigin(0.5),
@@ -471,7 +476,7 @@ export class SettingsPanel {
     const redraw = (): void => {
       const cur = this.opts.store.get().graphics;
       g.clear();
-      (['low', 'high'] as const).forEach((k, i) => {
+      GRAPHICS_OPTIONS.forEach((k, i) => {
         const on = cur === k;
         roundedBox(
           g,
@@ -489,7 +494,7 @@ export class SettingsPanel {
     this.redraws.push(redraw);
     redraw();
     root.add([g, ...texts]);
-    (['low', 'high'] as const).forEach((k, i) => {
+    GRAPHICS_OPTIONS.forEach((k, i) => {
       const hit = s.add
         .rectangle(sx + segW * i + segW / 2, y + U.minTouch / 2, segW, U.minTouch, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });

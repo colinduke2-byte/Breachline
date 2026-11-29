@@ -95,12 +95,13 @@ describe('P5-10 Gravity Well data', () => {
     expect(gravityWell.cost).toBe(700);
     expect(gravityWell.base.targets).toBe('ground');
     expect(gravityWell.base.camoDetection ?? false).toBe(false);
-    expect(gravityWell.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(gravityWell.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
       ['Dense Core', 'Crush Field', 'Tidal Lock', 'Event Horizon'],
       ['Wide Field', 'Orbital Sweep', 'Graviton Lens', 'Singularity'],
     ]);
     for (const p of gravityWell.paths) {
-      expect(p.tiers.map((t) => t.xpRequired)).toEqual([undefined, undefined, 300, 900]);
+      // P5-56: support-scale tower-XP gates (tests/sim/g2b-data.test.ts XP_GATES)
+      expect(p.tiers.slice(0, 4).map((t) => t.xpRequired)).toEqual([undefined, undefined, 100, 600]);
     }
   });
 

@@ -2,18 +2,31 @@
  * Draws projectiles in flight from `world.projectiles` (zero-copy columns). Pooled per slot like
  * UnitViews; projectiles have no per-id render state, so slot reuse is harmless.
  * Texture: `world.projectileVisualKeys[visual[i]]`; rotation `atan2(dirY, dirX)` (art faces +x).
+ *
+ * P5-30: the pool is presized (`POOLS.projectiles`) and grows in chunks. Graphics Low draws at
+ * most `GRAPHICS_LOW.maxProjectiles` sprites (the oldest slots; the rest are hidden). Projectiles
+ * are cosmetic here, the sim resolves every hit, so nothing about the game changes.
  */
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
-import { DEPTHS, FEEL } from '../config';
+import { DEPTHS, FEEL, GRAPHICS_LOW, POOLS } from '../config';
 
 export class ProjectileViews {
   private readonly sprites: Phaser.GameObjects.Image[] = [];
   private spriteVisual = new Int32Array(64).fill(-1);
   private visible = 0;
   private keys: string[] = [];
+  /** Most sprites drawn per frame (Infinity on High). */
+  private cap = Infinity;
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene) {
+    this.ensure(POOLS.projectiles);
+  }
+
+  /** P5-30 Graphics Low: cap the drawn projectiles. Live switch. */
+  setReducedEffects(on: boolean): void {
+    this.cap = on ? GRAPHICS_LOW.maxProjectiles : Infinity;
+  }
 
   setWorld(world: World): void {
     const tex = this.scene.textures;
@@ -27,7 +40,7 @@ export class ProjectileViews {
 
   draw(world: World, alpha: number): void {
     const p = world.projectiles;
-    const n = p.count;
+    const n = p.count < this.cap ? p.count : this.cap;
     this.ensure(n);
     for (let i = 0; i < n; i++) {
       const s = this.sprites[i] as Phaser.GameObjects.Image;
@@ -55,14 +68,15 @@ export class ProjectileViews {
 
   private ensure(n: number): void {
     if (n <= this.sprites.length) return;
-    if (n > this.spriteVisual.length) {
+    const target = Math.max(n, this.sprites.length + POOLS.growChunk);
+    if (target > this.spriteVisual.length) {
       let cap = this.spriteVisual.length;
-      while (cap < n) cap *= 2;
+      while (cap < target) cap *= 2;
       const b = new Int32Array(cap).fill(-1);
       b.set(this.spriteVisual);
       this.spriteVisual = b;
     }
-    while (this.sprites.length < n) {
+    while (this.sprites.length < target) {
       const s = this.scene.add.image(-100, -100, '__MISSING');
       s.setDepth(DEPTHS.projectiles).setVisible(false);
       this.sprites.push(s);

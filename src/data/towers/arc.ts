@@ -60,7 +60,7 @@ export const arcCoil = defineTower({
           name: 'Storm Coil',
           description: 'Jumps lose no strength and the chain reaches further.',
           cost: 1200,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-arc-a3',
           patch: {
             set: { 'behaviors.main.falloff': 1 },
@@ -71,7 +71,7 @@ export const arcCoil = defineTower({
           name: 'Tempest',
           description: 'Gains an ability that strikes every unit on screen.',
           cost: 3500,
-          xpRequired: 900,
+          xpRequired: 500, // P5-56
           visualKey: 'tower-arc-a4',
           patch: {
             addAbility: [
@@ -98,7 +98,7 @@ export const arcCoil = defineTower({
           description:
             'Chains tear through whole crowds in double volleys. Tempest becomes Cataclysm: a screen-wide strike that also stuns.',
           cost: 14000,
-          xpRequired: 1800,
+          xpRequired: 1000,
           visualKey: 'tower-arc-a5',
           patch: {
             add: { 'behaviors.main.jumps': 8, 'behaviors.main.damage.amount': 1 },
@@ -160,7 +160,7 @@ export const arcCoil = defineTower({
           name: 'Overcharge Grid',
           description: 'Nearby attack towers fire faster.',
           cost: 1100,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-arc-b3',
           patch: {
             addBehavior: [
@@ -177,7 +177,7 @@ export const arcCoil = defineTower({
           name: 'Command Relay',
           description: 'Nearby towers detect camo units.',
           cost: 2600,
-          xpRequired: 900,
+          xpRequired: 500, // P5-56
           visualKey: 'tower-arc-b4',
           patch: {
             addBehavior: [
@@ -195,7 +195,7 @@ export const arcCoil = defineTower({
           description:
             'Every attack tower on the map fires faster and detects camo. Gains an ability that supercharges towers around it.',
           cost: 11000,
-          xpRequired: 1800,
+          xpRequired: 1000,
           visualKey: 'tower-arc-b5',
           patch: {
             add: { range: 60 },
@@ -272,7 +272,7 @@ export const arcCoil = defineTower({
           name: 'Stun Lattice',
           description: 'Each pulse hits harder and briefly stuns what it touches.',
           cost: 1200,
-          xpRequired: 300,
+          xpRequired: 100,
           visualKey: 'tower-arc-c3',
           patch: {
             add: { 'behaviors.field.damage.amount': 1 },
@@ -283,7 +283,7 @@ export const arcCoil = defineTower({
           name: 'Storm Shell',
           description: 'A wider, much faster field that leaves its victims vulnerable.',
           cost: 3200,
-          xpRequired: 900,
+          xpRequired: 500,
           visualKey: 'tower-arc-c4',
           patch: {
             add: { 'behaviors.field.damage.amount': 1, 'behaviors.field.range': 30 },
@@ -298,7 +298,7 @@ export const arcCoil = defineTower({
           description:
             'The field becomes a roaring dome of lightning. Gains an ability that overdrives it.',
           cost: 15000,
-          xpRequired: 1800,
+          xpRequired: 1000,
           visualKey: 'tower-arc-c5',
           patch: {
             add: { 'behaviors.field.damage.amount': 2, 'behaviors.field.range': 50 },
