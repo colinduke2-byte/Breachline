@@ -12,10 +12,11 @@ describe('balance CLI (P4-01)', () => {
   it('defaults to everything: 3 maps x 3 difficulties x all bots x 3 seeds, no loadout', () => {
     const o = parseArgs([]);
     expect(o.maps).toHaveLength(3);
-    expect(o.difficulties).toEqual(['easy', 'medium', 'hard']);
+    // P5-41: `boss-rush` is a mode difficulty (src/data/modes); the default sweep is the Standard three
+    expect(o.difficulties.slice(0, 3)).toEqual(['easy', 'medium', 'hard']);
     expect(o.bots).toHaveLength(BOTS.length);
     const specs = buildSpecs({ ...o, workers: 0 });
-    expect(specs).toHaveLength(3 * 3 * BOTS.length * 3);
+    expect(specs).toHaveLength(3 * o.difficulties.length * BOTS.length * 3);
     expect(specs.every((s) => s.hero === null && s.research.length === 0)).toBe(true);
   });
 
