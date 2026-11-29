@@ -24,3 +24,10 @@ Colin (2026-11-28): more towers, enemies, upgrades and maps, plus anything else 
 - P5-22 Tidewater Docks and P5-23 Crystal Caverns maps
 - These start as running agents free up (the box is CPU-bound).
 - Earlier additions: P5-54/55 per-tier tower art; P5-56 live tower XP.
+
+**Integration TODO (Orchestrator / P5-60 at stage C):**
+- Game.ts: call `musicModeForMap(mapId, bossAlive)` + `setBossLayer(alive)` (P5-52)
+- Confirm the new towers' audio fx kinds (P5-52 guessed burst/beam/ramp)
+- Tower recoil wired in TowerViews (P5-54)
+- Labs and Stats/Bestiary Menu buttons (P5-63/65 requests)
+- Full `npm run check` once the box is quiet
