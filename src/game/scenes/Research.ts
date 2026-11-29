@@ -11,6 +11,7 @@ import { C, DEPTH, FONT, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 const FRAME_KEY: Record<NodeStatus, string> = {
   owned: 'research-node-owned',
@@ -46,6 +47,7 @@ export class ResearchScene extends Phaser.Scene {
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     drawMenuBackdrop(this);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070d, 0.6);
     const removeRotate = installRotateOverlay();

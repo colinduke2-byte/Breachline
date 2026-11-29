@@ -17,6 +17,7 @@ import { openReplaceConfirm } from '../ui/matchEnd/ReplaceConfirm';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { defaultLoadoutContent } from './Loadout';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /**
  * Map cards, difficulty and mode picks, then Start (P2-23). Start opens the Loadout (P3-34), Sandbox
@@ -74,6 +75,7 @@ export class MapSelectScene extends Phaser.Scene {
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     this.cfg = { ...remembered };
     this.challengesOpen = false;
     this.confirm = null;

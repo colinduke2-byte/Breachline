@@ -10,6 +10,8 @@ import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
 import { C, FONT, FS_BIG, FS_BODY, FS_TITLE, OUTLINE_W, T } from '../hud/theme';
 import { makeBadge, makeButton, makeIcon, roundedBox, textStyle } from '../hud/widgets';
+import { JUICE } from '../../views/juiceConfig';
+import { addPressSpring, countUpInto } from '../transitions';
 import {
   locate,
   MATCH_END_LAYOUT,
@@ -40,6 +42,8 @@ export interface MatchEndOptions {
 
 export class MatchEndPanel {
   private tween: Phaser.Tweens.Tween | null = null;
+  /** P5-51: count-up tweens (stopped on destroy). */
+  private readonly counts: (Phaser.Tweens.Tween | null)[] = [];
   private readonly objs: Phaser.GameObjects.GameObject[] = [];
   /** Everything but the dim layer: scaled as one when the content is too tall (planMatchEnd). */
   private body: Container | null = null;
@@ -56,6 +60,24 @@ export class MatchEndPanel {
   destroy(): void {
     this.tween?.stop();
     this.tween = null;
+    for (const c of this.counts) c?.stop();
+    this.counts.length = 0;
+  }
+
+  /** P5-51: a number in `text` counts up from 0, staggered by `order` (skipped when instant). */
+  private countUp(text: Phaser.GameObjects.Text, template: string, order: number, nth = 0): void {
+    const C = JUICE.countUp;
+    this.counts.push(
+      countUpInto(
+        this.scene,
+        text,
+        template,
+        C.ms,
+        order * C.staggerMs,
+        this.o.instant === true,
+        nth,
+      ),
+    );
   }
 
   private add<T extends Phaser.GameObjects.GameObject>(obj: T): T {
@@ -110,15 +132,13 @@ export class MatchEndPanel {
         .setOrigin(0.5),
     );
     y += 128;
-    this.add(
-      s.add
-        .text(
-          cx,
-          y + 14,
-          `Reached round ${o.roundReached}   |   Pops ${o.pops.toLocaleString('en-US')}`,
-          textStyle(FS_TITLE, T.white),
-        )
-        .setOrigin(0.5),
+    const infoText = s.add.text(cx, y + 14, '', textStyle(FS_TITLE, T.white)).setOrigin(0.5);
+    this.add(infoText);
+    this.countUp(
+      infoText,
+      `Reached round ${o.roundReached}   |   Pops ${o.pops.toLocaleString('en-US')}`,
+      0,
+      1, // P5-51: the pops figure counts up, the round does not
     );
     y += 50;
 
@@ -174,11 +194,11 @@ export class MatchEndPanel {
     const xpIcon = makeIcon(s, 'icon-xp', 44);
     xpIcon.setPosition(barX + barW + 36, barY + barH / 2);
     this.add(xpIcon);
-    this.add(
-      s.add
-        .text(barX + barW + 68, barY + barH / 2, gainedText, textStyle(FS_BODY + 2, T.cyan))
-        .setOrigin(0, 0.5),
-    );
+    const gainedT = s.add
+      .text(barX + barW + 68, barY + barH / 2, '', textStyle(FS_BODY + 2, T.cyan))
+      .setOrigin(0, 0.5);
+    this.add(gainedT);
+    this.countUp(gainedT, gainedText, 1);
 
     const bar = s.add.graphics();
     this.add(bar);
@@ -267,22 +287,29 @@ export class MatchEndPanel {
       this.add(g);
       return { tx, g };
     };
-    const txt = (tx: number, ty: number, str: string, size: number, color: string): void => {
-      this.add(
-        s.add
-          .text(tx, ty, str, {
-            ...textStyle(size, color),
-            wordWrap: { width: tw - 96 },
-          })
-          .setOrigin(0, 0.5),
-      );
+    const txt = (
+      tx: number,
+      ty: number,
+      str: string,
+      size: number,
+      color: string,
+      order = -1,
+    ): void => {
+      const t = s.add
+        .text(tx, ty, order >= 0 ? '' : str, {
+          ...textStyle(size, color),
+          wordWrap: { width: tw - 96 },
+        })
+        .setOrigin(0, 0.5);
+      this.add(t);
+      if (order >= 0) this.countUp(t, str, order); // P5-51
     };
 
     // Shards (with the first-win bonus line)
     const a = tile(0);
     const shardIcon = makeIcon(s, 'icon-shard', 56).setPosition(a.tx + 14 + 28, y + h / 2);
     this.add(shardIcon);
-    txt(a.tx + 86, y + 30, rows.shards.main, FS_BIG - 2, T.cyan);
+    txt(a.tx + 86, y + 30, rows.shards.main, FS_BIG - 2, T.cyan, 2);
     if (rows.shards.sub) txt(a.tx + 86, y + 66, rows.shards.sub, FS_BODY - 2, T.yellow);
     txt(a.tx + 86, y + 92, rows.shards.balance, FS_BODY - 2, T.grey);
 
@@ -290,7 +317,7 @@ export class MatchEndPanel {
     const b = tile(1);
     this.add(makeIcon(s, 'research-tech', 56).setPosition(b.tx + 14 + 28, y + h / 2));
     if (rows.research) {
-      txt(b.tx + 86, y + 40, rows.research, FS_BODY + 2, T.green);
+      txt(b.tx + 86, y + 40, rows.research, FS_BODY + 2, T.green, 3);
       txt(b.tx + 86, y + 78, 'Spend in Research', FS_BODY - 2, T.grey);
     } else {
       txt(b.tx + 86, y + h / 2, 'No research points', FS_BODY, T.grey);
@@ -425,19 +452,19 @@ export class MatchEndPanel {
         onClick: o.onContinue,
       });
     defs.forEach((d, i) => {
-      this.add(
-        makeButton(s, {
-          x: this.plan.buttonsNominal[i]!.x,
-          y: this.plan.buttonsNominal[i]!.y,
-          w: this.plan.buttonsNominal[i]!.w,
-          h: L.buttonH,
-          label: d.label,
-          fontSize: defs.length === 3 ? FS_BIG - 4 : FS_BIG,
-          fill: d.fill,
-          shade: d.shade,
-          onClick: d.onClick,
-        }),
-      );
+      const btn = makeButton(s, {
+        x: this.plan.buttonsNominal[i]!.x,
+        y: this.plan.buttonsNominal[i]!.y,
+        w: this.plan.buttonsNominal[i]!.w,
+        h: L.buttonH,
+        label: d.label,
+        fontSize: defs.length === 3 ? FS_BIG - 4 : FS_BIG,
+        fill: d.fill,
+        shade: d.shade,
+        onClick: d.onClick,
+      });
+      addPressSpring(s, btn); // P5-51
+      this.add(btn);
     });
   }
 }

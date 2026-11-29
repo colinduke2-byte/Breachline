@@ -37,3 +37,5 @@ Colin (2026-11-28): more towers, enemies, upgrades and maps, plus anything else 
 - Challenge-level round set + start cash so Boss Rush doesn't need its own difficulty; `unitSpeedMul` rule for the "Fast units" daily (P5-41 requests → Opus)
 - Challenge list paging (Boss Rush is the 6th row) + `drawDailyCard` in MapSelect (→ P5-53 or integration)
 - Juno Overclock point-target single-tower selector (P5-40 request → Opus, optional)
+- Colin playtest (00:53, Dustfall Hard, a Pulse-heavy build): r70–79 felt easy with **$29.7k banked unspent at r76**, then **lost at r80** (Titan). For P5-60: smooth the curve. The r70s need more pressure, r80 less of a cliff, and the late-game cash glut needs a sink (Labs/T5s will help). Colin said "nvm about the difficulty", so this is a feel issue, not a mandate to make Hard harder overall.
+- P5-51 requests: `reduceMotion` in SettingsSchema (Opus) + a toggle (P5-53); `addPressSpring` in makeButton; a HUD life-counter shake hook; shared boss-bar geometry.

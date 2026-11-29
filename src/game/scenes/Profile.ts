@@ -19,6 +19,7 @@ import {
 } from '../ui/profile/view';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /** The content lists the profile reads. `supportDrops` fills in with P3-02's content. */
 export function defaultProfileContent(): ProfileContent {
@@ -56,6 +57,7 @@ export class ProfileScene extends Phaser.Scene {
   }
 
   create(): void {
+    installSceneTransitions(this); // P5-51
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
