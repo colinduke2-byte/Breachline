@@ -97,12 +97,13 @@ export const droneBay = defineTower({
           xpRequired: 1200,
           visualKey: 'tower-drone-a5',
           patch: {
-            set: { 'behaviors.main.count': 6 },
+            // P6-60: was 6 drones / x0.75 interval / x2.5 Frenzy (drone-air won at 85% Drone)
+            set: { 'behaviors.main.count': 5 },
             add: {
               'behaviors.main.projectile.damage.amount': 1,
               'behaviors.main.projectile.pierce': 2,
             },
-            mul: { 'behaviors.main.interval': 0.75 },
+            mul: { 'behaviors.main.interval': 0.85 },
             addAbility: [
               {
                 id: 'hive-frenzy',
@@ -114,7 +115,7 @@ export const droneBay = defineTower({
                   {
                     effect: 'buffTowers',
                     selector: { scope: 'self' },
-                    buff: { stackKey: 'hive-frenzy', priority: 5, mul: { rate: 2.5 } },
+                    buff: { stackKey: 'hive-frenzy', priority: 5, mul: { rate: 2 } },
                     duration: 10,
                   },
                 ],

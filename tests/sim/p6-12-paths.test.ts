@@ -360,15 +360,18 @@ describe('P6-12 Arc Coil', () => {
   });
 
   it('C3 Stun Lattice stuns, C4 Storm Shell leaves units vulnerable, C5 has Field Surge', () => {
-    const at = (tiers: [number, number, number]) => {
+    const at = (tiers: [number, number, number], unit = 'titan') => {
       const w = world();
       const id = build(w, 'arc-coil', tiers);
-      const u = spawn(w, 'titan', distanceAt(0, 70));
+      const u = spawn(w, unit, distanceAt(0, 70));
       run(w, 5);
       return { w, id, u };
     };
-    const c3 = at([0, 0, 3]);
+    // P6-60: the field stun skips bosses (a lone Tesla Dome stun-locked Hard bosses)
+    const c3 = at([0, 0, 3], 'bulwark');
     expect(mask(c3.w, c3.u) & STATUS_STUN).toBe(STATUS_STUN);
+    const boss = at([0, 0, 3]);
+    expect(mask(boss.w, boss.u) & STATUS_STUN).toBe(0);
     const c4 = at([0, 0, 4]);
     expect(mask(c4.w, c4.u) & STATUS_VULNERABLE).toBe(STATUS_VULNERABLE);
     const c5 = at([0, 0, 5]);
@@ -380,11 +383,12 @@ describe('P6-12 Arc Coil', () => {
 });
 
 describe('P6-12 Drone Bay', () => {
-  it('A5 Hive Sovereign launches six drones and has Hive Frenzy', () => {
+  it('A5 Hive Sovereign launches five drones and has Hive Frenzy', () => {
     const w = world();
     const id = build(w, 'drone-bay', [5, 0, 0]);
     const l = loadoutOf(w, id);
-    expect(l.behaviors.find((b) => b.id === 'main')).toMatchObject({ count: 6, patrol: 'hunt' });
+    // P6-60: 5 drones (was 6)
+    expect(l.behaviors.find((b) => b.id === 'main')).toMatchObject({ count: 5, patrol: 'hunt' });
     expect(l.abilities.map((a) => a.id)).toEqual(['hive-frenzy']);
     expect(exec(w, { type: 'useAbility', towerId: id, abilityId: 'hive-frenzy' }).ok).toBe(true);
   });

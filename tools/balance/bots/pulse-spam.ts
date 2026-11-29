@@ -21,6 +21,9 @@ export const pulseSpam: BotDef = {
     have(P, 2, [3, 2]),
     have(P, 8, [2, 2]),
     have(P, 1, [4, 2], { due: 40, tag: 'boss' }),
+    // P6-60: a Support Uplink pulse (C3) buffs the cluster; Tempest Cannon (A5) late
+    have(P, 1, [2, 0, 3], { from: 8 }),
+    have(P, 1, [5, 2, 0], { minRound: 60, tag: 't5' }),
   ],
   repeat: [have(P, 3, [2, 2]), have(P, 2, [3, 2]), have(P, 1, [4, 2])],
 };

@@ -341,7 +341,8 @@ export const gravityWell = defineTower({
               {
                 id: 'tsunami',
                 name: 'Tsunami',
-                description: 'A wave of tidal force slows and drains every enemy on the map for a while.',
+                description:
+                  'A wave of tidal force slows and drains every enemy on the map for a while.',
                 cooldown: 60,
                 iconKey: 'ability-tsunami',
                 effects: [

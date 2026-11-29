@@ -44,6 +44,10 @@ export const furnace: BotDef = {
     have(R, 1, [4, 2]),
     have(G, 1, [4, 2]),
     have(I, 1, [4, 2], { from: 1 }),
+    // P6-60: a Tidal Engine Gravity Well (C3), a Napalm Spray Inferno (C4), Starbeam (B5) late
+    have(G, 1, [2, 0, 3], { from: 1 }),
+    have(I, 1, [2, 0, 4], { from: 3 }),
+    have(I, 1, [2, 5, 0], { minRound: 60, tag: 't5' }),
   ],
   repeat: [have(I, 2, [2, 3]), have(R, 2, [2, 2]), have(G, 1, [3, 2]), have(RA, 1, [2, 2])],
 };

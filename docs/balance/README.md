@@ -93,6 +93,58 @@ Across both loadouts:
 - Drone-heavy matches are the slowest to simulate (about 5.9 s CPU for a Hard match with under 500
   live units, against 2.9 s for the generalist), which may help the perf pass.
 
+## Wave 6: paths v2 (2026-11-29, P6-60, content hash `8e68c209` in [p6-final.md](p6-final.md))
+
+Full matrix after merging wave/5 (G5-D1 Mender fix, G5 drone trim): 7 maps × 4 difficulties (Easy,
+Medium, Hard, Breach) × both loadouts × 14 bots × **2 seeds** = 1,568 matches (32 min on 2 workers,
+run in per-map chunks and joined with `--merge`). Breach on the beginner maps and Orbit Nine at 4
+seeds is in [p6-final-breach.md](p6-final-breach.md). No runaway rounds.
+
+- **Bots on 3 paths × 5 tiers.** Tiers are `[A, B, C]`. Every bot except the naive control has a
+  path C build and a T5 ultimate (5-2-0 / 2-5-0 / 0-2-5 / 2-0-5). Ultimates are `minRound` goals:
+  they are skipped before that round, and after it the bot banks half of each build phase's income
+  for the T5 (`ULTIMATE_SAVE_SHARE`) and spends the rest on the queue after it; nothing is banked
+  after a round that leaked. Strict saving (the first try) starved the generalist into an r72
+  death on every map, so the bank matters. A `have` goal now skips copies built on another path
+  (a 0-2-3 Missile among 2-2-0 ones) instead of trying to upgrade them into a crosspath rejection,
+  and a target that breaks the rule (3-3-0) is dropped. New bots: `uplink` (Sniper Marksman Corps
+  2-0-x + Pulse Support Uplink 2-0-x placed beside the army + Missiles) and `napalm` (Missile,
+  Inferno and Scatter on path C). Reports have a new **Path C and T5 use** table (per-copy
+  `MatchResult.builds`).
+- **T5s are ultimates, not solos.** `tests/sim/p6-60-solo-t5.test.ts`: every T5 build (six per
+  tower, 72 in all) placed alone on the best Dustfall spot with infinite cash and abilities loses
+  by Hard r74 when played from r70. Before the trims, a lone Tesla Dome (Arc 0-2-5), Cathedral of
+  Light (Laser 2-5-0 / 0-5-2) and Blackout Field (Radar x-x-5) held r71–73 with no leak, and even a
+  lone Storm Shell (Arc C4) held them. Sniper 5-2-0 clears r70–71 alone (the existing Deadeye did
+  r70 too) and dies at r72.
+- **Number changes** (T5 and path C only, plus the Tesla stun that C3 adds): Arc C3 stun skips
+  bosses and lasts 0.3 s (was 0.35 s, bosses too), C4 interval ×0.8 (was ×0.6), C5 +1 damage /
+  +35 range / ×0.9 interval (was +2 / +50 / ×0.75). Laser B5 7 beams, cross-boost 0.12 (was 9 /
+  0.15). Radar C5 jam +2 damage, ×0.75 interval (was +4 / ×0.6). Sniper C3 4 jumps, falloff 0.8,
+  no damage add (was 5 / 0.88 / +1), C4 6 jumps / 250 radius (was 8 / 260), C5 10 jumps (was 12):
+  the first `uplink` bot won Hard `none` on every map with ~90% Sniper damage. Drone A5 Hive
+  Sovereign 5 drones, interval ×0.85, Hive Frenzy ×2 (was 6 / ×0.75 / ×2.5). Arc B5 Overmind
+  (+20% global rate) and the Black Hole regrab (= interval) were left as they are: Overmind is in 12
+  of 68 Hard `default` wins (Zero Point in 13) without any dominance flag.
+- **Targets.** Easy and Medium hold everywhere except Rimeholm Medium `none` (0 strategies, as
+  before). Hard `none` generalist wins Dustfall 66%, Tidewater 69%, Verdant 73%, Orbit Nine (2/2,
+  4%), 1/2 on Cinder Rift and Crystal, 0/2 on Rimeholm, which is the P5-60 map-tier picture. No
+  tower type is above 60% of damage in any scope (Hard: Sniper 44% `none`, 46% `default`). The
+  only Hard one-type win is one drone-air run at 82% on Verdant (drone-air now wins 1 of 14 Hard
+  `default` runs; its Recon Drone moved to the generalist because the painter lifted the
+  drones-only build over 80%). Every tower's path C is in winning builds (all 12 in Hard wins except
+  Laser Scatter Optics, which wins Easy/Medium in laser-boss), and T5s on 9 of 12 towers appear in
+  Hard wins. Pulse T5s are planned (pulse-spam, uplink, naive) but come too late or in losing
+  bots; no bot plans a Cryo or Gravity T5 yet.
+- **Missed: "Hard `default` generalist still loses some lives on most maps".** It wins at 100%
+  on 5 maps, as in P5-60 before any T5 existed; the T5 is bought at r71–74 and changes nothing
+  either way. The lever is still the hero (P5-60 / G4: with `--hero none` the default generalist
+  leaks like `none`), not tower numbers.
+- **Breach** (4 seeds): generalist 1/4 on Dustfall and on Tidewater (target met, not trivial;
+  deaths are the first leak at r16–25, before any T5). **Orbit Nine Breach: generalist 4/4**, an
+  advanced map that is easier on Breach than the beginner maps for this bot; the decisive window
+  is r13–26, so this is a map / early-round finding, not a T5 one.
+
 ## Wave 5 integration (2026-11-29, P5-60, content hash `896725fe` in [p5-final.md](p5-final.md))
 
 This is the full matrix: 7 maps × 3 difficulties × both loadouts × 12 bots × 4 seeds = 2,016 matches.

@@ -163,7 +163,8 @@ export const laserLance = defineTower({
           xpRequired: 1800,
           visualKey: 'tower-laser-b5',
           patch: {
-            set: { 'behaviors.main.beams': 9, 'behaviors.main.crossBoost': 0.15 },
+            // P6-60: was 9 beams / 0.15 (a lone Cathedral held Hard r71-73)
+            set: { 'behaviors.main.beams': 7, 'behaviors.main.crossBoost': 0.12 },
             mul: { 'behaviors.main.interval': 0.8 },
           },
         },
@@ -216,7 +217,8 @@ export const laserLance = defineTower({
         },
         {
           name: 'Spectral Splitter',
-          description: 'Scatter hits are stronger and mark enemies to take extra damage from all sources.',
+          description:
+            'Scatter hits are stronger and mark enemies to take extra damage from all sources.',
           cost: 4200,
           xpRequired: 900,
           visualKey: 'tower-laser-c4',
@@ -238,7 +240,11 @@ export const laserLance = defineTower({
           visualKey: 'tower-laser-c5',
           patch: {
             mul: { 'behaviors.scatter.interval': 0.4 },
-            add: { 'behaviors.scatter.damage.amount': 2, 'behaviors.scatter.pierce': 30, 'behaviors.scatter.width': 8 },
+            add: {
+              'behaviors.scatter.damage.amount': 2,
+              'behaviors.scatter.pierce': 30,
+              'behaviors.scatter.width': 8,
+            },
           },
         },
       ],

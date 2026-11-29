@@ -276,7 +276,9 @@ export const arcCoil = defineTower({
           visualKey: 'tower-arc-c3',
           patch: {
             add: { 'behaviors.field.damage.amount': 1 },
-            append: { 'behaviors.field.statuses': [{ status: 'stun', duration: 0.35 }] },
+            append: {
+              'behaviors.field.statuses': [{ status: 'stun', duration: 0.3, appliesTo: 'nonBoss' }],
+            },
           },
         },
         {
@@ -287,7 +289,7 @@ export const arcCoil = defineTower({
           visualKey: 'tower-arc-c4',
           patch: {
             add: { 'behaviors.field.damage.amount': 1, 'behaviors.field.range': 30 },
-            mul: { 'behaviors.field.interval': 0.6 },
+            mul: { 'behaviors.field.interval': 0.8 }, // P6-60: was 0.6 (a stun wall)
             append: {
               'behaviors.field.statuses': [{ status: 'vulnerable', duration: 1.5, bonusDamage: 1 }],
             },
@@ -301,8 +303,9 @@ export const arcCoil = defineTower({
           xpRequired: 1000,
           visualKey: 'tower-arc-c5',
           patch: {
-            add: { 'behaviors.field.damage.amount': 2, 'behaviors.field.range': 50 },
-            mul: { 'behaviors.field.interval': 0.75 },
+            // P6-60: was +2 damage / +50 range / x0.75 interval (a lone Dome held Hard r71-73)
+            add: { 'behaviors.field.damage.amount': 1, 'behaviors.field.range': 35 },
+            mul: { 'behaviors.field.interval': 0.9 },
             addAbility: [
               {
                 id: 'field-surge',

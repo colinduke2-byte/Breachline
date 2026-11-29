@@ -21,15 +21,22 @@
  */
 import type { HeroDef, TowerDef } from '@data/schemas';
 import type { Command } from '@sim/commands';
+import { isLegalTiers, pathShape } from '@data/patch';
 import { priceOf } from '@sim/economy';
 import type { World } from '@sim/world';
 import { placementOpts, type Planner } from './planner';
-import type { BotDef, Goal, TierPair } from './types';
+import type { BotDef, Goal } from './types';
 
 /** A due goal jumps the queue this many rounds before its deadline. */
 export const DUE_LEAD = 5;
 /** Round-phase ability check interval, ticks. */
 export const ABILITY_EVERY = 30;
+/**
+ * P6-60: share of each build phase's income a bot banks while its next goal is a T5 ultimate
+ * (a `minRound` goal) it cannot afford yet; the rest keeps buying the goals and repeat block
+ * after it. Nothing is banked after a round that leaked (the whole purse defends).
+ */
+export const ULTIMATE_SAVE_SHARE = 0.5;
 /** Safety cap on actions per build phase. */
 const MAX_ACTIONS = 200;
 /** Safety cap on the repeat multiplier. */
@@ -39,6 +46,7 @@ type Action =
   | { kind: 'buy'; tower: string }
   | { kind: 'upgrade'; towerId: number; path: 0 | 1 | 2 } // P6-00: path C
   | { kind: 'hero' }
+  | { kind: 'illegal' } // P6-60: the target itself breaks the crosspath rule (e.g. 3/3)
   | { kind: 'none' };
 
 export class BotRunner {
@@ -48,6 +56,14 @@ export class BotRunner {
   private readonly towerDefs: ReadonlyMap<string, TowerDef>;
   private readonly heroDef: HeroDef | null;
   private repeatK = 1;
+  /** P6-60: a unit leaked since the last build phase (set by the `unitLeaked` listener). */
+  private leakedSinceBuild = false;
+  /** P6-60: the last round leaked: nothing is banked for an ultimate this build phase. */
+  private leaking = false;
+  /** P6-60: cash set aside for the pending ultimate (see ULTIMATE_SAVE_SHARE). */
+  private bank = 0;
+  /** P6-60: cash at the end of the last build phase (-1 before the first), for income. */
+  private cashAfterBuild = -1;
   /** Towers the match lets the bot place (challenge rules), null = no restriction. */
   private readonly usable: ReadonlySet<string> | null;
   /** Repeat block actually used: the bot's own, or a generic one over the usable towers. */
@@ -64,6 +80,7 @@ export class BotRunner {
     this.towerDefs = m;
     this.heroDef = hero ? (world.content.heroes.get(hero) ?? null) : null;
     for (const g of [...bot.goals, ...bot.repeat]) if (g.tag) this.milestones[g.tag] = 0;
+    world.events.on('unitLeaked', () => (this.leakedSinceBuild = true)); // P6-60
     // P4-24: challenge rules (Restricted Arsenal allow-list, Austerity banned categories)
     const allowed = world.state.allowedTowers;
     const banned = world.ruleMods.bannedCategories;
@@ -78,6 +95,16 @@ export class BotRunner {
       const allKept = bot.repeat.every((g) => this.available(g));
       this.repeatBlock = allKept ? bot.repeat : this.fallbackRepeat(ok, m);
     }
+  }
+
+  /** P6-60: a `minRound` goal (a T5 ultimate). */
+  private ultimate(g: Goal): boolean {
+    return g.kind === 'have' && g.minRound !== undefined;
+  }
+
+  /** P6-60: an ultimate is skipped, not dropped, before its `minRound`. */
+  private waiting(g: Goal, round: number): boolean {
+    return g.kind === 'have' && g.minRound !== undefined && round < g.minRound;
   }
 
   /** False when a challenge rule makes the goal's tower unplaceable. */
@@ -116,41 +143,65 @@ export class BotRunner {
     return g.kind === 'have' ? { ...g, count: g.count * k } : g;
   }
 
+  /**
+   * P6-60: the copies a `have` goal is about. Walk the copies in purchase order from index `from`
+   * and take the first `count` that can still legally reach the target (max of their tiers and the
+   * target obeys the crosspath rule). A copy built on another path (a 0-2-3 Napalm Missile among
+   * 2-2-0 Missiles) is skipped, not upgraded into a rejection, so the goal buys a fresh copy
+   * instead. For builds where every copy is compatible (all 2×4 bots before P6-60) this is the old
+   * "copies from .. from + count - 1".
+   */
+  private window(g: Goal & { kind: 'have' }): {
+    picked: { id: number; tiers: readonly number[] }[];
+    want: readonly number[];
+    legal: boolean;
+  } {
+    const own = this.copies(g.tower);
+    const def = this.towerDefs.get(g.tower);
+    const shape = def ? pathShape(def) : [4, 4];
+    const want: number[] = shape.map((_, p) => g.tiers?.[p] ?? 0);
+    const picked: { id: number; tiers: readonly number[] }[] = [];
+    for (let i = g.from ?? 0; i < own.length && picked.length < g.count; i++) {
+      const t = own[i]!.tiers;
+      const top = want.map((w, p) => Math.max(w, t[p] ?? 0));
+      if (isLegalTiers(top, shape)) picked.push(own[i]!);
+    }
+    return { picked, want, legal: isLegalTiers(want, shape) };
+  }
+
   /** True if the goal is satisfied right now. */
   met(g: Goal): boolean {
     if (g.kind === 'hero') return !this.heroDef || this.world.state.heroPlaced;
-    const own = this.copies(g.tower);
-    const from = g.from ?? 0;
-    if (own.length < from + g.count) return false;
-    const want: TierPair = g.tiers ?? [0, 0];
-    for (let i = from; i < from + g.count; i++) {
-      const t = own[i]!.tiers;
-      for (let p = 0; p < want.length; p++) if ((t[p] ?? 0) < (want[p] ?? 0)) return false; // P6-00
-    }
+    const { picked, want } = this.window(g);
+    if (picked.length < g.count) return false;
+    for (const c of picked)
+      for (let p = 0; p < want.length; p++) if ((c.tiers[p] ?? 0) < want[p]!) return false;
     return true;
   }
 
   /** The next action for an unmet goal. */
   private actionFor(g: Goal): Action {
     if (g.kind === 'hero') return { kind: 'hero' };
-    const own = this.copies(g.tower);
-    const from = g.from ?? 0;
-    if (own.length < from + g.count) return { kind: 'buy', tower: g.tower };
-    const want: TierPair = g.tiers ?? [0, 0];
+    const { picked, want, legal } = this.window(g);
+    if (!legal) return { kind: 'illegal' };
+    if (picked.length < g.count) return { kind: 'buy', tower: g.tower };
     // Larger target path first (ties: earlier path), so 4/2 and 5-2-0 builds never hit the
     // crosspath wall. P6-00: any path count (2×4 order is unchanged: [1, 0] iff B > A).
     const order = upgradeOrder(want);
-    for (let i = from; i < from + g.count; i++) {
-      const t = own[i]!.tiers;
+    for (const c of picked)
       for (const p of order)
-        if ((t[p] ?? 0) < (want[p] ?? 0)) return { kind: 'upgrade', towerId: own[i]!.id, path: p };
-    }
+        if ((c.tiers[p] ?? 0) < want[p]!) return { kind: 'upgrade', towerId: c.id, path: p };
     return { kind: 'none' };
   }
 
   /** Next unmet goal for `round`, or null when everything (incl. MAX_REPEAT repeats) is done. */
-  private nextGoal(round: number): Goal | null {
-    const live = (g: Goal): boolean => !this.dropped.has(g) && this.available(g) && !this.met(g);
+  private nextGoal(round: number, skipUltimates = false): Goal | null {
+    const live = (g: Goal): boolean =>
+      !this.dropped.has(g) &&
+      this.available(g) &&
+      !this.waiting(g, round) &&
+      !(skipUltimates && this.ultimate(g)) &&
+      !this.met(g);
     for (const g of this.bot.goals)
       if (g.due !== undefined && round >= g.due - DUE_LEAD && live(g)) return g;
     for (const g of this.bot.goals) if (live(g)) return g;
@@ -192,24 +243,75 @@ export class BotRunner {
 
   /** One build phase before `round` starts. Mutates the world (applies commands + build ticks). */
   build(round: number): void {
+    this.leaking = this.leakedSinceBuild;
+    this.leakedSinceBuild = false;
     for (const t of this.world.towerList())
       if (!t.state.hero && this.towerDefs.get(t.state.type)?.category === 'economy')
         this.apply({ type: 'collectTower', towerId: t.state.id });
+
+    // P6-60: bank part of the income while the next goal is an ultimate (see ULTIMATE_SAVE_SHARE)
+    const cash0 = this.world.state.cash;
+    const income = this.cashAfterBuild < 0 ? 0 : Math.max(0, cash0 - this.cashAfterBuild);
+    const first = this.nextGoal(round);
+    if (!first || !this.ultimate(first)) this.bank = 0;
+    else if (!this.leaking) this.bank += income * ULTIMATE_SAVE_SHARE;
+    this.bank = Math.min(this.bank, cash0);
 
     for (let n = 0; n < MAX_ACTIONS; n++) {
       const g = this.nextGoal(round);
       if (!g) break;
       const a = this.actionFor(g);
-      if (!this.act(g, a, round)) break;
+      const before = this.world.state.cash;
+      if (this.act(g, a, round, 0)) {
+        if (this.ultimate(g)) this.bank = Math.max(0, this.bank - (before - this.world.state.cash));
+        continue;
+      }
+      if (!this.ultimate(g)) break;
+      // The ultimate is unaffordable: spend what is above the bank on the queue after it.
+      const reserve = this.leaking ? 0 : this.bank;
+      for (; n < MAX_ACTIONS; n++) {
+        const g2 = this.nextGoal(round, true);
+        if (!g2 || !this.act(g2, this.actionFor(g2), round, reserve)) break;
+      }
+      break;
     }
+    this.cashAfterBuild = this.world.state.cash;
     this.recordMilestones(round);
   }
 
-  /** Returns true to keep going, false to stop (saving up). */
-  private act(g: Goal, a: Action, round: number): boolean {
+  /** P6-60: the bot's price for an action (what the sim's affordability check uses). */
+  private actionPrice(a: Action): number {
+    switch (a.kind) {
+      case 'none':
+      case 'illegal':
+        return 0;
+      case 'hero':
+        return this.heroDef ? this.price(this.heroDef.cost) : 0;
+      case 'buy': {
+        const def = this.towerDefs.get(a.tower);
+        return def ? this.price(def.cost) : 0;
+      }
+      case 'upgrade': {
+        const t = this.world.towerList().find((x) => x.state.id === a.towerId);
+        const def = t ? this.towerDefs.get(t.state.type) : undefined;
+        const tier = def?.paths[a.path]?.tiers[t!.tiers[a.path] ?? 0];
+        return tier ? this.price(tier.cost) : 0;
+      }
+    }
+  }
+
+  /**
+   * Returns true to keep going, false to stop (saving up). P6-60: `reserve` is cash the action
+   * may not touch (the ultimate's bank).
+   */
+  private act(g: Goal, a: Action, round: number, reserve: number): boolean {
+    if (reserve > 0 && this.world.state.cash - reserve < this.actionPrice(a)) return false;
     const cash = this.world.state.cash;
     switch (a.kind) {
       case 'none':
+        return true;
+      case 'illegal':
+        this.drop(g, 'pathCapped', round);
         return true;
       case 'hero': {
         const h = this.heroDef!;
@@ -236,6 +338,7 @@ export class BotRunner {
         }
         if (cash < this.price(def.cost)) return false;
         const opts = placementOpts(def, true);
+        if (g.kind === 'have' && g.support) opts.support = true; // P6-60: aura builds
         const cmdFor = (x: number, y: number): Command => ({
           type: 'placeTower',
           towerType: def.id,

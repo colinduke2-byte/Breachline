@@ -233,12 +233,12 @@ export const railSniper = defineTower({
           xpRequired: 250,
           visualKey: 'tower-sniper-c3',
           patch: {
+            // P6-60: was 5 jumps, falloff 0.88, +1 damage (the uplink bot won Hard at ~90% Sniper)
             set: {
-              'behaviors.main.jumps': 5,
+              'behaviors.main.jumps': 4,
               'behaviors.main.jumpRadius': 230,
-              'behaviors.main.falloff': 0.88,
+              'behaviors.main.falloff': 0.8,
             },
-            add: { 'behaviors.main.damage.amount': 1 },
           },
         },
         {
@@ -248,7 +248,7 @@ export const railSniper = defineTower({
           xpRequired: 900,
           visualKey: 'tower-sniper-c4',
           patch: {
-            set: { 'behaviors.main.jumps': 8, 'behaviors.main.jumpRadius': 260 },
+            set: { 'behaviors.main.jumps': 6, 'behaviors.main.jumpRadius': 250 }, // P6-60: was 8 / 260
             add: { 'behaviors.main.damage.amount': 1 },
             append: {
               'behaviors.main.onHit': [
@@ -265,7 +265,7 @@ export const railSniper = defineTower({
           visualKey: 'tower-sniper-c5',
           patch: {
             set: {
-              'behaviors.main.jumps': 12,
+              'behaviors.main.jumps': 10, // P6-60: was 12
               'behaviors.main.jumpRadius': 300,
               'behaviors.main.falloff': 0.9,
             },

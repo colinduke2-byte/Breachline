@@ -338,8 +338,8 @@ export const radarArray = defineTower({
           xpRequired: 0,
           visualKey: 'tower-radar-c5',
           patch: {
-            add: { 'behaviors.jam.damage.amount': 4, range: 40 },
-            mul: { 'behaviors.jam.interval': 0.6 },
+            add: { 'behaviors.jam.damage.amount': 2, range: 40 }, // P6-60: was +4, x0.6
+            mul: { 'behaviors.jam.interval': 0.75 },
             addAbility: [
               {
                 id: 'blackout',

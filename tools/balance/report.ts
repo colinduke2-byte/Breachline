@@ -190,6 +190,22 @@ export function renderMarkdown(
       );
   L.push('');
 
+  // P6-60: paths v2
+  L.push('### Path C and T5 use by winning runs (P6-60)', '');
+  L.push(
+    'Per tower: winning runs that placed it, how many used its path C (any copy C ≥ 1), and how many',
+    'had a T5 on path A / B / C. Only 3-path towers have a path C.',
+    '',
+  );
+  L.push('| loadout | scope | tower | runs | path C | T5 A / B / C |', '|---|---|---|---|---|---|');
+  for (const sec of sections)
+    for (const u of sec.analysis.pathUse ?? [])
+      for (const [t, e] of Object.entries(u.towers).sort())
+        L.push(
+          `| ${sec.loadout} | ${u.scope} | ${t} | ${e.runs}/${u.winningRuns} | ${e.pathC} | ${e.t5.join(' / ')} |`,
+        );
+  L.push('');
+
   L.push(
     `### Wall rounds: ≥ ${pct(WALL_BOT_SHARE)} of the runs that played the round lost ≥ ${pct(WALL_LIVES_SHARE)} of their lives in it (dying counts)`,
     '',
