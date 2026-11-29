@@ -768,3 +768,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **Also:** help: towers and the challenge list got their own pages (the old 7th e2e page, "mechanics", overflowed at scale 0.6); stale "a quit pays nothing" comments fixed (P5-56 pays tower XP). P5-30 merge: SoftShadows grow in chunks, UnitFx tolerates headless scenes.
 - **Left over:** see docs/requests.md "P5-58 ... done and left over" (labs in ProfileSchema, mode medals / profile medal board, Turret Pod / Bounty Beacon primitives, balance numbers for P5-60).
 - **Suggested Sonnet cards:** (1) medal board on Profile + mode medals in the challenge rows (`medalBoard`); (2) `medal-black` / Boss Rush / Deflation medal art; (3) own music loops for Crystal Caverns and Tidewater Docks; (4) more Command nodes using the three new effect kinds; (5) more point-scope buff abilities (pattern: Juno Overclock).
+
+## P5-67 Medals UI + art + map music (sonnet-builder)
+- Profile: new "Medals" toggle shows the board (maps x Easy/Medium/Hard/Breach, Breach lock until a Hard win, earned count) plus mode medal cards (Boss Rush, Deflation) from `medalBoard()`; pure view model in `src/game/ui/profile/medalBoardView.ts`. Challenge rows for Boss Rush / Deflation show the mode medal (tier ring + label).
+- Art: `medal-black`, `medal-boss-rush`, `medal-deflation` (registered, atlas rebuilt). `MEDAL_ART_FALLBACK` emptied in `src/data/difficulties.ts`; MapSelect black-ring overlay removed; p5-64 test expectations updated to `black`.
+- Music: `crystal` (shimmering, 78 bpm) and `tidewater` (breezy, 112 bpm) loops, mapped in `MAP_MUSIC`. Tests: `tests/ui/p5-67-medals.test.ts`. No TODOs left.

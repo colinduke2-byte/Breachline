@@ -147,8 +147,8 @@ export const modes2RoundSets: RoundSetInput[] = [deflationRounds, halfCashRounds
 /**
  * Medals (P5-64). A Standard win earns a style tier like BTD5's: bronze (Easy), silver (Medium),
  * gold (Hard), black border (Breach). `src/data/progression.ts` (P5-60) lists the first three as
- * the art `kind` (`medal-<kind>`); Breach's kind is `gold` with a black border drawn over it
- * until `medal-black` art exists (`MEDAL_ART_FALLBACK`; requests.md "P5-64").
+ * the art `kind` (`medal-<kind>`); Breach's kind is `black` (`medal-black`, P5-67;
+ * `MEDAL_ART_FALLBACK` is empty now that every style has its own art).
  */
 export const MEDAL_STYLE_ORDER = ['bronze', 'silver', 'gold', 'black'] as const;
 export type MedalStyle = (typeof MEDAL_STYLE_ORDER)[number];
@@ -162,12 +162,12 @@ export const DIFFICULTY_MEDAL_STYLE: Record<string, MedalStyle> = {
 };
 
 /** Art kind to use while a style has no art of its own. */
-export const MEDAL_ART_FALLBACK: Partial<Record<MedalStyle, string>> = { black: 'gold' };
+export const MEDAL_ART_FALLBACK: Partial<Record<MedalStyle, string>> = {};
 
 /**
  * Mode medals: each mode scores its best run as a style tier. `bronze` / `silver` are the share
  * of the mode's rounds survived; `gold` is a win; `black` is a win in at most `blackSeconds` of
- * sim time. `kind` is the mode's own art key (`medal-<kind>`, not drawn yet: requests.md).
+ * sim time. `kind` is the mode's own art key (`medal-<kind>`, drawn by P5-67).
  */
 export const MODE_MEDALS: Record<
   string,

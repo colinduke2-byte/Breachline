@@ -279,6 +279,11 @@ export const manifest: readonly AssetEntry[] = [
   e('medal-gold', 'ui/medal-gold.svg', 48, 48),
   e('medal-challenge', 'ui/medal-challenge.svg', 48, 48),
   e('medal-empty', 'ui/medal-empty.svg', 48, 48),
+  // P5-67 medals
+  e('medal-black', 'ui/medal-black.svg', 48, 48),
+  e('medal-boss-rush', 'ui/medal-boss-rush.svg', 48, 48),
+  e('medal-deflation', 'ui/medal-deflation.svg', 48, 48),
+  // end P5-67 medals
   e('icon-shard', 'ui/icon-shard.svg', 48, 48),
   e('icon-xp', 'ui/icon-xp.svg', 48, 48),
   e('badge-level', 'ui/badge-level.svg', 64, 64),
