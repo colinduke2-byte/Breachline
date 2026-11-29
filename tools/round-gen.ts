@@ -172,13 +172,13 @@ const BOSSES: Readonly<Record<number, BossGroup[]>> = {
     { unit: 'hive-queen', count: 1, spacing: 1, delay: 24 },
   ],
   74: [{ unit: 'dreadnought', count: 1, mods: ['fortified'], spacing: 1, delay: 6 }],
-  // P5-60: graded boss checks up to the Titan (r70 7.8k, r74 3.9k, r76 5.3k, r78 11.1k boss RBE,
+  // P5-60: graded boss checks up to the Titan (r70 7.8k, r74 3.9k, r76 5.3k, r78 12.7k boss RBE,
   // r80 16.7k), so a defence short of boss damage finds out with lives and rounds to spare.
   76: [{ unit: 'hive-queen', count: 2, mods: ['fortified'], spacing: 14, delay: 4 }],
-  78: [
-    { unit: 'dreadnought', count: 3, spacing: 16, delay: 6 },
-    { unit: 'carrier', count: 2, mods: ['fortified'], spacing: 10, delay: 30 },
-  ],
+  // r78 is the Titan's core without its shell: four Dreadnoughts close together, the same burst of
+  // Carriers the Titan releases when it cracks (the r80 deaths are that cascade leaking, not the
+  // shell). A defence that is short loses lives here and still has r79 to spend its cash.
+  78: [{ unit: 'dreadnought', count: 4, spacing: 4, delay: 6 }],
   80: [{ unit: 'titan', count: 1, spacing: 1, delay: 8 }],
 };
 

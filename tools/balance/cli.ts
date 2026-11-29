@@ -16,13 +16,16 @@
  *   --json <path.json>          also write the raw JSON (results + analysis) there
  *   --title <text>              report title (default: the out file name)
  *   --workers N                 worker processes (default: available cores; 0 = in-process)
+ *   --merge a.json,b.json       P5-60: play nothing; combine the results of earlier runs (their
+ *                               --json / .json outputs) into one report (--out). Lets a big
+ *                               matrix run in chunks (one process per map) on a busy machine.
  *
  * Runs on Node through tools/balance/launch.ts, which bundles this file (path aliases, JSON
  * imports) with Vite first. Deterministic per seed: the same arguments give the same report
  * apart from the timing lines.
  */
 import { fork } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +53,8 @@ export interface CliOptions {
   json?: string;
   title?: string;
   workers: number;
+  /** P5-60: JSON files of earlier runs to combine instead of playing. */
+  merge?: string[];
 }
 
 const list = (v: string, all: readonly string[], what: string): string[] => {
@@ -158,6 +163,12 @@ export function parseArgs(argv: readonly string[]): CliOptions {
         break;
       case '--title':
         opts.title = val();
+        break;
+      case '--merge':
+        opts.merge = val()
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
         break;
       case '--workers': {
         const n = Number(val());
@@ -271,6 +282,10 @@ export async function runAll(
 
 export async function main(argv: readonly string[], workerUrl: URL | null): Promise<void> {
   const o = parseArgs(argv);
+  if (o.merge) {
+    mergeRuns(o, argv);
+    return;
+  }
   const specs = buildSpecs(o);
   const t0 = performance.now();
   console.log(
@@ -331,6 +346,63 @@ export async function main(argv: readonly string[], workerUrl: URL | null): Prom
   }
   if (!o.out) {
     // No --out: print the summary and targets only.
+    const cut = md.indexOf('\n## Details');
+    console.log(cut > 0 ? md.slice(0, cut) : md);
+  }
+}
+
+/**
+ * P5-60 `--merge`: re-analyse the results of several earlier runs as one. Maps, difficulties,
+ * bots, seeds and loadouts are the union of the inputs (in first-seen order); the wall time is
+ * the sum of theirs. A result present in two inputs (same spec) is kept once (the later one).
+ */
+function mergeRuns(o: CliOptions, argv: readonly string[]): void {
+  const metas: RunMeta[] = [];
+  const bySpec = new Map<string, MatchResult>();
+  for (const f of o.merge ?? []) {
+    const j = JSON.parse(readFileSync(f, 'utf8')) as { meta: RunMeta; results: MatchResult[] };
+    metas.push(j.meta);
+    for (const r of j.results) bySpec.set(JSON.stringify(r.spec), r);
+  }
+  const results = [...bySpec.values()];
+  const uniq = (xs: (string | number)[]): never[] => [...new Set(xs)] as never[];
+  const loadouts: string[] = uniq(results.map((r) => r.spec.loadout));
+  const c = standardGameContent();
+  const towers = c.towers.map((t) => t.id);
+  const botIds: string[] = uniq(results.map((r) => r.spec.bot));
+  const bots = BOTS.filter((b) => botIds.includes(b.id));
+  const sections = loadouts.map((label) => ({
+    loadout: label,
+    analysis: analyze(
+      results.filter((r) => r.spec.loadout === label),
+      towers,
+      bots,
+    ),
+  }));
+  const hashes: string[] = uniq(metas.map((m) => m.contentHash));
+  const meta: RunMeta = {
+    title: o.title ?? (o.out ? basename(o.out, extname(o.out)) : 'merged balance run'),
+    command: `npm run balance -- ${shownArgs(argv).join(' ')}`.trim(),
+    contentHash: hashes.join('+'),
+    maps: uniq(results.map((r) => r.spec.map)),
+    difficulties: uniq(results.map((r) => r.spec.difficulty)),
+    bots: BOTS.map((b) => b.id).filter((id) => botIds.includes(id)),
+    seeds: (uniq(results.map((r) => r.spec.seed)) as number[]).sort((a, b) => a - b),
+    rounds: metas[0]?.rounds ?? [1, 80],
+    loadouts,
+    workers: Math.max(0, ...metas.map((m) => m.workers)),
+    wallMs: metas.reduce((a, m) => a + m.wallMs, 0),
+    matches: results.length,
+  };
+  const md = renderMarkdown(meta, sections, BOTS);
+  if (o.out) {
+    mkdirSync(dirname(o.out), { recursive: true });
+    if (extname(o.out) === '.json') writeFileSync(o.out, renderJson(meta, sections, results));
+    else writeFileSync(o.out, md);
+  }
+  if (o.json) writeFileSync(o.json, renderJson(meta, sections, results));
+  console.log(`balance: merged ${results.length} matches from ${metas.length} file(s)`);
+  if (!o.out) {
     const cut = md.indexOf('\n## Details');
     console.log(cut > 0 ? md.slice(0, cut) : md);
   }
