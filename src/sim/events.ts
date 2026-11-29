@@ -190,6 +190,23 @@ export interface SimEventMap {
    */
   projectileImpact: { towerId: number; x: number; y: number; visual: string; expired: boolean };
   // ── end P3-02 ──────────────────────────────────────────────────────────────────────────
+  // P5-56
+  /**
+   * Live tower XP of `towerType` reached `xpRequired` of upgrade `path` / `tier` (1-based: 3 or 4
+   * on 2×4 towers, also 5 on P6-00 3×5 towers) DURING the match: that upgrade can now be bought. Once per (type,
+   * path, tier) per match; never with "Unlock all" or for tiers already unlocked at match start.
+   * Several can follow one pop (both paths often share a gate). `name` = the upgrade's name,
+   * `xp` = the type's live XP (`world.towerXp(type)`). UI: toast, sound, burst on that type.
+   */
+  towerUpgradeUnlocked: {
+    towerType: string;
+    path: 0 | 1 | 2 /* P6-00: path C on 3-path towers */;
+    tier: number;
+    name: string;
+    xp: number;
+    xpRequired: number;
+  };
+  // end P5-56
   // ── P5-00 (visual / audio triggers; listeners may ignore them) ─────────────────────────
   /**
    * A unit's shield (UnitDef `shield`) was broken by a hit. `towerId` = the hitting tower (-1
@@ -352,6 +369,17 @@ const DEFAULTS: { [K in SimEventType]: () => SimEventOf<K> } = {
     expired: false,
   }),
   // end P3-02
+  // P5-56
+  towerUpgradeUnlocked: () => ({
+    type: 'towerUpgradeUnlocked',
+    towerType: '',
+    path: 0,
+    tier: 0,
+    name: '',
+    xp: 0,
+    xpRequired: 0,
+  }),
+  // end P5-56
   // P5-00
   unitShieldBreak: () => ({
     type: 'unitShieldBreak',

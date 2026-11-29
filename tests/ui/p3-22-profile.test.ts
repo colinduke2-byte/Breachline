@@ -84,7 +84,7 @@ describe('profile: unlock list + tower XP bars', () => {
     const [pulse] = unlockRows(content, { level: 3, towerXp: { 'pulse-turret': 450 } });
     expect(pulse?.gates.map((g) => g.tier)).toEqual([3, 4]);
     const [t3, t4] = pulse?.gates ?? [];
-    expect(t3?.need).toBe(300);
+    expect(t3?.need).toBe(250); // P5-56 retune (was 300)
     expect(t3?.done).toBe(true);
     expect(t3?.frac).toBe(1);
     expect(t4?.need).toBe(900);

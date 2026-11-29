@@ -33,6 +33,8 @@ import { RESEARCH_PRESETS } from './loadouts';
 import { runMatch, standardGameContent } from './match';
 import { renderJson, renderMarkdown, type RunMeta } from './report';
 import type { MatchResult, MatchSpec } from './types';
+import { renderTowerXp, towerXpRows } from './towerXp'; // P5-56
+import { progression } from '@data/progression'; // P5-56
 
 export interface CliOptions {
   maps: string[];
@@ -311,7 +313,12 @@ export async function main(argv: readonly string[], workerUrl: URL | null): Prom
     wallMs,
     matches: specs.length,
   };
-  const md = renderMarkdown(meta, sections, BOTS);
+  // P5-56: the Tower XP section goes before the details (so the stdout summary shows it too)
+  const cap = progression.towerXp.maxPerMatch;
+  const xpMd = renderTowerXp(towerXpRows(results, c, cap), cap).join('\n');
+  const raw = renderMarkdown(meta, sections, BOTS);
+  const at = raw.indexOf('\n## Details');
+  const md = at > 0 ? `${raw.slice(0, at)}\n${xpMd}${raw.slice(at)}` : `${raw}\n${xpMd}`;
   if (o.out) {
     mkdirSync(dirname(o.out), { recursive: true });
     const ext = extname(o.out);

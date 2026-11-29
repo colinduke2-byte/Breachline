@@ -70,7 +70,7 @@ export const droneBay = defineTower({
           name: 'Gunship',
           description: 'Heavier drones with much faster guns.',
           cost: 1800,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-drone-a3',
           patch: {
             set: { 'behaviors.main.visualKey': 'tower-drone-gunship' },
@@ -82,7 +82,7 @@ export const droneBay = defineTower({
           name: 'Spectre Swarm',
           description: 'A swarm of drones that chase targets anywhere in range.',
           cost: 8000,
-          xpRequired: 900,
+          xpRequired: 600, // P5-56
           visualKey: 'tower-drone-a4',
           patch: {
             set: { 'behaviors.main.count': 3, 'behaviors.main.patrol': 'hunt' },
@@ -113,7 +113,7 @@ export const droneBay = defineTower({
           name: 'Strafing Run',
           description: 'Gains an ability: every drone strafes the ground ahead of it.',
           cost: 2200,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-drone-b3',
           patch: {
             set: {
@@ -140,7 +140,7 @@ export const droneBay = defineTower({
           name: 'Orbital Carrier',
           description: 'Gains an ability: an orbital strike on a chosen point.',
           cost: 7000,
-          xpRequired: 900,
+          xpRequired: 600, // P5-56
           visualKey: 'tower-drone-b4',
           patch: {
             addAbility: [

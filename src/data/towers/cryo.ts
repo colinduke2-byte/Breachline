@@ -61,7 +61,7 @@ export const cryoEmitter = defineTower({
           name: 'Permafrost',
           description: 'Units stay slowed after they thaw.',
           cost: 1100,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-cryo-a3',
           patch: {
             append: {
@@ -73,7 +73,7 @@ export const cryoEmitter = defineTower({
           name: 'Absolute Zero',
           description: 'Gains an ability that freezes every ground unit on screen.',
           cost: 3500,
-          xpRequired: 900,
+          xpRequired: 800, // P5-56
           visualKey: 'tower-cryo-a4',
           patch: {
             addAbility: [
@@ -131,7 +131,7 @@ export const cryoEmitter = defineTower({
           name: 'Cryo Lance',
           description: 'Also fires slowing bolts at single targets.',
           cost: 1200,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-cryo-b3',
           patch: {
             addBehavior: [
@@ -156,7 +156,7 @@ export const cryoEmitter = defineTower({
           name: 'Glacier Core',
           description: 'The field freezes cryo-immune units too.',
           cost: 3200,
-          xpRequired: 900,
+          xpRequired: 800, // P5-56
           visualKey: 'tower-cryo-b4',
           patch: { set: { 'behaviors.main.status.bypassImmunity': true } },
         },

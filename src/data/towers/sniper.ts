@@ -67,7 +67,7 @@ export const railSniper = defineTower({
           name: 'Penetrator',
           description: 'Shots hit much harder.',
           cost: 1800,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-sniper-a3',
           patch: { set: { 'behaviors.main.damage.amount': 7 } },
         },
@@ -105,7 +105,7 @@ export const railSniper = defineTower({
           name: 'Supply Drop',
           description: 'Gains an ability that drops a cash crate.',
           cost: 1500,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-sniper-b3',
           patch: {
             addAbility: [
