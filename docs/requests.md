@@ -125,3 +125,7 @@ Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-
 tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
+
+## P5-55 (sonnet-builder): drone craft variants need renderer support
+Art added: `tower-drone-craft-a1|a2|b1|b2` (40x40, same frame as `tower-drone-craft`). DroneView (P5-30) should pick the variant for the highest owned T1/T2 tier on the drone's tower (a2 > a1, b2 > b1; a-path wins when the tower is at T3+ via the existing gunship art). Not wired: DroneView is not mine.
+Also: mod keys follow `tower-<id>-mod-<a1|a2|b1|b2>` and `tower-<id>-base-t2` in `src/game/assets/entries.ts` (edited outside my owned paths to register them, one appended block; P5-54 should use the same keys or rename in one place).

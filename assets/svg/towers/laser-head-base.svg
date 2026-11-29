@@ -4,4 +4,6 @@
     <rect x="82" y="40" width="8" height="16" rx="2" fill="#ff9a3c"/>
     <circle cx="48" cy="48" r="19" fill="#f4f8ff"/>
   </g>  <path d="M34.5 41.25 A15 15 0 0 1 48 33" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>  <circle cx="48" cy="48" r="11" fill="none" stroke="#ff9a3c" stroke-width="3.5"/>  <circle cx="48" cy="48" r="5" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
+  <path d="M59.2 59.2 A16 16 0 0 1 36.8 59.2 A12.8 8 0 0 0 59.2 59.2 Z" fill="#1b2233" opacity="0.22"/>
+  <circle cx="39.45" cy="38.5" r="2.2" fill="#ffffff" opacity="0.9"/>
 </svg>
