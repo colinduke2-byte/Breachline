@@ -217,7 +217,7 @@ export class Hud {
 
   /** Call once per frame from the owning scene. */
   update(): void {
-    if (this.dirty) {
+    if (this.dirty || this.tracker.pending /* P5-30: a throttled top-bar change */) {
       this.dirty = false;
       this.vm = this.port.getViewModel();
       const changed = this.tracker.update(this.vm);

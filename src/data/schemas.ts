@@ -1656,7 +1656,8 @@ export const SettingsSchema = z.preprocess(
   z.object({
     musicVolume: volume(0.5),
     sfxVolume: volume(0.8),
-    graphics: z.enum(['low', 'high']).catch('high'),
+    // P5-30: 'auto' (the default) switches between High and Low from the measured frame time.
+    graphics: z.enum(['auto', 'low', 'high']).catch('auto'),
     autoStart: z.boolean().catch(false),
     unlockAll: z.boolean().catch(false),
     // P5-58: Reduce motion. null = follow the OS `prefers-reduced-motion` (the default, resolved
