@@ -7,7 +7,7 @@ Browser tower defense game (BTD5-like mechanics, original sci-fi theme). Read `P
 2. **All balance numbers live in `src/data/`** and are validated by zod schemas in `src/data/schemas.ts`. Logic code must not contain tuning constants.
 3. **Phaser layer = render + input only.** It reads sim state and sends commands. It never mutates sim state directly.
 4. **No per-tick allocations** in hot paths (units, projectiles, targeting). Use pools and preallocated arrays.
-5. **Upgrade rule:** 2 paths × 4 tiers. One path can reach T4, the other is capped at T2. This is enforced in sim, not UI.
+5. **Upgrade rule (paths v2, Colin 2026-11-29):** a tower has 2 paths × 4 tiers (legacy) or 3 paths × 5 tiers. At most one path above T2, at most two paths above T0 (e.g. 5-2-0, 0-2-5; never 3-3-0). For 2×4 towers this is the original 4/2 rule. Enforced in sim (`src/sim/upgrades.ts`), not UI.
 6. Original IP only: no Ninja Kiwi names, art, sounds or "monkey/bloon" terms in code or assets.
 
 ## Team (see PLAN.md §3)

@@ -112,7 +112,7 @@ Rounds 1–14 must be beatable by any single tower type, so new players aren't s
 
 Every tower has: cost, footprint radius, range, attack interval, damage, pierce, damage type, `targets: ground | air | both`, camo detection (bool), and targeting modes (**First / Last / Strong / Close**).
 
-Upgrade rule: **one path to T4, other path max T2** (a 4/2 split is allowed, 3/3 is not). T3 and T4 unlock via tower XP (see 1.7).
+Upgrade rule (paths v2, Wave 6): every tower has **3 paths × 5 tiers**, BTD6 style: **one path up to T5, a second up to T2, the third stays at 0** (5-2-0, 2-0-5, 0-2-4…; never 3-3-0). Legacy 2×4 data still works (4/2). T3–T5 unlock via tower XP, earned live during a match (see 1.7).
 
 | # | Tower | Cost | Type | Targets | Role |
 |---|---|---|---|---|---|
