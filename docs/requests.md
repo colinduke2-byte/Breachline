@@ -226,3 +226,9 @@ The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws
 - **New buff primitives (Opus, optional):** a cost discount (`priceMul` buff stat) and a per-shot rule ("every 5th shot +1 projectile") would let the Lab perks match the BTD5 originals. Today the level-5 perks are stat bundles (range / rate / damage / pierce).
 - **Game.ts (edited by P5-63, fenced comment):** passes `labsEnabled(config) ? meta.labs : undefined` as the new 5th argument of `worldInputsFor`; the Labs-off path is simply "no lab ids in `research`".
 - **P5-60 balance:** Labs total at most about +25% rate or range per tower at level 5 across the ladder (about 3% x 4 plus the perk). The balance runner never lists lab ids, so `--loadout none` means Labs off; to balance a Labs-on player add `labNodeIdsFor(levels)` (`src/meta/labs.ts`) to the bot's `research` list. Shard sinks now: Support Drops (60-90 each) and Labs (4,680 total for all 12).
+
+## P5-23 Crystal Caverns
+- **Expert tier (schemas.ts, Opus).** `tier: "expert"` is not valid; Crystal Caverns ships as `advanced` (same note as Orbit Nine).
+- **MapSelect list (P5-53)** and `tools/map-editor/editor.ts` `MAP_IDS`: add `crystalCaverns` (exported from `@data/standard`) or derive from `standardContent.maps`.
+- **Map music (Game.ts / P5-52):** `musicModeForMap` has no entry for `crystal-caverns` (falls back to `game`).
+- **Edits outside owned paths:** `src/game/assets/entries.ts` (one manifest line in a marker block) and `src/game/views/Ambient.ts` (a `crystal` theme block plus one `AMBIENT_MAP_THEME` line; the theme table entry is more than one line, but fenced and additive).
