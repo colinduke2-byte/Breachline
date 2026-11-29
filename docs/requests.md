@@ -125,3 +125,9 @@ Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-
 tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
+
+## 2026-11-29 · P5-21 (Orbit Nine) · requests
+- **Expert tier (schemas.ts, Opus).** `MapDefSchema.tier` is `beginner | intermediate | advanced`; Orbit Nine ships as `advanced`. Adding `expert` needs the enum plus the TIER / TIER_HINT tables in `src/game/scenes/MapSelect.ts`. Then set `tier: "expert"` in src/data/maps/orbit-nine.json and update the tier assertion in tests/sim/p5-21-orbit-nine.test.ts.
+- **MapSelect list (P5-53).** `MAPS` in `src/game/scenes/MapSelect.ts` is a hardcoded array; add `orbitNine` (exported from `@data/standard`) or derive it from `standardContent.maps`. The thumbnail uses the map background (`bg-orbit-nine`), so no extra art is needed.
+- **Map editor and balance tooling.** `tools/map-editor/editor.ts` `MAP_IDS` does not list `orbit-nine`. The balance CLI picks the map up from the bundle automatically.
+- **Edits outside the card's owned paths:** `src/game/assets/entries.ts` (one manifest line, `bg-orbit-nine`, needed for the background to load and for the manifest test) and `tests/balance/cli.test.ts` (map count no longer hardcoded to 3).
