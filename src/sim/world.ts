@@ -183,7 +183,7 @@ import {
   modifierMask,
 } from './masks';
 import { DroneStore, type DroneView } from './drones'; // P2-02
-import { buildRegenTable, regenParent } from './modifiers'; // P2-02
+import { buildRegenTable, buildSplitTable, regenParent } from './modifiers'; // P2-02, G5-D1
 import { checkPlacement } from './placement';
 import {
   HIT_AIR,
@@ -369,6 +369,12 @@ export interface WorldState {
   roundTick: number;
   /** Units spawned so far per group of the current round. */
   groupSpawned: number[];
+  /**
+   * G5-D1: round ticks this round's spawn schedule has been held by the live-unit soft cap
+   * (`rules.liveUnitSoftCap`): group spawns run on `roundTick - spawnHold`. ABSENT while 0 (so
+   * snapshots of a round that never hit the cap keep their exact shape); removed at round start.
+   */
+  spawnHold?: number;
   /** Round-robin cursor for `lane: 'auto'` ground spawns. */
   laneCursor: number;
   /** Ascending id order. */
@@ -601,6 +607,12 @@ export class World {
   private readonly scaling: RoundScaling;
   /** `buildRegenTable(content.units)` (src/sim/modifiers.ts). */
   private readonly regenTable: Int32Array;
+  // G5-D1
+  /** `buildSplitTable(content.units)`: 1 = popping this type splits (heal can't grow into it). */
+  private readonly splitTable: Uint8Array;
+  /** `rules.liveUnitSoftCap`, 0 = no cap (see `overSoftCap`). */
+  private readonly softCap: number;
+  // end G5-D1
   /** Per unit type: full HP of every boss layer inside it (bossDamaged.belowHp). Per round. */
   private bossBelow: Float64Array;
   private readonly droneStore = new DroneStore();
@@ -740,6 +752,8 @@ export class World {
     // P2-02
     this.scaling = neutralScaling(this.content.rules);
     this.regenTable = buildRegenTable(this.content.units);
+    this.splitTable = buildSplitTable(this.content.units); // G5-D1
+    this.softCap = this.content.rules.liveUnitSoftCap ?? 0; // G5-D1
     this.bossBelow = this.computeBossBelow();
     this.internDroneKeys();
     // P5-00
@@ -1957,6 +1971,7 @@ export class World {
     this.roundDef = this.roundFor(s.round);
     this.updateScaling(); // P2-02
     s.groupSpawned = this.roundDef ? this.roundDef.groups.map(() => 0) : [];
+    delete s.spawnHold; // G5-D1
     const e = this.events.push('roundStarted');
     e.round = s.round;
     this.forEachBehavior('onRoundStart');
@@ -2070,12 +2085,19 @@ export class World {
   private stepSpawns(): void {
     const s = this.s;
     const r = this.roundDef;
+    // G5-D1: at or above the live-unit soft cap the whole schedule waits (nothing is skipped)
+    if (r && this.overSoftCap()) {
+      s.spawnHold = (s.spawnHold ?? 0) + 1;
+      s.roundTick++;
+      return;
+    }
+    const at = s.roundTick - (s.spawnHold ?? 0); // G5-D1: schedule clock
     if (r) {
       for (let g = 0; g < r.groups.length; g++) {
         const grp = r.groups[g] as (typeof r.groups)[number];
         let n = s.groupSpawned[g] as number;
         const count = pressuredCount(grp.count, this.roundPressure); // P4-04
-        while (n < count && s.roundTick >= spawnTick(grp.delay, grp.spacing, n)) {
+        while (n < count && at >= spawnTick(grp.delay, grp.spacing, n)) {
           this.spawnFromGroup(grp.unit, grp.modifiers, grp.lane, g, n); // P4-04: n = unit index
           n++;
         }
@@ -2084,6 +2106,22 @@ export class World {
     }
     s.roundTick++;
   }
+
+  // G5-D1
+  /**
+   * True when the live units (`store.count - store.deadCount`) are at or above
+   * `rules.liveUnitSoftCap` (never with no cap). A SOFT cap on NEW spawns only: while it holds,
+   * round group spawns wait (`WorldState.spawnHold`) and trail spawns wait (their timer stays
+   * due), and both resume in order once the swarm drops below it. Pops always yield their
+   * children, so RBE, pop cash and leak accounting are exact; the live count can pass the cap by
+   * at most the children of what is already alive (bounded: heal and regen never undo a split,
+   * src/sim/modifiers.ts). Deterministic (a pure function of the store).
+   */
+  private overSoftCap(): boolean {
+    const cap = this.softCap;
+    return cap > 0 && this.store.count - this.store.deadCount >= cap;
+  }
+  // end G5-D1
 
   private spawnFromGroup(
     unitId: string,
@@ -3492,7 +3530,9 @@ export class World {
       const st = def.spawnTrail;
       if (st) {
         const t = (u.trailT[i] as number) + DT;
-        if (t >= st.interval - 1e-9) {
+        // G5-D1: over the soft cap a due trail spawn waits (timer held at due)
+        if (t >= st.interval - 1e-9 && this.overSoftCap()) u.trailT[i] = st.interval;
+        else if (t >= st.interval - 1e-9) {
           u.trailT[i] = t - st.interval;
           this.trailSpawn(i, st.count, st.maxAlive ?? 0);
         } else u.trailT[i] = t;
@@ -3504,6 +3544,8 @@ export class World {
    * One heal pulse of the healer at slot h: every OTHER live non-boss unit within `radius`
    * (centre to edge), in store order, gets up to `layers` layers back (refill a damaged layer to
    * full HP, else grow one layer toward its origin, as regen; grown layers pay no pop cash).
+   * G5-D1: growth stops below a SPLIT layer (`buildSplitTable`): a heal restores a unit's own
+   * single-child layers but never re-merges children into their parent (no self-replication).
    */
   private healPulse(h: number, radius: number, layers: number): void {
     const u = this.store;
@@ -3535,6 +3577,7 @@ export class World {
           if (up < 0) break;
           cu = c.units[up] as (typeof c.units)[number];
           if (cu.def.boss) break; // never heal into a boss layer
+          if (this.splitTable[up] === 1) break; // G5-D1: a heal never undoes a split
           u.type[k] = up;
           const hp = this.layerHp(up, u.mods[k] as number);
           u.hp[k] = hp;
