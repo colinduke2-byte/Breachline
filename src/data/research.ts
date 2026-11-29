@@ -1,16 +1,23 @@
 /**
- * The research tree (PLAN §1.7): 20 nodes in 4 branches (Kinetic, Ordnance, Tech, Logistics),
- * 1 research point per player level (max level 10 = 10 points; the tree costs 24, so players
- * choose a build and can respec for free). Small permanent buffs applied at match start.
+ * The research tree (PLAN §1.7, Research 2.0 / P5-62): 40 active nodes (about 48 research points)
+ * in the Kinetic, Ordnance, Tech and Logistics branches, plus nodes that appear once their Wave 5
+ * tower exists (`TOWER_GATED`) and a staged Command branch (`COMMAND_PENDING`, see below).
+ * Player level 30 = 30 points, +1 per map with a gold medal (`researchBonus`), so players pick a
+ * build and respec for free.
  *
  * Shapes follow the reference patterns for `ResearchNodeDefSchema` (src/data/schemas.ts):
  * `towerBuff` always uses scope `global`; every node has its OWN `stackKey` so research buffs
  * stack with each other and with auras; a percent buff is a `mul` (1.05 = +5%), a flat one an
- * `add`. Layout is derived from `requires` (src/game/ui/research/layout.ts), so each branch is a
- * small DAG: root -> two branches -> a capstone that needs both ends.
- * Numbers are first-pass; the Phase 4 balance runner owns the final ones.
+ * `add`. Layout is derived from `requires` (src/game/ui/research/layout.ts).
+ * Ranks: a multi-rank node is a chain of nodes named "X", "X II", "X III", each requiring the
+ * previous rank (the UI groups them by name, see src/game/ui/research/ranks.ts). Old ids and
+ * effects (`kinetic-1` ... `logistics-5`) are unchanged, so saved profiles and the balance
+ * presets (tools/balance/loadouts.ts, 10-point builds) keep working as they were.
+ * Each branch's capstone (`*-10`) requires nodes whose ancestors cost at least 8 points.
+ * Numbers are first-pass; P5-60 owns the final ones.
  */
 import type { z } from 'zod';
+import { z as zod } from 'zod';
 import { ResearchNodeDefSchema, type ResearchNodeDef } from './schemas';
 
 type Raw = z.input<typeof ResearchNodeDefSchema>;
@@ -233,5 +240,352 @@ const nodes = [
   },
 ] satisfies Raw[];
 
+/** P5-62 nodes for the existing towers (appended after the original 20). */
+const extra = [
+  // ── Kinetic ──────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'kinetic-6',
+    name: 'Rail Overcharge',
+    description: 'Hotter capacitors let Rail Snipers cycle faster.',
+    branch: 'kinetic',
+    cost: 1,
+    requires: ['kinetic-4'],
+    effects: [buff('kinetic-6', ['rail-sniper'], { mul: { rate: 1.05 } })],
+  },
+  {
+    id: 'kinetic-7',
+    name: 'Rail Penetrators',
+    description: 'Rail slugs carry through one more unit.',
+    branch: 'kinetic',
+    cost: 1,
+    requires: ['kinetic-6'],
+    effects: [buff('kinetic-7', ['rail-sniper'], { add: { pierce: 1 } })],
+  },
+  {
+    id: 'kinetic-8',
+    name: 'Quick Cycling II',
+    description: 'Rank 2: Pulse Turret feeds get smoother still.',
+    branch: 'kinetic',
+    cost: 1,
+    requires: ['kinetic-2'],
+    effects: [buff('kinetic-8', ['pulse-turret'], { mul: { rate: 1.05 } })],
+  },
+  {
+    id: 'kinetic-9',
+    name: 'Quick Cycling III',
+    description: 'Rank 3: a polished action for the fastest Pulse Turrets.',
+    branch: 'kinetic',
+    cost: 1,
+    requires: ['kinetic-8', 'kinetic-5'],
+    effects: [buff('kinetic-9', ['pulse-turret'], { mul: { rate: 1.05 } })],
+  },
+  {
+    id: 'kinetic-10',
+    name: 'Kinetic Mastery',
+    description: 'Capstone: all kinetic towers settle into a faster rhythm.',
+    branch: 'kinetic',
+    cost: 2,
+    requires: ['kinetic-7', 'kinetic-9'],
+    effects: [
+      buff('kinetic-10', ['pulse-turret', 'scatter-node', 'rail-sniper'], { mul: { rate: 1.06 } }),
+    ],
+  },
+  // ── Ordnance ─────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'ordnance-6',
+    name: 'Fast Loaders II',
+    description: 'Rank 2: more autoloader tuning for Missile Batteries.',
+    branch: 'ordnance',
+    cost: 1,
+    requires: ['ordnance-1'],
+    effects: [buff('ordnance-6', ['missile-battery'], { mul: { rate: 1.03 } })],
+  },
+  {
+    id: 'ordnance-7',
+    name: 'Fast Loaders III',
+    description: 'Rank 3: Missile Batteries reload in a blur.',
+    branch: 'ordnance',
+    cost: 1,
+    requires: ['ordnance-6', 'ordnance-5'],
+    effects: [buff('ordnance-7', ['missile-battery'], { mul: { rate: 1.03 } })],
+  },
+  {
+    id: 'ordnance-8',
+    name: 'Swarm Protocol',
+    description: 'Drones strike through one more unit.',
+    branch: 'ordnance',
+    cost: 1,
+    requires: ['ordnance-4'],
+    effects: [buff('ordnance-8', ['drone-bay'], { add: { pierce: 1 } })],
+  },
+  {
+    id: 'ordnance-9',
+    name: 'Armor-Piercing Tips',
+    description: 'Every missile blast reaches one more unit.',
+    branch: 'ordnance',
+    cost: 1,
+    requires: ['ordnance-5'],
+    effects: [buff('ordnance-9', ['missile-battery'], { add: { pierce: 1 } })],
+  },
+  {
+    id: 'ordnance-10',
+    name: 'Ordnance Mastery',
+    description: 'Capstone: missiles and drones fly and reload faster.',
+    branch: 'ordnance',
+    cost: 2,
+    requires: ['ordnance-7', 'ordnance-8', 'ordnance-9'],
+    effects: [buff('ordnance-10', ['missile-battery', 'drone-bay'], { mul: { rate: 1.06 } })],
+  },
+  // ── Tech ─────────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'tech-6',
+    name: 'Coil Tuning II',
+    description: 'Rank 2: Arc Coils discharge a little more often.',
+    branch: 'tech',
+    cost: 1,
+    requires: ['tech-2'],
+    effects: [buff('tech-6', ['arc-coil'], { mul: { rate: 1.05 } })],
+  },
+  {
+    id: 'tech-7',
+    name: 'Coil Tuning III',
+    description: 'Rank 3: Arc Coils run at the edge of their limits.',
+    branch: 'tech',
+    cost: 1,
+    requires: ['tech-6', 'tech-5'],
+    effects: [buff('tech-7', ['arc-coil'], { mul: { rate: 1.05 } })],
+  },
+  {
+    id: 'tech-8',
+    name: 'Lens Polish II',
+    description: 'Rank 2: the Laser Lance beam carries even further.',
+    branch: 'tech',
+    cost: 1,
+    requires: ['tech-3'],
+    effects: [buff('tech-8', ['laser-lance'], { mul: { range: 1.05 } })],
+  },
+  {
+    id: 'tech-9',
+    name: 'Cryo Saturation',
+    description: 'The Cryo Emitter cycles faster.',
+    branch: 'tech',
+    cost: 1,
+    requires: ['tech-4'],
+    effects: [buff('tech-9', ['cryo-emitter'], { mul: { rate: 1.05 } })],
+  },
+  {
+    id: 'tech-10',
+    name: 'Tech Mastery',
+    description: 'Capstone: every energy tower reaches further.',
+    branch: 'tech',
+    cost: 2,
+    requires: ['tech-7', 'tech-8', 'tech-9'],
+    effects: [
+      buff('tech-10', ['arc-coil', 'laser-lance', 'cryo-emitter'], { mul: { range: 1.06 } }),
+    ],
+  },
+  // ── Logistics ────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'logistics-6',
+    name: 'Quartermaster',
+    description: 'A seasoned quartermaster stretches the opening budget.',
+    branch: 'logistics',
+    cost: 1,
+    requires: ['logistics-3'],
+    effects: [{ effect: 'startCash', add: 40 }],
+  },
+  {
+    id: 'logistics-7',
+    name: 'Reinforced Bulkheads',
+    description: 'Extra bulkheads give the Core more lives to begin with.',
+    branch: 'logistics',
+    cost: 1,
+    requires: ['logistics-2'],
+    effects: [{ effect: 'startLives', add: 5 }],
+  },
+  {
+    id: 'logistics-8',
+    name: 'Rich Veins',
+    description: 'Ore Extractors dig and pay out faster.',
+    branch: 'logistics',
+    cost: 1,
+    requires: ['logistics-1'],
+    effects: [buff('logistics-8', ['ore-extractor'], { mul: { rate: 1.08 } })],
+  },
+  {
+    id: 'logistics-9',
+    name: 'Hazard Pay',
+    description: 'Every cleared round pays a little extra.',
+    branch: 'logistics',
+    cost: 1,
+    requires: ['logistics-6'],
+    effects: [{ effect: 'roundBonus', add: 10 }],
+  },
+  {
+    id: 'logistics-10',
+    name: 'Strategic Reserve',
+    description: 'Capstone: a deep reserve of cash and Core plating.',
+    branch: 'logistics',
+    cost: 2,
+    requires: ['logistics-5', 'logistics-7', 'logistics-8', 'logistics-9'],
+    effects: [
+      { effect: 'startCash', add: 75 },
+      { effect: 'startLives', add: 5 },
+    ],
+  },
+] satisfies Raw[];
+
+/**
+ * Nodes for the Wave 5 towers: one each. They are ACTIVE only when the tower is in the content
+ * bundle (`researchFor`), otherwise they are hidden, so validation never sees an unknown tower.
+ */
+const TOWER_GATED: { towerId: string; node: Raw }[] = [
+  {
+    towerId: 'gravity',
+    node: {
+      id: 'tech-11',
+      name: 'Singularity Tuning',
+      description: 'Gravity Wells reach further across the lane.',
+      branch: 'tech',
+      cost: 1,
+      requires: ['tech-1'],
+      effects: [buff('tech-11', ['gravity'], { mul: { range: 1.06 } })],
+    },
+  },
+  {
+    towerId: 'radar',
+    node: {
+      id: 'tech-12',
+      name: 'Phased Arrays',
+      description: 'Radar Arrays sweep a wider circle.',
+      branch: 'tech',
+      cost: 1,
+      requires: ['tech-1'],
+      effects: [buff('tech-12', ['radar'], { mul: { range: 1.08 } })],
+    },
+  },
+  {
+    towerId: 'inferno',
+    node: {
+      id: 'ordnance-11',
+      name: 'Fuel Mix',
+      description: 'A richer fuel mix lets Inferno Projectors burn faster.',
+      branch: 'ordnance',
+      cost: 1,
+      requires: ['ordnance-1'],
+      effects: [buff('ordnance-11', ['inferno'], { mul: { rate: 1.05 } })],
+    },
+  },
+];
+
+/**
+ * Tower ids present in `standardContent` (src/data/standard.ts). TODO(P5-60): add 'gravity',
+ * 'radar' and 'inferno' here when those towers are merged; tests/sim/p5-62-research.test.ts fails
+ * loudly if a tower is in the bundle but its research node is still hidden.
+ * (Not derived from standard.ts: that file imports this one.)
+ */
+export const RESEARCH_AVAILABLE_TOWERS: readonly string[] = [
+  'pulse-turret',
+  'scatter-node',
+  'rail-sniper',
+  'missile-battery',
+  'cryo-emitter',
+  'arc-coil',
+  'drone-bay',
+  'ore-extractor',
+  'laser-lance',
+];
+
+/**
+ * STAGED Command branch (heroes and abilities). Blocked on a contract change (docs/requests.md,
+ * P5-62): `ResearchNodeDefSchema.branch` has no 'command', and hero XP, ability cooldown and
+ * Support Drop power need new research effect kinds. These nodes use only existing effects (hero
+ * stat buffs) and are validated against the same schema with the branch widened. They are NOT
+ * in `research` yet. TODO(P5-62 -> Opus): when 'command' is in the branch enum, add the nodes to
+ * `research`, add the three effect kinds and their nodes, and set `COMMAND_LIVE`.
+ */
+const HEROES = ['commander-rook', 'vega'];
+const commandRaw = [
+  ['command-1', 'Field Commission', 'Heroes fire a little faster.', 1, [], { mul: { rate: 1.04 } }],
+  [
+    'command-2',
+    'Tactical Briefing',
+    'Heroes see further.',
+    1,
+    ['command-1'],
+    { mul: { range: 1.05 } },
+  ],
+  [
+    'command-3',
+    'Hero Conditioning',
+    'Heroes hit harder.',
+    1,
+    ['command-1'],
+    { mul: { damage: 1.05 } },
+  ],
+  [
+    'command-4',
+    'Hardened Veterans',
+    'Heroes fire faster still.',
+    1,
+    ['command-2'],
+    { mul: { rate: 1.04 } },
+  ],
+  [
+    'command-5',
+    'Combined Arms',
+    'Heroes reach further again.',
+    2,
+    ['command-3'],
+    { mul: { range: 1.05 } },
+  ],
+  [
+    'command-6',
+    'Command Tempo',
+    'Heroes keep a relentless tempo.',
+    2,
+    ['command-4'],
+    { mul: { rate: 1.04 } },
+  ],
+  [
+    'command-7',
+    'Supreme Command',
+    'Capstone: heroes fire and strike at their peak.',
+    2,
+    ['command-5', 'command-6'],
+    { mul: { rate: 1.06, damage: 1.05 } },
+  ],
+] as const;
+const CommandNodeSchema = ResearchNodeDefSchema.extend({ branch: zod.literal('command') });
+export type CommandNodeDef = zod.infer<typeof CommandNodeSchema>;
+export const COMMAND_PENDING: CommandNodeDef[] = commandRaw.map(
+  ([id, name, description, cost, requires, b]) =>
+    CommandNodeSchema.parse({
+      id,
+      name,
+      description,
+      branch: 'command',
+      cost,
+      requires: [...requires],
+      effects: [buff(id, HEROES, b)],
+    }),
+);
+
+/** The tree for a bundle containing these tower ids: base nodes plus the gated ones present. */
+export function researchFor(towerIds: Iterable<string>): ResearchNodeDef[] {
+  const have = new Set(towerIds);
+  const raw: Raw[] = [
+    ...nodes,
+    ...extra,
+    ...TOWER_GATED.filter((g) => have.has(g.towerId)).map((g) => g.node),
+  ];
+  return raw.map((n) => ResearchNodeDefSchema.parse(n));
+}
+
+/** Every gated node with the tower it needs (tests, tooling). */
+export const RESEARCH_TOWER_GATES: readonly { towerId: string; nodeId: string }[] = TOWER_GATED.map(
+  (g) => ({ towerId: g.towerId, nodeId: g.node.id }),
+);
+
 /** Parsed (not cast) so a malformed node fails loudly at import. */
-export const research: ResearchNodeDef[] = nodes.map((n) => ResearchNodeDefSchema.parse(n));
+export const research: ResearchNodeDef[] = researchFor(RESEARCH_AVAILABLE_TOWERS);

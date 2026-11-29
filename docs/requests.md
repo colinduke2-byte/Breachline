@@ -134,3 +134,11 @@ TowerViews / Game.ts: pass the effects instance (or a `(id) => Offset` callback)
 `TowerViews.draw` and set `head.setPosition(x + off.x, y + off.y)` each frame (the base stays
 put). Tuning is `COMBAT_FX.recoil` in effectsConfig.ts. TODO(P5-50): until then the muzzle streak
 is the only shot feedback.
+
+## P5-62 (sonnet-builder): Command research branch and its effect kinds (schema, Opus)
+Research 2.0 ships 4 active branches (40 nodes). The **Command** branch (heroes and abilities) is staged, not live, because it needs contract changes in `src/data/schemas.ts` / `src/sim/world.ts`:
+1. `ResearchNodeDefSchema.branch` needs `'command'` (today `z.enum(['kinetic','ordnance','tech','logistics'])`).
+2. New `ResearchEffectSchema` kinds, applied in `world.ts` next to `roundBonus`: `heroXpMul` (hero XP gain), `abilityCooldownMul` (hero/tower ability cooldowns, a multiplier below 1, within the 10% node limit) and `supportDropPower` (Support Drop effect strength; or a `supportDropRadiusMul`), plus `format.ts` lines for them.
+3. Fold `researchBonus` (`src/data/progression.ts`, gold-medal bonus points per map; validated by its own zod schema in `src/meta/progression.ts`) into `ProgressionSchema`.
+Staged data: `COMMAND_PENDING` in `src/data/research.ts` (7 nodes, hero stat buffs using existing effects, already schema-checked with the branch widened). When 1 is done: spread `COMMAND_PENDING` into `research`, add the new-effect nodes. The UI already has the Command tab ("Coming soon" while empty) and the layout handles it.
+Also for the Orchestrator at P5-60: add `'gravity'`, `'radar'`, `'inferno'` to `RESEARCH_AVAILABLE_TOWERS` in `src/data/research.ts` once those towers are in `standard.ts` (their research nodes `tech-11`, `tech-12`, `ordnance-11` are hidden until then; `tests/ui/p5-62-research.test.ts` fails loudly if a tower is present and its node is not). Bot presets could also learn the new nodes (`tools/balance/loadouts.ts`; unchanged here, still 10-point builds).
