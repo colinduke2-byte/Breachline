@@ -20,6 +20,23 @@ const roundsWith = (pred: (g: RoundDef['groups'][number]) => boolean): number[] 
 const first = (pred: (g: RoundDef['groups'][number]) => boolean): number =>
   roundsWith(pred)[0] ?? Infinity;
 
+const PLAN_IDS = new Set([
+  'spark',
+  'drone',
+  'striker',
+  'racer',
+  'swarmer',
+  'void',
+  'cryo',
+  'hybrid',
+  'plated',
+  'prism',
+  'bulwark',
+  'carrier',
+  'dreadnought',
+  'titan',
+]);
+
 describe('P2-10 roster (PLAN 1.3)', () => {
   it('validateAll passes with the full 80 rounds', () => {
     const r = validateAll(standardContent, { partial: false });
@@ -47,16 +64,20 @@ describe('P2-10 roster (PLAN 1.3)', () => {
       expect(byId.get(id)!.fortifiable).toBe(true);
     }
     for (const id of ['carrier', 'dreadnought', 'titan']) expect(byId.get(id)!.boss).toBe(true);
-    expect(defs.filter((u) => u.boss).map((u) => u.id)).toEqual([
-      'carrier',
-      'dreadnought',
-      'titan',
-    ]);
+    // the PLAN 1.3 bosses come first; Wave 5 bosses are appended after them (P5-14 hive-queen)
+    expect(
+      defs
+        .filter((u) => u.boss)
+        .map((u) => u.id)
+        .slice(0, 3),
+    ).toEqual(['carrier', 'dreadnought', 'titan']);
     expect(new Set(defs.map((u) => u.layerColor)).size).toBe(defs.length);
   });
 
   it('derived RBE per unit', () => {
-    expect(Object.fromEntries(rbe)).toEqual({
+    // PLAN 1.3 roster only; Wave 5 units are asserted in their own cards' tests
+    const planned = Object.fromEntries([...rbe].filter(([id]) => PLAN_IDS.has(id)));
+    expect(planned).toEqual({
       spark: 1,
       drone: 2,
       striker: 3,
