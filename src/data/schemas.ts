@@ -289,6 +289,17 @@ export const AreaSelectorSchema = z.discriminatedUnion('area', [
     width: z.number().positive(),
     length: z.number().positive(),
   }),
+  /**
+   * P5-00: an arc from the source tower, `angle` degrees wide (centred on the aim) and `length`
+   * px long (Inferno-style ability). Aimed like `line`: at the chosen point with `targeting:
+   * 'point'`, else along the tower's current aim. Same hitbox rule as the `cone` behavior.
+   * Tower/hero abilities only.
+   */
+  z.object({
+    area: z.literal('cone'),
+    angle: z.number().positive().max(360),
+    length: z.number().positive(),
+  }),
 ]);
 export type AreaSelector = z.infer<typeof AreaSelectorSchema>;
 
@@ -647,13 +658,90 @@ export const EconomyBehaviorSchema = z.object({
 });
 // ── end P2-02 ───────────────────────────────────────────────────────────────────────────────
 
+// ── P5-00: pull, cone, reveal ───────────────────────────────────────────────────────────────
+
+/**
+ * `pull` (Gravity Well): every `interval` seconds, while at least one targetable unit is within
+ * `range` (behavior override, else the tower's, after range buffs) of the tower, one pulse grabs
+ * every such unit in STORE ORDER, at most `pierce` of them (omit = all; pierce buffs apply), and
+ * moves it BACK along its lane by `distance` px (× `bossMul` on a boss layer), clamped at the lane
+ * start. A grabbed unit is then immune to EVERY pull (any tower) for `regrabCooldown` seconds of
+ * round time, so it can't be held forever; a unit still immune is skipped (not damaged, not
+ * statused). Each grabbed unit then takes `damage` (optional crush) and the statuses (`status`,
+ * then `statuses`), like `burst`. Domain: the tower's `targets` (a ground-only well never pulls
+ * flyers). Phased units are never grabbed. Runtime: src/sim/behaviors/pull.ts; reference content:
+ * src/data/examples/gravity-well.ts. Emits `towerFx` 'pull' (x0, y0 = tower, value = radius).
+ */
+export const PullBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('pull'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  /** Px moved back along the lane per grab. */
+  distance: z.number().positive(),
+  /** Multiplier on `distance` for boss layers (0 = bosses are never moved, but still crushed). */
+  bossMul: Multiplier.default(0.25),
+  /** Seconds (round time) a grabbed unit is immune to every pull. */
+  regrabCooldown: Seconds,
+  pierce: Int.min(1).optional(),
+  damage: DamageSpecSchema.optional(),
+  status: StatusApplicationSchema.optional(),
+  statuses: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `cone` (Inferno Projector): every `interval` seconds aim at the tower's target (targeting
+ * mode, within `range`) and hit every targetable unit inside the arc of `angle` degrees (total
+ * width, centred on the aim) and `length` px from the tower, NEAREST FIRST (ties: store order),
+ * at most `pierce` units (omit = all; pierce buffs apply): `damage` (optional), then `status`,
+ * then each of `statuses` (e.g. a burn), statuses also reaching the children the hit spawned.
+ * A unit is inside when its hitbox touches the arc (centre inside the wedge, or within its size of
+ * either edge). `length` is the flame's reach; keep `range` <= `length` so the target is always
+ * inside. Runtime: src/sim/behaviors/cone.ts; reference: src/data/examples/inferno-cone.ts. Emits
+ * `towerFx` 'cone' (x0, y0 = tower, x1, y1 = unit aim vector × length, value = angle).
+ */
+export const ConeBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('cone'),
+  interval: PositiveSeconds,
+  range: Px.optional(),
+  /** Full arc width in degrees (0, 360]. */
+  angle: z.number().positive().max(360),
+  length: z.number().positive(),
+  pierce: Int.min(1).optional(),
+  damage: DamageSpecSchema.optional(),
+  status: StatusApplicationSchema.optional(),
+  statuses: z.array(StatusApplicationSchema).default([]),
+  visualKey: z.string().min(1),
+});
+
+/**
+ * `reveal` (Radar Array): a PURE DATA behavior run by the world (tick step 4, after the buffs,
+ * before every tower's `update`). Each tick every live unit within `radius` (default: the tower's
+ * range after range buffs) of the tower, centre to unit edge, is REVEALED for that tick: camo no
+ * longer hides it from ANY tower or ability (it is targetable as if not camo). Leaving the radius
+ * hides it again next tick. Domain-free (it reveals ground and air). With `strip: true` (Deep
+ * Scan) a revealed unit LOSES the camo modifier for good; its children are then not camo either
+ * (they inherit the stripped modifiers). Phased units are revealed too but stay untargetable.
+ * Runtime: src/sim/world.ts `stepReveal`; reference: src/data/examples/radar-array.ts.
+ */
+export const RevealBehaviorSchema = z.object({
+  ...BehaviorBase,
+  kind: z.literal('reveal'),
+  radius: Px.optional(),
+  strip: z.boolean().default(false),
+});
+// ── end P5-00 ───────────────────────────────────────────────────────────────────────────────
+
 /**
  * All behavior kinds. To add a kind (Wave 2.0):
  *  1. add `XxxBehaviorSchema` with `kind: z.literal('xxx')` and append it below;
  *  2. implement `BehaviorModule<'xxx'>` in `src/sim/behaviors/xxx.ts`, register it in
  *     `src/sim/behaviors/index.ts`;
  *  3. add a reference example in `src/data/examples/` and tests in `tests/sim/`.
- * Kinds: projectile; P2-01: burst, chain, beam, rampBeam, aura; P2-02: drone, economy.
+ * Kinds: projectile; P2-01: burst, chain, beam, rampBeam, aura; P2-02: drone, economy;
+ * P5-00: pull, cone, reveal.
  */
 export const BehaviorDefSchema = z.discriminatedUnion('kind', [
   ProjectileBehaviorSchema,
@@ -664,6 +752,9 @@ export const BehaviorDefSchema = z.discriminatedUnion('kind', [
   AuraBehaviorSchema, // P2-01
   DroneBehaviorSchema, // P2-02
   EconomyBehaviorSchema, // P2-02
+  PullBehaviorSchema, // P5-00
+  ConeBehaviorSchema, // P5-00
+  RevealBehaviorSchema, // P5-00
 ]);
 export type BehaviorDef = z.infer<typeof BehaviorDefSchema>;
 export type BehaviorDefInput = z.input<typeof BehaviorDefSchema>;
@@ -922,6 +1013,70 @@ export const UnitDefSchema = z.object({
   /** Hitbox radius in px. */
   size: z.number().positive(),
   visualKey: z.string().min(1),
+  // ── P5-00 (all optional, no defaults: absent = the feature is off) ──
+  /**
+   * Energy shield (Aegis): a separate HP pool in front of the layer. Every hit's damage (after
+   * the immunity check and the vsBoss/vsFlying/fortified multipliers, vulnerable bonus included)
+   * goes into the shield first; only the overflow reaches the layer, and a hit that breaks the
+   * shield carries on into the layer and its children as usual. Any damage (burn ticks too)
+   * restarts the `rechargeDelay` s countdown; after it the shield refills at `rechargeRate` HP/s
+   * (round time only). The shield belongs to the LAYER: a new layer (pop, regen growth, heal)
+   * starts with its own type's full shield (none if its def has none). Its HP scales like layer
+   * HP (rules `unitHpMul`, freeplay). Freeze/stun/slow work normally on a shielded unit.
+   * RBE: the shield counts as round(hp × 0.5) layers (src/data/rbe.ts). Emits `unitShieldBreak`.
+   */
+  shield: z
+    .object({
+      hp: Int.min(1),
+      rechargeDelay: Seconds,
+      rechargeRate: z.number().nonnegative(),
+    })
+    .optional(),
+  /**
+   * Phasing (Phantom, Burrower): while PHASED a unit still moves but is untargetable and can't be
+   * damaged, statused, pulled or hit by AoE, splash, projectiles (they pass through), abilities
+   * or track hazards. `timed`: a cycle of `off` s solid then `on` s phased, from the layer's spawn
+   * (round time only), so a fresh unit is solid. `segments`: phased while its distance along the
+   * lane, as a fraction of the lane length, lies in any [a, b] range (burrowing). A new layer
+   * restarts the cycle.
+   */
+  phase: z
+    .discriminatedUnion('mode', [
+      z.object({ mode: z.literal('timed'), on: PositiveSeconds, off: PositiveSeconds }),
+      z.object({
+        mode: z.literal('segments'),
+        ranges: z
+          .array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]))
+          .min(1)
+          .refine((rs) => rs.every(([a, b]) => a < b), { message: 'each range needs a < b' }),
+      }),
+    ])
+    .optional(),
+  /**
+   * Healer (Mender): every `interval` s of round time restores up to `layers` layers on every
+   * OTHER live, non-boss unit within `radius` px (centre to edge), in store order. One layer of
+   * healing = refill a damaged multi-HP layer to full, else grow back one layer toward the unit's
+   * regen ceiling (`origin`, the type its round spawned it as), never past it. Grown layers pay no
+   * pop cash (like regen). Emits `unitHeal` per pulse.
+   */
+  healAura: z.object({ radius: Px, interval: PositiveSeconds, layers: Int.min(1) }).optional(),
+  /**
+   * Spawner (Hive Queen): every `interval` s of round time while alive, spawns `count` units of
+   * type `unit` at its current lane position (spread behind it by `rules.childSpread`), unless
+   * `maxAlive` of its trail spawns are already alive. Spawns inherit camo/regen/flying, start on
+   * the spawner's lane, pay NO pop cash and are not part of the spawner's RBE: they cost lives
+   * only if they themselves leak. The trail unit may not itself (or via children) have a
+   * `spawnTrail`. Emits `unitSpawnTrail`.
+   */
+  spawnTrail: z
+    .object({
+      unit: IdSchema,
+      count: Int.min(1),
+      interval: PositiveSeconds,
+      maxAlive: Int.min(1).optional(),
+    })
+    .optional(),
+  // ── end P5-00 ──
 });
 export type UnitDef = z.infer<typeof UnitDefSchema>;
 export type UnitDefInput = z.input<typeof UnitDefSchema>;

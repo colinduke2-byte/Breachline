@@ -37,6 +37,12 @@ export interface UnitStoreSnapshot {
   regen: number[];
   /** G2a F6: regrown-layer watermark (see `UnitView.regrown`). */
   regrown: number[];
+  /**
+   * P5-00: the extension columns (`EXT_FIELDS`). OMITTED when every value is 0 (content without
+   * shields, phasing, healers, spawners or pulls), so older snapshots and the golden replay keep
+   * their exact shape; restore zero-fills them when absent.
+   */
+  ext?: { [K in ExtField]: number[] };
 }
 
 /**
@@ -71,11 +77,38 @@ export interface UnitView {
    *   n > 0  the top n layers of this unit were grown back by regen and have not been popped
    *          since; popping one pays $0 and the in-place child keeps n - 1
    *   0      every layer pays (the default)
-   *   -1     this whole unit was created by popping a regrown layer (an extra child of it);
-   *          none of its layers pay, and all its children inherit -1
+   *   -1     this whole unit was created by popping a regrown layer (an extra child of it),
+   *          or (P5-00) by a spawner's `spawnTrail`; none of its layers pay, and all its
+   *          children inherit -1
    * A regen growth adds 1 (a -1 unit stays -1). Children of a paying pop start at 0.
    */
   readonly regrown: ArrayLike<number>;
+  // ── P5-00 (read API for views: shield ring, phased alpha) ──
+  /** Shield HP left on the current layer (0 = none or broken). Max: `world.shieldMax(type)`. */
+  readonly shield: ArrayLike<number>;
+  /** Seconds until the shield starts recharging (counts down in round time). */
+  readonly shieldWait: ArrayLike<number>;
+  /** Round seconds since the layer appeared (timed phase cycle). */
+  readonly phaseT: ArrayLike<number>;
+  /** Round seconds since the last heal pulse (healAura units). */
+  readonly healT: ArrayLike<number>;
+  /** Round seconds since the last trail spawn (spawnTrail units). */
+  readonly trailT: ArrayLike<number>;
+  /** Id of the spawner whose trail spawned this unit, 0 = none. */
+  readonly trailOwner: ArrayLike<number>;
+  /** Seconds of pull immunity left (Gravity Well regrab cooldown). */
+  readonly pullCd: ArrayLike<number>;
+  /**
+   * 1 = phased (untargetable, undamageable). Recomputed after movement each round tick, so it is
+   * exact between ticks (snapshotted with the other extension columns).
+   */
+  readonly phased: ArrayLike<number>;
+  /**
+   * 1 = revealed by a `reveal` behavior (camo ignored by every query). Recomputed at tick step 4;
+   * between ticks it holds the value step 1 of the next tick sees (so it is snapshotted).
+   */
+  readonly revealed: ArrayLike<number>;
+  // ── end P5-00 ──
   /** 1 = alive, 0 = killed this tick (removed at the next compaction). */
   readonly alive: ArrayLike<number>;
   isAlive(i: number): boolean;
@@ -98,9 +131,23 @@ const FIELDS = [
   'regrown', // G2a F6
 ] as const;
 
+/** P5-00: extension columns, snapshotted only when any value is non-zero (see `ext`). */
+const EXT_FIELDS = [
+  'shield',
+  'shieldWait',
+  'phaseT',
+  'healT',
+  'trailT',
+  'trailOwner',
+  'pullCd',
+  'phased',
+  'revealed',
+] as const;
+export type ExtField = (typeof EXT_FIELDS)[number];
+
 /** Columns moved by compaction and growth but not snapshotted. */
 const RENDER_FIELDS = ['prevX', 'prevY'] as const;
-const MOVED = [...FIELDS, ...RENDER_FIELDS] as const;
+const MOVED = [...FIELDS, ...EXT_FIELDS, ...RENDER_FIELDS] as const;
 type Moved = (typeof MOVED)[number];
 type Column = Int32Array | Float64Array | Uint8Array;
 
@@ -138,6 +185,17 @@ export class UnitStore implements UnitView {
   regen: Float64Array;
   /** G2a F6: regrown-layer watermark (see `UnitView.regrown`). */
   regrown: Int32Array;
+  // P5-00 (see UnitView)
+  shield: Float64Array;
+  shieldWait: Float64Array;
+  phaseT: Float64Array;
+  healT: Float64Array;
+  trailT: Float64Array;
+  trailOwner: Int32Array;
+  pullCd: Float64Array;
+  phased: Uint8Array;
+  revealed: Uint8Array;
+  // end P5-00
   alive: Uint8Array;
 
   constructor(capacity = 2048) {
@@ -156,6 +214,17 @@ export class UnitStore implements UnitView {
     this.mods = new Int32Array(capacity);
     this.regen = new Float64Array(capacity);
     this.regrown = new Int32Array(capacity);
+    // P5-00
+    this.shield = new Float64Array(capacity);
+    this.shieldWait = new Float64Array(capacity);
+    this.phaseT = new Float64Array(capacity);
+    this.healT = new Float64Array(capacity);
+    this.trailT = new Float64Array(capacity);
+    this.trailOwner = new Int32Array(capacity);
+    this.pullCd = new Float64Array(capacity);
+    this.phased = new Uint8Array(capacity);
+    this.revealed = new Uint8Array(capacity);
+    // end P5-00
     this.alive = new Uint8Array(capacity);
   }
 
@@ -207,6 +276,16 @@ export class UnitStore implements UnitView {
     this.mods[i] = mods;
     this.regen[i] = 0;
     this.regrown[i] = 0;
+    // P5-00: the world sets the extension columns of units that use them (initLayerExt)
+    this.shield[i] = 0;
+    this.shieldWait[i] = 0;
+    this.phaseT[i] = 0;
+    this.healT[i] = 0;
+    this.trailT[i] = 0;
+    this.trailOwner[i] = 0;
+    this.pullCd[i] = 0;
+    this.phased[i] = 0;
+    this.revealed[i] = 0;
     this.alive[i] = 1;
     return i;
   }
@@ -269,6 +348,22 @@ export class UnitStore implements UnitView {
     const n = this.count;
     const out = { count: n } as UnitStoreSnapshot;
     for (const f of FIELDS) out[f] = Array.from(this[f].subarray(0, n));
+    // P5-00: only when some extension value is set (shape-stable for content that never uses it)
+    let used = false;
+    for (let k = 0; k < EXT_FIELDS.length && !used; k++) {
+      const col = this[EXT_FIELDS[k] as ExtField];
+      for (let i = 0; i < n; i++) {
+        if (col[i] !== 0) {
+          used = true;
+          break;
+        }
+      }
+    }
+    if (used) {
+      const ext = {} as { [K in ExtField]: number[] };
+      for (const f of EXT_FIELDS) ext[f] = Array.from(this[f].subarray(0, n));
+      out.ext = ext;
+    }
     return out;
   }
 
@@ -277,6 +372,13 @@ export class UnitStore implements UnitView {
     this.count = s.count;
     this.deadCount = 0;
     for (const f of FIELDS) this[f].set(s[f]);
+    // P5-00: absent = all zero
+    for (const f of EXT_FIELDS) {
+      const col = this[f];
+      col.fill(0, 0, s.count);
+      const src = s.ext?.[f];
+      if (src) col.set(src);
+    }
     this.alive.fill(1, 0, s.count);
     this.savePrev();
   }
