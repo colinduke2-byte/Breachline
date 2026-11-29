@@ -6,6 +6,7 @@
 export * from './exportCode';
 export * from './kv';
 export * from './matchSave';
+export * from './medals';
 export * from './modeRecords';
 export * from './profile';
 export * from './progression';
