@@ -41,6 +41,8 @@ import { exampleGravityWell } from './gravity-well';
 import { exampleInfernoCone } from './inferno-cone';
 import { exampleRadarArray } from './radar-array';
 import { exampleP5Units } from './units-p5';
+// P6-00
+import { exampleTriPathTower } from './tri-path-tower';
 
 export {
   exampleMap,
@@ -82,6 +84,8 @@ export {
   exampleInfernoCone,
   exampleP5Units,
   exampleRadarArray,
+  // P6-00
+  exampleTriPathTower,
 };
 
 export const exampleContent: GameContentInput = {
@@ -171,3 +175,13 @@ export const exampleContentP5: GameContentInput = {
   towers: [...(exampleContentP3.towers ?? []), ...exampleTowersP5],
 };
 // end P5-00
+// P6-00
+/**
+ * `exampleContent` plus the 3 paths × 5 tiers reference tower (upgrade paths v2). Separate so the
+ * golden replay's content hash is unchanged. Validated in tests/sim/p6-00-paths.test.ts.
+ */
+export const exampleContentP6: GameContentInput = {
+  ...exampleContent,
+  towers: [...(exampleContent.towers ?? []), exampleTriPathTower],
+};
+// end P6-00

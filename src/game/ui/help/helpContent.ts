@@ -52,32 +52,49 @@ export const HELP_TEXT = {
     text: 'Bosses are slow and tough, and split into smaller bosses and units when popped. Save your strongest upgrades.',
   },
   // P5-53: the Wave 5 mechanics. Unit and tower names are read from the content (helpPages.ts).
+  // P5-61: texts re-checked against the data (ids, numbers stay out of the text) and the Hive Queen,
+  // Radar Array and Inferno Projector entries added.
   mechanics: {
     intro: 'New threats arrive in later rounds. Each one asks for a different answer.',
     shields: {
       title: 'Shields',
-      text: 'Shielded units wear an outer shield that soaks damage before any layer pops. Burst damage and area blasts strip it fastest.',
+      text: 'Shielded units wear an outer shield that soaks damage before any layer pops. It recharges if you leave it alone, so burst damage and steady fire strip it best; slow single shots barely scratch it.',
       unitId: 'aegis',
     },
     phasing: {
       title: 'Phasing',
-      text: 'Phasing units flicker out of reach for a moment and cannot be targeted or hit until they solidify. Slow shots, area blasts and towers with a long reach catch them.',
+      text: 'Phasing units flicker out of reach for a moment and cannot be targeted or hit until they solidify. Fast fire, area blasts and towers with a long reach catch them.',
       unitId: 'phantom',
     },
     healers: {
       title: 'Healers',
-      text: 'Healers restore layers to the units around them. Pop them first, or focus down the unit they are repairing.',
+      text: 'Healers restore layers to damaged units around them, but never to bosses or themselves. Pop them first, or focus down the unit they are repairing.',
       unitId: 'mender',
     },
     burrowers: {
       title: 'Burrowers',
-      text: 'Burrowers slip under the ground for part of their route and come up further along the path.',
+      text: 'Burrowers dive underground three times along their route and cannot be hit while below. Every tower gets a window when they surface, so keep your damage ready for it.',
       unitId: 'burrower',
+    },
+    hive: {
+      title: 'Hive Queen',
+      text: 'A slow boss that lays Swarmers behind her as she walks, and splits into Bulwarks and Swarmers when popped. Her brood pays no cash, so kill the Queen rather than the swarm.',
+      unitId: 'hive-queen',
     },
     gravity: {
       title: 'Gravity pull',
-      text: 'A gravity tower drags units back along their path and bunches them together. Follow it with blasts and area damage.',
-      towerId: 'gravity',
+      text: 'A gravity tower drags groups of units back along their path every few seconds, buying time for every other tower. A pulled unit cannot be pulled again right away, and bosses barely budge.',
+      towerId: 'gravity-well',
+    },
+    radar: {
+      title: 'Radar sweep',
+      text: 'A radar tower does no damage. It strips camo from everything in its sweep for good, and its upgrades paint targets and speed up the towers near it.',
+      towerId: 'radar',
+    },
+    inferno: {
+      title: 'Burning',
+      text: 'A flame tower sets whole groups alight at short range. Burn does the real damage, so it shreds swarms and thick armour but is weak against bosses.',
+      towerId: 'inferno',
     },
   },
   modes: {

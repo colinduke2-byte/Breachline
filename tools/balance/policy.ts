@@ -37,7 +37,7 @@ const MAX_REPEAT = 40;
 
 type Action =
   | { kind: 'buy'; tower: string }
-  | { kind: 'upgrade'; towerId: number; path: 0 | 1 }
+  | { kind: 'upgrade'; towerId: number; path: 0 | 1 | 2 } // P6-00: path C
   | { kind: 'hero' }
   | { kind: 'none' };
 
@@ -105,8 +105,8 @@ export class BotRunner {
   }
 
   /** Own towers of a type, purchase order (ascending id). Heroes excluded. */
-  private copies(type: string): { id: number; tiers: readonly [number, number] }[] {
-    const out: { id: number; tiers: readonly [number, number] }[] = [];
+  private copies(type: string): { id: number; tiers: readonly number[] }[] {
+    const out: { id: number; tiers: readonly number[] }[] = []; // P6-00: 2 or 3 paths
     for (const t of this.world.towerList())
       if (!t.state.hero && t.state.type === type) out.push({ id: t.state.id, tiers: t.tiers });
     return out;
@@ -125,7 +125,7 @@ export class BotRunner {
     const want: TierPair = g.tiers ?? [0, 0];
     for (let i = from; i < from + g.count; i++) {
       const t = own[i]!.tiers;
-      if (t[0] < want[0] || t[1] < want[1]) return false;
+      for (let p = 0; p < want.length; p++) if ((t[p] ?? 0) < (want[p] ?? 0)) return false; // P6-00
     }
     return true;
   }
@@ -137,12 +137,13 @@ export class BotRunner {
     const from = g.from ?? 0;
     if (own.length < from + g.count) return { kind: 'buy', tower: g.tower };
     const want: TierPair = g.tiers ?? [0, 0];
-    // Larger target path first (ties: path A), so 4/2 builds never hit the 3/3 wall.
-    const order: (0 | 1)[] = want[1] > want[0] ? [1, 0] : [0, 1];
+    // Larger target path first (ties: earlier path), so 4/2 and 5-2-0 builds never hit the
+    // crosspath wall. P6-00: any path count (2×4 order is unchanged: [1, 0] iff B > A).
+    const order = upgradeOrder(want);
     for (let i = from; i < from + g.count; i++) {
       const t = own[i]!.tiers;
       for (const p of order)
-        if (t[p] < want[p]) return { kind: 'upgrade', towerId: own[i]!.id, path: p };
+        if ((t[p] ?? 0) < (want[p] ?? 0)) return { kind: 'upgrade', towerId: own[i]!.id, path: p };
     }
     return { kind: 'none' };
   }
@@ -310,3 +311,14 @@ export class BotRunner {
     return i < 0 ? null : { x: u.x[i]!, y: u.y[i]! };
   }
 }
+
+// P6-00 begin
+/**
+ * Path buy order for a tier target: paths sorted by target tier, largest first, ties by path
+ * index (stable). `[2, 4]` → [1, 0]; `[4, 2]` / `[2, 2]` → [0, 1]; `[0, 2, 5]` → [2, 1, 0].
+ */
+export function upgradeOrder(want: readonly number[]): (0 | 1 | 2)[] {
+  const idx = want.map((_, i) => i as 0 | 1 | 2);
+  return idx.sort((a, b) => (want[b] ?? 0) - (want[a] ?? 0) || a - b);
+}
+// P6-00 end

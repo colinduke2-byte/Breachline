@@ -365,7 +365,8 @@ export interface MatchOutcome extends MedalRef {
 }
 
 export interface TierUnlock {
-  path: 0 | 1;
+  /** P6-00: 0 = A, 1 = B, 2 = C. */
+  path: 0 | 1 | 2;
   /** 1-based tier (3 = T3). */
   tier: number;
   name: string;
@@ -546,7 +547,7 @@ export function applyMatchOutcome(
     def.paths.forEach((path, pi) =>
       path.tiers.forEach((tier, ti) => {
         if (tier.xpRequired > b && tier.xpRequired <= a)
-          tiersUnlocked.push({ path: pi as 0 | 1, tier: ti + 1, name: tier.name });
+          tiersUnlocked.push({ path: pi as 0 | 1 | 2, tier: ti + 1, name: tier.name }); // P6-00
       }),
     );
     towers.push({ type: def.id, name: def.name, gained: g, before: b, after: a, tiersUnlocked });
