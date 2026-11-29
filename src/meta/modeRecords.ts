@@ -12,11 +12,13 @@
  * were survived (`timeBonusCap` - whole seconds, floored at 0). Rounds always dominate; time breaks
  * ties. `seconds` is sim time (ticks / 60), never wall-clock time.
  */
+import { DEFLATION } from '@data/difficulties';
 import { BOSS_RUSH } from '@data/modes/bossRush';
 import { DAILY_POOL } from '@data/modes/dailyPool';
 import { isDateKey, parseDailyId } from '@data/modes/daily';
 
-export const MODE_RECORDS_VERSION = 1;
+/** v2 (P5-64): adds `deflation`. v1 boards migrate with an empty Deflation record. */
+export const MODE_RECORDS_VERSION = 2;
 export const MODE_RECORDS_KEY = 'breachline.modes.v1';
 
 /** One mode's best result. `score` is `scoreOf(bestRounds, bestSeconds)`. */
@@ -32,6 +34,8 @@ export interface ModeBest {
 export interface ModeRecords {
   version: typeof MODE_RECORDS_VERSION;
   bossRush: ModeBest | null;
+  /** P5-64: best Deflation run (score as Boss Rush: rounds survived, time breaks ties). */
+  deflation: ModeBest | null;
   /** Date key (`YYYY-MM-DD`, UTC) -> best of that day's daily challenge. */
   daily: Record<string, ModeBest>;
 }
@@ -47,6 +51,7 @@ export interface ModeResult {
 export const emptyModeRecords = (): ModeRecords => ({
   version: MODE_RECORDS_VERSION,
   bossRush: null,
+  deflation: null,
   daily: {},
 });
 
@@ -71,6 +76,11 @@ function fold(prev: ModeBest | null | undefined, r: ModeResult): ModeBest {
 /** A new records object with `r` folded into Boss Rush's best. */
 export function recordBossRush(rec: Readonly<ModeRecords>, r: ModeResult): ModeRecords {
   return { ...rec, daily: { ...rec.daily }, bossRush: fold(rec.bossRush, r) };
+}
+
+/** P5-64: a new records object with `r` folded into Deflation's best. */
+export function recordDeflation(rec: Readonly<ModeRecords>, r: ModeResult): ModeRecords {
+  return { ...rec, daily: { ...rec.daily }, deflation: fold(rec.deflation, r) };
 }
 
 /** Folds `r` into day `key`'s best, keeping only the newest `recordDaysKept` days. */
@@ -103,8 +113,11 @@ function readBest(v: unknown): ModeBest | null {
   };
 }
 
-/** `MODE_RECORDS_MIGRATIONS[v]`: version v -> v + 1. Empty until the shape changes. */
-export const MODE_RECORDS_MIGRATIONS: Readonly<Record<number, (raw: Raw) => Raw>> = {};
+/** `MODE_RECORDS_MIGRATIONS[v]`: version v -> v + 1. */
+export const MODE_RECORDS_MIGRATIONS: Readonly<Record<number, (raw: Raw) => Raw>> = {
+  // v1 -> v2 (P5-64): `deflation` did not exist; `readBest` turns the missing field into null.
+  1: (raw) => raw,
+};
 
 /** Any stored value -> a valid records object (never throws; unreadable = empty board). */
 export function migrateModeRecords(raw: unknown): ModeRecords {
@@ -120,6 +133,7 @@ export function migrateModeRecords(raw: unknown): ModeRecords {
   }
   const out = emptyModeRecords();
   out.bossRush = readBest(cur.bossRush);
+  out.deflation = readBest(cur.deflation);
   if (isObject(cur.daily)) {
     for (const [k, b] of Object.entries(cur.daily)) {
       const best = isDateKey(k) ? readBest(b) : null;
@@ -168,8 +182,8 @@ export function saveModeRecords(
 }
 
 /**
- * Records one finished match if `challengeId` is Boss Rush or a daily challenge. Returns the new
- * best (and whether it beat the old one), or null for any other match.
+ * Records one finished match if `challengeId` is Boss Rush, Deflation or a daily challenge.
+ * Returns the new best (and whether it beat the old one), or null for any other match.
  */
 export function recordModeMatch(
   challengeId: string | undefined,
@@ -177,12 +191,17 @@ export function recordModeMatch(
   storage: ModeStorage | null = defaultStorage(),
 ): { best: ModeBest; improved: boolean } | null {
   const bossRush = challengeId === BOSS_RUSH.challengeId;
+  const deflation = challengeId === DEFLATION.challengeId;
   const dailyKey = parseDailyId(challengeId);
-  if (!bossRush && dailyKey === null) return null;
+  if (!bossRush && !deflation && dailyKey === null) return null;
   const before = loadModeRecords(storage);
-  const prev = bossRush ? before.bossRush : before.daily[dailyKey!];
-  const next = bossRush ? recordBossRush(before, result) : recordDaily(before, dailyKey!, result);
+  const prev = bossRush ? before.bossRush : deflation ? before.deflation : before.daily[dailyKey!];
+  const next = bossRush
+    ? recordBossRush(before, result)
+    : deflation
+      ? recordDeflation(before, result)
+      : recordDaily(before, dailyKey!, result);
   saveModeRecords(next, storage);
-  const best = (bossRush ? next.bossRush : next.daily[dailyKey!])!;
+  const best = (bossRush ? next.bossRush : deflation ? next.deflation : next.daily[dailyKey!])!;
   return { best, improved: better(prev, scoreOf(result.rounds, result.seconds)) };
 }

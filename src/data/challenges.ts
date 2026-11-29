@@ -2,6 +2,7 @@
  * The five v1.0 Challenges (PLAN §1.8): a difficulty + rule modifiers. Applied with
  * `WorldConfig.challenge`. Unlocked per map by a Medium Standard win (`challengesUnlocked`).
  */
+import { DEFLATION, HALF_CASH } from './difficulties';
 import { BOSS_RUSH } from './modes/bossRush';
 import { defineChallenges } from './schemas';
 
@@ -61,5 +62,31 @@ export const challenges = defineChallenges([
     startCash: BOSS_RUSH.match.startCash,
     shardMultiplier: BOSS_RUSH.match.shardMultiplier,
     rules: { livesOverride: BOSS_RUSH.match.lives },
+  },
+  // P5-64: more mode-style challenges (Deflation, Half Cash, Double HP).
+  {
+    id: DEFLATION.challengeId,
+    name: 'Deflation',
+    description:
+      'A fixed $20,000 war chest and no income at all: no pop cash, no round bonus, no economy towers. Rounds 31 to 60.',
+    difficulty: DEFLATION.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: { bannedCategories: ['economy'], supportDropsDisabled: true },
+  },
+  {
+    id: HALF_CASH.challengeId,
+    name: 'Half Cash',
+    description: 'Half the starting cash and half of every cash payout. Medium rules otherwise.',
+    difficulty: HALF_CASH.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: {},
+  },
+  {
+    id: 'double-hp',
+    name: 'Double HP',
+    description: 'Every enemy has double HP. Bosses are not fortified; that is Double Plating.',
+    difficulty: 'medium',
+    iconKey: 'medal-challenge',
+    rules: { unitHpMul: 2 },
   },
 ]);
