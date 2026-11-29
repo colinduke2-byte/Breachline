@@ -22,7 +22,7 @@
 | Dev / hosting | Claude Code on the **MacBook Air**. **GitHub repo + Cloudflare Pages** (preview URL per branch) |
 | Browsers | iPhone Safari (13 + 18 Pro), Desktop Chrome/Edge, Android Chrome, Desktop Safari/Firefox |
 | Story | One-line flavor per map + short tower descriptions. Names in this doc are final |
-| Upgrades | BTD5 style: **2 paths × 4 tiers**. One path can go to T4; the other is capped at T2 |
+| Upgrades | BTD6 style (paths v2): **3 paths × 5 tiers**. One path can go to T5, a second to T2, the third stays at 0 (legacy 2×4 data: 4/2) |
 | Enemies | Layered/splitting units, special properties (camo, armor types, regen), bosses, flying and ground units |
 | Systems | Heroes, meta progression (player level, tower XP, research tree), activated abilities, consumable "Support Drops", economy towers |
 | Modes | Easy/Med/Hard, Freeplay after the final round, Sandbox, Challenges |
@@ -123,6 +123,8 @@ Rounds 1–14 must be beatable by any single tower type, so new players aren't s
 Every tower has: cost, footprint radius, range, attack interval, damage, pierce, damage type, `targets: ground | air | both`, camo detection (bool), and targeting modes (**First / Last / Strong / Close**).
 
 Upgrade rule (paths v2, Wave 6): every tower has **3 paths × 5 tiers**, BTD6 style: **one path up to T5, a second up to T2, the third stays at 0** (5-2-0, 2-0-5, 0-2-4…; never 3-3-0). Legacy 2×4 data still works (4/2). T3–T5 unlock via tower XP, earned live during a match (see 1.7).
+
+T5 decisions (Colin, 2026-11-29): T5s are a late-game purchase like BTD6, around rounds 50–60, and only one T5 per tower type per match.
 
 | # | Tower | Cost | Type | Targets | Role |
 |---|---|---|---|---|---|
@@ -374,7 +376,7 @@ breachline/
 - An Opus engineer is stuck after two attempts, or a bug is non-deterministic or performance-related and unclear → Fable diagnoses it read-only and writes a root-cause note with a fix plan → Opus implements it.
 
 ### 3.3 Fable's review checklist (used at every gate)
-1. **Plan conformance:** does it match PLAN.md (rules, numbers in data, the 2×4 upgrade rule)?
+1. **Plan conformance:** does it match PLAN.md (rules, numbers in data, the paths v2 upgrade rule: 3×5, one path to T5, one to T2, never 3-3-0)?
 2. **Golden rules:** no Phaser or DOM in `src/sim`, no `Math.random`/`Date.now` in sim, no tuning constants in logic, no per-tick allocations in hot paths
 3. **Determinism:** golden replays stable, same seed gives the same result
 4. **Tests:** do the tests actually prove the acceptance criteria, or just pass?
