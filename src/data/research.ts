@@ -494,6 +494,8 @@ export const RESEARCH_AVAILABLE_TOWERS: readonly string[] = [
   'drone-bay',
   'ore-extractor',
   'laser-lance',
+  // Wave 5 towers (add each id once the tower is in standard.ts)
+  'inferno',
 ];
 
 /**

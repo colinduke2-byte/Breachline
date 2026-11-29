@@ -155,13 +155,21 @@ describe('Wave 5 tower nodes are hidden until the tower exists', () => {
       'inferno',
       'radar',
     ]);
-    const base = researchFor(RESEARCH_AVAILABLE_TOWERS).map((n) => n.id);
+    const V1 = RESEARCH_AVAILABLE_TOWERS.filter(
+      (t) => !RESEARCH_TOWER_GATES.some((g) => g.towerId === t),
+    );
+    const base = researchFor(V1).map((n) => n.id);
     for (const g of RESEARCH_TOWER_GATES) expect(base).not.toContain(g.nodeId);
   });
 
   it('adds each gated node when its tower is present, referencing the tower id', () => {
-    const all = researchFor([...RESEARCH_AVAILABLE_TOWERS, 'gravity', 'radar', 'inferno']);
-    expect(all).toHaveLength(research.length + 3);
+    const all = researchFor([
+      ...new Set([...RESEARCH_AVAILABLE_TOWERS, 'gravity', 'radar', 'inferno']),
+    ]);
+    const shown = RESEARCH_TOWER_GATES.filter((g) =>
+      RESEARCH_AVAILABLE_TOWERS.includes(g.towerId),
+    ).length;
+    expect(all).toHaveLength(research.length + 3 - shown);
     for (const g of RESEARCH_TOWER_GATES) {
       const n = all.find((x) => x.id === g.nodeId)!;
       const e = n.effects[0]!;
