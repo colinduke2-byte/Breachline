@@ -736,3 +736,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Data only in `src/data/towers/drone.ts`: cost $850 -> $700, wider and faster patrol (radius 130, range 170, interval 0.55), Twin Drones $350, Gunship x0.85, Spectre +60 speed (still 3 drones), Strafing dmg 3 / cd 40, Orbital radius 110 / cd 50.
 - Balance (docs/balance/p5-15-drone.md): drone-air now reaches r80 on Dustfall and Verdant and wins Cinder Rift 1/2; generalist unchanged; no mixed run over 15% Drone. Left as caveat: the drones-only bot's wins are ~70-80% Drone, and Dustfall is not yet a win.
 - Tests: tests/sim/p5-15-drone-rework.test.ts; p2-20-drone cost assert updated to 700. No TODOs. Balance tip: worktrees with a shared node_modules symlink collide on the balance bundle cache.
+
+## P5-66 Achievements tracker + UI (sonnet-builder)
+- `src/meta/achievements.ts`: pure `evaluateAchievements(extras, match, unlocked)`, `achievementProgress`, `applyUnlocks` (date + one-time shards), `unlockAfterClaim`. Extras bumped to v2 (`stats.popsByUnit`, `achievements` id -> UTC day) with a 1 -> 2 migration (storage key unchanged).
+- `MatchSession` counts layer pops per unit type and the tower types placed, evaluates after the extras fold at award, pays shards, and attaches `achievements` to the summary (`WithAchievements`); crate claim evaluates streak unlocks (fenced edit in `daily/crate.ts`).
+- Match end: "Achievement unlocked: <name>" lines (max 2 + "+N more") in `matchEnd/model.ts` plan (`achH`, `bottomH`) and a small fenced draw in `MatchEndPanel.ts`. Stats: Achievements toggle with 2-column paged list, progress bars, unlock dates (`src/game/ui/achievements/`).
+- Decisions: `dailyStreak` reads the crate-claim streak (no other daily counter exists). prettier reformatted Stats.ts, crate.ts, session.ts. TODO: the crate overlay does not yet show a claim-time unlock (shards are paid; Stats shows it).

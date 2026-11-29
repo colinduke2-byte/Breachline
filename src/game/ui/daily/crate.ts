@@ -11,7 +11,8 @@
  */
 import type Phaser from 'phaser';
 import { standardContent } from '@data/standard';
-import { claimInto, type CrateReward } from '@meta/dailyReward';
+import { unlockAfterClaim } from '@meta/achievements'; // P5-66
+import { claimInto, utcDay, type CrateReward } from '@meta/dailyReward';
 import { loadExtras, saveExtras } from '@meta/extras';
 import { sharedMeta } from '@meta/service';
 import { GAME_HEIGHT, GAME_WIDTH } from '../../layout';
@@ -49,7 +50,9 @@ export function showCrateOverlay(
   const panel = scene.add.graphics();
   roundedBox(panel, CX - 330, 150, 660, 600, C.panelFill, 28, C.ink, 0.97);
   c.add(panel);
-  c.add(scene.add.text(CX, 205, crateHeading(reward), textStyle(FS_BIG + 8, T.yellow)).setOrigin(0.5));
+  c.add(
+    scene.add.text(CX, 205, crateHeading(reward), textStyle(FS_BIG + 8, T.yellow)).setOrigin(0.5),
+  );
 
   const body = scene.add.graphics();
   roundedBox(body, CX - CRATE.w / 2, CRATE.y, CRATE.w, CRATE.h, C.orange, 16);
@@ -57,10 +60,20 @@ export function showCrateOverlay(
   body.fillRect(CX - CRATE.w / 2 + 12, CRATE.y + 60, CRATE.w - 24, 10);
   const lid = scene.add.container(0, 0);
   const lidG = scene.add.graphics();
-  roundedBox(lidG, CX - CRATE.w / 2 - 10, CRATE.y - CRATE.lidH + 12, CRATE.w + 20, CRATE.lidH, C.orangeDark, 14);
+  roundedBox(
+    lidG,
+    CX - CRATE.w / 2 - 10,
+    CRATE.y - CRATE.lidH + 12,
+    CRATE.w + 20,
+    CRATE.lidH,
+    C.orangeDark,
+    14,
+  );
   lid.add(lidG);
   c.add([body, lid]);
-  const hint = scene.add.text(CX, 640, 'Tap the crate to open', textStyle(FS_BODY, T.grey, false)).setOrigin(0.5);
+  const hint = scene.add
+    .text(CX, 640, 'Tap the crate to open', textStyle(FS_BODY, T.grey, false))
+    .setOrigin(0.5);
   c.add(hint);
 
   const rewardC = scene.add.container(0, 0).setAlpha(0).setVisible(false);
@@ -170,8 +183,10 @@ export async function claimAndShowCrate(
   const now = Date.now(); // the UI layer's clock read; the sim never sees it
   const r = claimInto(meta.profile as Parameters<typeof claimInto>[0], loadExtras(), now);
   if (!r) return null;
-  meta.commit(r.profile);
-  saveExtras(r.extras);
+  // P5-66: the new streak may unlock Daily Habit (shards paid in the same commit)
+  const ach = unlockAfterClaim(r.profile, r.extras, utcDay(now), now);
+  meta.commit(ach.profile);
+  saveExtras(ach.extras);
   showCrateOverlay(scene, r.reward, onClose);
   return r.reward;
 }
