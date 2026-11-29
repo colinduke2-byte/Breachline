@@ -72,7 +72,10 @@ describe('profile: unlock list + tower XP bars', () => {
     const laser = rows.find((r) => r.id === 'laser-lance');
     expect(laser?.unlockLevel).toBe(7);
     expect(laser?.unlocked).toBe(false);
-    expect(unlockRows(content, { level: 7, towerXp: {} }).every((r) => r.unlocked)).toBe(true);
+    const maxUnlock = Math.max(...content.towers.map((t) => t.unlockLevel ?? 1)); // wave 5 adds later unlocks
+    expect(unlockRows(content, { level: maxUnlock, towerXp: {} }).every((r) => r.unlocked)).toBe(
+      true,
+    );
     expect(unlockRows(content, { level: 1, towerXp: {} }, true).every((r) => r.unlocked)).toBe(
       true,
     );

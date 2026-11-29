@@ -9,13 +9,18 @@ import {
   drawLane,
   drawPad,
   f,
+  ao,
+  FX_DEFS,
+  grade,
   groundLanes,
+  laneEdge,
   loadMap,
   loadPalette,
   makeClear,
   makeRnd,
   pts,
   scaled,
+  softPolyShadow,
   svgOpen,
   writeSvg,
 } from './gen-common-bg.ts';
@@ -56,6 +61,7 @@ const clear = makeClear(
 
 const o: string[] = [svgOpen(map)];
 o.push(`<defs>
+  ${FX_DEFS}
   <radialGradient id="vglow" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#c8fff0" stop-opacity="0.35"/><stop offset="1" stop-color="#1c6f7a" stop-opacity="0.3"/></radialGradient>
   <radialGradient id="orb" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="${C.glow}"/><stop offset="1" stop-color="${C.glow}" stop-opacity="0"/></radialGradient>
 </defs>`);
@@ -90,9 +96,7 @@ for (let i = 0; i < 70; i++) {
   const r = 9 + rnd() * 10;
   if (!clear(x, y, r + 4)) continue;
   const kind = Math.floor(rnd() * 3);
-  o.push(
-    `<ellipse cx="${f(x)}" cy="${f(y + r * 0.8)}" rx="${f(r * 1.2)}" ry="${f(r * 0.45)}" fill="#000" opacity="0.15"/>`,
-  );
+  ao(o, x, y + r * 0.4, r);
   if (kind === 0) {
     o.push(
       `<rect x="${f(x - 3)}" y="${f(y)}" width="6" height="${f(r)}" fill="#f3e6ff" stroke="${OUT}" stroke-width="2.5"/>`,
@@ -124,17 +128,47 @@ for (let i = 0; i < 70; i++) {
   }
 }
 
-for (const l of lanes)
+// flower clusters and fallen logs (variety pass)
+for (let i = 0; i < 70; i++) {
+  const x = rnd() * W;
+  const y = rnd() * H;
+  if (!clear(x, y, 18)) continue;
+  if (i % 4 === 0) {
+    ao(o, x, y + 4, 14, 0.8);
+    o.push(
+      `<rect x="${f(x - 16)}" y="${f(y - 6)}" width="32" height="12" rx="6" fill="${C.trunk}" stroke="${OUT}" stroke-width="3"/><ellipse cx="${f(x + 16)}" cy="${f(y)}" rx="3.5" ry="6" fill="#c89ab8" stroke="${OUT}" stroke-width="2.5"/><path d="M${f(x - 10)} ${f(y - 2)} h14" stroke="#9a6a90" stroke-width="2.5" stroke-linecap="round"/>`,
+    );
+  } else {
+    for (let k = 0; k < 3; k++) {
+      const fx = x + (k - 1) * 9;
+      const fy = y + (k % 2) * 5;
+      o.push(
+        `<path d="M${f(fx)} ${f(fy + 8)} v-8" stroke="#2b8a5e" stroke-width="2.5" stroke-linecap="round"/><circle cx="${f(fx)}" cy="${f(fy - 1)}" r="5" fill="${k === 1 ? '#ffe36b' : C.pink}" stroke="${OUT}" stroke-width="2.5"/><circle cx="${f(fx)}" cy="${f(fy - 1)}" r="1.6" fill="#fff6c8"/>`,
+      );
+    }
+  }
+}
+
+for (const l of lanes) {
   drawLane(o, l, {
     border: C.pathBorder,
     surface: C.path,
     light: C.pathLight,
     detail: C.pathBorder,
   });
+  laneEdge(o, l, rnd, {
+    kind: 'bank',
+    stone: '#3fb36b',
+    stoneLight: '#8be59a',
+    outline: OUT,
+    rut: C.pathBorder,
+    accent: C.pink,
+  });
+}
 
 // blocked areas
 map.blocked.forEach((poly, i) => {
-  o.push(`<polygon points="${pts(scaled(poly, 1, 10, 14))}" fill="#000" opacity="0.2"/>`);
+  softPolyShadow(o, poly);
   const b = bbox(poly);
   const [cx, cy] = centroid(poly);
   if (i === 0) {
@@ -270,4 +304,5 @@ o.push(
   `<circle cx="${f(ex - 55)}" cy="${f(ey + 100)}" r="16" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
 );
 
+grade(o, W, H, '#c8fff0', '#7a4fd0');
 writeSvg(o, 'assets/svg/maps/bg-verdant-hollow.svg');

@@ -3,8 +3,12 @@
  * results can cross worker threads and be written to `--out x.json` unchanged.
  */
 
-/** A pair of upgrade tiers [path A, path B]. */
-export type TierPair = readonly [number, number];
+/**
+ * Target upgrade tiers [path A, path B] or (P6-00) [A, B, C] for 3-path towers. A missing path
+ * means 0. The bot buys the largest target first (ties: earlier path), so 5-2-0 / 0-2-5 builds
+ * never hit the crosspath wall.
+ */
+export type TierPair = readonly [number, number] | readonly [number, number, number];
 
 /**
  * One step of a bot's build order (tools/balance/policy.ts runs them).

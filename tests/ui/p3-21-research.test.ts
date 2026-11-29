@@ -48,30 +48,31 @@ describe('effect text', () => {
 });
 
 describe('layout', () => {
+  // P5-62: a tab per branch, one pannable viewport (the P3-21 column layout is gone).
   const pos = layoutResearch(research);
-  it('places every node inside its branch column, inside the screen, clear of the detail panel', () => {
+  it('places every node inside the viewport width, clear of the detail panel', () => {
     expect(pos.size).toBe(research.length);
     for (const n of research) {
       const p = pos.get(n.id)!;
-      const col = BRANCHES.findIndex((b) => b.id === n.branch);
-      const left = U.columns.x + col * U.columns.pitch;
-      expect(p.x - U.nodeSize / 2).toBeGreaterThanOrEqual(left);
-      expect(p.x + U.nodeSize / 2).toBeLessThanOrEqual(left + U.columns.pitch);
-      expect(p.y + U.nodeSize / 2 + 70).toBeLessThanOrEqual(GAME_HEIGHT);
-      expect(p.x + U.nodeSize / 2).toBeLessThan(U.detail.x);
+      expect(p.x - U.nodeSize / 2).toBeGreaterThanOrEqual(0);
+      expect(p.x + U.nodeSize / 2).toBeLessThanOrEqual(U.viewport.w);
+      expect(U.viewport.x + p.x + U.nodeSize / 2).toBeLessThan(U.detail.x);
     }
   });
-  it('children sit below their requirements and no two nodes overlap', () => {
+  it('children sit below their requirements and no two nodes of a branch overlap', () => {
     for (const n of research)
       for (const r of n.requires) expect(pos.get(n.id)!.y).toBeGreaterThan(pos.get(r)!.y);
-    const all = [...pos.values()];
-    for (let i = 0; i < all.length; i++)
-      for (let j = i + 1; j < all.length; j++) {
-        const a = all[i]!;
-        const b = all[j]!;
-        const apart = Math.abs(a.x - b.x) >= U.labelWidth || Math.abs(a.y - b.y) >= U.nodeSize + 60;
-        expect(apart).toBe(true);
-      }
+    for (const b of BRANCHES) {
+      const all = research.filter((n) => n.branch === b.id).map((n) => pos.get(n.id)!);
+      for (let i = 0; i < all.length; i++)
+        for (let j = i + 1; j < all.length; j++) {
+          const a = all[i]!;
+          const c = all[j]!;
+          const apart =
+            Math.abs(a.x - c.x) >= U.labelWidth || Math.abs(a.y - c.y) >= U.nodeSize + 60;
+          expect(apart).toBe(true);
+        }
+    }
   });
   it('touch targets, panel and buttons fit', () => {
     expect(U.nodeSize).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
@@ -79,9 +80,14 @@ describe('layout', () => {
     expect(U.buyBtn.h).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
     expect(U.backBtn.h).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
     expect(U.resetBtn.h).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    expect(U.tabs.h).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
     expect(U.detail.x + U.detail.w).toBeLessThanOrEqual(GAME_WIDTH);
     expect(U.detail.y + U.detail.h).toBeLessThanOrEqual(GAME_HEIGHT);
-    expect(U.columns.x + 4 * U.columns.pitch).toBeLessThanOrEqual(U.detail.x);
+    expect(U.viewport.x + U.viewport.w).toBeLessThanOrEqual(U.detail.x);
+    expect(U.viewport.y + U.viewport.h).toBeLessThanOrEqual(GAME_HEIGHT);
+    expect(U.tabs.x + (BRANCHES.length - 1) * U.tabs.pitch + U.tabs.w).toBeLessThanOrEqual(
+      U.viewport.x + U.viewport.w,
+    );
     expect(U.labelFont).toBeGreaterThanOrEqual(22);
   });
 });

@@ -52,6 +52,8 @@ function trim(v: number, digits: number): string {
 }
 
 export function formatRound(round: number, finalRound: number): string {
+  // Hotfix 1.0.1 (F3): in Freeplay (past the final round) show just the round number.
+  if (round > finalRound) return `${round}`;
   return `${round}/${finalRound}`;
 }
 

@@ -34,8 +34,8 @@ const TABLE: Record<string, { cost: number; unlock: number }> = {
 };
 
 describe('G2b F4: PLAN §1.4 / §1.7 table', () => {
-  it('has exactly the nine towers', () => {
-    expect(towers.map((t) => t.id).sort()).toEqual(Object.keys(TABLE).sort());
+  it('has the nine v1.0 towers (wave 5 adds more; see p5-1x tests)', () => {
+    expect(towers.map((t) => t.id)).toEqual(expect.arrayContaining(Object.keys(TABLE)));
   });
 
   for (const [id, row] of Object.entries(TABLE))

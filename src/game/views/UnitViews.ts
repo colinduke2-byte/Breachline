@@ -28,6 +28,10 @@ import { VIEWS } from './viewsConfig';
 const HALF_PI = Math.PI / 2;
 const CAMO_ALPHA = VIEWS.overlay.camoAlpha;
 const FLYING_SCALE = VIEWS.overlay.flyingScale;
+// P5-00: a phased unit (UnitDef `phase`) is drawn faint; presentation only
+const PHASED_ALPHA = 0.3;
+const PHASED_KEY = 1 << 20;
+// end P5-00
 
 export class UnitViews {
   private readonly sprites: Phaser.GameObjects.Image[] = [];
@@ -97,6 +101,7 @@ export class UnitViews {
       const id = u.id[i] as number;
       const type = u.type[i] as number;
       const mods = u.mods[i] as number;
+      const modsKey = (u.phased[i] as number) === 1 ? mods | PHASED_KEY : mods; // P5-00
       const status = sm[i] ?? 0;
       const x = u.x[i] as number;
       const y = u.y[i] as number;
@@ -111,11 +116,13 @@ export class UnitViews {
         s.setTexture(this.keys[type] ?? '__MISSING');
         this.spriteMods[i] = -1; // force a size refresh
       }
-      if (this.spriteMods[i] !== mods) {
-        this.spriteMods[i] = mods;
+      if (this.spriteMods[i] !== modsKey) {
+        this.spriteMods[i] = modsKey; // P5-00: the key includes the phased flag
         const size = (this.sizes[type] ?? 32) * (mods & MOD_FLYING ? FLYING_SCALE : 1);
         s.setDisplaySize(size, size);
-        s.setAlpha(mods & MOD_CAMO ? CAMO_ALPHA : 1);
+        s.setAlpha(
+          (mods & MOD_CAMO ? CAMO_ALPHA : 1) * (modsKey & PHASED_KEY ? PHASED_ALPHA : 1), // P5-00
+        );
         // G4 F4: setDepth always queues a full sort of the display list; only call it on change.
         const depth = mods & MOD_FLYING ? DEPTHS.units + 1 : DEPTHS.units;
         if (s.depth !== depth) s.setDepth(depth);

@@ -99,8 +99,8 @@ export const SIGNAL_COLLECT = 'collect';
 /** P2-01: `rampBeam` signal (Solar Lance): full ramp now; `value` = seconds of overdrive. */
 export const SIGNAL_FILL_RAMP = 'fill-ramp';
 
-/** P2-01: visual kinds of the `towerFx` event (see `BehaviorContext.fx`). */
-export type TowerFxKind = 'burst' | 'chain' | 'beam' | 'ramp';
+/** P2-01: visual kinds of the `towerFx` event (see `BehaviorContext.fx`). P5-00: 'pull', 'cone'. */
+export type TowerFxKind = 'burst' | 'chain' | 'beam' | 'ramp' | 'pull' | 'cone';
 
 /**
  * Index of a unit in the unit store. Valid for the WHOLE current tick, even across kills
@@ -124,7 +124,8 @@ export interface TowerSelf {
   readonly x: number;
   readonly y: number;
   readonly targeting: TargetingMode;
-  readonly tiers: readonly [number, number];
+  /** P6-00: owned tier per upgrade path, length 2 or 3 (was a pair). */
+  readonly tiers: readonly number[];
   /** Effective loadout for the tower's tiers (frozen). `range`, `camoDetection`, `targets`. */
   readonly loadout: TowerLoadout;
   /** Combined generic buffs currently applying (src/sim/buffs.ts). Neutral when unbuffed. */
@@ -233,6 +234,10 @@ export interface BehaviorContext {
    *            unitId = the unit hit
    *   'beam'   the line (x0, y0) → (x1, y1), value = width
    *   'ramp'   once per tick per locked beam: tower → unit, value = ramp 0..1, unitId = target
+   *   'pull'   P5-00: one gravity pulse, (x0, y0) = centre, value = radius
+   *   'cone'   P5-00: one flame arc, (x0, y0) = apex, (x1, y1) = apex + aim × length,
+   *            value = arc angle in degrees, unitId = the aimed-at unit
+   * Renderers ignore kinds they don't know.
    */
   fx(
     self: TowerSelf,
@@ -344,6 +349,43 @@ export interface BehaviorContext {
    * slot outside [0, SCRATCH_SLOTS).
    */
   scratch(slot: number, minLength: number): Int32Array;
+
+  // ── P5-00 additions (additive) ─────────────────────────────────────────────────────────────
+
+  /**
+   * Every targetable unit whose hitbox touches the arc from (x, y) centred on (dirX, dirY)
+   * (normalized), `angle` degrees wide in total and `length` px long: its centre is inside the
+   * wedge, or within its size of either edge. Written into `out` NEAREST FIRST (ties: store
+   * order); same filters as `queryRadius`. Returns how many were written (truncated to
+   * `out.length`). Inferno Projector (`cone` behavior).
+   */
+  queryCone(
+    self: TowerSelf,
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    angle: number,
+    length: number,
+    damage: DamageSpec | null,
+    out: Int32Array,
+  ): number;
+
+  /**
+   * Gravity Well: move the unit at `ref` BACK along its lane by `distance` px (× `bossMul` when
+   * its current layer is a boss), clamped at the lane start, and make it immune to every pull
+   * for `regrabCooldown` seconds of round time. Returns false (and does nothing) if the unit is
+   * dead, phased or still immune; true when grabbed (even if the move was clamped to 0). Marks
+   * the tower used. Grab-then-damage is safe (the ref stays valid).
+   */
+  pullUnit(
+    self: TowerSelf,
+    ref: UnitRef,
+    distance: number,
+    bossMul: number,
+    regrabCooldown: number,
+  ): boolean;
+  // ── end P5-00 additions ────────────────────────────────────────────────────────────────────
 }
 
 /** Number of independent `ctx.scratch` slots. */

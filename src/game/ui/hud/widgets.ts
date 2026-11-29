@@ -54,6 +54,8 @@ export interface ButtonOpts {
   radius?: number;
   /** Visual-only dimming. The click still fires so the adapter can answer with a toast. */
   dim?: boolean;
+  /** P5-53: fires on pointerdown (hold-to-repeat arms here). */
+  onPress?: () => void;
   onClick: () => void;
 }
 
@@ -84,7 +86,10 @@ export function makeButton(scene: Phaser.Scene, o: ButtonOpts): Phaser.GameObjec
   }
   const hit = scene.add.zone(o.w / 2, o.h / 2, o.w, o.h);
   hit.setInteractive({ useHandCursor: true });
-  hit.on('pointerdown', () => c.setScale(0.97));
+  hit.on('pointerdown', () => {
+    c.setScale(0.97);
+    o.onPress?.();
+  });
   hit.on('pointerout', () => c.setScale(1));
   hit.on('pointerup', () => {
     c.setScale(1);

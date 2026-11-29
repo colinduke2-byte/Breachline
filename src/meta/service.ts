@@ -51,6 +51,7 @@ import {
 } from './exportCode';
 import { MATCH_DISCARD_TEXT, checkMatchSave, type MatchSave } from './matchSave';
 import { addSessionGains, defaultProfile, migrateProfile } from './profile';
+import { mergeLabLevels, sanitizeLabLevels, type LabLevels } from './labs'; // P5-63
 import { consumeSupportDrops } from './progression';
 import type { Profile } from './schema';
 import type { MetaHost } from './session';
@@ -58,6 +59,8 @@ import { SettingsStore, sanitizeSettings, type Settings } from './settings';
 
 export const PROFILE_KEY = 'profile';
 export const MATCH_KEY = 'match';
+/** P5-63: Tower Lab levels (`LabLevels` JSON). Own key until ProfileSchema gets a `labs` field. */
+export const LABS_KEY = 'labs';
 /** Prefix of backup copies of an unreadable / newer-version profile (never overwritten). */
 export const PROFILE_BACKUP_PREFIX = 'profile.backup.';
 
@@ -115,7 +118,7 @@ function parse(text: string): unknown {
 }
 
 type Slot = 'primary' | 'mirror';
-type Key = typeof PROFILE_KEY | typeof MATCH_KEY;
+type Key = typeof PROFILE_KEY | typeof MATCH_KEY | typeof LABS_KEY;
 const slotKey = (slot: Slot, key: Key): string => `${slot}:${key}`;
 
 /** A profile read from one store: valid, or present-but-unusable (backed up), or nothing. */
@@ -141,6 +144,9 @@ export class MetaService implements MetaHost {
   private chain: Promise<unknown> = Promise.resolve();
   private profileDirty = false;
   private matchDirty = false;
+  /** P5-63 */
+  private labLevels: LabLevels = {};
+  private labsDirty = false;
   private persistAsked = false;
   private writeFailing = false;
   /** A match moved from the localStorage fallback: delete its copy once the primary has it. */
@@ -263,6 +269,11 @@ export class MetaService implements MetaHost {
       await this.mirror.delete(MATCH_KEY); // older than the primary's: drop it
     }
 
+    // ── P5-63 labs: the primary's copy (a failed read is retried before any write) ──
+    const lr = await this.readSafe(this.kv, LABS_KEY);
+    if (lr.status === 'found') this.labLevels = sanitizeLabLevels(parse(lr.value));
+    else if (lr.status === 'error') this.unread.add(slotKey('primary', LABS_KEY));
+
     if (this.kv.kind === 'memory' && !this.mirror) this.notices.push(STORAGE_NOTICE.memory);
     if (write) this.profileDirty = true;
     if (this.profileDirty || this.matchDirty) this.schedule();
@@ -291,6 +302,22 @@ export class MetaService implements MetaHost {
   commit(next: Profile): void {
     this.p = next;
     this.profileDirty = true;
+    this.schedule();
+  }
+
+  /** P5-63: Tower Lab levels (read-only). */
+  get labs(): LabLevels {
+    return this.labLevels;
+  }
+
+  /** P5-63: replace the Lab levels and (a purchase) the profile together: one transaction. */
+  commitLabs(levels: LabLevels, profile?: Profile): void {
+    this.labLevels = levels;
+    this.labsDirty = true;
+    if (profile) {
+      this.p = profile;
+      this.profileDirty = true;
+    }
     this.schedule();
   }
 
@@ -418,6 +445,16 @@ export class MetaService implements MetaHost {
       }
       this.profileDirty = true;
     }
+    if (this.unread.has(slotKey('primary', LABS_KEY))) {
+      const lr = await this.readSafe(this.kv, LABS_KEY);
+      if (lr.status !== 'error') {
+        this.unread.delete(slotKey('primary', LABS_KEY));
+        if (lr.status === 'found') {
+          this.labLevels = mergeLabLevels(this.labLevels, sanitizeLabLevels(parse(lr.value)));
+          this.labsDirty = true;
+        }
+      }
+    }
     if (this.unread.has(slotKey('primary', MATCH_KEY))) {
       const m = await this.readMatch('primary');
       if (m !== 'error') {
@@ -440,7 +477,7 @@ export class MetaService implements MetaHost {
 
   private async write(): Promise<void> {
     if (this.unread.size > 0) await this.retryUnread();
-    if (!this.profileDirty && !this.matchDirty) return;
+    if (!this.profileDirty && !this.matchDirty && !this.labsDirty) return;
 
     let profileJson: string | null = null;
     if (this.profileDirty) {
@@ -462,8 +499,11 @@ export class MetaService implements MetaHost {
     if (wroteMatch) {
       entries.push({ key: MATCH_KEY, value: this.match ? JSON.stringify(this.match) : null });
     }
+    const wroteLabs = this.labsDirty && this.canWrite('primary', LABS_KEY);
+    if (wroteLabs) entries.push({ key: LABS_KEY, value: JSON.stringify(this.labLevels) });
     if (wroteProfile) this.profileDirty = false;
     if (wroteMatch) this.matchDirty = false;
+    if (wroteLabs) this.labsDirty = false;
 
     let ok = true;
     if (entries.length > 0) {
@@ -476,6 +516,7 @@ export class MetaService implements MetaHost {
         // Keep them dirty unless something newer was queued meanwhile (still dirty anyway).
         if (wroteProfile) this.profileDirty = true;
         if (wroteMatch) this.matchDirty = true;
+        if (wroteLabs) this.labsDirty = true;
       }
     }
     if (profileJson !== null && this.mirror && this.canWrite('mirror', PROFILE_KEY)) {

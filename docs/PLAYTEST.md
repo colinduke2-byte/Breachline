@@ -128,3 +128,4 @@ Progress lives in IndexedDB with a copy of the profile in localStorage. If the b
 
 ## Artifact link: release record
 - 2026-11-28: 1.0 (main df2e941) was republished from `dist-artifact/` as 27 files (`npm run build:artifact`) to https://claude.ai/artifact/9a65xgVzVHJDyLcoBED8CA, version 1795863373-3dcc. The viewer accepted the multi-file folder (no single-file inlining needed). Whether saves persist there depends on the viewer's sandbox flags: if the menu shows "Progress can't be saved in this browser mode", use the Pages link for saves.
+- 2026-11-29: **1.0.1** (main 5cf1c46) republished to the same link, version 1795935357-6adf: Continue (Freeplay) works, heroes show pops, and freeplay rounds show "Round N".

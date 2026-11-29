@@ -58,3 +58,70 @@ export function bossSegments(units: readonly BossTreeUnit[], root: number): numb
   }
   return out;
 }
+
+// ------------------------------------------------------------------ P5-51 boss-bar juice math
+
+/** The three numbers the trailing ghost bar needs each frame. */
+export interface GhostState {
+  /** Ghost fraction (>= the real fraction), eases down toward it. */
+  ghost: number;
+  /** ms since the last hit (the ghost holds while this is below `holdMs`). */
+  sinceHitMs: number;
+}
+
+/**
+ * One frame of the trailing ghost bar. A hit (`frac` below the previous ghost's target) restarts
+ * the hold; after `holdMs` the ghost eases toward `frac` at `perSec` (fractions per second). The
+ * ghost never goes below `frac`. `reduce` snaps it (Reduce motion). Pure; returns a new state.
+ */
+export function ghostStep(
+  s: GhostState,
+  frac: number,
+  prevFrac: number,
+  dtMs: number,
+  holdMs: number,
+  perSec: number,
+  reduce: boolean,
+): GhostState {
+  if (reduce || frac >= s.ghost) return { ghost: frac, sinceHitMs: 0 };
+  const hit = frac < prevFrac - 1e-9;
+  const since = hit ? 0 : s.sinceHitMs + dtMs;
+  if (since < holdMs) return { ghost: s.ghost, sinceHitMs: since };
+  const g = Math.max(frac, s.ghost - (perSec * dtMs) / 1000);
+  return { ghost: g, sinceHitMs: since };
+}
+
+/**
+ * Phase thresholds (descending, e.g. [0.66, 0.33]) crossed when HP goes from `prev` to `cur`.
+ * Returns the indices crossed, in order; empty when HP did not fall through any.
+ */
+export function phasesCrossed(prev: number, cur: number, phases: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < phases.length; i++) {
+    const p = phases[i] as number;
+    if (prev > p && cur <= p) out.push(i);
+  }
+  return out;
+}
+
+/** How many phase cracks are visible at `frac` (those with threshold >= frac). */
+export function phasesShown(frac: number, phases: readonly number[]): number {
+  let n = 0;
+  for (const p of phases) if (frac <= p) n++;
+  return n;
+}
+
+/** The slice of the bar lost in one frame as a falling chunk, or null when it is too small. */
+export function chunkFor(
+  prevFrac: number,
+  frac: number,
+  minFrac: number,
+): { from: number; to: number } | null {
+  return prevFrac - frac >= minFrac ? { from: frac, to: prevFrac } : null;
+}
+
+/** Chunk position at t in [0,1]: it falls with acceleration and fades out. */
+export function chunkAt(t: number, fallPx: number): { dy: number; alpha: number } {
+  const c = Math.min(1, Math.max(0, t));
+  return { dy: fallPx * c * c, alpha: 1 - c };
+}

@@ -13,7 +13,19 @@ import {
   THROTTLE_WINDOW_OVERRIDE_MS,
   type PresetName,
 } from './presets';
-import { renderSfx, SAMPLE_RATE } from './sfxr';
+import { makeNoise, renderSfx, SAMPLE_RATE } from './sfxr';
+import {
+  AUDIO_RNG_SEED,
+  CATEGORY_MAX,
+  CATEGORY_WINDOW_MS,
+  BOSS_LAYER_FADE_S,
+  BOSS_LAYER_GAIN,
+  DUCK,
+  DUCKING_PRESETS,
+  JITTER,
+  SFX_CATEGORY,
+  UI_CLICK_ROTATION,
+} from './tuning';
 import { MUSIC_SAMPLE_RATE, renderTrack } from './music';
 import type { MusicMode } from './musicTracks';
 import {
@@ -29,6 +41,8 @@ export interface PlayOptions {
   volume?: number;
   /** Cents. */
   detune?: number;
+  /** Skip the seeded pitch/volume variation (tests, loops that must stay in tune). */
+  noJitter?: boolean;
 }
 
 export interface AudioManagerOptions {
@@ -40,6 +54,12 @@ export interface AudioManagerOptions {
   /** Unlock listener target (default: window, when present). */
   target?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null;
 }
+
+const CATEGORY_THROTTLE: ThrottleConfig = {
+  windowMs: CATEGORY_WINDOW_MS,
+  defaultMax: CATEGORY_MAX.tower,
+  max: CATEGORY_MAX,
+};
 
 const THROTTLE: ThrottleConfig = {
   windowMs: THROTTLE_WINDOW_MS,
@@ -55,6 +75,13 @@ export class AudioManager {
   private readonly buffers = new Map<PresetName, AudioBuffer>();
   private readonly throttle = createThrottleState();
   private popIndex = 0;
+  private clickIndex = 0;
+  /** Seeded UI RNG for sound variation. Never the sim RNG. */
+  private readonly rng = makeNoise(AUDIO_RNG_SEED);
+  private readonly categoryThrottle = createThrottleState();
+  private duckGain: GainNode | null = null;
+  private bossLayer: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private wantBossLayer = false;
   private sfxVolume = 0.8;
   private musicVolume = 0.5;
   private music: { src: AudioBufferSourceNode; gain: GainNode; mode: MusicMode } | null = null;
@@ -117,13 +144,18 @@ export class AudioManager {
       this.sfxGain = ctx.createGain();
       this.sfxGain.gain.value = this.sfxVolume;
       this.sfxGain.connect(limiter);
+      // music -> musicGain (settings slider) -> duckGain (ducking under warnings) -> limiter
       this.musicGain = ctx.createGain();
       this.musicGain.gain.value = this.musicVolume;
-      this.musicGain.connect(limiter);
+      this.duckGain = ctx.createGain();
+      this.duckGain.gain.value = 1;
+      this.duckGain.connect(limiter);
+      this.musicGain.connect(this.duckGain);
       this.bake(ctx);
     }
     if (this.ctx.state !== 'running') await this.ctx.resume();
     this.applyMusic();
+    if (this.wantBossLayer) this.setBossLayer(true);
   }
 
   private bake(ctx: AudioContext): void {
@@ -154,7 +186,10 @@ export class AudioManager {
     if (!ctx || !this.sfxGain || ctx.state !== 'running') return false;
     const group = THROTTLE_GROUPS[name] ?? name;
     const nowMs = (this.opts.now ?? ((): number => ctx.currentTime * 1000))();
-    return wouldPlay(this.throttle, THROTTLE, group, nowMs);
+    return (
+      wouldPlay(this.throttle, THROTTLE, group, nowMs) &&
+      wouldPlay(this.categoryThrottle, CATEGORY_THROTTLE, categoryOf(name), nowMs)
+    );
   }
 
   /** Play a preset. Returns false if locked, unknown, or throttled. Pop names rotate in-group. */
@@ -163,9 +198,15 @@ export class AudioManager {
     if (!ctx || !this.sfxGain || ctx.state !== 'running') return false;
     const group = THROTTLE_GROUPS[name] ?? name;
     const nowMs = (this.opts.now ?? ((): number => ctx.currentTime * 1000))();
+    const category = categoryOf(name);
+    if (!wouldPlay(this.categoryThrottle, CATEGORY_THROTTLE, category, nowMs)) return false;
     if (!tryPlay(this.throttle, THROTTLE, group, nowMs)) return false;
+    tryPlay(this.categoryThrottle, CATEGORY_THROTTLE, category, nowMs);
     let actual = name;
-    if (group === 'pop') {
+    if (name === 'uiTap') {
+      actual = UI_CLICK_ROTATION[this.clickIndex] as PresetName;
+      this.clickIndex = nextRotation(this.clickIndex, UI_CLICK_ROTATION.length);
+    } else if (group === 'pop') {
       actual = POP_ROTATION[this.popIndex] as PresetName;
       this.popIndex = nextRotation(this.popIndex, POP_ROTATION.length);
     }
@@ -173,17 +214,74 @@ export class AudioManager {
     if (!buffer) return false;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    if (options.detune) src.detune.value = options.detune;
-    if (options.volume !== undefined && options.volume !== 1) {
+    let detune = options.detune ?? 0;
+    let volume = options.volume ?? 1;
+    if (!options.noJitter) {
+      const j = JITTER[category];
+      if (j.cents > 0) detune += (this.rng() * 2 - 1) * j.cents;
+      if (j.volume > 0) volume *= 1 - this.rng() * j.volume;
+    }
+    if (detune) src.detune.value = detune;
+    if (volume !== 1) {
       const g = ctx.createGain();
-      g.gain.value = clamp01(options.volume);
+      g.gain.value = clamp01(volume);
       src.connect(g);
       g.connect(this.sfxGain);
     } else {
       src.connect(this.sfxGain);
     }
     src.start();
+    if ((DUCKING_PRESETS as readonly string[]).includes(name)) this.duck();
     return true;
+  }
+
+  /** Dip the music bus under a loud cue, hold, then release. Safe when locked (no-op). */
+  duck(depth: number = DUCK.depth, hold: number = DUCK.hold): void {
+    const ctx = this.ctx;
+    const g = this.duckGain?.gain;
+    if (!ctx || !g) return;
+    const t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(depth, t + DUCK.attack);
+    g.setValueAtTime(depth, t + DUCK.attack + hold);
+    g.linearRampToValueAtTime(1, t + DUCK.attack + hold + DUCK.release);
+  }
+
+  /**
+   * Boss theme layer: a low pulse loop mixed over whatever music is playing (map tracks keep
+   * their own bed; the layer adds menace). Starts on unlock if requested earlier.
+   */
+  setBossLayer(on: boolean): void {
+    this.wantBossLayer = on;
+    const ctx = this.ctx;
+    if (!ctx || !this.musicGain || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    if (!on) {
+      const old = this.bossLayer;
+      this.bossLayer = null;
+      if (!old) return;
+      old.gain.gain.cancelScheduledValues(t);
+      old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+      old.gain.gain.linearRampToValueAtTime(0, t + BOSS_LAYER_FADE_S);
+      old.src.stop(t + BOSS_LAYER_FADE_S + 0.05);
+      return;
+    }
+    if (this.bossLayer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.musicBuffer(ctx, 'bossLayer');
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(BOSS_LAYER_GAIN, t + BOSS_LAYER_FADE_S);
+    src.connect(gain);
+    gain.connect(this.musicGain);
+    src.start();
+    this.bossLayer = { src, gain };
+  }
+
+  get bossLayerActive(): boolean {
+    return this.bossLayer !== null;
   }
 
   /** Currently wanted music track (null = silence). */
@@ -230,7 +328,7 @@ export class AudioManager {
     src.start();
     this.music = { src, gain, mode };
     // G2b delta N3: the boss loop is rendered while the game loop plays, never mid-round.
-    if (mode === 'game') this.prerender('boss');
+    if (mode === 'game' || mode === 'cinder' || mode === 'orbit') this.prerender('boss');
   }
 
   private musicBuffer(ctx: AudioContext, mode: MusicMode): AudioBuffer {
@@ -268,6 +366,10 @@ function defaultDefer(job: () => void): void {
   ).requestIdleCallback;
   if (ric) ric(job, { timeout: 3000 });
   else setTimeout(job, 400);
+}
+
+function categoryOf(name: PresetName): keyof typeof CATEGORY_MAX {
+  return SFX_CATEGORY[name] ?? 'tower';
 }
 
 function clamp01(v: number): number {

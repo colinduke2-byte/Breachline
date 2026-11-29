@@ -108,9 +108,27 @@ const HARD_MIX = [
   'scatter-node',
   'pulse-turret',
   'rail-sniper',
+  // P5-30: wave-5 towers
+  'inferno',
+  'radar',
+  'gravity-well',
 ];
 /** Late-Hard unit mix for the top-up spawner (all ground lane 0; the sim routes air types). */
-const HARD_SWARM = ['plated', 'prism', 'hybrid', 'cryo', 'void', 'racer', 'swarmer', 'bulwark'];
+const HARD_SWARM = [
+  'plated',
+  'prism',
+  'hybrid',
+  'cryo',
+  'void',
+  'racer',
+  'swarmer',
+  'bulwark',
+  // P5-30: wave-5 units
+  'aegis',
+  'phantom',
+  'mender',
+  'burrower',
+];
 const HARD_LIVE = 500;
 
 const TOWER_MIX = [

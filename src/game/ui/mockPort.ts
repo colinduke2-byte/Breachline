@@ -9,6 +9,8 @@
 import { difficulties } from '@data/difficulties';
 import { rules } from '@data/rules';
 import { pulseTurret } from '@data/standard';
+import { exampleTriPathTower } from '@data/examples/tri-path-tower'; // P6-00
+import { isLegalTiers, pathShape } from '@data/patch'; // P6-00
 import type {
   AbilityVM,
   ChallengeVM,
@@ -23,6 +25,8 @@ import type {
   UiPort,
   UiViewModel,
   UpgradeSlotVM,
+  PathIndexVM, // P6-00
+  UpgradeLockVM, // P6-00
 } from './port';
 
 export interface MockTowerMarker {
@@ -41,7 +45,9 @@ export interface MockUiPort extends UiPort {
   towers(): readonly MockTowerMarker[];
   // Debug hooks for screenshots and manual poking.
   debugPlace(defId: string, x: number, y: number): number;
-  debugBuy(towerId: number, path: 0 | 1): void;
+  debugBuy(towerId: number, path: PathIndexVM): void;
+  /** P6-00: preview 3 upgrade paths × 5 tiers (the example Prism Spire tree) or the usual 2×4. */
+  debugPaths(n: 2 | 3): void;
   debugBoss(on: boolean): void;
   debugResult(won: boolean): void;
   debugToast(text: string, kind?: ToastVM['kind']): void;
@@ -56,7 +62,7 @@ interface MockTower {
   defId: string;
   x: number;
   y: number;
-  tiers: [number, number];
+  tiers: number[]; // P6-00: 2 or 3 paths
   pops: number;
   spent: number;
   targeting: TargetingModeVM;
@@ -141,7 +147,9 @@ function stats(t: [number, number]): {
   return { interval, shots: a >= 2 ? 2 : 1, range: 160 + (b >= 1 ? 40 : 0), pierce };
 }
 
-function deltasFor(t: [number, number], path: 0 | 1): StatDeltaVM[] {
+function deltasFor(tiers: readonly number[], path: PathIndexVM): StatDeltaVM[] {
+  if (path === 2) return []; // P6-00: the fake stat model only knows paths A/B
+  const t: [number, number] = [tiers[0] ?? 0, tiers[1] ?? 0];
   const after: [number, number] = path === 0 ? [t[0] + 1, t[1]] : [t[0], t[1] + 1];
   const s0 = stats(t);
   const s1 = stats(after);
@@ -173,6 +181,7 @@ export function createMockUiPort(): MockUiPort {
   let autoStart = false;
   let placing: string | null = null;
   let selectedId: number | null = null;
+  let pathCount: 2 | 3 = 2; // P6-00: debugPaths
   let nextTowerId = 1;
   let nextToastId = 1;
   let roundClock = 0;
@@ -287,27 +296,56 @@ export function createMockUiPort(): MockUiPort {
     });
   }
 
-  function slot(t: MockTower, path: 0 | 1): UpgradeSlotVM {
-    const owned = t.tiers[path];
-    const other = t.tiers[path === 0 ? 1 : 0];
-    const def = pulse.paths[path];
-    if (owned >= 4) return { path, nextTier: 4, owned, next: null };
-    const tier = def.tiers[owned]!;
-    // Approximate 2x4 rule: once the other path passes T2, this one is capped at T2.
-    const capped = other > 2 && owned >= 2;
+  // P6-00 begin: generic N paths (the real rule via isLegalTiers; 2×4 = the old approximation)
+  function treeDef(): typeof pulse | typeof exampleTriPathTower {
+    return pathCount === 3 ? exampleTriPathTower : pulse;
+  }
+
+  function slot(t: MockTower, path: PathIndexVM): UpgradeSlotVM {
+    const def = treeDef();
+    const shape = pathShape(def);
+    const owned = t.tiers[path] ?? 0;
+    const maxTier = shape[path] ?? 0;
+    const pathName = def.paths[path]?.name ?? '';
+    const next = t.tiers.slice();
+    next[path] = owned + 1;
+    const legal = isLegalTiers(next, shape);
+    const crosspath: UpgradeSlotVM['crosspath'] =
+      legal || owned >= maxTier ? null : owned === 0 ? 'closed' : 'capped';
+    const tier = def.paths[path]?.tiers[owned];
+    if (!tier)
+      return {
+        path,
+        nextTier: owned,
+        owned,
+        maxTier,
+        pathName,
+        lock: 'maxed',
+        crosspath,
+        next: null,
+      };
     const xpNeed = tier.xpRequired ?? 0;
     let lockReason: NonNullable<UpgradeSlotVM['next']>['lockReason'] = null;
+    let lock: UpgradeLockVM = null;
     let lockDetail: string | undefined;
-    if (capped) lockReason = 'pathCapped';
-    else if (xpNeed > t.pops) {
-      lockReason = 'needsXp';
-      lockDetail = `Needs ${xpNeed} tower XP`;
-    }
     const cost = Math.round(tier.cost * medium.priceMultiplier);
+    if (!legal) {
+      lockReason = 'pathCapped';
+      lock = 'crosspath';
+      lockDetail = crosspath === 'closed' ? 'Path closed' : 'Capped at T2';
+    } else if (xpNeed > t.pops) {
+      lockReason = 'needsXp';
+      lock = 'xp';
+      lockDetail = `Needs ${xpNeed} tower XP`;
+    } else if (cash < cost) lock = 'cash';
     return {
       path,
       nextTier: owned,
       owned,
+      maxTier,
+      pathName,
+      lock,
+      crosspath,
       next: {
         name: tier.name,
         description: tier.description,
@@ -316,9 +354,13 @@ export function createMockUiPort(): MockUiPort {
         lockReason,
         lockDetail,
         deltas: deltasFor(t.tiers, path),
+        tier: owned + 1,
+        xpRequired: xpNeed,
+        lock,
       },
     };
   }
+  // P6-00 end
 
   function selectedVM(): SelectedTowerVM | null {
     const t = towers.find((x) => x.id === selectedId);
@@ -342,8 +384,8 @@ export function createMockUiPort(): MockUiPort {
         canCollect: false,
         collectable: 0,
         paths: [
-          { path: 0, nextTier: 0, owned: 0, next: null },
-          { path: 1, nextTier: 0, owned: 0, next: null },
+          { path: 0, nextTier: 0, owned: 0, maxTier: 0, lock: null, crosspath: null, next: null },
+          { path: 1, nextTier: 0, owned: 0, maxTier: 0, lock: null, crosspath: null, next: null },
         ],
         hero: heroVM(t.hero),
       };
@@ -355,7 +397,7 @@ export function createMockUiPort(): MockUiPort {
       flavor: pulse.flavor,
       iconKey: pulse.visualKey,
       damageType: 'kinetic',
-      canHitCamo: t.tiers[1] >= 1,
+      canHitCamo: (t.tiers[1] ?? 0) >= 1,
       canHitAir: true,
       canHitGround: true,
       pops: t.pops,
@@ -365,14 +407,15 @@ export function createMockUiPort(): MockUiPort {
       hasTargeting: true,
       canCollect: false, // P2-02
       collectable: 0,
-      paths: [slot(t, 0), slot(t, 1)],
+      paths: pathCount === 3 ? [slot(t, 0), slot(t, 1), slot(t, 2)] : [slot(t, 0), slot(t, 1)],
+      towerXp: t.pops, // P6-00: the mock's fake tower XP
     };
   }
 
   function abilities(): AbilityVM[] {
     const out: AbilityVM[] = [];
     for (const t of towers) {
-      if (t.tiers[0] >= 4) {
+      if ((t.tiers[0] ?? 0) >= 4) {
         out.push({
           towerId: t.id,
           abilityId: 'storm',
@@ -425,7 +468,7 @@ export function createMockUiPort(): MockUiPort {
       defId,
       x,
       y,
-      tiers: [0, 0],
+      tiers: new Array<number>(pathCount).fill(0), // P6-00
       pops: 0,
       spent: costOf(defId),
       targeting: 'first',
@@ -434,7 +477,7 @@ export function createMockUiPort(): MockUiPort {
     return id;
   }
 
-  function buy(towerId: number, path: 0 | 1): void {
+  function buy(towerId: number, path: PathIndexVM): void {
     const t = towers.find((x) => x.id === towerId);
     if (!t) return;
     const s = slot(t, path);
@@ -444,7 +487,7 @@ export function createMockUiPort(): MockUiPort {
     if (cash < s.next.cost) return toast('Not enough cash', 'error');
     cash -= s.next.cost;
     t.spent += s.next.cost;
-    t.tiers[path]++;
+    t.tiers[path] = (t.tiers[path] ?? 0) + 1;
   }
 
   function endRound(): void {
@@ -541,6 +584,10 @@ export function createMockUiPort(): MockUiPort {
     },
     collect() {
       // P2-02: the mock has no economy towers
+      bump();
+    },
+    // P5-53
+    collectAll() {
       bump();
     },
     useAbility(id, abilityId) {
@@ -643,6 +690,15 @@ export function createMockUiPort(): MockUiPort {
     },
     debugBuy(id, path) {
       buy(id, path);
+      bump();
+    },
+    // P6-00
+    debugPaths(n) {
+      pathCount = n;
+      for (const t of towers) {
+        if (t.hero) continue;
+        t.tiers = new Array<number>(n).fill(0); // trees differ: start the preview tower over
+      }
       bump();
     },
     debugBoss(on) {

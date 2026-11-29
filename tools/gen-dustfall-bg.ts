@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ao, FX_DEFS, grade, laneEdge, softPolyShadow } from './gen-common-bg.ts';
 
 type Pt = readonly [number, number];
 interface MapJson {
@@ -104,6 +105,7 @@ o.push(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`,
 );
 o.push(`<defs>
+  ${FX_DEFS}
   <radialGradient id="glow" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#ffe3a8" stop-opacity="0.55"/><stop offset="1" stop-color="#c9722f" stop-opacity="0.35"/></radialGradient>
   <linearGradient id="hazard" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${T.rockDark}"/><stop offset="1" stop-color="${T.shaft}"/></linearGradient>
 </defs>`);
@@ -139,9 +141,7 @@ for (let i = 0; i < 46; i++) {
   const y = rnd() * H;
   const r = 6 + rnd() * 7;
   if (!clear(x, y, r + 3)) continue;
-  o.push(
-    `<ellipse cx="${f(x)}" cy="${f(y + r * 0.5)}" rx="${f(r * 1.2)}" ry="${f(r * 0.5)}" fill="#000" opacity="0.13"/>`,
-  );
+  ao(o, x, y + r * 0.2, r);
   o.push(
     `<polygon points="${pts([
       [x - r, y + r * 0.4],
@@ -151,6 +151,45 @@ for (let i = 0; i < 46; i++) {
       [x + r * 0.2, y + r * 0.8],
     ])}" fill="${T.rock}" stroke="${OUT}" stroke-width="2.5" stroke-linejoin="round"/>`,
   );
+}
+
+// props with variety: cacti, bleached ribs, ore crystals (extra seeded pass, after the rocks)
+for (let i = 0; i < 60; i++) {
+  const x = rnd() * W;
+  const y = rnd() * H;
+  const kind = i % 3;
+  if (!clear(x, y, 20)) continue;
+  if (kind === 0) {
+    // cactus: trunk + two arms, rim light on the left
+    ao(o, x, y + 12, 12);
+    o.push(
+      `<g stroke="${OUT}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="#6fae4a"><rect x="${f(x - 5)}" y="${f(y - 18)}" width="10" height="32" rx="5"/><path d="M${f(x - 5)} ${f(y - 2)} h-7 v-9 M${f(x + 5)} ${f(y + 2)} h7 v-11" fill="none" stroke-width="7"/></g>`,
+    );
+    o.push(
+      `<path d="M${f(x - 2)} ${f(y - 12)} v18" stroke="#a6d982" stroke-width="2.5" stroke-linecap="round"/>`,
+    );
+  } else if (kind === 1) {
+    // bleached ribs
+    ao(o, x, y + 6, 14, 0.7);
+    for (let k = -2; k <= 2; k++)
+      o.push(
+        `<path d="M${f(x + k * 6)} ${f(y + 8)} q${f(k * 2)} -16 ${f(k * 3 + 6)} -12" fill="none" stroke="${OUT}" stroke-width="6" stroke-linecap="round"/><path d="M${f(x + k * 6)} ${f(y + 8)} q${f(k * 2)} -16 ${f(k * 3 + 6)} -12" fill="none" stroke="#f4ead2" stroke-width="3" stroke-linecap="round"/>`,
+      );
+  } else {
+    // ore crystals
+    ao(o, x, y + 6, 12);
+    o.push(
+      `<g stroke="${OUT}" stroke-width="2.5" stroke-linejoin="round"><polygon points="${pts([
+        [x - 12, y + 8],
+        [x - 7, y - 10],
+        [x - 1, y + 8],
+      ])}" fill="#ff9a3c"/><polygon points="${pts([
+        [x - 2, y + 9],
+        [x + 4, y - 16],
+        [x + 11, y + 9],
+      ])}" fill="#ffc46b"/></g><path d="M${f(x + 3)} ${f(y - 8)} v10" stroke="#fff4d0" stroke-width="2" stroke-linecap="round"/>`,
+    );
+  }
 }
 
 // path: shadow, border, surface, centre strip, tread dashes, direction chevrons
@@ -176,10 +215,18 @@ for (let i = 0; i + 1 < lane.points.length; i++) {
   }
 }
 
+laneEdge(o, lane, rnd, {
+  kind: 'pebble',
+  stone: T.rock ?? '#c98a4b',
+  stoneLight: T.rockLight ?? '#e0b080',
+  outline: OUT,
+  rut: T.pathBorder ?? '#6b3f1e',
+});
+
 // blocked areas: two mesas, one mining rig (any extra polygons repeat the mesa style)
 map.blocked.forEach((poly, i) => {
   const isRig = i === map.blocked.length - 1;
-  o.push(`<polygon points="${pts(scaled(poly, 1, 12, 16))}" fill="#000" opacity="0.2"/>`);
+  softPolyShadow(o, poly);
   if (!isRig) {
     o.push(
       `<polygon points="${pts(poly)}" fill="${T.rockDark}" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`,
@@ -317,6 +364,7 @@ o.push(
 o.push(`<circle cx="${f(dx)}" cy="${f(dy)}" r="11" fill="${pal.team.cyanLight}"/>`);
 o.push(`<circle cx="${f(dx - 4)}" cy="${f(dy - 4)}" r="4" fill="#fff"/>`);
 
+grade(o, W, H, '#ffd9a0', '#c9722f');
 o.push(`</svg>`);
 writeFileSync(resolve(root, 'assets/svg/maps/bg-dustfall-mine.svg'), o.join('\n') + '\n');
 console.log('wrote assets/svg/maps/bg-dustfall-mine.svg');

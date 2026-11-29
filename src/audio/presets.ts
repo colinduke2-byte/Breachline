@@ -1,7 +1,8 @@
 /** Named SFX presets. All sound tuning lives here; see docs/audio.md. */
 import { sfx, type SfxParams } from './sfxr';
+import { P5_PRESETS, P5_PRESET_NAMES, type P5PresetName } from './presetsP5';
 
-export const PRESET_NAMES = [
+const BASE_PRESET_NAMES = [
   'pulseShot',
   'pop1',
   'pop2',
@@ -49,7 +50,8 @@ export const PRESET_NAMES = [
   'stunBlip',
 ] as const;
 
-export type PresetName = (typeof PRESET_NAMES)[number];
+export const PRESET_NAMES = [...BASE_PRESET_NAMES, ...P5_PRESET_NAMES] as const;
+export type PresetName = (typeof BASE_PRESET_NAMES)[number] | P5PresetName;
 
 const pop = (freq: number, seed: number): SfxParams =>
   sfx({
@@ -66,6 +68,7 @@ const pop = (freq: number, seed: number): SfxParams =>
   });
 
 export const PRESETS: Record<PresetName, SfxParams> = {
+  ...P5_PRESETS,
   pulseShot: sfx({
     wave: 'square',
     baseFreq: 1100,
@@ -531,6 +534,19 @@ export const THROTTLE_MAX: Record<string, number> = {
   freezeBlip: 1,
   burnBlip: 1,
   stunBlip: 1,
+  // P5-52
+  gravityHum: 1,
+  gravityPull: 1,
+  radarPing: 1,
+  infernoLoop: 1,
+  aegisHit: 2,
+  aegisBreak: 1,
+  phantomBlink: 1,
+  menderChime: 1,
+  burrowerDig: 1,
+  hiveQueenScreech: 1,
+  bossWarning: 1,
+  uiHover: 1,
 };
 /**
  * Per-group window override (ms). The laser ramp event fires every tick per beam, so the hum is
@@ -543,4 +559,14 @@ export const THROTTLE_WINDOW_OVERRIDE_MS: Record<string, number> = {
   freezeBlip: 150,
   burnBlip: 150,
   stunBlip: 150,
+  // P5-52: loops and ambient pings are sparse
+  gravityHum: 450,
+  gravityPull: 300,
+  radarPing: 350,
+  infernoLoop: 260,
+  aegisHit: 90,
+  phantomBlink: 120,
+  menderChime: 250,
+  burrowerDig: 200,
+  uiHover: 80,
 };

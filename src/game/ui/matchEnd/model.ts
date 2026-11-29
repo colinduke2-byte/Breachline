@@ -2,6 +2,7 @@
  * Match-end screen model (P3-20): pure functions turning a `MatchEndSummary` into the rows the
  * panel draws. No Phaser, so the text and the XP-bar animation plan are unit-tested.
  */
+import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
 import { PROGRESSION, xpForLevel, type MatchEndSummary } from '../../../meta/progression';
 
 /** One stretch of the XP bar inside a single level, fractions 0..1. */
@@ -46,8 +47,8 @@ export function medalLabel(kind: string): string {
   return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} medal`;
 }
 
-export function pathLetter(path: 0 | 1): string {
-  return path === 0 ? 'A' : 'B';
+export function pathLetter(path: 0 | 1 | 2): string {
+  return path === 0 ? 'A' : path === 1 ? 'B' : 'C'; // P6-00: path C
 }
 
 export interface TierLine {
@@ -145,11 +146,125 @@ export const MATCH_END_LAYOUT = {
   tileH: 112,
   unlockW: 200,
   unlockH: 128,
-  maxTierLines: 3,
+  /** Tier lines shown before "+N more" (two columns share the row with the unlocks). */
+  maxTierLines: 2,
+  /** Smallest unlock card width and the gaps/columns of the unlock + tier row. */
+  unlockMinW: 110,
+  unlockGap: 14,
+  colGap: 24,
+  unlockColW: 440,
+  /** Screen margin kept free around the panel and the scale floor. */
+  margin: 12,
+  minScale: 0.6,
   /** XP bar fill: base ms plus ms per level-up. */
   animBaseMs: 1100,
   animPerLevelMs: 500,
 } as const;
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface MatchEndPlan {
+  /** Scale applied to the whole body around (cx, viewH / 2); 1 when the content fits. */
+  k: number;
+  /** Nominal (unscaled) panel top and height; the panel is centered on (cx, viewH / 2). */
+  top: number;
+  h: number;
+  sideBySide: boolean;
+  /** Unlock cards drawn and their width (the rest is a "+N more" note). */
+  unlockShown: number;
+  unlockW: number;
+  unlockCols: number;
+  /** Final on-screen rects (scale applied). */
+  panel: Rect;
+  buttons: Rect[];
+  /** Nominal button rects (the panel draws these inside the scaled body). */
+  buttonsNominal: Rect[];
+}
+
+/** How many unlock cards fit a column of width `colW`, and their width (>= unlockMinW). */
+export function unlockFit(count: number, colW: number): { shown: number; cw: number } {
+  const L = MATCH_END_LAYOUT;
+  const maxShown = Math.max(1, Math.floor((colW + L.unlockGap) / (L.unlockMinW + L.unlockGap)));
+  const shown = Math.min(count, maxShown);
+  const cw = Math.min(
+    L.unlockW,
+    Math.max(L.unlockMinW, Math.floor((colW - L.unlockGap * (shown - 1)) / Math.max(1, shown))),
+  );
+  return { shown, cw };
+}
+
+/**
+ * Sizes the match-end panel for `rows` (pure, so the worst case is unit-tested): unlocks and tier
+ * lines share one row of two columns, tier lines are capped, and if the content still exceeds the
+ * viewport the whole body scales down (floor `minScale`). The button row is pinned to the panel
+ * bottom, so it can never be pushed off.
+ */
+export function planMatchEnd(
+  rows: MatchEndRows | null,
+  buttonCount: number,
+  cx = PLAY_AREA.w / 2,
+  viewH = GAME_HEIGHT,
+): MatchEndPlan {
+  const L = MATCH_END_LAYOUT;
+  const showTiles = rows?.awarded === true;
+  const nUnlocks = rows?.unlocks.length ?? 0;
+  const nTiers = rows?.tiers.length ?? 0;
+  const tierRows = Math.min(nTiers, L.maxTierLines) + (nTiers > L.maxTierLines ? 1 : 0);
+  const sideBySide = nUnlocks > 0 && tierRows > 0;
+  const inner = L.panelW - L.pad * 2;
+  const unlockColW = sideBySide ? L.unlockColW : inner;
+  const fit = unlockFit(nUnlocks, unlockColW);
+  const unlocksH = nUnlocks > 0 ? 34 + L.unlockH + 16 : 0;
+  const tiersH = tierRows > 0 ? 40 + tierRows * 34 : 0;
+  const bottomH = sideBySide ? Math.max(unlocksH, tiersH) : unlocksH + tiersH;
+  const noticeH = rows && !rows.awarded ? 70 : 0;
+  const h =
+    L.pad +
+    128 +
+    50 +
+    noticeH +
+    (showTiles ? 132 + L.tileH + 20 : 0) +
+    bottomH +
+    (L.buttonH + 24) +
+    L.pad -
+    8;
+  const top = viewH / 2 - h / 2;
+  const k = Math.min(1, Math.max(L.minScale, (viewH - L.margin * 2) / h));
+  const cy = viewH / 2;
+  const fin = (r: Rect): Rect => ({
+    x: cx + (r.x - cx) * k,
+    y: cy + (r.y - cy) * k,
+    w: r.w * k,
+    h: r.h * k,
+  });
+  const bw = buttonCount === 3 ? 310 : 300;
+  const gap = 14;
+  const total = buttonCount * bw + (buttonCount - 1) * gap;
+  const by = top + h - L.pad - L.buttonH + 8;
+  const buttonsNominal: Rect[] = Array.from({ length: buttonCount }, (_, i) => ({
+    x: cx - total / 2 + i * (bw + gap),
+    y: by,
+    w: bw,
+    h: L.buttonH,
+  }));
+  return {
+    k,
+    top,
+    h,
+    sideBySide,
+    unlockShown: fit.shown,
+    unlockW: fit.cw,
+    unlockCols: unlockColW,
+    panel: fin({ x: cx - L.panelW / 2, y: top, w: L.panelW, h }),
+    buttons: buttonsNominal.map(fin),
+    buttonsNominal,
+  };
+}
 
 /** P4-11: the "Replace your saved match?" dialog (pure text and sizes; drawn by ReplaceConfirm). */
 export const REPLACE_CONFIRM = {

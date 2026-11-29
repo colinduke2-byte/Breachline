@@ -20,6 +20,10 @@ type SceneClass = new () => Phaser.Scene;
 const LOADERS: Record<string, () => Promise<SceneClass>> = {
   Research: () => import('./Research').then((m) => m.ResearchScene),
   Profile: () => import('./Profile').then((m) => m.ProfileScene),
+  Labs: () => import('./Labs').then((m) => m.LabsScene), // P5-63
+  // P5-65
+  Stats: () => import('./Stats').then((m) => m.StatsScene),
+  Bestiary: () => import('./Bestiary').then((m) => m.BestiaryScene),
 };
 
 export const LAZY_SCENE_KEYS: readonly string[] = Object.keys(LOADERS);

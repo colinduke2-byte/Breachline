@@ -10,4 +10,5 @@
   <circle cx="48" cy="48" r="22" fill="#2a3550" stroke="#1b2233" stroke-width="4"/>
   <circle cx="48" cy="48" r="16" fill="none" stroke="#ffd93a" stroke-width="3"/>
   <path d="M52 34 L42 50 H49 L44 62 L58 44 H50 Z" fill="#ffd93a" stroke="#1b2233" stroke-width="1.5" stroke-linejoin="round"/>
+  <g data-p5-55="1" fill="none" stroke-linecap="round"><path d="M22 14 H74" stroke="#ffffff" stroke-width="3" opacity="0.8"/><path d="M16 80 H80" stroke="#1b2233" stroke-width="4" opacity="0.25"/><path d="M12 24 V72" stroke="#ffffff" stroke-width="2" opacity="0.5"/></g>
 </svg>

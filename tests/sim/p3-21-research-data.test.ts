@@ -8,16 +8,24 @@ import { PROGRESSION } from '@meta/progression';
 import { nodeDepths } from '../../src/game/ui/research/layout';
 
 describe('research content (P3-21)', () => {
-  it('has about 20 nodes, 5 in each of the 4 branches', () => {
-    expect(research).toHaveLength(20);
+  it('keeps the original 20 nodes (5 per branch) unchanged, so old saves and presets hold', () => {
+    // P5-62 grew the tree to 40 active nodes (10 per branch); the P3-21 ids and effects stay.
+    // + one gated node per wave-5 tower present (tech-11, tech-12, ordnance-11)
+    expect(research.length).toBeGreaterThanOrEqual(40);
     for (const b of ['kinetic', 'ordnance', 'tech', 'logistics'] as const) {
-      expect(research.filter((n) => n.branch === b)).toHaveLength(5);
+      expect(
+        research.filter((n) => n.branch === b && Number(n.id.split('-')[1]) <= 10),
+      ).toHaveLength(10);
+      for (let i = 1; i <= 5; i++) expect(research.some((n) => n.id === `${b}-${i}`)).toBe(true);
     }
+    const cost = (id: string) => research.find((n) => n.id === id)?.cost;
+    expect(['kinetic-5', 'ordnance-5', 'tech-5', 'logistics-5'].map(cost)).toEqual([2, 2, 2, 2]);
+    expect(['kinetic-1', 'ordnance-1', 'tech-1', 'logistics-1'].map(cost)).toEqual([1, 1, 1, 1]);
   });
 
   it('validates inside the standard bundle (unique ids, towers exist, global buffs)', () => {
     const c = loadContent(standardContent, { partial: true });
-    expect(c.research).toHaveLength(20);
+    expect(c.research).toHaveLength(research.length);
   });
 
   it('requires point at real nodes of the same branch and form a DAG', () => {

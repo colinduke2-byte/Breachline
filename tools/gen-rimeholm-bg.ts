@@ -4,18 +4,23 @@
  * Every blocked polygon is drawn as a frozen ridge; both ground lanes end at the colony core.
  */
 import {
+  ao,
   bbox,
   distToPolyline,
   drawLane,
   drawPad,
   f,
+  FX_DEFS,
+  grade,
   groundLanes,
+  laneEdge,
   loadMap,
   loadPalette,
   makeClear,
   makeRnd,
   pts,
   scaled,
+  softPolyShadow,
   svgOpen,
   writeSvg,
 } from './gen-common-bg.ts';
@@ -50,6 +55,7 @@ const clear = makeClear(
 
 const o: string[] = [svgOpen(map)];
 o.push(`<defs>
+  ${FX_DEFS}
   <radialGradient id="aurora" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="1" stop-color="#7fb3d8" stop-opacity="0.3"/></radialGradient>
   <radialGradient id="lampglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a0" stop-opacity="0.9"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
 </defs>`);
@@ -88,9 +94,7 @@ for (let i = 0; i < 34; i++) {
   const y = rnd() * H;
   const r = 7 + rnd() * 8;
   if (!clear(x, y, r + 3)) continue;
-  o.push(
-    `<ellipse cx="${f(x)}" cy="${f(y + r * 0.5)}" rx="${f(r * 1.2)}" ry="${f(r * 0.5)}" fill="#000" opacity="0.12"/>`,
-  );
+  ao(o, x, y + r * 0.2, r);
   o.push(
     `<polygon points="${pts([
       [x - r, y + r * 0.4],
@@ -105,13 +109,59 @@ for (let i = 0; i < 34; i++) {
   );
 }
 
-for (const l of lanes)
+// frosted pines and ice crystals (variety pass)
+for (let i = 0; i < 70; i++) {
+  const x = rnd() * W;
+  const y = rnd() * H;
+  if (!clear(x, y, 22)) continue;
+  if (i % 3 === 0) {
+    ao(o, x, y + 14, 14);
+    o.push(
+      `<rect x="${f(x - 3)}" y="${f(y + 8)}" width="6" height="9" fill="#6b4a3a" stroke="${OUT}" stroke-width="2.5"/>`,
+    );
+    for (let k = 0; k < 3; k++) {
+      const yy = y + 10 - k * 11;
+      const ww = 17 - k * 4;
+      o.push(
+        `<polygon points="${pts([
+          [x - ww, yy],
+          [x, yy - 15],
+          [x + ww, yy],
+        ])}" fill="#3f8f7a" stroke="${OUT}" stroke-width="2.5" stroke-linejoin="round"/><path d="M${f(x - ww * 0.55)} ${f(yy - 5)} L${f(x)} ${f(yy - 15)} L${f(x + ww * 0.55)} ${f(yy - 5)} Q${f(x)} ${f(yy - 9)} ${f(x - ww * 0.55)} ${f(yy - 5)} Z" fill="#fff"/>`,
+      );
+    }
+  } else {
+    ao(o, x, y + 6, 11, 0.8);
+    o.push(
+      `<g stroke="${OUT}" stroke-width="2.5" stroke-linejoin="round"><polygon points="${pts([
+        [x - 11, y + 8],
+        [x - 6, y - 12],
+        [x, y + 8],
+      ])}" fill="#8fe0ff"/><polygon points="${pts([
+        [x - 1, y + 9],
+        [x + 5, y - 17],
+        [x + 12, y + 9],
+      ])}" fill="#c8f3ff"/></g><path d="M${f(x + 4)} ${f(y - 9)} v10" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`,
+    );
+  }
+}
+
+for (const l of lanes) {
   drawLane(o, l, {
     border: C.pathBorder,
     surface: C.path,
     light: C.pathLight,
     detail: C.pathBorder,
   });
+  laneEdge(o, l, rnd, {
+    kind: 'bank',
+    stone: '#eef8ff',
+    stoneLight: '#ffffff',
+    outline: C.pathBorder,
+    rut: C.pathBorder,
+    accent: '#8fe0ff',
+  });
+}
 
 // colony lamps: orange glows just outside the lane borders
 for (const l of lanes) {
@@ -139,7 +189,7 @@ for (const l of lanes) {
 
 // frozen ridges
 map.blocked.forEach((poly) => {
-  o.push(`<polygon points="${pts(scaled(poly, 1, 10, 14))}" fill="#000" opacity="0.2"/>`);
+  softPolyShadow(o, poly);
   o.push(
     `<polygon points="${pts(poly)}" fill="${C.ridgeDark}" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`,
   );
@@ -225,6 +275,7 @@ o.push(
   `<circle cx="${W - 20}" cy="${f(midY)}" r="20" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
 );
 o.push(`<circle cx="${W - 24}" cy="${f(midY - 4)}" r="5" fill="#fff"/>`);
+grade(o, W, H, '#bfe3ff', '#ffcfa0');
 void H;
 
 writeSvg(o, 'assets/svg/maps/bg-rimeholm-colony.svg');

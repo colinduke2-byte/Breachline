@@ -2,7 +2,73 @@
  * The five v1.0 Challenges (PLAN §1.8): a difficulty + rule modifiers. Applied with
  * `WorldConfig.challenge`. Unlocked per map by a Medium Standard win (`challengesUnlocked`).
  */
-import { defineChallenges } from './schemas';
+import { DEFLATION, HALF_CASH } from './difficulties';
+import { BOSS_RUSH } from './modes/bossRush';
+import { standardRounds } from './rounds/standard';
+import {
+  defineChallenges,
+  defineRoundSet,
+  type DifficultyDef,
+  type RoundSetInput,
+  type SpawnGroupInput,
+} from './schemas';
+
+// P5-61: Graveyard Shift (camo-heavy; recommended map Orbit Nine, recommended tower Radar Array).
+// TODO(P5-61 / requests.md "Challenge round override"): like Boss Rush, a Challenge cannot pick its
+// own round set or map, so it rides on its own difficulty (`graveyard-shift`, bundled in
+// standard.ts next to the Boss Rush one; the Standard difficulty buttons never list it).
+export const GRAVEYARD_SHIFT = {
+  challengeId: 'graveyard-shift',
+  difficultyId: 'graveyard-shift',
+  roundSetId: 'graveyard-shift',
+  recommendedMapId: 'orbit-nine',
+  finalRound: 30,
+  /** Standard rounds below this are left as they are (a window to buy detection). */
+  firstCamoRound: 5,
+  /** Extra Phantom groups (camo, phased) as [round, count, spacing seconds]. */
+  phantoms: [
+    [10, 6, 1],
+    [15, 8, 0.9],
+    [20, 10, 0.8],
+    [25, 14, 0.7],
+    [30, 18, 0.6],
+  ] as readonly (readonly [number, number, number])[],
+} as const;
+
+export const graveyardShiftDifficulty: DifficultyDef = {
+  id: GRAVEYARD_SHIFT.difficultyId,
+  name: 'Graveyard Shift',
+  lives: 100,
+  startCash: 850,
+  priceMultiplier: 1,
+  finalRound: GRAVEYARD_SHIFT.finalRound,
+  shardMultiplier: 2,
+  roundSet: GRAVEYARD_SHIFT.roundSetId,
+};
+
+/** Standard rounds 1-30 with every group camo from round 5, plus a camo Phantom group every 5th round. */
+export const graveyardShiftRounds: RoundSetInput = defineRoundSet({
+  id: GRAVEYARD_SHIFT.roundSetId,
+  rounds: standardRounds.rounds
+    .filter((r) => r.round <= GRAVEYARD_SHIFT.finalRound)
+    .map((r) => {
+      const camo = r.round >= GRAVEYARD_SHIFT.firstCamoRound;
+      const groups: SpawnGroupInput[] = r.groups.map((g) =>
+        camo ? { ...g, modifiers: [...new Set([...(g.modifiers ?? []), 'camo' as const])] } : g,
+      );
+      const ph = GRAVEYARD_SHIFT.phantoms.find(([round]) => round === r.round);
+      if (ph) {
+        groups.push({
+          unit: 'phantom',
+          count: ph[1],
+          spacing: ph[2],
+          delay: 4,
+          modifiers: ['camo'],
+        });
+      }
+      return { ...r, groups };
+    }),
+});
 
 export const challenges = defineChallenges([
   {
@@ -45,4 +111,60 @@ export const challenges = defineChallenges([
     iconKey: 'medal-challenge',
     rules: { bannedCategories: ['economy'], sellingDisabled: true, heroesDisabled: true },
   },
+  // P5-41: Boss Rush (rounds: src/data/modes/bossRush.ts). The list UI shows five rows at a time;
+  // see docs/requests.md "Challenge list paging".
+  {
+    id: BOSS_RUSH.challengeId,
+    name: 'Boss Rush',
+    description:
+      'Only bosses, in escalating combos, from Carriers to Titans. Rich start, no mercy.',
+    difficulty: BOSS_RUSH.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: {},
+  },
+  // P5-64: more mode-style challenges (Deflation, Half Cash, Double HP).
+  {
+    id: DEFLATION.challengeId,
+    name: 'Deflation',
+    description:
+      'A fixed $20,000 war chest and no income at all: no pop cash, no round bonus, no economy towers. Rounds 31 to 60.',
+    difficulty: DEFLATION.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: { bannedCategories: ['economy'], supportDropsDisabled: true },
+  },
+  {
+    id: HALF_CASH.challengeId,
+    name: 'Half Cash',
+    description: 'Half the starting cash and half of every cash payout. Medium rules otherwise.',
+    difficulty: HALF_CASH.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: {},
+  },
+  {
+    id: 'double-hp',
+    name: 'Double HP',
+    description: 'Every enemy has double HP. Bosses are not fortified; that is Double Plating.',
+    difficulty: 'medium',
+    iconKey: 'medal-challenge',
+    rules: { unitHpMul: 2 },
+  },
+  // P5-61
+  {
+    id: GRAVEYARD_SHIFT.challengeId,
+    name: 'Graveyard Shift',
+    description:
+      'Nearly every enemy is camo, and Phantoms drift through the dark. Best on Orbit Nine with a Radar Array.',
+    difficulty: GRAVEYARD_SHIFT.difficultyId,
+    iconKey: 'medal-challenge',
+    rules: {},
+  },
+  {
+    id: 'firewall',
+    name: 'Firewall',
+    description: 'Only Inferno Projectors and Cryo Emitters. Burn it, freeze it, hold the line.',
+    difficulty: 'medium',
+    iconKey: 'medal-challenge',
+    rules: { allowedTowers: ['inferno', 'cryo-emitter'] },
+  },
+  // end P5-61
 ]);
