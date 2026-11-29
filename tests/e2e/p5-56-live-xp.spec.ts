@@ -70,7 +70,7 @@ const xpState = (page: Page): Promise<XpState> =>
       gate: def.paths[0].tiers[2].xpRequired,
       lockReason: next?.lockReason,
       lockDetail: next?.lockDetail,
-      bar: vm.selected?.towerXp,
+      bar: vm.selected?.xpBar,
       toasts: vm.toasts.map((t: { text: string }) => t.text),
       round: w.state.round,
       phase: w.state.phase,
