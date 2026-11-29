@@ -238,7 +238,8 @@ test('win, Continue (Freeplay), next round starts; hero panel shows Pops', async
   expect(pops[0]!.text).toMatch(/^Pops \d/);
   const level = await findTexts(page, 'Level ');
   expect(level.length).toBeGreaterThan(0);
-  expect(Math.max(...level.map((l) => l.right))).toBeLessThan(pops[0]!.left);
+  // F1: Pops has its own row below the level line and XP bar (no horizontal overlap possible).
+  expect(pops[0]!.y).toBeGreaterThan(Math.max(...level.map((l) => l.y)) + 40);
   if (process.env.PW_SCREENSHOTS)
     await page.screenshot({ path: info.outputPath('hotfix-hero-pops.png') });
 

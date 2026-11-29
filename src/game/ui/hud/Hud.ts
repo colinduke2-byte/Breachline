@@ -664,17 +664,6 @@ export class Hud {
         )
         .setOrigin(0, 0),
     );
-    // Hotfix 1.0.1: heroes show their pops like towers (right of the level line).
-    c.add(
-      s.add
-        .text(
-          PANEL.w - PAD - 2,
-          ry + 2,
-          `Pops ${formatCount(sel.pops)}`,
-          textStyle(FS_BODY, T.white),
-        )
-        .setOrigin(1, 0),
-    );
     const bx = PAD + 80;
     const by = ry + 34;
     const bw = INNER_W - 80;
@@ -695,6 +684,13 @@ export class Hud {
 
     // what the next level gives
     let y = ry + 84;
+    // Hotfix 1.0.1 (F1): heroes show their pops like towers, on their own row under the XP bar.
+    c.add(
+      s.add
+        .text(PAD + 4, y, `Pops ${formatCount(sel.pops)}`, textStyle(FS_BODY, T.white))
+        .setOrigin(0, 0),
+    );
+    y += FS_BODY + 12;
     const next = hero.nextLevelDescription;
     const nextText = s.add.text(PAD + 4, y, next ?? 'Max level reached', {
       ...textStyle(FS_BODY, next ? T.white : T.yellow, false),
