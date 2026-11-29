@@ -19,6 +19,8 @@ import {
   scaled,
   svgOpen,
   writeSvg,
+  drawExitGate,
+  exitKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('orbit-nine');
@@ -46,12 +48,11 @@ const lanes = groundLanes(map);
 const rnd = makeRnd(20261130);
 // the three arms merge into one shared docking collar, so there is a single exit
 const exitsY = [...new Set(lanes.map((l) => l.points[l.points.length - 1]![1]))];
-const midY = (Math.min(...exitsY) + Math.max(...exitsY)) / 2;
 const clear = makeClear(
   map,
   (x, y) =>
     (x < 100 && lanes.some((l) => Math.abs(y - l.points[0]![1]) < 110)) ||
-    (x > W - 130 && Math.abs(y - midY) < 200),
+    exitKeepOut(W, exitsY)(x, y, 0),
 );
 
 const o: string[] = [svgOpen(map)];
@@ -205,33 +206,7 @@ for (const l of lanes) {
   );
 }
 
-// command core on the right edge between the lane exits
-const gx = W - 80;
-const top = Math.min(...exitsY) - 40;
-const bot = Math.max(...exitsY) + 40;
-o.push(
-  `<rect x="${f(gx - 40)}" y="${f(top)}" width="${W - gx + 40}" height="${f(bot - top)}" rx="16" fill="${C.hull}" stroke="${OUT}" stroke-width="4"/>`,
-);
-for (const y of exitsY) {
-  o.push(
-    `<path d="M${f(gx - 40)} ${f(y)} H${W}" stroke="${pal.team.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>`,
-  );
-  o.push(
-    `<rect x="${f(gx - 54)}" y="${f(y - 26)}" width="30" height="52" rx="8" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(
-    `<circle cx="${f(gx - 39)}" cy="${f(y)}" r="9" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="3"/>`,
-  );
-}
-o.push(
-  `<circle cx="${W - 20}" cy="${f(midY)}" r="56" fill="${C.lamp}" stroke="${OUT}" stroke-width="5"/>`,
-);
-o.push(
-  `<circle cx="${W - 20}" cy="${f(midY)}" r="44" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<circle cx="${W - 20}" cy="${f(midY)}" r="20" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(`<circle cx="${W - 24}" cy="${f(midY - 4)}" r="5" fill="#fff"/>`);
+// command core on the right edge at the shared docking collar (G6 exit art)
+drawExitGate(o, pal, W, { exitsY, housingFill: C.hull, ringFill: C.lamp });
 
 writeSvg(o, 'assets/svg/maps/bg-orbit-nine.svg');

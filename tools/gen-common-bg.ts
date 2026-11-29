@@ -311,3 +311,87 @@ export function grade(o: string[], w: number, h: number, top: string, bottom: st
   o.push(`<rect width="${w}" height="${h}" fill="url(#gradeV)"/>`);
   o.push(`<rect width="${w}" height="${h}" fill="url(#vig)"/>`);
 }
+
+// ---------------------------------------------------------------------------------------------
+// G6 exit art: one clean exit-gate composition shared by every map (Colin's clipping report).
+// Everything sits inside x <= W - EXIT_MARGIN so nothing tucks under the right HUD panel, and the
+// core ring sits fully on the housing (no part of the pods is covered).
+// ---------------------------------------------------------------------------------------------
+
+export const EXIT_MARGIN = 24;
+/** Left face of the housing (the path runs into it); the pods straddle this edge. */
+export const exitGateLeft = (W: number): number => W - 190;
+/** Centre of the core ring. */
+export const exitCoreX = (W: number): number => W - 78;
+export const EXIT_CORE_R = 46;
+
+export interface ExitGateOpts {
+  /** Lane exit y values (ground lanes), used for the dashed lane marks and housing extent. */
+  exitsY: readonly number[];
+  housingFill: string;
+  ringFill: string;
+  /** Half-height of the housing around the outermost exits (default 62). */
+  halfH?: number;
+  /** Draw the core ring (default true); maps with their own centrepiece pass false. */
+  ring?: boolean;
+}
+
+/** Housing rectangle bounds (also the area towers must stay out of): x0..x1, y0..y1. */
+export function exitGateBounds(
+  W: number,
+  exitsY: readonly number[],
+  halfH = 62,
+): { x0: number; x1: number; y0: number; y1: number } {
+  return {
+    x0: exitGateLeft(W) - 24,
+    x1: W - EXIT_MARGIN,
+    y0: Math.min(...exitsY) - halfH - 28,
+    y1: Math.max(...exitsY) + halfH + 28,
+  };
+}
+
+/** Keep-out predicate for decoration near the gate (adds a small clearance). */
+export function exitKeepOut(
+  W: number,
+  exitsY: readonly number[],
+  halfH = 62,
+  extra = 0,
+): (x: number, y: number, r: number) => boolean {
+  const b = exitGateBounds(W, exitsY, halfH);
+  return (x, y, r) =>
+    x > b.x0 - 16 - r - extra && y > b.y0 - 16 - r - extra && y < b.y1 + 16 + r + extra;
+}
+
+export function drawExitGate(o: string[], pal: Palette, W: number, opts: ExitGateOpts): void {
+  const OUT = pal.outline;
+  const halfH = opts.halfH ?? 62;
+  const L = exitGateLeft(W);
+  const R = W - EXIT_MARGIN;
+  const top = Math.min(...opts.exitsY) - halfH;
+  const bot = Math.max(...opts.exitsY) + halfH;
+  const mid = (top + bot) / 2;
+  const cx = exitCoreX(W);
+  o.push(
+    `<rect x="${f(L)}" y="${f(top)}" width="${f(R - L)}" height="${f(bot - top)}" rx="14" fill="${opts.housingFill}" stroke="${OUT}" stroke-width="4"/>`,
+  );
+  for (const y of opts.exitsY)
+    o.push(
+      `<path d="M${f(L)} ${f(y)} H${f(R - 4)}" stroke="${pal.team.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>`,
+    );
+  if (opts.ring !== false) {
+    o.push(
+      `<circle cx="${f(cx)}" cy="${f(mid)}" r="${EXIT_CORE_R}" fill="${opts.ringFill}" stroke="${OUT}" stroke-width="5"/>`,
+      `<circle cx="${f(cx)}" cy="${f(mid)}" r="${EXIT_CORE_R - 10}" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
+      `<circle cx="${f(cx)}" cy="${f(mid)}" r="16" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
+      `<circle cx="${f(cx - 4)}" cy="${f(mid - 4)}" r="4" fill="#fff"/>`,
+    );
+  }
+  // pods flank the housing top and bottom at the left face, fully visible
+  for (const py of [top + 4, bot - 4]) {
+    o.push(
+      `<rect x="${f(L - 22)}" y="${f(py - 22)}" width="44" height="44" rx="10" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
+      `<circle cx="${f(L)}" cy="${f(py)}" r="11" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="3"/>`,
+      `<circle cx="${f(L - 3)}" cy="${f(py - 3)}" r="3" fill="#fff"/>`,
+    );
+  }
+}

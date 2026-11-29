@@ -31,7 +31,7 @@ export const SUPPORT_FX = {
   /** Support Drop world sprites. */
   drop: {
     /** The Core sits at the play-area edge under the side panel: shift Core FX left of it. */
-    coreOffsetX: -90,
+    coreOffsetX: -78, // G6: matches exitCoreX(W) = W - 78 in tools/gen-common-bg.ts
     depth: 42,
     pool: 12,
     /** Shield patch pulse at the Core. */

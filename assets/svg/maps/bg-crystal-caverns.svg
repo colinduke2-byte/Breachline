@@ -8,7 +8,7 @@
 </defs>
 <rect width="1280" height="900" fill="#2a2547"/>
 <ellipse cx="1208.8" cy="606.8" rx="52.5" ry="40.4" fill="#1f1b38" opacity="0.5"/>
-<ellipse cx="1030.7" cy="46.5" rx="129.4" ry="99.5" fill="#372f5c" opacity="0.5"/>
+<ellipse cx="1193.9" cy="585.7" rx="122.8" ry="94.5" fill="#372f5c" opacity="0.5"/>
 <ellipse cx="134.3" cy="1.1" rx="59.5" ry="45.8" fill="#1f1b38" opacity="0.5"/>
 <ellipse cx="87.2" cy="542.2" rx="99.5" ry="76.5" fill="#1f1b38" opacity="0.5"/>
 <ellipse cx="1011.1" cy="0.8" rx="111.4" ry="85.7" fill="#1f1b38" opacity="0.5"/>
@@ -933,12 +933,18 @@
 <path d="M0 708 A72 72 0 0 1 0 852 Z" fill="#4a4272" stroke="#1b2233" stroke-width="5" stroke-linejoin="round"/>
 <path d="M0 726 A54 54 0 0 1 0 834 Z" fill="#0c0919" stroke="#a77dff" stroke-width="4"/>
 <circle cx="24" cy="768" r="4" fill="#ff8ad8"/><circle cx="24" cy="792" r="4" fill="#ff8ad8"/>
-<circle cx="1230" cy="450" r="130" fill="url(#cglow)"/>
-<rect x="1170" y="360" width="110" height="180" rx="18" fill="#4a4272" stroke="#1b2233" stroke-width="4"/>
-<path d="M1170 450 H1280" stroke="#6fe3ff" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>
-<polygon points="1194,498 1207.6,414 1228,378 1248.4,414 1262,498" fill="#6fe3ff" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/>
-<polygon points="1207.6,414 1228,378 1228,480" fill="#c2f5ff" opacity="0.9"/>
-<circle cx="1218" cy="428" r="7" fill="#fff"/>
+<circle cx="1202" cy="450" r="130" fill="url(#cglow)"/>
+<rect x="1090" y="360" width="166" height="180" rx="14" fill="#4a4272" stroke="#1b2233" stroke-width="4"/>
+<path d="M1090 450 H1252" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>
+<rect x="1068" y="342" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="364" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="361" r="3" fill="#fff"/>
+<rect x="1068" y="514" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="536" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="533" r="3" fill="#fff"/>
+<polygon points="1168,506 1181.6,422 1202,386 1222.4,422 1236,506" fill="#6fe3ff" stroke="#1b2233" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1181.6,422 1202,386 1202,488" fill="#c2f5ff" opacity="0.9"/>
+<circle cx="1194" cy="428" r="7" fill="#fff"/>
 <defs><linearGradient id="gradeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b48cff" stop-opacity="0.16"/><stop offset="1" stop-color="#6fe3ff" stop-opacity="0.16"/></linearGradient><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#0b1226" stop-opacity="0"/><stop offset="1" stop-color="#0b1226" stop-opacity="0.26"/></radialGradient></defs>
 <rect width="1280" height="900" fill="url(#gradeV)"/>
 <rect width="1280" height="900" fill="url(#vig)"/>

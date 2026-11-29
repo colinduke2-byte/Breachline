@@ -25,6 +25,8 @@ import {
   softPolyShadow,
   svgOpen,
   writeSvg,
+  drawExitGate,
+  exitKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('tidewater-docks');
@@ -60,8 +62,7 @@ const exit = lane.points[lane.points.length - 1]!;
 const rnd = makeRnd(20261130);
 const clear = makeClear(
   map,
-  (x, y) =>
-    (x < 100 && Math.abs(y - spawn[1]) < 110) || (x > W - 130 && Math.abs(y - exit[1]) < 100),
+  (x, y) => (x < 100 && Math.abs(y - spawn[1]) < 110) || exitKeepOut(W, [exit[1]])(x, y, 0),
 );
 
 const o: string[] = [svgOpen(map)];
@@ -282,30 +283,8 @@ for (const poly of map.padZones ?? [])
   );
 }
 
-// harbour core on the right edge, at the end of the boardwalk
-{
-  const gx = W - 80;
-  const ey = exit[1];
-  o.push(
-    `<rect x="${f(gx - 40)}" y="${f(ey - 52)}" width="${W - gx + 40}" height="104" rx="16" fill="${C.hull}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(
-    `<path d="M${f(gx - 40)} ${f(ey)} H${W}" stroke="${pal.team.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>`,
-  );
-  o.push(
-    `<rect x="${f(gx - 54)}" y="${f(ey - 26)}" width="30" height="52" rx="8" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(
-    `<circle cx="${W - 20}" cy="${f(ey)}" r="56" fill="${C.crane}" stroke="${OUT}" stroke-width="5"/>`,
-  );
-  o.push(
-    `<circle cx="${W - 20}" cy="${f(ey)}" r="44" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(
-    `<circle cx="${W - 20}" cy="${f(ey)}" r="20" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(`<circle cx="${W - 24}" cy="${f(ey - 4)}" r="5" fill="#fff"/>`);
-}
+// harbour core on the right edge, at the end of the boardwalk (G6 exit art)
+drawExitGate(o, pal, W, { exitsY: [exit[1]], housingFill: C.hull, ringFill: C.crane });
 
 grade(o, W, H, '#fff3c8', '#2f7fd0');
 writeSvg(o, 'assets/svg/maps/bg-tidewater-docks.svg');

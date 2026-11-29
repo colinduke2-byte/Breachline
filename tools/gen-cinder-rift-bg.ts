@@ -19,6 +19,8 @@ import {
   scaled,
   svgOpen,
   writeSvg,
+  drawExitGate,
+  exitKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('cinder-rift');
@@ -47,7 +49,7 @@ const clear = makeClear(
   map,
   (x, y) =>
     (x < 100 && lanes.some((l) => Math.abs(y - l.points[0]![1]) < 110)) ||
-    (x > W - 130 && Math.abs(y - exitY) < 150),
+    exitKeepOut(W, [exitY], 52)(x, y, 0),
 );
 
 const o: string[] = [svgOpen(map)];
@@ -183,27 +185,8 @@ for (const l of lanes) {
   );
 }
 
-// forge core on the right edge, at the end of the shared causeway
-const gx = W - 80;
-o.push(
-  `<rect x="${f(gx - 40)}" y="${f(exitY - 52)}" width="${W - gx + 40}" height="104" rx="16" fill="${C.hull}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<path d="M${f(gx - 40)} ${f(exitY)} H${W}" stroke="${pal.team.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>`,
-);
-o.push(
-  `<rect x="${f(gx - 54)}" y="${f(exitY - 26)}" width="30" height="52" rx="8" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<circle cx="${W - 20}" cy="${f(exitY)}" r="56" fill="${C.ember}" stroke="${OUT}" stroke-width="5"/>`,
-);
-o.push(
-  `<circle cx="${W - 20}" cy="${f(exitY)}" r="44" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<circle cx="${W - 20}" cy="${f(exitY)}" r="20" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(`<circle cx="${W - 24}" cy="${f(exitY - 4)}" r="5" fill="#fff"/>`);
+// forge core on the right edge, at the end of the shared causeway (G6 exit art)
+drawExitGate(o, pal, W, { exitsY: [exitY], housingFill: C.hull, ringFill: C.ember, halfH: 62 });
 void H;
 
 writeSvg(o, 'assets/svg/maps/bg-cinder-rift.svg');

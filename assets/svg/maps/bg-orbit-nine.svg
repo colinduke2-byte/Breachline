@@ -48,6 +48,7 @@
 <circle cx="168.9" cy="15.8" r="2.5" fill="#7886a3" opacity="0.8"/>
 <circle cx="827.7" cy="379" r="2.5" fill="#7886a3" opacity="0.8"/>
 <circle cx="765.9" cy="514" r="2.5" fill="#7886a3" opacity="0.8"/>
+<circle cx="1175.1" cy="286.9" r="2.5" fill="#7886a3" opacity="0.8"/>
 <circle cx="268.5" cy="303.1" r="2.5" fill="#7886a3" opacity="0.8"/>
 <circle cx="944.1" cy="649.3" r="2.5" fill="#7886a3" opacity="0.8"/>
 <circle cx="801.4" cy="392" r="2.5" fill="#7886a3" opacity="0.8"/>
@@ -167,12 +168,16 @@
 <path d="M0 795 A70 70 0 0 1 0 935 Z" fill="#566480" stroke="#1b2233" stroke-width="5" stroke-linejoin="round"/>
 <path d="M0 811 A54 54 0 0 1 0 919 Z" fill="#0b1020" stroke="#f5c518" stroke-width="4"/>
 <circle cx="26" cy="853" r="4" fill="#ff4f6a"/><circle cx="26" cy="877" r="4" fill="#ff4f6a"/>
-<rect x="1160" y="410" width="120" height="80" rx="16" fill="#6c7a8c" stroke="#1b2233" stroke-width="4"/>
-<path d="M1160 450 H1280" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>
-<rect x="1146" y="424" width="30" height="52" rx="8" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1161" cy="450" r="9" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
-<circle cx="1260" cy="450" r="56" fill="#ff9a3c" stroke="#1b2233" stroke-width="5"/>
-<circle cx="1260" cy="450" r="44" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1260" cy="450" r="20" fill="#3fd0f0" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1256" cy="446" r="5" fill="#fff"/>
+<rect x="1090" y="388" width="166" height="124" rx="14" fill="#6c7a8c" stroke="#1b2233" stroke-width="4"/>
+<path d="M1090 450 H1252" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>
+<circle cx="1202" cy="450" r="46" fill="#ff9a3c" stroke="#1b2233" stroke-width="5"/>
+<circle cx="1202" cy="450" r="36" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1202" cy="450" r="16" fill="#3fd0f0" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1198" cy="446" r="4" fill="#fff"/>
+<rect x="1068" y="370" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="392" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="389" r="3" fill="#fff"/>
+<rect x="1068" y="486" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="508" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="505" r="3" fill="#fff"/>
 </svg>

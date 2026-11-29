@@ -23,6 +23,8 @@ import {
   softPolyShadow,
   svgOpen,
   writeSvg,
+  drawExitGate,
+  exitKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('verdant-hollow');
@@ -55,8 +57,7 @@ const exit = first.points[first.points.length - 1]!;
 const rnd = makeRnd(20261128);
 const clear = makeClear(
   map,
-  (x, y) =>
-    (x < 100 && Math.abs(y - spawn[1]) < 110) || (x > W - 130 && Math.abs(y - exit[1]) < 90),
+  (x, y) => (x < 100 && Math.abs(y - spawn[1]) < 110) || exitKeepOut(W, [exit[1]])(x, y, 0),
 );
 
 const o: string[] = [svgOpen(map)];
@@ -276,33 +277,8 @@ for (const poly of map.padZones ?? []) {
   });
 }
 
-// colony core + gate at the lane end
-const [ex, ey] = exit;
-const gx = ex - 40;
-o.push(
-  `<rect x="${f(gx - 42)}" y="${f(ey - 62)}" width="${f(W - gx + 42)}" height="124" rx="14" fill="#6c7a8c" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<path d="M${f(gx - 42)} ${f(ey)} H${W}" stroke="${pal.team.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>`,
-);
-for (const s of [-1, 1]) {
-  const py = ey + s * 58;
-  o.push(
-    `<rect x="${f(gx - 22)}" y="${f(py - 22)}" width="44" height="44" rx="10" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(
-    `<circle cx="${f(gx)}" cy="${f(py)}" r="11" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="3"/>`,
-  );
-}
-o.push(
-  `<circle cx="${f(ex - 55)}" cy="${f(ey + 100)}" r="46" fill="${pal.team.orange}" stroke="${OUT}" stroke-width="5"/>`,
-);
-o.push(
-  `<circle cx="${f(ex - 55)}" cy="${f(ey + 100)}" r="36" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-);
-o.push(
-  `<circle cx="${f(ex - 55)}" cy="${f(ey + 100)}" r="16" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="4"/>`,
-);
+// colony core + gate at the lane end (G6 exit art: gate and core no longer overlap)
+drawExitGate(o, pal, W, { exitsY: [exit[1]], housingFill: '#6c7a8c', ringFill: pal.team.orange! });
 
 grade(o, W, H, '#c8fff0', '#7a4fd0');
 writeSvg(o, 'assets/svg/maps/bg-verdant-hollow.svg');

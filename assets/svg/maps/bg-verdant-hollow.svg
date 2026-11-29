@@ -6,8 +6,8 @@
   <radialGradient id="orb" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#8ff4ff"/><stop offset="1" stop-color="#8ff4ff" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1280" height="900" fill="#4fc4a6"/>
-<ellipse cx="1127.9" cy="450.7" rx="105.9" ry="55.1" fill="#34a68c" opacity="0.45"/>
-<ellipse cx="98.1" cy="126.1" rx="131.2" ry="38.6" fill="#34a68c" opacity="0.45"/>
+<ellipse cx="166.3" cy="69" rx="74" ry="53.5" fill="#34a68c" opacity="0.45"/>
+<ellipse cx="1214.9" cy="852.8" rx="76.9" ry="42.7" fill="#34a68c" opacity="0.45"/>
 <ellipse cx="14.3" cy="729.5" rx="73" ry="58.4" fill="#7fdcbd" opacity="0.45"/>
 <ellipse cx="186.1" cy="57.3" rx="95.1" ry="47.3" fill="#7fdcbd" opacity="0.45"/>
 <ellipse cx="1142.4" cy="849.5" rx="102.9" ry="55.7" fill="#34a68c" opacity="0.45"/>
@@ -110,7 +110,6 @@
 <path d="M547.3 869.6 L551.3 859.6 L553.3 867.6 L556.3 857.6 L559.3 869.6" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M828.7 26.3 L832.7 16.3 L834.7 24.3 L837.7 14.3 L840.7 26.3" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M78.1 61.3 L82.1 51.3 L84.1 59.3 L87.1 49.3 L90.1 61.3" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
-<path d="M1110.4 330.8 L1114.4 320.8 L1116.4 328.8 L1119.4 318.8 L1122.4 330.8" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M463.9 63.9 L467.9 53.9 L469.9 61.9 L472.9 51.9 L475.9 63.9" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M1061.9 636.8 L1065.9 626.8 L1067.9 634.8 L1070.9 624.8 L1073.9 636.8" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M930.8 716.2 L934.8 706.2 L936.8 714.2 L939.8 704.2 L942.8 716.2" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
@@ -135,7 +134,6 @@
 <path d="M1141.1 565.2 L1145.1 555.2 L1147.1 563.2 L1150.1 553.2 L1153.1 565.2" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M291.8 854.1 L295.8 844.1 L297.8 852.1 L300.8 842.1 L303.8 854.1" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M1258.3 898.8 L1262.3 888.8 L1264.3 896.8 L1267.3 886.8 L1270.3 898.8" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
-<path d="M1057.9 450.4 L1061.9 440.4 L1063.9 448.4 L1066.9 438.4 L1069.9 450.4" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M373.1 128.5 L377.1 118.5 L379.1 126.5 L382.1 116.5 L385.1 128.5" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M72.9 829.6 L76.9 819.6 L78.9 827.6 L81.9 817.6 L84.9 829.6" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 <path d="M1085.1 117.9 L1089.1 107.9 L1091.1 115.9 L1094.1 105.9 L1097.1 117.9" fill="none" stroke="#34a68c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
@@ -1023,15 +1021,18 @@
 <circle cx="329" cy="499.6" r="6" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
 <circle cx="295.9" cy="557.5" r="6" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
 <circle cx="225.5" cy="560" r="6" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
-<rect x="1198" y="318" width="82" height="124" rx="14" fill="#6c7a8c" stroke="#1b2233" stroke-width="4"/>
-<path d="M1198 380 H1280" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>
-<rect x="1218" y="300" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1240" cy="322" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
-<rect x="1218" y="416" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1240" cy="438" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
-<circle cx="1225" cy="480" r="46" fill="#ff9a3c" stroke="#1b2233" stroke-width="5"/>
-<circle cx="1225" cy="480" r="36" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1225" cy="480" r="16" fill="#3fd0f0" stroke="#1b2233" stroke-width="4"/>
+<rect x="1090" y="318" width="166" height="124" rx="14" fill="#6c7a8c" stroke="#1b2233" stroke-width="4"/>
+<path d="M1090 380 H1252" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>
+<circle cx="1202" cy="380" r="46" fill="#ff9a3c" stroke="#1b2233" stroke-width="5"/>
+<circle cx="1202" cy="380" r="36" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1202" cy="380" r="16" fill="#3fd0f0" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1198" cy="376" r="4" fill="#fff"/>
+<rect x="1068" y="300" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="322" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="319" r="3" fill="#fff"/>
+<rect x="1068" y="416" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="438" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="435" r="3" fill="#fff"/>
 <defs><linearGradient id="gradeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8fff0" stop-opacity="0.16"/><stop offset="1" stop-color="#7a4fd0" stop-opacity="0.16"/></linearGradient><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#0b1226" stop-opacity="0"/><stop offset="1" stop-color="#0b1226" stop-opacity="0.26"/></radialGradient></defs>
 <rect width="1280" height="900" fill="url(#gradeV)"/>
 <rect width="1280" height="900" fill="url(#vig)"/>

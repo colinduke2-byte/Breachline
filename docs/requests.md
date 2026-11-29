@@ -325,3 +325,7 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **Hard `default` generalist wins at 100% lives on 5 maps** (card goal 2 part, unmet; same as P5-60 before T5s). The lever is the hero (Commander Rook) or research presets, not tower numbers (outside P6-60's owned paths).
 - **Orbit Nine Breach:** the default generalist wins 4/4 (beginner maps 1/4). Breach is decided by the first leak in r13-26, so this is an early-round / lane matter for the map or Breach owner.
 - **Black Hole regrab** left at regrab = interval (the guardrail is met exactly); bumping regrab above the interval halves the pull, so it stays as a deliberate choice.
+
+## G6-exit-art (sonnet-builder) · requests
+- **Keep towers off the exit gate (map JSON, not owned).** No map has a blocked polygon over the gate/core, so a tower can still be placed on it. Suggested `blocked` rects per map (x 1066..1256; art is drawn there now): Dustfall y 676..886 (incl. dish: y 590..886), Verdant 296..464, Rimeholm 290..610, Cinder Rift 366..534, Orbit Nine 366..534, Tidewater Docks 556..724, Crystal Caverns 332..568. Adding a polygon needs the matching `bg-*.svg` blocked-polygon draw (re-run the gen tools) because the sync test requires it.
+- **Rimeholm core y:** `coreSpot()` (`supportFxMath.ts`) uses the first ground lane's end y (380) but the Rimeholm core ring is at the midpoint (450). Use the mean of the ground-lane exit ys. Not owned (+lives/crate fx would land 70 px high on that map).
