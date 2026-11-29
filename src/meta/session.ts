@@ -1,19 +1,26 @@
 /**
  * One match's meta bookkeeping (no Phaser, no DOM): listens to a world's events and
- * - counts pops / economy cash per tower TYPE (tower XP source; sold towers keep counting),
+ * - counts pops / economy cash per tower TYPE (profile `stats.pops`; sold towers keep counting),
+ * - P5-56: pays the tower XP the SIM earned live this match (`world.towerXpEarned`, which also
+ *   gates upgrades mid-match), minus what an earlier award of the match paid (`progress.xpPaid`),
+ *   so the profile ends at start + earned exactly once. Worlds without `unlocks.xpRates` fall
+ *   back to the counted pops / cash (`towerXpGain`), as before P5-56.
  * - autosaves a `MatchSave` at every round end that lands in the build phase (Nonstop: the chained next round too),
  * - pays the match into the profile on `gameWon` / `gameLost` (`applyMatchOutcome`), removes the
  *   Support Drops used from the inventory, clears the save, and exposes the `MatchEndSummary`.
  *
  * Freeplay: the win is paid at `gameWon` (`progress.awarded`); a later `gameLost` pays only the
- * extra rounds ('freeplayEnd'). Quitting without saving = `abandon()` (drops used are consumed,
- * nothing is paid). Leaving without `abandon()` keeps the last round-end save for "Continue".
+ * extra rounds ('freeplayEnd'). Quitting without saving = `abandon()` (drops used are consumed;
+ * P5-56: the tower XP earned so far is paid, like BTD5, nothing else). Leaving without
+ * `abandon()` keeps the last round-end save for "Continue"; a new match that replaces that save
+ * pays its tower XP (`MetaService.beginNewMatch` → `quitTowerXpFromSave`).
  *
  * Listeners copy what they need from the pooled payloads (events.ts rule) and never mutate the
  * world. Per-pop cost: one Map lookup and one counter increment.
  */
 import { TICK_RATE } from '@sim/constants';
-import type { World } from '@sim/world';
+import type { World, WorldSnapshot } from '@sim/world';
+import { towerXpFrom } from '@sim/towerXp'; // P5-56
 import {
   emptyProgress,
   type MatchProgress,
@@ -22,6 +29,8 @@ import {
 } from './matchSave';
 import {
   applyMatchOutcome,
+  applyTowerXpOnly,
+  awardsProgress,
   consumeSupportDrops,
   roundsSurvived,
   type MatchEndSummary,
@@ -29,13 +38,14 @@ import {
 } from './progression';
 import { recordModeMatch, type ModeBest, type ModeStorage } from './modeRecords';
 import { xpBoostMul } from './dailyReward'; // P5-65
+import { loadExtras, markSeen, recordMatchStats, updateExtras, type ExtrasStorage } from './extras'; // P5-65
 import {
-  loadExtras,
-  markSeen,
-  recordMatchStats,
-  updateExtras,
-  type ExtrasStorage,
-} from './extras'; // P5-65
+  applyUnlocks,
+  evaluateAchievements,
+  toUnlockedLines,
+  type WithAchievements,
+} from './achievements'; // P5-66
+import { utcDay } from './dailyReward'; // P5-66
 import type { Profile } from './schema';
 import type { MetaWorldInputs } from './worldInputs';
 
@@ -87,6 +97,31 @@ export function awardToken(matchId: string, result: MatchResultKind, round: numb
   return result === 'won' ? `${matchId}:won` : `${matchId}:${result}:${round}`;
 }
 
+// P5-56
+/** Idempotency token of a match's quit payment (tower XP only). */
+export const quitToken = (matchId: string): string => `${matchId}:quit`;
+
+/**
+ * P5-56: the tower XP a stored save earned and has not been paid (its snapshot's live-XP
+ * counters with the save's rates, minus `progress.xpPaid`), for a save that is given up
+ * without being resumed. {} for Sandbox, pre-P5-56 saves (no rates or counters) and nothing due.
+ */
+export function quitTowerXpFromSave(save: MatchSave): Record<string, number> {
+  const rates = save.inputs.unlocks?.xpRates;
+  const st = (save.snapshot as Partial<WorldSnapshot>).state;
+  if (!rates || !st?.towerXpPops || !awardsProgress(save.config.mode)) return {};
+  const paid = save.progress.xpPaid ?? {};
+  const out: Record<string, number> = {};
+  const types = new Set([...Object.keys(st.towerXpPops), ...Object.keys(st.towerXpCash ?? {})]);
+  for (const type of types) {
+    const earned = towerXpFrom(st.towerXpPops[type] ?? 0, st.towerXpCash?.[type] ?? 0, rates);
+    const g = earned - (paid[type] ?? 0);
+    if (g > 0) out[type] = g;
+  }
+  return out;
+}
+// end P5-56
+
 let idCounter = 0;
 /** A match id unique enough for one player's saves (meta only; the sim never sees it). */
 export function newMatchId(now: number): string {
@@ -114,6 +149,9 @@ export class MatchSession {
   private bossKills = 0;
   private lastTick = 0;
   private heroPending: boolean;
+  // P5-66: tower types placed this match (for "win using only X") and layers popped per unit type
+  private readonly towersUsed = new Set<string>();
+  private unitPops: Record<string, number> = {};
 
   constructor(
     private readonly host: MetaHost,
@@ -129,6 +167,7 @@ export class MatchSession {
       pops: { ...p.pops },
       cash: { ...p.cash },
       dropsConsumed: { ...p.dropsConsumed },
+      ...(p.xpPaid ? { xpPaid: { ...p.xpPaid } } : {}), // P5-56
     };
   }
 
@@ -157,7 +196,22 @@ export class MatchSession {
     this.detach();
     this.world = world;
     this.types.clear();
-    for (const t of world.towerList()) this.types.set(t.state.id, t.state.type);
+    for (const t of world.towerList()) {
+      this.types.set(t.state.id, t.state.type);
+      this.towersUsed.add(t.state.type); // P5-66: a resumed match starts from what is standing
+    }
+    // P5-56: a pre-P5-56 save has no `xpPaid`. Not yet awarded: nothing was paid. Already awarded
+    // (Freeplay after the win): treat everything earned so far as paid, never pay it twice.
+    if (!this.progress.xpPaid) {
+      const paid: Record<string, number> = {};
+      if (this.progress.awarded)
+        for (const type of world.content.towers.keys()) {
+          const e = world.towerXpEarned(type);
+          if (e > 0) paid[type] = e;
+        }
+      this.progress.xpPaid = paid;
+    }
+    // end P5-56
     this.bossTypes.clear();
     this.bossIds.clear();
     for (const u of world.content.units) if (u.def.boss) this.bossTypes.add(u.def.id);
@@ -167,6 +221,7 @@ export class MatchSession {
       ev.on('towerPlaced', (e) => {
         this.types.set(e.towerId, e.towerType);
         this.placed[e.towerType] = (this.placed[e.towerType] ?? 0) + 1;
+        this.towersUsed.add(e.towerType);
       }),
       ev.on('unitSpawned', (e) => {
         this.seen.add(e.unitType);
@@ -176,6 +231,7 @@ export class MatchSession {
         if (e.reason === 'destroyed' && this.bossIds.delete(e.unitId)) this.bossKills++;
       }),
       ev.on('layerPopped', (e) => {
+        this.unitPops[e.unitType] = (this.unitPops[e.unitType] ?? 0) + 1; // P5-66
         if (e.towerId < 0) return;
         const type = this.types.get(e.towerId);
         if (type !== undefined) bump(this.progress.pops, type, 1);
@@ -235,6 +291,38 @@ export class MatchSession {
     return true;
   }
 
+  // P5-56
+  /** Quit / Restart: tower XP only, same no-double-count rule as the awards (earned − xpPaid). */
+  private payQuitXp(): void {
+    const w = this.world;
+    if (!w || !w.unlocks.xpRates || !awardsProgress(this.opts.config.mode)) return;
+    const gains = this.liveXpGain(w);
+    const paid: Record<string, number> = {};
+    for (const type of w.content.towers.keys()) {
+      const e = w.towerXpEarned(type);
+      if (e > 0) paid[type] = e;
+    }
+    this.progress.xpPaid = paid;
+    if (Object.keys(gains).length === 0) return;
+    const before = this.host.profile as Profile;
+    const token = quitToken(this.matchId);
+    if ((before.paidAwards ?? []).includes(token)) return;
+    const next = applyTowerXpOnly(before, gains, w.content.content, this.host.now());
+    const tokens = [...(next.paidAwards ?? []), token].slice(-PAID_AWARDS_KEPT);
+    this.host.commit({ ...next, paidAwards: tokens });
+  }
+
+  /** Tower XP per type earned live since the last award of this match (meta-only, at awards). */
+  private liveXpGain(w: World): Record<string, number> {
+    const out: Record<string, number> = {};
+    const paid = this.progress.xpPaid ?? {};
+    for (const type of w.content.towers.keys()) {
+      const g = w.towerXpEarned(type) - (paid[type] ?? 0);
+      if (g > 0) out[type] = g;
+    }
+    return out;
+  }
+  // end P5-56
   /** P5-41: a finished Boss Rush / Daily match goes on the local board (sim time, not wall time). */
   private recordMode(won: boolean, w: World): void {
     const rounds = roundsSurvived({
@@ -273,18 +361,61 @@ export class MatchSession {
       towerPops: end?.pops ?? {},
       placed: this.placed,
       bossKills: this.bossKills,
+      unitPops: this.unitPops,
       seconds,
       countHero: this.heroPending,
     };
     this.placed = {};
+    this.unitPops = {};
     this.bossKills = 0;
     this.heroPending = false;
     updateExtras((ex) => markSeen(recordMatchStats(ex, input), this.seen), this.opts.extrasStorage);
   }
 
-  /** Quit without saving: consume the drops used, clear the save, pay nothing. Idempotent. */
+  /**
+   * P5-66: evaluates the achievements after the match was folded into the extras, pays their
+   * shards and returns the summary with the unlocks attached (`WithAchievements`).
+   */
+  private withAchievements(summary: MatchEndSummary, result: MatchResultKind): MatchEndSummary {
+    const storage = this.opts.extrasStorage;
+    if (storage === null || !summary.awarded) return summary;
+    const c = this.opts.config;
+    const ex = loadExtras(storage);
+    const newly = evaluateAchievements(
+      ex,
+      {
+        mapId: c.mapId,
+        difficultyId: c.difficultyId,
+        mode: c.mode,
+        ...(c.challengeId !== undefined ? { challengeId: c.challengeId } : {}),
+        result,
+        towersUsed: [...this.towersUsed],
+      },
+      ex.achievements,
+    );
+    if (newly.length === 0) return summary;
+    const now = this.host.now();
+    const r = applyUnlocks(this.host.profile as Profile, ex, newly, utcDay(now), now);
+    this.host.commit(r.profile);
+    updateExtras(
+      (cur) => ({ ...cur, achievements: { ...cur.achievements, ...r.extras.achievements } }),
+      storage,
+    );
+    const out: MatchEndSummary & WithAchievements = {
+      ...summary,
+      achievements: toUnlockedLines(newly),
+    };
+    return out;
+  }
+
+  /**
+   * Quit without saving (also Restart): pay the tower XP earned since the last award (P5-56,
+   * Orchestrator decision: like BTD5), consume the drops used, clear the save. No match XP,
+   * shards or medal. Idempotent; the `matchId:quit` token stops a second payment.
+   */
   abandon(): void {
     if (this.finished) return;
+    this.payQuitXp(); // P5-56
     this.flushExtras({ result: null, pops: this.progress.pops });
     this.consumeDrops();
     this.finished = true;
@@ -334,6 +465,7 @@ export class MatchSession {
         finalRound: w.content.difficulty.finalRound,
         towerPops: this.progress.pops,
         towerCash: this.progress.cash,
+        ...(w.unlocks.xpRates ? { towerXpGained: this.liveXpGain(w) } : {}), // P5-56
       },
       w.content.content,
       this.host.now(),
@@ -357,11 +489,20 @@ export class MatchSession {
           }),
           this.opts.extrasStorage,
         );
-      this.last = summary;
+      this.last = this.withAchievements(summary, result); // P5-66
       if (result !== 'freeplayEnd') this.recordMode(result === 'won', w);
     }
     this.progress.pops = {};
     this.progress.cash = {};
+    // P5-56: what this award paid (also when `alreadyPaid`: that XP is in the profile already)
+    if (w.unlocks.xpRates) {
+      const paid: Record<string, number> = {};
+      for (const type of w.content.towers.keys()) {
+        const e = w.towerXpEarned(type);
+        if (e > 0) paid[type] = e;
+      }
+      this.progress.xpPaid = paid;
+    }
     if (result === 'won') this.progress.awarded = true;
     else this.finished = true;
     this.host.clearMatch();

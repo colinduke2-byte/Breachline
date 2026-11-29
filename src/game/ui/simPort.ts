@@ -46,6 +46,7 @@ import type {
   PhaseVM,
   SelectedTowerVM,
   ShopItemVM,
+  TowerXpVM, // P5-56
   SpeedVM,
   TargetingModeVM,
   ToastVM,
@@ -55,6 +56,7 @@ import type {
   PathIndexVM, // P6-00
   UpgradeLockVM, // P6-00
 } from './port';
+import { towerXpBar, xpLockText } from './port'; // P5-56
 import type { CompiledTower } from '@sim/content'; // P6-00
 import { REJECT_TEXT, rejectText } from './rejectText';
 import { statDeltas } from './statDeltas';
@@ -117,6 +119,8 @@ export class SimUiPort implements UiPort {
   private shownPops = 0;
   /** P2-02: collectable cash of the selected tower as last shown. */
   private shownCollectable = 0;
+  /** P5-56: live tower XP of the selected tower's type as last shown. */
+  private shownXp = 0;
   // P5-53: total waiting in all collectable towers as last shown, and when it was last measured.
   private shownCollectAll = 0;
   private lastCollectAllCheck = -1e9;
@@ -184,6 +188,8 @@ export class SimUiPort implements UiPort {
     if (this.selectedId !== null && this.clock - this.lastPopsRefresh >= this.opts.popsRefreshMs) {
       const t = this.w.getTower(this.selectedId);
       if (t && t.state.pops !== this.shownPops) soft = true;
+      if (t && this.vm.selected?.xpBar && this.w.towerXp(t.state.type) !== this.shownXp)
+        soft = true; // P5-56: Ore earns XP from payouts, not pops
     }
     // P2-02: pickups / vault growth on the selected economy tower (no event announces them)
     if (this.selectedId !== null && this.vm.selected?.canCollect) {
@@ -374,8 +380,8 @@ export class SimUiPort implements UiPort {
       const up = t
         ? this.towerDef(t.state.type)?.paths[path]?.tiers[t.state.tiers[path] ?? 0] // P6-00
         : undefined;
-      if (r.reason === 'upgradeLocked' && up) {
-        return this.toast(`Needs ${up.xpRequired} tower XP`, 'error');
+      if (r.reason === 'upgradeLocked' && up && t) {
+        return this.toast(xpLockText(up.xpRequired, this.w.towerXp(t.state.type)), 'error'); // P5-56
       }
       return this.toast(rejectText(r.reason, r.detail), 'error');
     }
@@ -624,6 +630,13 @@ export class SimUiPort implements UiPort {
         markHard();
       }),
       ev.on('supportDropUsed', markHard),
+      // P5-56: an upgrade tier unlocked mid-match (live tower XP). The button enables on the
+      // rebuild; sound and the map burst listen to the same event (audio / views layers).
+      ev.on('towerUpgradeUnlocked', (e) => {
+        const tower = w.content.towers.get(e.towerType)?.def.name ?? 'Tower';
+        this.toast(`${tower}: ${e.name} unlocked!`);
+        markHard();
+      }),
     ];
   }
 
@@ -935,9 +948,19 @@ export class SimUiPort implements UiPort {
             this.slot(st.id, compiled, st.tiers, loadout, 0),
             this.slot(st.id, compiled, st.tiers, loadout, 1),
           ]) as SelectedTowerVM['paths'],
-      towerXp: this.w.unlocks.towerXp[def.id] ?? 0,
+      towerXp: Math.floor(this.w.towerXp(def.id)), // P5-56: live (start + earned this match)
+      ...this.xpBarVM(def), // P5-56
     };
   }
+
+  // P5-56
+  /** `{ xpBar }` for the selection panel, or `{}` with "Unlock all" (nothing is gated). */
+  private xpBarVM(def: TowerDef): { xpBar?: TowerXpVM } {
+    if (this.w.unlocks.unlockAll) return {};
+    this.shownXp = this.w.towerXp(def.id);
+    return { xpBar: towerXpBar(def, Math.floor(this.shownXp), this.w.towerXpEarned(def.id)) };
+  }
+  // end P5-56
 
   // P6-00 begin: one upgrade path card (any path count / tier count)
   private slot(
@@ -985,7 +1008,7 @@ export class SimUiPort implements UiPort {
         case 'upgradeLocked':
           lockReason = 'needsXp';
           lock = 'xp';
-          lockDetail = `Needs ${up.xpRequired} tower XP`;
+          lockDetail = xpLockText(up.xpRequired, this.w.towerXp(def.id)); // P5-56: remaining XP
           break;
         case 'insufficientCash':
           lock = 'cash';
@@ -1119,6 +1142,9 @@ function aimRadius(a: Pick<AbilityDef, 'effects'>, track: number): number {
       return fx.area.radius;
     if (fx.effect === 'strike' && fx.area.area === 'line') return fx.area.width / 2;
     if (fx.effect === 'trackHazard') return track;
+    // P5-58: point-scope tower buff (Juno Overclock): the pick radius
+    if (fx.effect === 'buffTowers' && fx.selector.scope === 'point')
+      return fx.selector.radius ?? 24;
   }
   return 24;
 }

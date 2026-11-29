@@ -162,9 +162,10 @@ describe('G3 F6', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       musicVolume: 0.5,
       sfxVolume: 0.8,
-      graphics: 'high',
+      graphics: 'auto', // P5-30: Auto is the default
       autoStart: false,
       unlockAll: false,
+      reduceMotion: null, // P5-58: null = follow the OS
     });
     expect(
       sanitizeSettings({
@@ -178,9 +179,10 @@ describe('G3 F6', () => {
     ).toEqual({
       musicVolume: 1,
       sfxVolume: 0,
-      graphics: 'high',
+      graphics: 'auto',
       autoStart: false,
       unlockAll: true,
+      reduceMotion: null, // P5-58
     });
     expect(sanitizeSettings({ musicVolume: NaN, sfxVolume: Infinity, graphics: 'low' })).toEqual({
       ...DEFAULT_SETTINGS,

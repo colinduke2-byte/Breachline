@@ -18,9 +18,6 @@ export interface DailyModifier {
   group: string;
 }
 
-// TODO(P5-41 / requests.md "unitSpeedMul rule"): "Fast units" needs `RuleModifiers.unitSpeedMul`
-// (Opus, schemas.ts + sim). Add `{ id: 'fast-units', label: 'Fast enemies', group: 'speed',
-// rules: { unitSpeedMul: 1.25 } }` below once it exists.
 export const DAILY_MODIFIERS: readonly DailyModifier[] = [
   { id: 'no-sell', label: 'No selling', group: 'sell', rules: { sellingDisabled: true } },
   { id: 'double-hp', label: '2x enemy HP', group: 'hp', rules: { unitHpMul: 2 } },
@@ -57,6 +54,8 @@ export const DAILY_MODIFIERS: readonly DailyModifier[] = [
     group: 'tempo',
     rules: { nonstop: true, forceAutoStart: true },
   },
+  // P5-58: `RuleModifiers.unitSpeedMul`
+  { id: 'fast-units', label: 'Fast enemies', group: 'speed', rules: { unitSpeedMul: 1.25 } },
 ];
 
 export const DAILY_POOL = {

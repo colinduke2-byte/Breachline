@@ -1,12 +1,10 @@
 /**
  * Boss Rush (P5-41): a Challenge whose rounds are only bosses, in escalating combos.
  *
- * TODO(P5-41 / requests.md "Challenge round override"): the challenge rules have no round-set or
- * start-cash override, so Boss Rush rides on its own difficulty (`boss-rush`: round set
- * `boss-rush`, high start cash) that only the `boss-rush` Challenge uses. The difficulty is not in
- * `src/data/difficulties.ts`, so the Standard difficulty buttons never list it. When Opus adds
- * `ChallengeDef.roundSet` / `startCash` (or similar), fold this into the challenge and drop the
- * difficulty.
+ * P5-58: Boss Rush is a normal Challenge on Medium with match-level overrides
+ * (`ChallengeDef.roundSet` / `startCash` / `finalRound` / `shardMultiplier`, src/data/schemas.ts),
+ * so it no longer needs its own difficulty. `BOSS_RUSH.match` holds the numbers; the challenge
+ * def is in src/data/challenges.ts.
  *
  * RBE for scale: Carrier 616, Dreadnought 3,164, Titan 16,656 (unfortified). Boss pops pay $1 per
  * layer like everything else, so the rush funds itself if the bosses die; leaks are brutal by
@@ -14,30 +12,26 @@
  *
  * Score: rounds survived (a win = every round) plus time; see `scoreOf` in src/meta/modeRecords.ts.
  */
-import type { DifficultyDef, RoundSetInput, SpawnGroupInput } from '../schemas';
+import type { RoundSetInput, SpawnGroupInput } from '../schemas';
 import { defineRoundSet } from '../schemas';
 
 export const BOSS_RUSH = {
   challengeId: 'boss-rush',
-  difficultyId: 'boss-rush',
+  /** P5-58: a Standard difficulty (Medium: price ×1); the overrides below replace the rest. */
+  difficultyId: 'medium',
   roundSetId: 'boss-rush',
   /** Rounds in the rush (a win = surviving all of them). */
   finalRound: 25,
+  /** P5-58: match-level overrides and rules of the challenge (was the `boss-rush` difficulty). */
+  match: {
+    startCash: 15000,
+    shardMultiplier: 2.5,
+    // One leaked Carrier (616) hurts; a leaked Dreadnought (3,164) ends the run.
+    lives: 1000,
+  },
   /** Score = rounds survived x `pointsPerRound` + a time bonus (see src/meta/modeRecords.ts). */
   score: { pointsPerRound: 1000, timeBonusCap: 999 },
 } as const;
-
-export const bossRushDifficulty: DifficultyDef = {
-  id: BOSS_RUSH.difficultyId,
-  name: 'Boss Rush',
-  // One leaked Carrier (616) hurts; a leaked Dreadnought (3,164) ends the run.
-  lives: 1000,
-  startCash: 15000,
-  priceMultiplier: 1,
-  finalRound: BOSS_RUSH.finalRound,
-  shardMultiplier: 2.5,
-  roundSet: BOSS_RUSH.roundSetId,
-};
 
 type Boss = 'carrier' | 'dreadnought' | 'titan' | 'hive-queen';
 /** One boss group: `n` units `spacing` s apart, starting `delay` s into the round. */

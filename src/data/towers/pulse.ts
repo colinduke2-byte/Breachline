@@ -57,7 +57,7 @@ export const pulseTurret = defineTower({
           name: 'Rotary Cannon',
           description: 'Greatly increases fire rate.',
           cost: 900,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-pulse-a3',
           patch: { mul: { 'behaviors.main.interval': 0.55 } },
         },
@@ -112,7 +112,7 @@ export const pulseTurret = defineTower({
           name: 'Rail Conversion',
           description: 'Shots pierce in a line and fly faster and farther.',
           cost: 1100,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-pulse-b3',
           patch: {
             add: { 'behaviors.main.projectile.pierce': 4 },

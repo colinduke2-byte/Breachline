@@ -3,9 +3,9 @@
  * spring and count-up text. Pure math is exported for tests; the Phaser helpers only touch the
  * scene they are given.
  *
- * Reduce motion: `reduceMotion` is a Settings field, but `SettingsSchema` (frozen, Opus) does not
- * have it yet (docs/requests.md, P5-51). Until it does, `readReduceMotion` reads it defensively
- * from whatever the store holds and falls back to the OS `prefers-reduced-motion` query.
+ * Reduce motion (P5-58): `Settings.reduceMotion` (null = follow the OS `prefers-reduced-motion`,
+ * a boolean = the player's choice). `readReduceMotion` resolves it; it stays defensive about the
+ * input because callers pass partial settings objects.
  */
 import type Phaser from 'phaser';
 import { SettingsStore } from '@meta/settings';
@@ -30,7 +30,7 @@ export function setMotionPrefs(next: Partial<MotionPrefs>): void {
   prefs = { ...prefs, ...next };
 }
 
-/** `Settings.reduceMotion` when present (P5-53 adds it), else the OS preference. */
+/** `Settings.reduceMotion` when it is a boolean (the player's choice), else the OS preference. */
 export function readReduceMotion(settings: unknown, osPrefersReduced: boolean): boolean {
   if (typeof settings === 'object' && settings !== null) {
     const v = (settings as { reduceMotion?: unknown }).reduceMotion;
@@ -42,7 +42,9 @@ export function readReduceMotion(settings: unknown, osPrefersReduced: boolean): 
 /** Browser `prefers-reduced-motion` (false outside a browser). */
 export function osPrefersReducedMotion(): boolean {
   try {
-    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return (
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
   } catch {
     return false;
   }

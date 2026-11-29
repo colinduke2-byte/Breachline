@@ -10,23 +10,18 @@
  * a Freeplay run that ends on round r survived r - 1 - finalRound EXTRA rounds (the win itself
  * was paid when it happened, see `MatchResultKind`).
  */
-import { z } from 'zod';
-import {
-  progression as progressionData,
-  researchBonus as researchBonusData,
-} from '@data/progression';
+import { progression as progressionData } from '@data/progression';
 import { DIFFICULTY_MEDAL_STYLE, MEDAL_ART_FALLBACK } from '@data/difficulties';
 import type { GameContent } from '@data/schemas';
 import type { GameMode } from '@sim/world';
+import { towerXpFrom } from '@sim/towerXp'; // P5-56
 import { ProgressionSchema, type MedalRecord, type Profile, type Progression } from './schema';
 
 /** The validated table. Importing this module throws if `src/data/progression.ts` is invalid. */
 export const PROGRESSION: Progression = ProgressionSchema.parse(progressionData);
 
-/** P5-62: bonus research points (`researchBonus` in src/data/progression.ts), validated here. */
-export const RESEARCH_BONUS = z
-  .object({ medalKind: z.string().min(1), pointsPerMap: z.number().int().min(0) })
-  .parse(researchBonusData);
+/** P5-62: bonus research points. P5-58: part of the validated table (`ProgressionSchema`). */
+export const RESEARCH_BONUS: Progression['researchBonus'] = PROGRESSION.researchBonus;
 
 /** The content fields progression reads (a `GameContent` fits). */
 export type ProgressionContent = Pick<
@@ -177,9 +172,9 @@ export function medalBonusPoints(
     if (rec.wins <= 0) continue;
     const [mapId, difficultyId, mode] = key.split('/');
     if (!mapId || !difficultyId || mode !== 'standard') continue;
-    if (t.medals[difficultyId] === RESEARCH_BONUS.medalKind) maps.add(mapId);
+    if (t.medals[difficultyId] === t.researchBonus.medalKind) maps.add(mapId);
   }
-  return maps.size * RESEARCH_BONUS.pointsPerMap;
+  return maps.size * t.researchBonus.pointsPerMap; // P5-58: from the table
 }
 
 /** Every research point the profile has earned: per level plus medal bonuses. */
@@ -362,6 +357,14 @@ export interface MatchOutcome extends MedalRef {
   towerPops: Readonly<Record<string, number>>;
   /** $ paid out per economy tower TYPE since the last award (tower XP source). */
   towerCash: Readonly<Record<string, number>>;
+  // P5-56
+  /**
+   * Tower XP to pay per type, already computed by the sim (`world.towerXpEarned` minus what an
+   * earlier award of the match paid). Set = used as is (pops then only feed `stats.pops`);
+   * omitted = computed from `towerPops` / `towerCash` (`towerXpGain`).
+   */
+  towerXpGained?: Readonly<Record<string, number>>;
+  // end P5-56
 }
 
 export interface TierUnlock {
@@ -433,16 +436,23 @@ export function matchXp(o: MatchOutcome, t: Progression = PROGRESSION): number {
   return Math.round((m.perRound * r + (o.result === 'won' ? m.winBonus : 0)) * mul);
 }
 
-/** Shards for an outcome: base × difficulty `shardMultiplier`, + first-win bonus (flat). */
+/** Shards for an outcome: base × difficulty (P5-58: or challenge) `shardMultiplier`, + first-win bonus (flat). */
 export function matchShards(
   o: MatchOutcome,
-  content: Pick<ProgressionContent, 'difficulties'>,
+  content: Pick<ProgressionContent, 'difficulties'> &
+    Partial<Pick<ProgressionContent, 'challenges'>>,
   firstWin: boolean,
   t: Progression = PROGRESSION,
 ): { base: number; firstWinBonus: number } {
   if (!awardsProgress(o.mode)) return { base: 0, firstWinBonus: 0 };
   const s = t.shards;
-  const mul = content.difficulties.find((d) => d.id === o.difficultyId)?.shardMultiplier ?? 1;
+  // P5-58: a challenge's own `shardMultiplier` (Boss Rush) replaces the difficulty's
+  const chMul =
+    o.mode === 'challenge'
+      ? content.challenges?.find((c) => c.id === o.challengeId)?.shardMultiplier
+      : undefined;
+  const mul =
+    chMul ?? content.difficulties.find((d) => d.id === o.difficultyId)?.shardMultiplier ?? 1;
   const r = roundsSurvived(o);
   const raw =
     o.result === 'freeplayEnd'
@@ -459,8 +469,7 @@ export function matchShards(
 
 /** Tower XP a type earns from one match's pops and payouts (capped per match). */
 export function towerXpGain(pops: number, cash: number, t: Progression = PROGRESSION): number {
-  const x = t.towerXp;
-  return Math.min(x.maxPerMatch, Math.floor(pops * x.perPop + cash * x.perCash));
+  return towerXpFrom(pops, cash, t.towerXp); // P5-56: the sim's formula (src/sim/towerXp.ts)
 }
 
 /**
@@ -538,7 +547,7 @@ export function applyMatchOutcome(
     const p = o.towerPops[def.id] ?? 0;
     const c = o.towerCash[def.id] ?? 0;
     pops += p;
-    const g = towerXpGain(p, c, t);
+    const g = o.towerXpGained ? (o.towerXpGained[def.id] ?? 0) : towerXpGain(p, c, t); // P5-56
     if (g <= 0) continue;
     const b = towerXp[def.id] ?? 0;
     const a = b + g;
@@ -598,3 +607,29 @@ export function applyMatchOutcome(
     },
   };
 }
+
+// P5-56 (Orchestrator decision) ── quitting pays tower XP, like BTD5 ─────────────────────────
+/**
+ * Add tower XP only (a quit, a Restart, or a stale save replaced by a new match): no match XP,
+ * shards, medals or stats. `gains` = XP per tower type earned since the match's last payment.
+ * Unknown types (heroes, removed towers) and non-positive gains are ignored. Pure.
+ */
+export function applyTowerXpOnly(
+  profile: Profile,
+  gains: Readonly<Record<string, number>>,
+  /** Filters `gains` to known tower ids; null = trust the keys (sim counters hold towers only). */
+  content: Pick<ProgressionContent, 'towers'> | null,
+  now: number,
+): Profile {
+  const towerXp = { ...profile.towerXp };
+  let changed = false;
+  const ids = content ? content.towers.map((d) => d.id) : Object.keys(gains);
+  for (const id of ids) {
+    const g = Math.floor(gains[id] ?? 0);
+    if (g <= 0) continue;
+    towerXp[id] = (towerXp[id] ?? 0) + g;
+    changed = true;
+  }
+  return changed ? { ...profile, updatedAt: now, towerXp } : profile;
+}
+// end P5-56

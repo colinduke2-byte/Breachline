@@ -71,7 +71,7 @@ export const infernoProjector = defineTower({
           name: 'White Flame',
           description: 'Burning units lose their Cryo and blast immunity, to every tower.',
           cost: 1800,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: damage scale (PLAN §1.7)
           visualKey: 'tower-inferno-a3',
           patch: {
             append: {
@@ -89,9 +89,10 @@ export const infernoProjector = defineTower({
         },
         {
           name: 'Phoenix Furnace',
-          description: 'Gains an ability: an 8 second firestorm, a full ring of fire with a huge burn.',
+          description:
+            'Gains an ability: an 8 second firestorm, a full ring of fire with a huge burn.',
           cost: 4800,
-          xpRequired: 900,
+          xpRequired: 900, // P5-56
           visualKey: 'tower-inferno-a4',
           patch: {
             addAbility: [
@@ -154,7 +155,7 @@ export const infernoProjector = defineTower({
           name: 'Thermite',
           description: 'Burns hit far harder, melting Plated units and shields.',
           cost: 1700,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: damage scale (PLAN §1.7)
           visualKey: 'tower-inferno-b3',
           patch: { mul: { 'behaviors.main.status.damage.amount': 2 } },
         },
@@ -162,7 +163,7 @@ export const infernoProjector = defineTower({
           name: 'Meltdown Lance',
           description: 'The cone narrows into a long focused jet that devastates bosses.',
           cost: 5200,
-          xpRequired: 900,
+          xpRequired: 900, // P5-56
           visualKey: 'tower-inferno-b4',
           patch: {
             mul: { 'behaviors.main.angle': 0.25 },

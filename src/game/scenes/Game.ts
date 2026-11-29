@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { standardContent } from '@data/standard';
 import { DT } from '@sim/constants';
 import { createWorld, type World } from '@sim/world';
-import { attachSimAudio, pickMusicMode, sharedAudio, type AudioManager } from '@audio/index';
+import { attachSimAudio, musicModeForMap, sharedAudio, type AudioManager } from '@audio/index';
 import { SettingsStore, type Settings } from '@meta/settings';
 // P3-01 meta: profile → world inputs, autosave/resume, match-end summary
 import { MATCH_DISCARD_TEXT, restoreMatch, type MatchProgress } from '@meta/matchSave';
@@ -10,15 +10,18 @@ import type { MatchEndSummary } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
 import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
-import { DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
+import { AUTO_GRAPHICS, DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
+import { AutoGraphics, effectiveGraphicsLow, type AutoGraphicsSession } from '../loop/autoGraphics'; // P5-30
 import { LowTierDetector } from '../loop/lowTier';
 import { FixedStepper } from '../loop/stepper';
 import {
   buildMatchContent,
-  matchConfigFromParams,
+  contentForMatch,
+  dailySeedOf,
+  matchConfigFromParamsWithDaily,
   matchConfigFromSave,
   saveConfigOf,
   labsEnabled,
@@ -41,13 +44,15 @@ import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
 import { bindJuice } from '../views/Juice'; // P5-51
-import { installSceneTransitions } from '../ui/transitions'; // P5-51
+import { applySettingsToMotion, installSceneTransitions, motionPrefs } from '../ui/transitions'; // P5-51
 
 /** Geometry of the HUD's ✓ / ✕ pair (Hud.positionConfirm: buttons at anchor.y + 44, 56 px). */
 const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDisplay / 2 } as const;
 
 /** P4-02: the Graphics: Low suggestion is shown at most once per page load. */
 let lowTierSuggested = false;
+/** P5-30: Graphics Auto's decision, kept across matches for the page load. */
+const autoGfxSession: AutoGraphicsSession = { low: false, drops: 0 };
 
 /** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
 export interface GameSceneData {
@@ -74,6 +79,15 @@ export interface GameTestHook {
     active: boolean;
     step: string | null;
     buttons: ReturnType<Tutorial['buttons']>;
+  };
+  /** P5-30: graphics setting, whether the views run Low, Auto's state, drawn overlay sprites. */
+  graphics(): {
+    setting: Settings['graphics'];
+    low: boolean;
+    autoActive: boolean;
+    autoDrops: number;
+    lastP95: number;
+    overlays: number;
   };
 }
 
@@ -115,6 +129,12 @@ export class GameScene extends Phaser.Scene {
   private cleanup: (() => void)[] = [];
   /** P4-02: suggests Graphics: Low after a slow first few seconds (PLAN §2.5). */
   private lowTier: LowTierDetector | null = null;
+  /** P5-30: Graphics Auto (null under automation without `?autogfx=1`). */
+  private autoGfx: AutoGraphics | null = null;
+  /** P5-30: the P5-57 ambient layer (follows the effective graphics level). */
+  private ambient: ReturnType<typeof installAmbient> | null = null;
+  /** P5-30: performance.now() of the previous frame (real frame interval). */
+  private lastFrameAt = 0;
 
   /** Map, difficulty and mode from the menus; absent for `?scene=game` (query params / defaults). */
   private matchConfig: MatchConfig | null = null;
@@ -153,13 +173,19 @@ export class GameScene extends Phaser.Scene {
 
     // P3-01 resume: the saved config wins over menu/query picks.
     const save = this.resume ? meta.matchSave : null;
-    let config = this.matchConfig ?? matchConfigFromParams(params, standardContent);
+    // P5-58: `?challenge=daily-YYYY-MM-DD` resolves (P5-41 Daily)
+    let config = this.matchConfig ?? matchConfigFromParamsWithDaily(params, standardContent);
     // P3-34: includes the challenge; G3 F3: and the Loadout (Restart keeps hero + drops)
     if (save) config = matchConfigFromSave(save.config, save.inputs);
-    const content = buildMatchContent(standardContent, {
+    // P5-58: the day's generated challenge joins the bundle, so the world, Restart and Continue
+    // all find it; a Daily plays on its fixed seed and keeps it on Restart.
+    const content = buildMatchContent(contentForMatch(standardContent, config), {
       finalRound: MATCH.finalRound,
       stressUnits: stress,
     });
+    const dailySeed = dailySeedOf(config);
+    if (dailySeed !== null && !params.has('seed')) seed = dailySeed;
+    const fixedSeed = dailySeed !== null; // end P5-58
 
     this.settings = new SettingsStore();
     installSceneTransitions(this); // P5-51
@@ -195,7 +221,7 @@ export class GameScene extends Phaser.Scene {
         meta.clearMatch();
         discardText = MATCH_DISCARD_TEXT[r.reason];
       }
-      this.session?.abandon(); // Restart: the running match is given up (nothing paid)
+      this.session?.abandon(); // Restart: the running match is given up (P5-56: only its tower XP is paid)
       meta.beginNewMatch(); // a stale save this match replaces
       // P3-34: the Loadout's hero and Support Drops on top of the profile's inputs.
       inputs = withLoadoutInputs(
@@ -209,7 +235,7 @@ export class GameScene extends Phaser.Scene {
         ),
         config,
       );
-      return makeWorld(inputs, seed++ >>> 0);
+      return makeWorld(inputs, (fixedSeed ? seed : seed++) >>> 0); // P5-58: Daily = same seed
     };
 
     this.port = new SimUiPort({
@@ -240,17 +266,25 @@ export class GameScene extends Phaser.Scene {
     this.projectiles = new ProjectileViews(this);
     this.drones = new DroneViews(this);
     this.pickups = new PickupViews(this, (id) => this.port.collect(id));
-    installAmbient(this, this.port.world.content.map, this.settings); // P5-57
-    this.effects = new Effects(this, this.settings.get().graphics === 'low');
-    this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
+    // P5-57 ambient layer; P5-30 keeps the handle so Auto's level reaches it too.
+    this.ambient = installAmbient(this, this.port.world.content.map, this.settings);
+    // P5-30: Auto runs unless automated (e2e is software GL); `?autogfx=1` forces it on.
+    this.autoGfx =
+      !navigator.webdriver || params.get('autogfx') === '1'
+        ? new AutoGraphics(AUTO_GRAPHICS, autoGfxSession)
+        : null;
+    const low = this.graphicsLow();
+    this.effects = new Effects(this, low);
+    this.towerFx = new TowerFx(this, low);
     this.ghost = new GhostView(this);
-    this.units.setReducedEffects(this.settings.get().graphics === 'low'); // P4-02
+    this.units.setReduceMotion(motionPrefs().reduce); // P5-58
     // P5-54: tier-art recoil from P5-50 Effects, and the Low-graphics T4 glow
     this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now));
-    this.towers.setReducedEffects(this.settings.get().graphics === 'low');
-    // P4-02: no suggestion under automation (e2e runs on software GL) or when already Low.
+    this.applyGraphics(); // P5-30: units, projectiles, towers
+    // P4-02: no suggestion under automation (e2e runs on software GL); P5-30: only for a manual
+    // High (Auto decides by itself, Low is already low).
     this.lowTier =
-      lowTierSuggested || navigator.webdriver || this.settings.get().graphics === 'low'
+      lowTierSuggested || navigator.webdriver || this.settings.get().graphics !== 'high'
         ? null
         : new LowTierDetector(LOW_TIER);
 
@@ -261,10 +295,16 @@ export class GameScene extends Phaser.Scene {
         offAudio?.();
         const bossTypes = new Set<string>();
         for (const u of w.content.units) if (u.def.boss) bossTypes.add(u.def.id);
-        this.audio.setMusicMode(pickMusicMode('game', false));
+        // P5-58: the map's own track (P5-52) and the boss theme layer over it
+        const mapId = w.content.map.id;
+        this.audio.setMusicMode(musicModeForMap(mapId, false));
+        this.audio.setBossLayer(false);
         offAudio = attachSimAudio(w.events, this.audio, {
           isBossType: (t) => bossTypes.has(t),
-          onBossChange: (alive) => this.audio.setMusicMode(pickMusicMode('game', alive)),
+          onBossChange: (alive) => {
+            this.audio.setMusicMode(musicModeForMap(mapId, alive));
+            this.audio.setBossLayer(alive);
+          },
           towerTypeOf: (id) => w.getTower(id)?.state.type,
         });
         for (const off of offTowers) off();
@@ -313,7 +353,7 @@ export class GameScene extends Phaser.Scene {
         this.closeSettings();
       },
       onQuit: () => this.leaveToMenu(),
-      // P3-22: give up the match without saving (no autosave, nothing paid).
+      // P3-22: give up the match without saving (no autosave; P5-56: only the tower XP earned is paid).
       onQuitNoSave: () => {
         this.session?.abandon();
         this.scene.start('Menu');
@@ -396,6 +436,14 @@ export class GameScene extends Phaser.Scene {
         step: this.tutorial?.stepId ?? null,
         buttons: this.tutorial?.buttons() ?? null,
       }),
+      graphics: () => ({
+        setting: this.settings.get().graphics,
+        low: this.graphicsLow(),
+        autoActive: this.autoGfx !== null,
+        autoDrops: this.autoGfx?.drops ?? 0,
+        lastP95: this.autoGfx?.lastP95 ?? -1,
+        overlays: this.units.overlaysDrawn,
+      }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -412,7 +460,13 @@ export class GameScene extends Phaser.Scene {
 
   private frame(time: number, delta: number): void {
     const world = this.port.world;
-    if (this.lowTier?.feed(delta)) {
+    // P5-30: the real frame interval (as FrameOverlay measures it). Phaser's `delta` (and, in
+    // this container, even `loop.rawDelta`) stays near 16.7 ms at a few fps, so the P4-02
+    // detector and Auto never saw a slow frame with it.
+    const nowMs = performance.now();
+    const rawDelta = this.lastFrameAt > 0 ? nowMs - this.lastFrameAt : delta;
+    this.lastFrameAt = nowMs;
+    if (this.lowTier?.feed(rawDelta)) {
       lowTierSuggested = true;
       if (this.settings.get().graphics !== 'low') this.port.toast(LOW_TIER.toast);
     }
@@ -423,6 +477,16 @@ export class GameScene extends Phaser.Scene {
     // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
     const over = world.isOver && !world.hasPendingCommands;
     const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || over;
+    // P5-30: Graphics Auto measures running rounds only (build phase and pauses are light).
+    if (this.autoGfx && !paused && world.state.phase === 'round') {
+      if (this.settings.get().graphics === 'auto') {
+        const sw = this.autoGfx.feed(rawDelta);
+        if (sw) {
+          this.applyGraphics();
+          if (sw === 'low') this.port.toast(AUTO_GRAPHICS.toast);
+        }
+      }
+    }
     if (!paused) {
       const n = this.stepper.advance(delta, world.state.speed);
       if (n > 0) {
@@ -587,13 +651,30 @@ export class GameScene extends Phaser.Scene {
   private applySettings(st: Readonly<Settings>, changed: readonly (keyof Settings)[]): void {
     if (changed.includes('musicVolume')) this.audio.setMusicVolume(st.musicVolume);
     if (changed.includes('sfxVolume')) this.audio.setSfxVolume(st.sfxVolume);
-    if (changed.includes('graphics')) {
-      this.effects.setReducedEffects(st.graphics === 'low');
-      this.towerFx.setReducedEffects(st.graphics === 'low');
-      this.units.setReducedEffects(st.graphics === 'low'); // P4-02
-      this.towers.setReducedEffects(st.graphics === 'low'); // P5-54
-    }
+    if (changed.includes('graphics')) this.applyGraphics(); // P5-30
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
+    // P5-58: Reduce motion follows live (motion prefs, the T4 glow; Ambient subscribes itself)
+    if (changed.includes('reduceMotion')) {
+      applySettingsToMotion(st);
+      this.towers.setReducedEffects(this.graphicsLow());
+      this.units.setReduceMotion(motionPrefs().reduce);
+    }
+  }
+
+  /** P5-30: whether the views run Graphics Low (chosen, or Auto has dropped). */
+  private graphicsLow(): boolean {
+    return effectiveGraphicsLow(this.settings.get().graphics, this.autoGfx?.low ?? false);
+  }
+
+  /** P5-30: push the effective graphics level into every view (idempotent, live). */
+  private applyGraphics(): void {
+    const low = this.graphicsLow();
+    this.effects?.setReducedEffects(low);
+    this.towerFx?.setReducedEffects(low);
+    this.units.setReducedEffects(low);
+    this.projectiles.setReducedEffects(low);
+    this.towers.setReducedEffects(low); // P5-54
+    this.ambient?.setLow(low); // P5-57 (its own settings listener only sees a manual Low)
   }
 
   private installPauses(): void {
@@ -612,6 +693,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shutdown(): void {
+    this.audio.setBossLayer(false); // P5-58 (P5-52)
     this.session?.detach(); // P3-01
     this.session = null;
     for (const fn of this.cleanup) fn();

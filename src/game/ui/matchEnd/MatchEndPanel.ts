@@ -15,6 +15,7 @@ import { addPressSpring, countUpInto } from '../transitions';
 import {
   locate,
   MATCH_END_LAYOUT,
+  MAX_ACHIEVEMENT_LINES,
   matchEndRows,
   planMatchEnd,
   unlockFit,
@@ -150,6 +151,7 @@ export class MatchEndPanel {
     if (o.summary && rows?.awarded) {
       y = this.buildXp(o.summary, rows.xpGained, rows.levelUp, x + L.pad, y, w - L.pad * 2);
       y = this.buildTiles(rows, x + L.pad, y, w - L.pad * 2);
+      const achY = y + plan.bottomH; // P5-66
       if (plan.sideBySide) {
         const left = x + L.pad;
         const rightX = left + L.unlockColW + L.colGap;
@@ -160,6 +162,24 @@ export class MatchEndPanel {
         if (showUnlocks) y = this.buildUnlocks(rows.unlocks, cx, y, plan.unlockCols);
         if (tierRows) this.buildTiers(rows.tiers, cx, y, w - L.pad * 2);
       }
+      // P5-66: "Achievement unlocked: <name>" lines under the unlock/tier row
+      const shown = rows.achievements.slice(0, MAX_ACHIEVEMENT_LINES);
+      shown.forEach((line, i) =>
+        this.add(
+          s.add.text(cx, achY + 24 + i * 34, line, textStyle(FS_BODY, T.yellow)).setOrigin(0.5),
+        ),
+      );
+      if (rows.achievements.length > shown.length)
+        this.add(
+          s.add
+            .text(
+              cx,
+              achY + 24 + shown.length * 34,
+              `+${rows.achievements.length - shown.length} more`,
+              textStyle(FS_BODY, T.grey, false),
+            )
+            .setOrigin(0.5),
+        );
     }
 
     this.buildButtons();

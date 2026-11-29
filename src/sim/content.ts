@@ -5,6 +5,7 @@
 import { deepFreeze, pathShape, resolveAllLoadouts, tierBase } from '@data/patch'; // P6-00
 import { computeRbe, shieldRbe } from '@data/rbe';
 import type {
+  ChallengeDef,
   DifficultyDef,
   GameContent,
   GameRules,
@@ -192,15 +193,42 @@ function internSpecs(
   return { specs, specIndex, specVisual, keys };
 }
 
+/**
+ * P5-58: the difficulty a challenge's match-level overrides produce (`ChallengeDef.roundSet`,
+ * `startCash`, `finalRound`). Same id as the base, so saves and snapshots still match it.
+ * `lateScaling` is dropped when it would start at or past the new final round (schema rule).
+ * Without overrides (or without a challenge) the base object itself is returned.
+ */
+export function challengeDifficulty(
+  base: DifficultyDef,
+  ch: Pick<ChallengeDef, 'roundSet' | 'startCash' | 'finalRound'> | null | undefined,
+): DifficultyDef {
+  if (
+    !ch ||
+    (ch.roundSet === undefined && ch.startCash === undefined && ch.finalRound === undefined)
+  )
+    return base;
+  const d: DifficultyDef = {
+    ...base,
+    roundSet: ch.roundSet ?? base.roundSet,
+    startCash: ch.startCash ?? base.startCash,
+    finalRound: ch.finalRound ?? base.finalRound,
+  };
+  if (d.lateScaling && d.lateScaling.fromRound >= d.finalRound) delete d.lateScaling;
+  return d;
+}
+
 export function compileContent(
   content: GameContent,
   mapId: string,
   difficultyId: string,
+  challenge: ChallengeDef | null = null, // P5-58: match-level overrides
 ): CompiledContent {
   const map = content.maps.find((m) => m.id === mapId);
   if (!map) throw new Error(`unknown map "${mapId}"`);
-  const difficulty = content.difficulties.find((d) => d.id === difficultyId);
-  if (!difficulty) throw new Error(`unknown difficulty "${difficultyId}"`);
+  const baseDifficulty = content.difficulties.find((d) => d.id === difficultyId);
+  if (!baseDifficulty) throw new Error(`unknown difficulty "${difficultyId}"`);
+  const difficulty = challengeDifficulty(baseDifficulty, challenge); // P5-58
   const roundSet = content.roundSets.find((r) => r.id === difficulty.roundSet);
   if (!roundSet) throw new Error(`unknown round set "${difficulty.roundSet}"`);
 

@@ -1,7 +1,7 @@
 /**
  * The research tree (PLAN §1.7, Research 2.0 / P5-62): 40 active nodes (about 48 research points)
  * in the Kinetic, Ordnance, Tech and Logistics branches, plus nodes that appear once their Wave 5
- * tower exists (`TOWER_GATED`) and a staged Command branch (`COMMAND_PENDING`, see below).
+ * tower exists (`TOWER_GATED`) and the Command branch (`COMMAND_NODES`, P5-58: live).
  * Player level 30 = 30 points, +1 per map with a gold medal (`researchBonus`), so players pick a
  * build and respec for free.
  *
@@ -17,7 +17,6 @@
  * Numbers are first-pass; P5-60 owns the final ones.
  */
 import type { z } from 'zod';
-import { z as zod } from 'zod';
 import { ResearchNodeDefSchema, type ResearchNodeDef } from './schemas';
 
 type Raw = z.input<typeof ResearchNodeDefSchema>;
@@ -501,79 +500,82 @@ export const RESEARCH_AVAILABLE_TOWERS: readonly string[] = [
 ];
 
 /**
- * STAGED Command branch (heroes and abilities). Blocked on a contract change (docs/requests.md,
- * P5-62): `ResearchNodeDefSchema.branch` has no 'command', and hero XP, ability cooldown and
- * Support Drop power need new research effect kinds. These nodes use only existing effects (hero
- * stat buffs) and are validated against the same schema with the branch widened. They are NOT
- * in `research` yet. TODO(P5-62 -> Opus): when 'command' is in the branch enum, add the nodes to
- * `research`, add the three effect kinds and their nodes, and set `COMMAND_LIVE`.
+ * Command branch (heroes and abilities). P5-58: live. Hero stat buffs (`towerBuff` on the hero
+ * ids, which research may name like towers) plus the three Command effect kinds
+ * (src/data/schemas.ts `ResearchEffectSchema`): `heroXpMul`, `abilityCooldownMul` and
+ * `supportDropPowerMul`. No saved profile owned a Command node before this (the branch was
+ * staged), so the ids were free to lay out; the capstone is `command-10` like every branch.
  */
-const HEROES = ['commander-rook', 'vega'];
-const commandRaw = [
-  ['command-1', 'Field Commission', 'Heroes fire a little faster.', 1, [], { mul: { rate: 1.04 } }],
-  [
-    'command-2',
-    'Tactical Briefing',
-    'Heroes see further.',
-    1,
-    ['command-1'],
-    { mul: { range: 1.05 } },
-  ],
-  [
-    'command-3',
-    'Hero Conditioning',
-    'Heroes hit harder.',
-    1,
-    ['command-1'],
-    { mul: { damage: 1.05 } },
-  ],
-  [
-    'command-4',
-    'Hardened Veterans',
-    'Heroes fire faster still.',
-    1,
-    ['command-2'],
-    { mul: { rate: 1.04 } },
-  ],
-  [
-    'command-5',
-    'Combined Arms',
-    'Heroes reach further again.',
-    2,
-    ['command-3'],
-    { mul: { range: 1.05 } },
-  ],
-  [
-    'command-6',
-    'Command Tempo',
-    'Heroes keep a relentless tempo.',
-    2,
-    ['command-4'],
-    { mul: { rate: 1.04 } },
-  ],
-  [
+const HEROES = ['commander-rook', 'vega', 'juno'];
+type HeroBuff = { mul: { range?: number; rate?: number; damage?: number } };
+const cmd = (
+  id: string,
+  name: string,
+  description: string,
+  cost: number,
+  requires: string[],
+  effect: HeroBuff | Raw['effects'][number],
+): Raw => ({
+  id,
+  name,
+  description,
+  branch: 'command',
+  cost,
+  requires,
+  effects: ['effect' in effect ? effect : buff(id, HEROES, effect)],
+});
+export const COMMAND_NODES: ResearchNodeDef[] = [
+  cmd('command-1', 'Field Commission', 'Heroes fire a little faster.', 1, [], {
+    mul: { rate: 1.04 },
+  }),
+  cmd('command-2', 'Tactical Briefing', 'Heroes see further.', 1, ['command-1'], {
+    mul: { range: 1.05 },
+  }),
+  cmd('command-3', 'Hero Conditioning', 'Heroes hit harder.', 1, ['command-1'], {
+    mul: { damage: 1.05 },
+  }),
+  cmd('command-4', 'Hardened Veterans', 'Heroes fire faster still.', 1, ['command-2'], {
+    mul: { rate: 1.04 },
+  }),
+  cmd('command-5', 'Combined Arms', 'Heroes reach further again.', 2, ['command-3'], {
+    mul: { range: 1.05 },
+  }),
+  cmd('command-6', 'Command Tempo', 'Heroes keep a relentless tempo.', 2, ['command-4'], {
+    mul: { rate: 1.04 },
+  }),
+  cmd(
     'command-7',
+    'Quick Study',
+    'Heroes learn faster from every round and every purchase.',
+    1,
+    ['command-1'],
+    { effect: 'heroXpMul', mul: 1.1 },
+  ),
+  cmd(
+    'command-8',
+    'Rapid Recharge',
+    'Tower and hero abilities recharge faster.',
+    2,
+    ['command-7'],
+    { effect: 'abilityCooldownMul', mul: 0.92 },
+  ),
+  cmd(
+    'command-9',
+    'Payload Calibration',
+    'Support Drops hit harder: more strike damage and more spikes.',
+    1,
+    ['command-3'],
+    { effect: 'supportDropPowerMul', mul: 1.1 },
+  ),
+  cmd(
+    'command-10',
     'Supreme Command',
     'Capstone: heroes fire and strike at their peak.',
     2,
     ['command-5', 'command-6'],
     { mul: { rate: 1.06, damage: 1.05 } },
-  ],
-] as const;
-const CommandNodeSchema = ResearchNodeDefSchema.extend({ branch: zod.literal('command') });
-export type CommandNodeDef = zod.infer<typeof CommandNodeSchema>;
-export const COMMAND_PENDING: CommandNodeDef[] = commandRaw.map(
-  ([id, name, description, cost, requires, b]) =>
-    CommandNodeSchema.parse({
-      id,
-      name,
-      description,
-      branch: 'command',
-      cost,
-      requires: [...requires],
-      effects: [buff(id, HEROES, b)],
-    }),
-);
+  ),
+].map((n) => ResearchNodeDefSchema.parse(n));
 
 /** The tree for a bundle containing these tower ids: base nodes plus the gated ones present. */
 export function researchFor(towerIds: Iterable<string>): ResearchNodeDef[] {
@@ -583,7 +585,8 @@ export function researchFor(towerIds: Iterable<string>): ResearchNodeDef[] {
     ...extra,
     ...TOWER_GATED.filter((g) => have.has(g.towerId)).map((g) => g.node),
   ];
-  return raw.map((n) => ResearchNodeDefSchema.parse(n));
+  // P5-58: the Command branch is live (its hero ids are always in the bundle)
+  return [...raw.map((n) => ResearchNodeDefSchema.parse(n)), ...COMMAND_NODES];
 }
 
 /** Every gated node with the tower it needs (tests, tooling). */

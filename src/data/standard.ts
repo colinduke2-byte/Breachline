@@ -8,7 +8,7 @@
  */
 import { challenges } from './challenges';
 // challenges (P5-61) imports
-import { graveyardShiftDifficulty, graveyardShiftRounds } from './challenges';
+import { graveyardShiftRounds } from './challenges';
 // end challenges (P5-61) imports
 import { difficulties } from './difficulties';
 // maps (P5) imports
@@ -84,7 +84,7 @@ export { pulseTurret, standardRounds, units };
 export const standardContent: GameContentInput = {
   rules,
   // modes (P5-41): the Boss Rush difficulty
-  difficulties: [...difficulties, ...modeDifficulties, ...modes2Difficulties, graveyardShiftDifficulty], // P5-61
+  difficulties: [...difficulties, ...modeDifficulties, ...modes2Difficulties], // P5-61 (P5-58: Graveyard Shift is a challenge override)
   // end modes (P5-41)
   units,
   towers: [

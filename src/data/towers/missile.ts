@@ -90,7 +90,7 @@ export const missileBattery = defineTower({
           name: 'Swarm Missiles',
           description: 'Fires a pair of missiles in rapid succession.',
           cost: 1600,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-missile-a3',
           patch: {
             set: { 'behaviors.main.count': 2, 'behaviors.main.spreadDeg': 12 },
@@ -153,7 +153,7 @@ export const missileBattery = defineTower({
           name: 'Stun Charge',
           description: 'Direct hits briefly stun bosses.',
           cost: 1500,
-          xpRequired: 300,
+          xpRequired: 250, // P5-56: live XP (PLAN §1.7)
           visualKey: 'tower-missile-b3',
           patch: {
             append: {

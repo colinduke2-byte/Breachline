@@ -24,6 +24,7 @@ import {
   rampThickness,
 } from './fxMath';
 import { HazardViews } from './HazardViews';
+import { motionPrefs } from '../ui/transitions'; // P5-58
 import { SupportFx } from './SupportFx';
 
 type Img = Phaser.GameObjects.Image;
@@ -36,6 +37,12 @@ const K_RAMP = 4;
 const K_COLUMN = 5;
 const K_RING = 6;
 const K_TRACER = 7;
+// P5-58: Wave 5 tower FX
+const K_PULL = 8;
+const K_IMPLODE = 9;
+const K_CONE = 10;
+const K_FIRE_RING = 11;
+const K_UNLOCK = 12; // P5-56 tier unlocked: a ring on each tower of the type
 
 /** A lazily-grown pool of Images sharing one texture (and blend mode). */
 class ImagePool {
@@ -50,6 +57,8 @@ class ImagePool {
     private readonly depth: number,
     private readonly additive: boolean,
     private readonly lineOrigin: boolean,
+    /** P5-58: custom horizontal origin (cone art apex); NaN = centre / line origin. */
+    private readonly originX = NaN,
   ) {
     this.ok = scene.textures.exists(key);
   }
@@ -65,6 +74,7 @@ class ImagePool {
       s = this.scene.add.image(-100, -100, this.key).setDepth(this.depth);
       if (this.additive) s.setBlendMode(Phaser.BlendModes.ADD);
       if (this.lineOrigin) s.setOrigin(0, 0.5);
+      else if (!Number.isNaN(this.originX)) s.setOrigin(this.originX, 0.5); // P5-58
       this.items.push(s);
     }
     this.used++;
@@ -109,6 +119,14 @@ export class TowerFx {
   private readonly beams: ImagePool;
   private readonly beamGlow: ImagePool;
   private readonly rings: ImagePool;
+  // P5-58: Gravity Well pulse / Singularity implosion, Inferno cone / Phoenix Furnace ring
+  private readonly pulls: ImagePool;
+  private readonly implosions: ImagePool;
+  private readonly cones: ImagePool;
+  private readonly fireRings: ImagePool;
+  /** tower id -> its `burst` draws the implosion (filled lazily, cleared per world). */
+  private readonly implodeOf = new Map<number, boolean>();
+  // end P5-58
   private readonly screen: Phaser.GameObjects.Rectangle;
   /** P3-32: Spike Strips on the track and hero / Support Drop FX; driven by this class's lifecycle. */
   readonly hazards: HazardViews;
@@ -134,6 +152,11 @@ export class TowerFx {
     this.beams = new ImagePool(scene, 'proj-laser-beam', d + 0.2, false, true);
     this.beamGlow = new ImagePool(scene, 'proj-laser-beam', d + 0.1, true, true);
     this.rings = new ImagePool(scene, 'proj-cryo', d, false, false);
+    // P5-58
+    this.pulls = new ImagePool(scene, C.pull.key, d - 0.2, false, false);
+    this.implosions = new ImagePool(scene, C.implosion.key, d, false, false);
+    this.cones = new ImagePool(scene, C.cone.key, d - 0.1, true, false, C.cone.apexX);
+    this.fireRings = new ImagePool(scene, C.cone.ringKey, d - 0.1, true, false);
     this.screen = scene.add
       .rectangle(
         PLAY_AREA.x + PLAY_AREA.w / 2,
@@ -158,6 +181,7 @@ export class TowerFx {
     this.kind.fill(K_NONE);
     this.world = world;
     this.tracerOf.clear();
+    this.implodeOf.clear(); // P5-58
     this.flashStart = this.frostStart = -Infinity;
     this.hazards.setWorld(world);
     this.support.setWorld(world);
@@ -209,6 +233,22 @@ export class TowerFx {
             );
             break;
           case 'burst':
+            // P5-58: the Singularity's burst is an implosion
+            if (this.isImplosion(e.towerId)) {
+              this.add(
+                K_IMPLODE,
+                this.fxLife(C.implosion.ms),
+                e.x0,
+                e.y0,
+                e.x0,
+                e.y0,
+                e.value,
+                e.towerId,
+                0xffffff,
+                0,
+              );
+              break;
+            }
             this.add(
               K_BURST,
               C.burst.ms,
@@ -225,11 +265,74 @@ export class TowerFx {
           case 'ramp':
             this.ramp(e.towerId, e.unitId, e.x0, e.y0, e.x1, e.y1, e.value);
             break;
+          // P5-58
+          case 'pull':
+            this.add(
+              K_PULL,
+              this.fxLife(C.pull.ms),
+              e.x0,
+              e.y0,
+              e.x0,
+              e.y0,
+              e.value,
+              e.towerId,
+              0xffffff,
+              0,
+            );
+            break;
+          case 'cone':
+            if (e.value >= C.cone.ringAngle)
+              this.add(
+                K_FIRE_RING,
+                this.fxLife(C.cone.ringMs),
+                e.x0,
+                e.y0,
+                e.x1,
+                e.y1,
+                e.value,
+                e.towerId,
+                0xffffff,
+                0,
+              );
+            else
+              this.add(
+                K_CONE,
+                this.fxLife(C.cone.ms),
+                e.x0,
+                e.y0,
+                e.x1,
+                e.y1,
+                e.value,
+                e.towerId,
+                0xffffff,
+                0,
+              );
+            break;
+          // end P5-58
         }
       }),
       ev.on('abilityUsed', (e) => {
         const parts = C.abilities[e.abilityId];
         if (parts) for (const p of parts) this.ability(p, e.x, e.y);
+      }),
+      // P5-58 (P5-56): a tier unlocked mid-match: a ring on every tower of that type (not on Low)
+      ev.on('towerUpgradeUnlocked', (e) => {
+        if (this.reducedEffects || !this.world) return;
+        const u = C.unlockRing;
+        for (const t of this.world.towerList())
+          if (t.state.type === e.towerType)
+            this.add(
+              K_UNLOCK,
+              u.ms,
+              t.state.x,
+              t.state.y,
+              t.state.x,
+              t.state.y,
+              u.radius,
+              t.state.id,
+              u.color,
+              0,
+            );
       }),
       // P3-32: point drops reuse the strike parts (the orbital column)
       ev.on('supportDropUsed', (e) => {
@@ -246,11 +349,30 @@ export class TowerFx {
     return c;
   }
 
-  /** Live effect slots per kind index (chain, beam, burst, ramp, column, ring, tracer); debug / screenshots. */
+  /**
+   * Live effect slots per kind index (none, chain, beam, burst, ramp, column, ring, tracer; P5-58:
+   * pull, implosion, cone, fire ring); debug / screenshots.
+   */
   activeByKind(): number[] {
-    const out = [0, 0, 0, 0, 0, 0, 0, 0];
+    const out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     for (let i = 0; i < this.n; i++) out[this.kind[i] as number]!++;
     return out;
+  }
+
+  /** P5-58: effect life, shortened on Graphics Low. */
+  private fxLife(ms: number): number {
+    return this.reducedEffects ? ms * C.lowLifeScale : ms;
+  }
+
+  /** P5-58: is this tower one whose `burst` is drawn as an implosion (Singularity)? Cached. */
+  private isImplosion(towerId: number): boolean {
+    let r = this.implodeOf.get(towerId);
+    if (r === undefined) {
+      const type = this.world?.getTower(towerId)?.state.type;
+      r = type !== undefined && C.implosion.towers.includes(type);
+      this.implodeOf.set(towerId, r);
+    }
+    return r;
   }
 
   /** Does this tower's chain behavior carry a tracer visual key (Rail Sniper)? Cached per tower. */
@@ -354,6 +476,10 @@ export class TowerFx {
     this.beams.begin();
     this.beamGlow.begin();
     this.rings.begin();
+    this.pulls.begin(); // P5-58
+    this.implosions.begin();
+    this.cones.begin();
+    this.fireRings.begin();
     for (let i = 0; i < this.n; i++) {
       const k = this.kind[i] as number;
       if (k === K_NONE) continue;
@@ -413,6 +539,9 @@ export class TowerFx {
         case K_RING:
           this.drawRing(x0, y0, v, 0.1, t, 0.9, col);
           break;
+        case K_UNLOCK: // P5-58: Reduce motion fades it in place (start fraction 1 = no growth)
+          this.drawRing(x0, y0, v, motionPrefs().reduce ? 1 : 0.4, t, C.unlockRing.alpha, col);
+          break;
         case K_RAMP: {
           const th = rampThickness(v, C.ramp.thicknessMin, C.ramp.thicknessMax);
           this.seg(this.beams, x0, y0, x1, y1, th, 1 - t, col);
@@ -431,6 +560,28 @@ export class TowerFx {
           }
           break;
         }
+        // P5-58
+        case K_PULL:
+          this.drawSpin(this.pulls, x0, y0, v, C.pull, t);
+          break;
+        case K_IMPLODE:
+          this.drawSpin(this.implosions, x0, y0, v, C.implosion, t);
+          break;
+        case K_CONE:
+          this.drawCone(x0, y0, x1, y1, v, t);
+          break;
+        case K_FIRE_RING: {
+          const img = this.fireRings.take();
+          if (!img) break;
+          const r = Math.hypot(x1 - x0, y1 - y0);
+          const d = r * 2 * lerp(0.6, 1, easeOut(t));
+          img
+            .setPosition(x0, y0)
+            .setDisplaySize(d, d)
+            .setAlpha(C.cone.alpha * (1 - t) * (this.reducedEffects ? C.lowAlpha : 1));
+          break;
+        }
+        // end P5-58
         case K_COLUMN: {
           const w = v * (1 - t);
           this.seg(this.streaks, x0, y0 - C.columnHeight, x0, y0, w, 1 - t * t, col);
@@ -445,6 +596,10 @@ export class TowerFx {
     this.beams.end();
     this.beamGlow.end();
     this.rings.end();
+    this.pulls.end(); // P5-58
+    this.implosions.end();
+    this.cones.end();
+    this.fireRings.end();
     this.updateScreen(nowMs);
   }
 
@@ -513,6 +668,50 @@ export class TowerFx {
       .setTint(col);
   }
 
+  /**
+   * P5-58: a radial art (pulse / implosion) shrinking from `startFrac` to `endFrac` of `radius`
+   * while it fades (and spins, except on Low).
+   */
+  private drawSpin(
+    pool: ImagePool,
+    x: number,
+    y: number,
+    radius: number,
+    p: { startFrac: number; endFrac: number; alpha: number; spinRad: number },
+    t: number,
+  ): void {
+    const img = pool.take();
+    if (!img) return;
+    const d = radius * 2 * lerp(p.startFrac, p.endFrac, easeOut(t));
+    img
+      .setPosition(x, y)
+      .setDisplaySize(d, d)
+      .setRotation(this.reducedEffects ? 0 : p.spinRad * t)
+      .setAlpha(p.alpha * (1 - t * t) * (this.reducedEffects ? C.lowAlpha : 1));
+  }
+
+  /** P5-58: the Inferno cone art from the apex (x0, y0) to the tip (x1, y1), `angleDeg` wide. */
+  private drawCone(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    angleDeg: number,
+    t: number,
+  ): void {
+    const img = this.cones.take();
+    if (!img) return;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    const w = Math.max(C.cone.minWidth, 2 * len * Math.tan(((angleDeg / 2) * Math.PI) / 180));
+    img
+      .setPosition(x0, y0)
+      .setRotation(Math.atan2(dy, dx))
+      .setDisplaySize(len, w)
+      .setAlpha(C.cone.alpha * (1 - t) * (this.reducedEffects ? C.lowAlpha : 1));
+  }
+
   /** Stretch a line-origin image from (x0, y0) to (x1, y1). */
   private seg(
     pool: ImagePool,
@@ -544,6 +743,10 @@ export class TowerFx {
     this.beams.destroy();
     this.beamGlow.destroy();
     this.rings.destroy();
+    this.pulls.destroy(); // P5-58
+    this.implosions.destroy();
+    this.cones.destroy();
+    this.fireRings.destroy();
     this.screen.destroy();
     this.hazards.destroy();
     this.support.destroy();

@@ -60,7 +60,7 @@ export const arcCoil = defineTower({
           name: 'Storm Coil',
           description: 'Jumps lose no strength and the chain reaches further.',
           cost: 1200,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-arc-a3',
           patch: {
             set: { 'behaviors.main.falloff': 1 },
@@ -71,7 +71,7 @@ export const arcCoil = defineTower({
           name: 'Tempest',
           description: 'Gains an ability that strikes every unit on screen.',
           cost: 3500,
-          xpRequired: 900,
+          xpRequired: 500, // P5-56
           visualKey: 'tower-arc-a4',
           patch: {
             addAbility: [
@@ -118,7 +118,7 @@ export const arcCoil = defineTower({
           name: 'Overcharge Grid',
           description: 'Nearby attack towers fire faster.',
           cost: 1100,
-          xpRequired: 300,
+          xpRequired: 100, // P5-56: support scale (PLAN §1.7)
           visualKey: 'tower-arc-b3',
           patch: {
             addBehavior: [
@@ -135,7 +135,7 @@ export const arcCoil = defineTower({
           name: 'Command Relay',
           description: 'Nearby towers detect camo units.',
           cost: 2600,
-          xpRequired: 900,
+          xpRequired: 500, // P5-56
           visualKey: 'tower-arc-b4',
           patch: {
             addBehavior: [

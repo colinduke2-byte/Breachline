@@ -17,6 +17,9 @@ import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
 import { resolveTowerLayers } from '../input/placement';
 import { heroHeadKey } from './supportFxMath';
+import { isReduceMotion } from '../ui/settings/reduceMotion'; // P5-58
+import { SoftShadows } from './SoftShadows'; // P5-58
+import { VIEWS } from './viewsConfig'; // P5-58
 
 interface TowerSprite {
   id: number;
@@ -39,6 +42,8 @@ interface TowerSprite {
   level: number;
   angle: number;
   seen: number;
+  /** P5-58: idle head spin in rad/s (0 = the head follows the aim). */
+  spin: number;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -63,6 +68,11 @@ const TIER_ART = {
     'tower-missile': 0xff5a4a,
     'tower-cryo': 0x58d6ff,
   } as Readonly<Record<string, number>>,
+  /**
+   * P5-58 (P5-11 request): towers whose head never aims (no target) turn slowly instead, in
+   * rad/s, by base `visualKey`. Static on Graphics Low / Reduce motion.
+   */
+  idleSpin: { 'tower-radar': 0.9 } as Readonly<Record<string, number>>,
 } as const;
 
 export class TowerViews {
@@ -74,10 +84,13 @@ export class TowerViews {
   private glowClock = 0;
   private recoilFor: ((towerId: number, nowMs: number) => { x: number; y: number }) | null = null;
   /** Graphics: Low or Reduce motion: the T4 glow is static. */
-  private staticGlow =
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private staticGlow = isReduceMotion(); // P5-58: the setting (OS preference as the default)
+
+  /** P5-58 (P5-57 request): soft drop shadows, off on Graphics Low. */
+  private readonly shadows: SoftShadows;
 
   constructor(private readonly scene: Phaser.Scene) {
+    this.shadows = new SoftShadows(scene, VIEWS.shadow.towerDepth);
     this.rangeGfx = scene.add.graphics().setDepth(DEPTHS.rangeUnder);
     this.makeGlowTexture();
   }
@@ -93,7 +106,8 @@ export class TowerViews {
 
   /** P5-54: Graphics Low keeps the T4 glow static. TODO(P5-54): Game.ts should call this, see docs/requests.md. */
   setReducedEffects(low: boolean): void {
-    this.staticGlow = low;
+    this.staticGlow = low || isReduceMotion(); // P5-58: Low never re-enables motion
+    this.shadows.setEnabled(!low); // P5-58
   }
 
   private makeGlowTexture(): void {
@@ -210,6 +224,7 @@ export class TowerViews {
     const sync = this.dirty || list.length !== this.views.size;
     const maxTurn = (FEEL.headTurnRate * frameMs) / 1000;
     this.glowClock += frameMs / 1000;
+    this.shadows.begin(); // P5-58
     for (let i = 0; i < list.length; i++) {
       const t = list[i]!;
       const st = t.state;
@@ -239,15 +254,22 @@ export class TowerViews {
       }
       this.stepPop(v, frameMs);
       this.stepGlow(v);
-      // Tween toward the sim facing. (0, -1) before the first shot = pointing up.
-      const target = Math.atan2(st.aimY, st.aimX);
-      let d = target - v.angle;
-      d -= Math.round(d / TWO_PI) * TWO_PI;
-      v.angle += d > maxTurn ? maxTurn : d < -maxTurn ? -maxTurn : d;
+      this.shadows.place(st.x, st.y, FEEL.towerDisplay); // P5-58
+      if (v.spin !== 0) {
+        // P5-58: idle spin (Radar), static on Low / Reduce motion
+        if (!this.staticGlow) v.angle = (v.angle + (v.spin * frameMs) / 1000) % TWO_PI;
+      } else {
+        // Tween toward the sim facing. (0, -1) before the first shot = pointing up.
+        const target = Math.atan2(st.aimY, st.aimX);
+        let d = target - v.angle;
+        d -= Math.round(d / TWO_PI) * TWO_PI;
+        v.angle += d > maxTurn ? maxTurn : d < -maxTurn ? -maxTurn : d;
+      }
       v.head.setRotation(v.angle);
       for (let m = 0; m < v.mods.length; m++) v.mods[m]!.setRotation(v.angle);
       if (this.recoilFor && !this.staticGlow) this.stepRecoil(v);
     }
+    this.shadows.end(); // P5-58
     if (sync) {
       for (const [id, v] of this.views) {
         if (v.seen !== this.frame) {
@@ -314,6 +336,7 @@ export class TowerViews {
       level,
       angle: -Math.PI / 2,
       seen: 0,
+      spin: (def && TIER_ART.idleSpin[def.visualKey]) ?? 0, // P5-58
     };
     head.setRotation(v.angle);
     this.views.set(id, v);
@@ -328,5 +351,6 @@ export class TowerViews {
   destroy(): void {
     this.reset();
     this.rangeGfx.destroy();
+    this.shadows.destroy(); // P5-58
   }
 }

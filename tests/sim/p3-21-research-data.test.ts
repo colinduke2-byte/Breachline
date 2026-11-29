@@ -40,7 +40,7 @@ describe('research content (P3-21)', () => {
     expect(depth.size).toBe(research.length); // a cycle would drop nodes
     for (const n of research) expect(depth.get(n.id)).toBeGreaterThanOrEqual(0);
     // one root per branch, capstones deepest
-    expect(research.filter((n) => n.requires.length === 0)).toHaveLength(4);
+    expect(research.filter((n) => n.requires.length === 0)).toHaveLength(5); // P5-58: + command
   });
 
   it('every buff has its own stackKey, so research stacks', () => {

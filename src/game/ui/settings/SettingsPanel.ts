@@ -8,14 +8,20 @@
 import type Phaser from 'phaser';
 import { C, FONT, FS_BIG, FS_BODY, OUTLINE_W, T } from '../hud/theme';
 import { makeButton, roundedBox, textStyle } from '../hud/widgets';
-import type { SettingsStore } from '../../../meta/settings';
-import { SETTINGS_UI as U, settingsButtonRects } from './settingsConfig';
+import { effectiveReduceMotion, type SettingsStore } from '../../../meta/settings'; // P5-58
+import {
+  GRAPHICS_LABELS,
+  GRAPHICS_OPTIONS,
+  SETTINGS_UI as U,
+  settingsButtonRects,
+} from './settingsConfig';
 import { formatVolume, sliderValueFromX, sliderXFromValue } from './sliderMath';
 import type { SaveCodeMeta } from './saveCodeFlow';
 import { closeDialogs } from './saveCodeDialog';
 import { copySaveCode, openImportDialog } from './saveCodeUi';
 import { openHelpPanel, type HelpPanelHandle } from '../help';
-import { sharedReduceMotion } from './reduceMotion';
+import { osPrefersReducedMotion, sharedReduceMotion } from './reduceMotion';
+import { applySettingsToMotion } from '../transitions'; // P5-58
 import { setTutorialDone } from '../tutorial/store';
 
 export interface SettingsPanelOptions {
@@ -33,7 +39,7 @@ export interface SettingsPanelOptions {
   saveCodes?: SaveCodeMeta;
   /**
    * P3-22: "Quit without saving" (pause context): the match is given up, drops used are consumed
-   * and nothing is paid (`MatchSession.abandon()`). The button is hidden when this is missing.
+   * and only the tower XP earned so far is paid (P5-56, `MatchSession.abandon()`). The button is hidden when this is missing.
    */
   onQuitNoSave?: () => void;
 }
@@ -191,15 +197,18 @@ export class SettingsPanel {
       () => st.get().unlockAll,
       (v) => st.set({ unlockAll: v }),
     );
-    // P5-53: Reduce motion (P5-51 reads it through isReduceMotion()).
-    const motion = sharedReduceMotion();
+    // P5-53: Reduce motion. P5-58: written through this panel's store (Settings.reduceMotion),
+    // so a later volume/graphics change can't write a stale value back; motion prefs follow live.
     this.toggle(
       root,
       x0,
       rowY(5),
       'Reduce motion',
-      () => motion.get(),
-      (v) => motion.set(v),
+      () => effectiveReduceMotion(st.get(), osPrefersReducedMotion()),
+      (v) => {
+        st.set({ reduceMotion: v });
+        applySettingsToMotion(st.get());
+      },
     );
     // P4-25: How to play (both contexts) and Replay tutorial (menu only).
     this.actionRow(root, x0, rowY(U.actionRowIndex), 'How to play', 'Open', () => {
@@ -455,15 +464,15 @@ export class SettingsPanel {
   private segmented(root: Container, x0: number, y: number, label: string): void {
     const s = this.scene;
     this.label(root, x0, y, label);
-    const segW = 120;
-    const sx = x0 + U.panel.w - U.padX - segW * 2;
+    const segW = 110; // P5-30: three segments (Auto / Low / High)
+    const sx = x0 + U.panel.w - U.padX - segW * GRAPHICS_OPTIONS.length;
     const g = s.add.graphics();
-    const texts = (['low', 'high'] as const).map((k, i) =>
+    const texts = GRAPHICS_OPTIONS.map((k, i) =>
       s.add
         .text(
           sx + segW * i + segW / 2,
           y + U.minTouch / 2,
-          k === 'low' ? 'Low' : 'High',
+          GRAPHICS_LABELS[k],
           textStyle(FS_BODY, T.white),
         )
         .setOrigin(0.5),
@@ -471,7 +480,7 @@ export class SettingsPanel {
     const redraw = (): void => {
       const cur = this.opts.store.get().graphics;
       g.clear();
-      (['low', 'high'] as const).forEach((k, i) => {
+      GRAPHICS_OPTIONS.forEach((k, i) => {
         const on = cur === k;
         roundedBox(
           g,
@@ -489,7 +498,7 @@ export class SettingsPanel {
     this.redraws.push(redraw);
     redraw();
     root.add([g, ...texts]);
-    (['low', 'high'] as const).forEach((k, i) => {
+    GRAPHICS_OPTIONS.forEach((k, i) => {
       const hit = s.add
         .rectangle(sx + segW * i + segW / 2, y + U.minTouch / 2, segW, U.minTouch, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });

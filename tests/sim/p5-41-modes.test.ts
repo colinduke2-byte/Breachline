@@ -40,16 +40,17 @@ const roundRbe = (r: (typeof bossRushRounds.rounds)[number]): number =>
   }, 0);
 
 describe('Boss Rush data', () => {
-  it('validateAll passes with the mode difficulty, round set and challenge in the bundle', () => {
+  it('validateAll passes with the round set and challenge in the bundle (P5-58: no own difficulty)', () => {
     const r = validateAll(copy(standardContent), { partial: true });
     expect(r.errors).toEqual([]);
     const ch = r.content!.challenges.find((c) => c.id === BOSS_RUSH.challengeId)!;
     expect(ch.difficulty).toBe(BOSS_RUSH.difficultyId);
   });
 
-  it('the Standard difficulty list is untouched (the mode difficulty lives in src/data/modes)', () => {
+  it('the Standard difficulty list is untouched and is the whole list (P5-58)', () => {
     expect(difficulties.map((d) => d.id)).toEqual(['easy', 'medium', 'hard']);
-    expect(content.difficulties.map((d) => d.id)).toContain('boss-rush');
+    // P5-58: no mode difficulty for Boss Rush (P5-64's Breach is a real difficulty after these)
+    expect(content.difficulties.map((d) => d.id)).not.toContain('boss-rush');
     for (const d of difficulties) expect(d.roundSet).toBe('standard');
   });
 
@@ -74,24 +75,31 @@ describe('Boss Rush data', () => {
     expect(rb[24]!).toBeGreaterThan(rb[0]! * 20);
   });
 
-  it('starts richer than any Standard difficulty and pays more shards', () => {
-    const d = content.difficulties.find((x) => x.id === BOSS_RUSH.difficultyId)!;
+  it('starts richer than any Standard difficulty and pays more shards (challenge overrides)', () => {
+    const ch = challenges.find((c) => c.id === BOSS_RUSH.challengeId)!;
     for (const s of difficulties) {
-      expect(d.startCash).toBeGreaterThan(s.startCash);
-      expect(d.shardMultiplier).toBeGreaterThan(s.shardMultiplier);
+      expect(ch.startCash!).toBeGreaterThan(s.startCash);
+      expect(ch.shardMultiplier!).toBeGreaterThan(s.shardMultiplier);
     }
-    expect(d.finalRound).toBe(BOSS_RUSH.finalRound);
-    expect(challenges.find((c) => c.id === BOSS_RUSH.challengeId)).toBeDefined();
+    expect(ch.finalRound).toBe(BOSS_RUSH.finalRound);
+    expect(ch.roundSet).toBe(BOSS_RUSH.roundSetId);
   });
 
   it('plays: a headless world starts at the rich cash, spawns 2 Carriers in r1, and a bare map loses', () => {
     const w = createWorld(
-      { content, mapId: 'dustfall-mine', difficultyId: 'boss-rush', challenge: 'boss-rush' },
+      {
+        content,
+        mapId: 'dustfall-mine',
+        difficultyId: BOSS_RUSH.difficultyId,
+        challenge: 'boss-rush',
+      },
       7,
     );
     expect(w.mode).toBe('challenge');
     expect(w.challenge?.id).toBe('boss-rush');
-    expect(w.state.cash).toBe(content.difficulties.find((d) => d.id === 'boss-rush')!.startCash);
+    expect(w.state.cash).toBe(BOSS_RUSH.match.startCash);
+    expect(w.state.lives).toBe(BOSS_RUSH.match.lives);
+    expect(w.content.difficulty.finalRound).toBe(BOSS_RUSH.finalRound);
     const spawned: string[] = [];
     w.events.on('unitSpawned', (e) => {
       if (w.state.round === 1) spawned.push(e.unitType);
