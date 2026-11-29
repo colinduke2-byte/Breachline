@@ -1,0 +1,20 @@
+# Wave 5: "More of everything" (overnight, after 1.0)
+Colin (2026-11-28): more towers, enemies, upgrades and maps, plus anything else that improves the game; tracks: feel and juice, content, balance, performance. Full wave.
+
+**Stage A (parallel, now):** P5-00 Opus primitives · P5-30 Opus perf · P5-20/21 maps · P5-40 hero · P5-41 modes · P5-50 combat FX · P5-51 juice and motion · P5-52 audio · P5-53 HUD and menus scale-up
+**Stage B (after P5-00 merges):** P5-10 Gravity Well · P5-11 Radar Array · P5-12 Inferno Projector · P5-13 enemies I · P5-14 enemies II plus the Hive Queen boss
+**Stage C (after B):** P5-60 Opus integration (new units into rounds, bots learn the new towers, full balance, G4 leftovers) · P5-61 research, achievements, challenges and help for the new content
+**Gate:** G5 Fable → fixes → delta → main → republish the artifact.
+
+**Rules for every card:**
+- Golden rules in CLAUDE.md. The 2×4 upgrade rule stands (4/2, never 3/3).
+- New content goes into `src/data/standard.ts` marker blocks (append only).
+- Art is flat-vector SVG in `assets/svg/**`, matching the existing style, distinguishable at 24 px, then `npm run atlas`. Commit the regenerated atlas; the Orchestrator re-runs it if merges conflict.
+- Only Opus edits `schemas.ts`, `sim/world.ts` events or `sim/behaviors/types.ts`.
+- Original IP only.
+
+**Content IDs (reserve, don't rename):**
+- Towers: `gravity`, `radar`, `inferno`
+- Units: `aegis`, `phantom`, `mender`, `burrower`, `hive-queen` (boss)
+- Maps: `cinder-rift`, `orbit-nine`
+- Hero: `juno`
