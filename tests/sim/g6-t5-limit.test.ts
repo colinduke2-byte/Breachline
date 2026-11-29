@@ -11,6 +11,7 @@ import { rules as standardRules } from '@data/rules';
 import { GameRulesSchema } from '@data/schemas';
 import { loadContent } from '@data/validate';
 import { tierLimitText, TIER_LIMIT_LABEL, REJECT_TEXT } from '@game/ui/rejectText';
+import { SimUiPort } from '@game/ui/simPort';
 import { T5_TIER } from '@sim/upgrades';
 import { createWorld, type World } from '@sim/world';
 import { copy, exec } from './helpers';
@@ -145,5 +146,36 @@ describe('G6: one Tier 5 per tower type', () => {
     expect(REJECT_TEXT.tierLimit).toBe('Only one Tier 5 per tower type');
     expect(tierLimitText('Rail Sniper')).toBe('Only one Tier 5 Rail Sniper allowed');
     expect(TIER_LIMIT_LABEL.length).toBeLessThanOrEqual(20); // fits the 2-line lock label
+  });
+
+  it('UI port: the locked T5 card says why, and the tap toasts the full line', () => {
+    const port = new SimUiPort({
+      createWorld: () => triWorld(),
+      toastMs: 1000,
+      softRefreshMs: 0,
+      popsRefreshMs: 0,
+    });
+    const tick = (): void => {
+      port.world.tick();
+      port.afterTicks();
+      port.update(16);
+    };
+    const a = place(port.world, TRI);
+    const b = place(port.world, TRI);
+    buy(port.world, a, 0, 5);
+    buy(port.world, b, 0, 4);
+    port.selectTower(b);
+    tick();
+    const slot = port.getViewModel().selected!.paths[0]!;
+    expect(slot.next).toMatchObject({
+      tier: 5,
+      lock: 'locked',
+      lockReason: 'locked',
+      lockDetail: TIER_LIMIT_LABEL,
+    });
+    port.upgrade(b, 0);
+    tick();
+    const name = port.world.content.towers.get(TRI)!.def.name;
+    expect(port.getViewModel().toasts.map((t) => t.text)).toContain(tierLimitText(name));
   });
 });
