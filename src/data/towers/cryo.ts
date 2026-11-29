@@ -16,7 +16,30 @@
  *   `proj-cryo` and the lance reuses it. Artists: add dedicated keys, then swap here.
  * - Unlocks at player level 3 (PLAN §1.7) via `unlockLevel`.
  */
-import { defineTower } from '../schemas';
+import type { z } from 'zod';
+import { defineTower, type SubmunitionSchema } from '../schemas';
+
+/** P6-12: a frost mine (a near-stationary sub-munition); shared by onImpact and onExpire. */
+const MINE_SPEC: z.input<typeof SubmunitionSchema> = {
+  count: 1,
+  spreadDeg: 0,
+  projectile: {
+    speed: 6,
+    damage: { amount: 1, type: 'cryo' },
+    pierce: 3,
+    lifetime: 8,
+    radius: 20,
+    onHit: [{ status: 'freeze', duration: 0.8 }],
+    visualKey: 'proj-cryo-mine',
+  },
+};
+/** P6-12: Frostbite Mines burst: freezes units around the mine. */
+const MINE_SPLASH = {
+  radius: 55,
+  pierce: 6,
+  damage: { amount: 1, type: 'cryo' },
+  onHit: [{ status: 'freeze', duration: 0.8 }],
+};
 
 export const cryoEmitter = defineTower({
   id: 'cryo-emitter',
@@ -99,6 +122,57 @@ export const cryoEmitter = defineTower({
             ],
           },
         },
+        {
+          name: 'Heart of Winter',
+          description:
+            'Hits far harder and reaches further. Absolute Zero becomes Ice Age: the whole screen freezes, cracks and shatters.',
+          cost: 15000,
+          xpRequired: 1800,
+          visualKey: 'tower-cryo-a5',
+          patch: {
+            set: { 'behaviors.main.damage.amount': 4 },
+            add: { range: 30 },
+            removeAbility: ['absolute-zero'],
+            addAbility: [
+              {
+                id: 'ice-age',
+                name: 'Ice Age',
+                description:
+                  'Freezes every ground unit on screen for a long time, strips their armor and shatters them; bosses are only slowed.',
+                cooldown: 80,
+                iconKey: 'ability-ice-age',
+                effects: [
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'freeze',
+                      duration: 6,
+                      bossSlowFactor: 0.35,
+                      stackKey: 'ice-age',
+                    },
+                  },
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'vulnerable',
+                      duration: 7,
+                      bonusDamage: 2,
+                      removeImmunity: ['kinetic'],
+                      stackKey: 'ice-age',
+                    },
+                  },
+                  {
+                    effect: 'strike',
+                    area: { area: 'screen' },
+                    damage: { amount: 12, type: 'cryo', vsBoss: 1.5 },
+                  },
+                ],
+              },
+            ],
+          },
+        },
       ],
     },
     {
@@ -159,6 +233,167 @@ export const cryoEmitter = defineTower({
           xpRequired: 900,
           visualKey: 'tower-cryo-b4',
           patch: { set: { 'behaviors.main.status.bypassImmunity': true } },
+        },
+        {
+          name: 'Glacial Bastion',
+          description:
+            'Lances fire in rapid, piercing volleys that burst into freezing shrapnel. The bastion sees camo units.',
+          cost: 14000,
+          xpRequired: 1800,
+          visualKey: 'tower-cryo-b5',
+          patch: {
+            set: {
+              camoDetection: true,
+              'behaviors.lance.projectile.damage.amount': 6,
+              'behaviors.lance.projectile.splash': {
+                radius: 70,
+                pierce: 10,
+                damage: { amount: 3, type: 'cryo' },
+                onHit: [{ status: 'slow', factor: 0.5, duration: 2 }],
+              },
+            },
+            add: { range: 40, 'behaviors.lance.projectile.pierce': 3, 'behaviors.lance.range': 80 },
+            mul: { 'behaviors.lance.interval': 0.5 },
+          },
+        },
+      ],
+    },
+    {
+      // P6-12 path C: Cryo Mines. TODO(request P6-12 "mine primitive"): a real stationary mine
+      // (waits on the track, triggers on contact) does not exist; a sub-munition with speed 6
+      // that lives 8 s is the closest expressible version (it hardly drifts).
+      name: 'Cryo Mines',
+      tiers: [
+        {
+          name: 'Mine Layer',
+          description: 'Lobs frost mines onto the track that freeze whatever touches them.',
+          cost: 300,
+          patch: {
+            addBehavior: [
+              {
+                kind: 'projectile',
+                id: 'mines',
+                interval: 3,
+                range: 170,
+                projectile: {
+                  speed: 320,
+                  damage: { amount: 1, type: 'cryo' },
+                  pierce: 1,
+                  lifetime: 0.35,
+                  radius: 6,
+                  visualKey: 'proj-cryo-mine',
+                  onImpact: MINE_SPEC,
+                  onExpire: MINE_SPEC,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'Shaped Charges',
+          description: 'Mines hit harder, hold more triggers and are laid faster.',
+          cost: 550,
+          patch: {
+            add: {
+              'behaviors.mines.projectile.onImpact.projectile.damage.amount': 2,
+              'behaviors.mines.projectile.onExpire.projectile.damage.amount': 2,
+              'behaviors.mines.projectile.onImpact.projectile.pierce': 2,
+              'behaviors.mines.projectile.onExpire.projectile.pierce': 2,
+            },
+            mul: { 'behaviors.mines.interval': 0.8 },
+          },
+        },
+        {
+          name: 'Frostbite Mines',
+          description:
+            'Mines burst on contact and freeze everything around them. They last longer.',
+          cost: 1300,
+          xpRequired: 300,
+          visualKey: 'tower-cryo-c3',
+          patch: {
+            set: {
+              'behaviors.mines.projectile.onImpact.projectile.splash': MINE_SPLASH,
+              'behaviors.mines.projectile.onExpire.projectile.splash': MINE_SPLASH,
+            },
+            mul: {
+              'behaviors.mines.projectile.onImpact.projectile.lifetime': 1.5,
+              'behaviors.mines.projectile.onExpire.projectile.lifetime': 1.5,
+            },
+          },
+        },
+        {
+          name: 'Minefield Doctrine',
+          description: 'Lays a fan of mines at once, much faster, and each bursts wider.',
+          cost: 3600,
+          xpRequired: 900,
+          visualKey: 'tower-cryo-c4',
+          patch: {
+            set: { 'behaviors.mines.count': 3, 'behaviors.mines.spreadDeg': 50 },
+            mul: { 'behaviors.mines.interval': 0.75 },
+            add: {
+              'behaviors.mines.projectile.onImpact.projectile.pierce': 3,
+              'behaviors.mines.projectile.onExpire.projectile.pierce': 3,
+              'behaviors.mines.projectile.onImpact.projectile.splash.pierce': 4,
+              'behaviors.mines.projectile.onExpire.projectile.splash.pierce': 4,
+            },
+          },
+        },
+        {
+          name: 'Glacial Minefield',
+          description:
+            'A carpet of huge, brittle mines that leave survivors vulnerable. Gains an ability: a cold-snap barrage on a chosen point.',
+          cost: 16000,
+          xpRequired: 1800,
+          visualKey: 'tower-cryo-c5',
+          patch: {
+            set: { 'behaviors.mines.count': 5, 'behaviors.mines.spreadDeg': 70 },
+            mul: {
+              'behaviors.mines.interval': 0.7,
+              'behaviors.mines.projectile.onImpact.projectile.splash.radius': 1.6,
+              'behaviors.mines.projectile.onExpire.projectile.splash.radius': 1.6,
+            },
+            add: {
+              'behaviors.mines.projectile.onImpact.projectile.damage.amount': 4,
+              'behaviors.mines.projectile.onExpire.projectile.damage.amount': 4,
+              'behaviors.mines.projectile.onImpact.projectile.splash.damage.amount': 3,
+              'behaviors.mines.projectile.onExpire.projectile.splash.damage.amount': 3,
+            },
+            append: {
+              'behaviors.mines.projectile.onImpact.projectile.splash.onHit': [
+                { status: 'vulnerable', duration: 4, bonusDamage: 1 },
+              ],
+              'behaviors.mines.projectile.onExpire.projectile.splash.onHit': [
+                { status: 'vulnerable', duration: 4, bonusDamage: 1 },
+              ],
+            },
+            addAbility: [
+              {
+                id: 'cold-snap',
+                name: 'Cold Snap Barrage',
+                description: 'Flash-freezes and batters everything around a chosen point.',
+                cooldown: 70,
+                targeting: 'point',
+                iconKey: 'ability-cold-snap',
+                effects: [
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'point', radius: 130 },
+                    status: {
+                      status: 'freeze',
+                      duration: 4,
+                      bossSlowFactor: 0.4,
+                      stackKey: 'cold-snap',
+                    },
+                  },
+                  {
+                    effect: 'strike',
+                    area: { area: 'point', radius: 130 },
+                    damage: { amount: 15, type: 'cryo', vsBoss: 2 },
+                  },
+                ],
+              },
+            ],
+          },
         },
       ],
     },

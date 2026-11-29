@@ -13,6 +13,10 @@ export const VISUAL_KEY_SOUNDS: Readonly<Record<string, PresetName>> = {
   'proj-scatter-blade': 'bladeShot',
   'proj-scatter-nova': 'novaBurst',
   'proj-cryo-lance': 'lanceShot',
+  // P6-12
+  'proj-cryo-mine': 'bombletPop',
+  'proj-ore-drill': 'droneDart',
+  // end P6-12
 };
 export const DEFAULT_SHOT: PresetName = 'pulseShot';
 
@@ -57,6 +61,19 @@ export const ABILITY_SOUNDS: Readonly<Record<string, PresetName>> = {
   // Wave 5 towers
   'phoenix-furnace': 'abilityBarrage',
   'event-horizon': 'abilityFreeze',
+  // P6-12
+  'ice-age': 'abilityFreeze',
+  'cold-snap': 'abilityFreeze',
+  cataclysm: 'abilityZap',
+  'overload-grid': 'abilityCharge',
+  'field-surge': 'abilityBarrage',
+  'hive-frenzy': 'abilityBarrage',
+  'ion-lance': 'abilityStrike',
+  'recon-strike': 'abilityStrike',
+  'overwatch-barrage': 'abilityStrike',
+  'mother-lode': 'abilityCash',
+  detonate: 'abilityStrike',
+  // end P6-12
 };
 export const DEFAULT_ABILITY: PresetName = 'abilityZap';
 

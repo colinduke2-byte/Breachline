@@ -96,10 +96,10 @@ describe('tower entries', () => {
     for (const t of all) {
       expect(keys.has(t.iconKey)).toBe(true);
       expect(t.role).toMatch(/tower$/);
-      expect(t.paths).toHaveLength(2);
+      expect([2, 3]).toContain(t.paths.length); // P6-12: path C
       for (const p of t.paths) {
         expect(p.name.length).toBeGreaterThan(0);
-        expect(p.tiers).toHaveLength(4);
+        expect([4, 5]).toContain(p.tiers.length); // P6-12: T5s
       }
     }
     const pulse = all.find((t) => t.id === 'pulse-turret')!;
