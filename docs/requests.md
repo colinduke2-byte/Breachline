@@ -148,3 +148,12 @@ is the only shot feedback.
 ## P5-55 (sonnet-builder): drone craft variants need renderer support
 Art added: `tower-drone-craft-a1|a2|b1|b2` (40x40, same frame as `tower-drone-craft`). DroneView (P5-30) should pick the variant for the highest owned T1/T2 tier on the drone's tower (a2 > a1, b2 > b1; a-path wins when the tower is at T3+ via the existing gunship art). Not wired: DroneView is not mine.
 Also: mod keys follow `tower-<id>-mod-<a1|a2|b1|b2>` and `tower-<id>-base-t2` in `src/game/assets/entries.ts` (edited outside my owned paths to register them, one appended block; P5-54 should use the same keys or rename in one place).
+
+## From P5-10 (Gravity Well), for the Orchestrator / P5-60
+Adding `gravity-well` to the standard bundle trips four contract tests outside P5-10's paths. Left unedited on purpose, because the Radar and Inferno cards trip the same lines and edits would conflict on merge; P5-60 should update them once for all three towers:
+- `tests/sim/g2b-data.test.ts` "has exactly the nine towers": add `gravity-well` (and `radar-array` / `inferno-projector` ids as they land).
+- `tests/meta/progression.test.ts` "start with Pulse, Scatter, Sniper; Missile 2 ... Laser 7": add `['gravity-well', 7]`. Gravity Well is at unlock level 7 because `tests/ui/p3-22-profile.test.ts` requires every tower unlocked by level 7; if the new towers should unlock later (8-10), raise that assertion first.
+- `tests/audio/g2b-audio.test.ts` "every ability id in the tower data has a sound": needs a sound for ability `event-horizon` (src/audio, P5-52 area).
+- `tests/game/p2-31-fx.test.ts` "every ability id in the shipped towers has an fx entry": needs an fx entry for `event-horizon` (src/game/views, P5-50 area; ability icon key `ability-event-horizon` is already in the manifest).
+- Also: the audio soundMap guesses `gravity:burst`; the tower's fx kind is `pull` (main) and `burst` (Singularity implosion).
+- Art: TowerViews should draw `tower-gravity-base-t2` and the `tower-gravity-mod-*` overlays per P5-54 (they are registered in entries.ts).

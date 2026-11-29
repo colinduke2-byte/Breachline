@@ -236,6 +236,22 @@ export const manifest: readonly AssetEntry[] = [
   e('fx-cryo-pulse', 'fx/fx-cryo-pulse.svg', 96, 96),
   e('tower-drone-gunship', 'towers/drone-gunship.svg', 40, 40),
   // end P4-23
+  // P5-10 Gravity Well art
+  e('tower-gravity', 'towers/gravity-base.svg', 96, 96),
+  e('tower-gravity-head', 'towers/gravity-head-base.svg', 96, 96),
+  e('tower-gravity-a3', 'towers/gravity-head-a3.svg', 96, 96),
+  e('tower-gravity-a4', 'towers/gravity-head-a4.svg', 96, 96),
+  e('tower-gravity-b3', 'towers/gravity-head-b3.svg', 96, 96),
+  e('tower-gravity-b4', 'towers/gravity-head-b4.svg', 96, 96),
+  e('tower-gravity-mod-a1', 'towers/gravity-mod-a1.svg', 96, 96),
+  e('tower-gravity-mod-a2', 'towers/gravity-mod-a2.svg', 96, 96),
+  e('tower-gravity-mod-b1', 'towers/gravity-mod-b1.svg', 96, 96),
+  e('tower-gravity-mod-b2', 'towers/gravity-mod-b2.svg', 96, 96),
+  e('tower-gravity-base-t2', 'towers/gravity-base-t2.svg', 96, 96),
+  e('fx-gravity-pulse', 'towers/gravity-pulse.svg', 96, 96),
+  e('fx-gravity-implosion', 'towers/gravity-implosion.svg', 96, 96),
+  e('ability-event-horizon', 'towers/gravity-ability-horizon.svg', 48, 48),
+  // end P5-10
 ];
 
 /** Raster scale applied to every SVG (atlas pages and single-SVG loads alike). */
