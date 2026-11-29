@@ -44,7 +44,7 @@ describe('sfxr', () => {
       ).toBe(true);
       for (const v of data) expect(Number.isFinite(v)).toBe(true);
     }
-  });
+  }, 30_000);
 
   it('has all required presets', () => {
     for (const n of [

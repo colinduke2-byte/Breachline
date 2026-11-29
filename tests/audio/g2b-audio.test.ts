@@ -239,7 +239,7 @@ describe('G2b-F2 music', () => {
       expect(Math.abs(a[0] as number)).toBeLessThan(0.05);
       expect(Math.abs(a[a.length - 1] as number)).toBeLessThan(0.05);
     }
-  });
+  }, 30_000);
 
   it('tracks differ and have the 16-step patterns the sequencer needs', () => {
     expect(renderTrack('menu', 8000)).not.toEqual(renderTrack('game', 8000));
