@@ -327,5 +327,4 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **Black Hole regrab** left at regrab = interval (the guardrail is met exactly); bumping regrab above the interval halves the pull, so it stays as a deliberate choice.
 
 ## G6-exit-art (sonnet-builder) · requests
-- **Keep towers off the exit gate (map JSON, not owned).** No map has a blocked polygon over the gate/core, so a tower can still be placed on it. Suggested `blocked` rects per map (x 1066..1256; art is drawn there now): Dustfall y 676..886 (incl. dish: y 590..886), Verdant 296..464, Rimeholm 290..610, Cinder Rift 366..534, Orbit Nine 366..534, Tidewater Docks 556..724, Crystal Caverns 332..568. Adding a polygon needs the matching `bg-*.svg` blocked-polygon draw (re-run the gen tools) because the sync test requires it.
-- **Rimeholm core y:** `coreSpot()` (`supportFxMath.ts`) uses the first ground lane's end y (380) but the Rimeholm core ring is at the midpoint (450). Use the mean of the ground-lane exit ys. Not owned (+lives/crate fx would land 70 px high on that map).
+- Both earlier requests are DONE by the follow-up (gate no-build polygons in the map JSON via `tools/gen-exit-blocked.ts`; `coreSpot()` y = midpoint of the ground exits). Nothing open.

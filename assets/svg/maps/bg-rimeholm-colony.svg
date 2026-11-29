@@ -938,4 +938,7 @@
 <defs><linearGradient id="gradeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe3ff" stop-opacity="0.16"/><stop offset="1" stop-color="#ffcfa0" stop-opacity="0.16"/></linearGradient><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#0b1226" stop-opacity="0"/><stop offset="1" stop-color="#0b1226" stop-opacity="0.26"/></radialGradient></defs>
 <rect width="1280" height="900" fill="url(#gradeV)"/>
 <rect width="1280" height="900" fill="url(#vig)"/>
+<polygon points="1066,290 1256,290 1256,352 1066,352" fill="none" stroke="none"/>
+<polygon points="1066,408 1256,408 1256,492 1066,492" fill="none" stroke="none"/>
+<polygon points="1066,548 1256,548 1256,610 1066,610" fill="none" stroke="none"/>
 </svg>

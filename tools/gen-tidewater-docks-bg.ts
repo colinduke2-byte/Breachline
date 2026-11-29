@@ -27,6 +27,7 @@ import {
   writeSvg,
   drawExitGate,
   exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('tidewater-docks');
@@ -287,4 +288,5 @@ for (const poly of map.padZones ?? [])
 drawExitGate(o, pal, W, { exitsY: [exit[1]], housingFill: C.hull, ringFill: C.crane });
 
 grade(o, W, H, '#fff3c8', '#2f7fd0');
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-tidewater-docks.svg');

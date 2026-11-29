@@ -21,6 +21,7 @@ import {
   writeSvg,
   drawExitGate,
   exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('cinder-rift');
@@ -189,4 +190,5 @@ for (const l of lanes) {
 drawExitGate(o, pal, W, { exitsY: [exitY], housingFill: C.hull, ringFill: C.ember, halfH: 62 });
 void H;
 
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-cinder-rift.svg');

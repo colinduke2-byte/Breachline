@@ -25,6 +25,7 @@ import {
   writeSvg,
   drawExitGate,
   exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('verdant-hollow');
@@ -281,4 +282,5 @@ for (const poly of map.padZones ?? []) {
 drawExitGate(o, pal, W, { exitsY: [exit[1]], housingFill: '#6c7a8c', ringFill: pal.team.orange! });
 
 grade(o, W, H, '#c8fff0', '#7a4fd0');
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-verdant-hollow.svg');

@@ -25,6 +25,7 @@ import {
   writeSvg,
   drawExitGate,
   exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('rimeholm-colony');
@@ -253,4 +254,5 @@ drawExitGate(o, pal, W, { exitsY, housingFill: C.hull, ringFill: C.lamp ?? '#ff9
 grade(o, W, H, '#bfe3ff', '#ffcfa0');
 void H;
 
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-rimeholm-colony.svg');

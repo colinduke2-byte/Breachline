@@ -611,4 +611,6 @@
 <defs><linearGradient id="gradeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c8" stop-opacity="0.16"/><stop offset="1" stop-color="#2f7fd0" stop-opacity="0.16"/></linearGradient><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#0b1226" stop-opacity="0"/><stop offset="1" stop-color="#0b1226" stop-opacity="0.26"/></radialGradient></defs>
 <rect width="1280" height="900" fill="url(#gradeV)"/>
 <rect width="1280" height="900" fill="url(#vig)"/>
+<polygon points="1066,550 1256,550 1256,612 1066,612" fill="none" stroke="none"/>
+<polygon points="1066,668 1256,668 1256,730 1066,730" fill="none" stroke="none"/>
 </svg>

@@ -11,11 +11,13 @@ import { fileURLToPath } from 'node:url';
 import {
   ao,
   drawExitGate,
+  drawGateKeepOut,
   exitGateLeft,
   FX_DEFS,
   grade,
   laneEdge,
   softPolyShadow,
+  splitGate,
 } from './gen-common-bg.ts';
 
 type Pt = readonly [number, number];
@@ -29,6 +31,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const map = JSON.parse(
   readFileSync(resolve(root, 'src/data/maps/dustfall-mine.json'), 'utf8'),
 ) as MapJson;
+// G6: the exit-gate no-build polygons are drawn invisibly at the end, not as mesas
+const { rest: decorBlocked, gate: gatePolys } = splitGate(
+  'dustfall-mine',
+  map.size,
+  map.lanes,
+  map.blocked,
+);
+map.blocked = decorBlocked;
 const pal = JSON.parse(readFileSync(resolve(root, 'assets/palette.json'), 'utf8')) as {
   outline: string;
   team: Record<string, string>;
@@ -363,6 +373,7 @@ o.push(`<circle cx="${f(dx)}" cy="${f(dy)}" r="11" fill="${pal.team.cyanLight}"/
 o.push(`<circle cx="${f(dx - 4)}" cy="${f(dy - 4)}" r="4" fill="#fff"/>`);
 
 grade(o, W, H, '#ffd9a0', '#c9722f');
+drawGateKeepOut(o, gatePolys); // invisible: placement keep-out over the exit gate
 o.push(`</svg>`);
 writeFileSync(resolve(root, 'assets/svg/maps/bg-dustfall-mine.svg'), o.join('\n') + '\n');
 console.log('wrote assets/svg/maps/bg-dustfall-mine.svg');

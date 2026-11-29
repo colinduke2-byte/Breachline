@@ -20,6 +20,8 @@ export interface MapJson {
   lanes: LaneJson[];
   blocked: Pt[][];
   padZones?: Pt[][];
+  /** G6: exit-gate no-build polygons, split off `blocked` by `loadMap` (see `gateBlocked`). */
+  gate?: Pt[][];
 }
 export interface Palette {
   outline: string;
@@ -29,7 +31,13 @@ export interface Palette {
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export function loadMap(id: string): MapJson {
-  return JSON.parse(readFileSync(resolve(root, `src/data/maps/${id}.json`), 'utf8')) as MapJson;
+  const map = JSON.parse(
+    readFileSync(resolve(root, `src/data/maps/${id}.json`), 'utf8'),
+  ) as MapJson;
+  const split = splitGate(id, map.size, map.lanes, map.blocked);
+  map.blocked = split.rest;
+  map.gate = split.gate;
+  return map;
 }
 export function loadPalette(): Palette {
   return JSON.parse(readFileSync(resolve(root, 'assets/palette.json'), 'utf8')) as Palette;
@@ -394,4 +402,108 @@ export function drawExitGate(o: string[], pal: Palette, W: number, opts: ExitGat
       `<circle cx="${f(L - 3)}" cy="${f(py - 3)}" r="3" fill="#fff"/>`,
     );
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// G6 exit gate no-build polygons. They are appended to each map's `blocked` array (so sim
+// placement refuses towers on the gate) and recognised by their exact x extent, so the art
+// generators can keep drawing the decorative blocked polygons only.
+// ---------------------------------------------------------------------------------------------
+
+/** Per-map housing half-height / extra clearance above (Dustfall's radar dish). */
+export const GATE_LAYOUT: Record<string, { halfH?: number; topExtra?: number }> = {
+  'dustfall-mine': { topExtra: 110 },
+  'verdant-hollow': {},
+  'rimeholm-colony': {},
+  'cinder-rift': {},
+  'orbit-nine': {},
+  'tidewater-docks': {},
+  'crystal-caverns': { halfH: 90 },
+};
+
+const GATE_CELL = 2;
+
+/**
+ * No-build rectangles over the exit gate. The gate area is rasterised in 2 px cells; every cell
+ * that stays at least `halfWidth + 4` (plus half a cell diagonal) from every ground-lane segment
+ * is blocked and merged into rectangles. So no polygon ever touches a lane (the corridor itself is
+ * refused by the sim as `onPath`), and no gap between polygon and lane can hold a tower.
+ */
+export function gateBlocked(
+  id: string,
+  size: { w: number; h: number },
+  lanes: readonly LaneJson[],
+): Pt[][] {
+  const opt = GATE_LAYOUT[id] ?? {};
+  const ground = lanes.filter((l) => l.kind === 'ground');
+  const exitsY = [...new Set(ground.map((l) => l.points[l.points.length - 1]![1]))];
+  const hw = ground[0]?.halfWidth ?? 22;
+  const b = exitGateBounds(size.w, exitsY, opt.halfH ?? 62);
+  const x0 = b.x0;
+  const x1 = b.x1;
+  const yTop = b.y0 - (opt.topExtra ?? 0);
+  const yBot = Math.min(size.h - 10, b.y1);
+  const need = hw + 4 + GATE_CELL * Math.SQRT1_2;
+  const nx = Math.round((x1 - x0) / GATE_CELL);
+  const ny = Math.round((yBot - yTop) / GATE_CELL);
+  const free = (cx: number, cy: number): boolean =>
+    ground.every((l) => distToPolyline(cx, cy, l.points) >= need);
+  // runs per row, then merge identical consecutive runs into rectangles
+  const rects: { a: number; b: number; y0: number; y1: number }[] = [];
+  let open: { a: number; b: number; y0: number; y1: number }[] = [];
+  for (let r = 0; r <= ny; r++) {
+    const runs: { a: number; b: number }[] = [];
+    if (r < ny) {
+      const cy = yTop + (r + 0.5) * GATE_CELL;
+      let start = -1;
+      for (let c = 0; c <= nx; c++) {
+        const ok = c < nx && free(x0 + (c + 0.5) * GATE_CELL, cy);
+        if (ok && start < 0) start = c;
+        if (!ok && start >= 0) {
+          runs.push({ a: x0 + start * GATE_CELL, b: x0 + c * GATE_CELL });
+          start = -1;
+        }
+      }
+    }
+    const next: typeof open = [];
+    for (const run of runs) {
+      const hit = open.find((o) => o.a === run.a && o.b === run.b);
+      if (hit) {
+        hit.y1 = yTop + (r + 1) * GATE_CELL;
+        next.push(hit);
+        open = open.filter((o) => o !== hit);
+      } else next.push({ ...run, y0: yTop + r * GATE_CELL, y1: yTop + (r + 1) * GATE_CELL });
+    }
+    rects.push(...open);
+    open = next;
+  }
+  return rects
+    .filter((q) => q.b - q.a >= 4 && q.y1 - q.y0 >= 4)
+    .map((q) => [
+      [q.a, q.y0],
+      [q.b, q.y0],
+      [q.b, q.y1],
+      [q.a, q.y1],
+    ]);
+}
+
+const samePoly = (p: readonly Pt[], q: readonly Pt[]): boolean =>
+  p.length === q.length && p.every((v, i) => v[0] === q[i]![0] && v[1] === q[i]![1]);
+
+/** Splits the generated gate polygons off `blocked` (exact match, so decorative ones stay). */
+export function splitGate(
+  id: string,
+  size: { w: number; h: number },
+  lanes: readonly LaneJson[],
+  blocked: Pt[][],
+): { rest: Pt[][]; gate: Pt[][] } {
+  const expected = gateBlocked(id, size, lanes);
+  const isGate = (p: Pt[]): boolean => expected.some((g) => samePoly(g, p));
+  return { rest: blocked.filter((p) => !isGate(p)), gate: blocked.filter(isGate) };
+}
+
+/** Emits the gate keep-out polygons as invisible markup so the sync tests can see them. */
+export function drawGateKeepOut(o: string[], gate: readonly (readonly Pt[])[] | undefined): void {
+  for (const poly of gate ?? [])
+    o.push(`<polygon points="${pts(poly)}" fill="none" stroke="none"/>`);
 }

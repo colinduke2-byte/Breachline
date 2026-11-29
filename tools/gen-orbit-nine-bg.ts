@@ -21,6 +21,7 @@ import {
   writeSvg,
   drawExitGate,
   exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('orbit-nine');
@@ -209,4 +210,5 @@ for (const l of lanes) {
 // command core on the right edge at the shared docking collar (G6 exit art)
 drawExitGate(o, pal, W, { exitsY, housingFill: C.hull, ringFill: C.lamp });
 
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-orbit-nine.svg');

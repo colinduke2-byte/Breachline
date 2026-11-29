@@ -25,6 +25,7 @@ import {
   writeSvg,
   drawExitGate,
   exitKeepOut,
+  drawGateKeepOut,
 } from './gen-common-bg.ts';
 
 const map = loadMap('crystal-caverns');
@@ -214,4 +215,5 @@ shard(W - 78, midY + 56, 120, 34, 0, C.cyan, C.cyanLight);
 o.push(`<circle cx="${f(W - 86)}" cy="${f(midY - 22)}" r="7" fill="#fff"/>`);
 
 grade(o, W, H, '#b48cff', '#6fe3ff');
+drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-crystal-caverns.svg');
