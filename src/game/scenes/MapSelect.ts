@@ -1,13 +1,22 @@
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { difficulties } from '@data/difficulties';
-import { dustfallMine, rimeholmColony, verdantHollow } from '@data/standard';
+import { standardContent } from '@data/standard';
 import { PROGRESSION, medalEarned } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
-import type { MapDef } from '@data/schemas';
+import { MapDefSchema, type MapDef } from '@data/schemas';
 import type { Profile } from '@meta/schema';
 import { GAME_WIDTH } from '../layout';
 import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
+import {
+  MAP_PAGING,
+  clampPage,
+  fitScale,
+  mapPageCount,
+  pageOfIndex,
+  pageSlice,
+  tierLabel,
+} from '../ui/loadout/mapPaging';
 import { C, FS_BIG, FS_BODY, OUTLINE_W, T } from '../ui/hud/theme';
 import { makeButton, roundedBox, textStyle } from '../ui/hud/widgets';
 import { drawChallengeList } from '../ui/loadout/ChallengeList';
@@ -24,17 +33,21 @@ import { installSceneTransitions } from '../ui/transitions'; // P5-51
  * goes straight to the match. The Challenges button opens the challenge list once the map's
  * Challenges are unlocked; picking one goes to the Loadout with that challenge applied.
  */
-const MAPS: readonly MapDef[] = [dustfallMine, verdantHollow, rimeholmColony];
+/** Every map in the content, so new maps appear here without a code change (P5-53). */
+const MAPS: readonly MapDef[] = (standardContent.maps ?? []).map((m) => MapDefSchema.parse(m));
 
-const TIER: Record<MapDef['tier'], { label: string; fill: number }> = {
+/** Keyed by string: P5 adds the "expert" tier id to the schema (Opus); it works before that too. */
+const TIER: Record<string, { label: string; fill: number }> = {
   beginner: { label: 'BEGINNER', fill: C.green },
   intermediate: { label: 'INTERMEDIATE', fill: C.orange },
   advanced: { label: 'ADVANCED', fill: C.red },
+  expert: { label: 'EXPERT', fill: 0xb46bff },
 };
 
 /** Shown on a map card's thumbnail (G4 decision 1: the advanced map assumes a hero and research). */
-const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
+const TIER_HINT: Record<string, string> = {
   advanced: 'A hero and research recommended', // the badge already says ADVANCED
+  expert: 'Bring a hero and research',
 };
 /**
  * G4-fix-2: the hint text uses at most this fraction of the pill's width (so ≥ 15% of it is
@@ -42,6 +55,8 @@ const TIER_HINT: Partial<Record<MapDef['tier'], string>> = {
  * the pill's edge.
  */
 const HINT_MAX_FILL = 0.85;
+/** The difficulty stats line uses at most this fraction of its button's width. */
+const DIFF_STATS_MAX_FILL = 0.92;
 
 const MODES: readonly { id: MatchMode; label: string; blurb: string }[] = [
   { id: 'standard', label: 'Standard', blurb: 'Survive every round to win.' },
@@ -69,6 +84,8 @@ export class MapSelectScene extends Phaser.Scene {
   /** P3-34: the Challenge list is open. */
   private challengesOpen = false;
   private content: LoadoutContent = defaultLoadoutContent();
+  /** P5-53: the page of map cards on show. */
+  private page = 0;
 
   constructor() {
     super('MapSelect');
@@ -77,6 +94,7 @@ export class MapSelectScene extends Phaser.Scene {
   create(): void {
     installSceneTransitions(this); // P5-51
     this.cfg = { ...remembered };
+    this.page = pageOfIndex(MAPS.findIndex((m) => m.id === this.cfg.mapId));
     this.challengesOpen = false;
     this.confirm = null;
     sharedAudio().setMusicMode('menu');
@@ -89,6 +107,8 @@ export class MapSelectScene extends Phaser.Scene {
       .setDepth(5);
     this.ui = this.add.container(0, 0).setDepth(10);
     this.render();
+    this.input.keyboard?.on('keydown-LEFT', () => this.turnPage(-1));
+    this.input.keyboard?.on('keydown-RIGHT', () => this.turnPage(1));
     this.input.keyboard?.on('keydown-ESC', () =>
       this.confirm ? this.closeConfirm() : this.back(),
     );
@@ -138,6 +158,14 @@ export class MapSelectScene extends Phaser.Scene {
     this.confirm = null;
   }
 
+  private turnPage(d: number): void {
+    if (this.confirm || this.challengesOpen) return;
+    const pages = mapPageCount(MAPS.length);
+    if (pages < 2) return;
+    this.page = (this.page + d + pages) % pages;
+    this.render();
+  }
+
   private set(patch: Partial<MatchConfig>): void {
     this.cfg = { ...this.cfg, ...patch };
     this.challengeNote = null;
@@ -152,7 +180,10 @@ export class MapSelectScene extends Phaser.Scene {
     const left = (GAME_WIDTH - (card.w * 3 + card.gap * 2)) / 2;
     const profile = sharedMetaIfReady()?.profile ?? null;
 
-    MAPS.forEach((m, i) => {
+    const pages = mapPageCount(MAPS.length);
+    this.page = clampPage(this.page, pages);
+    if (pages > 1) this.pager(c, pages);
+    pageSlice(MAPS, this.page).forEach((m, i) => {
       const x = left + i * (card.w + card.gap);
       const on = m.id === this.cfg.mapId;
       const g = this.add.graphics();
@@ -180,11 +211,11 @@ export class MapSelectScene extends Phaser.Scene {
       c.add(frame);
       const tier = TIER[m.tier];
       const badge = this.add.graphics();
-      roundedBox(badge, tx + 10, ty + 10, 190, 38, tier.fill, 12);
+      roundedBox(badge, tx + 10, ty + 10, 190, 38, tier?.fill ?? C.grey, 12);
       c.add(badge);
       c.add(
         this.add
-          .text(tx + 105, ty + 29, tier.label, {
+          .text(tx + 105, ty + 29, tier?.label ?? tierLabel(m.tier), {
             ...textStyle(FS_BODY - 2, T.ink),
             strokeThickness: 0,
           })
@@ -268,16 +299,17 @@ export class MapSelectScene extends Phaser.Scene {
         const slot = medalSlots(profile, this.cfg.mapId, [d.id])[0];
         if (slot) this.medal(c, slot.textureKey, x + dw - 38, L.diffY + 32, 44);
       }
-      c.add(
-        this.add
-          .text(
-            x + dw / 2,
-            L.diffY + 72,
-            `${d.lives} lives  |  $${d.startCash}  |  Round ${d.finalRound}  |  prices x${d.priceMultiplier}`,
-            textStyle(FS_BODY - 2, on ? T.white : T.grey, false),
-          )
-          .setOrigin(0.5),
-      );
+      const stats = this.add
+        .text(
+          x + dw / 2,
+          L.diffY + 72,
+          `${d.lives} lives  |  $${d.startCash}  |  Round ${d.finalRound}  |  prices x${d.priceMultiplier}`,
+          textStyle(FS_BODY - 2, on ? T.white : T.grey, false),
+        )
+        .setOrigin(0.5);
+      // G4 note: measure after layout and shrink so wide fonts never overflow the button.
+      stats.setScale(fitScale(stats.width, dw * DIFF_STATS_MAX_FILL));
+      c.add(stats);
     });
 
     // Mode
@@ -376,6 +408,39 @@ export class MapSelectScene extends Phaser.Scene {
       }),
     );
     if (this.challengesOpen && profile) this.challengeList(profile, map);
+  }
+
+  /** P5-53: previous / next page buttons either side of the title, with a page counter. */
+  private pager(c: Phaser.GameObjects.Container, pages: number): void {
+    const { btn } = MAP_PAGING;
+    for (const [x, label, d] of [
+      [btn.margin, '◀', -1],
+      [GAME_WIDTH - btn.margin - btn.w, '▶', 1],
+    ] as const) {
+      c.add(
+        makeButton(this, {
+          x,
+          y: btn.y,
+          w: btn.w,
+          h: btn.h,
+          label,
+          fontSize: FS_BIG,
+          fill: C.cyan,
+          shade: C.cyanDark,
+          onClick: () => this.turnPage(d),
+        }),
+      );
+    }
+    c.add(
+      this.add
+        .text(
+          GAME_WIDTH - btn.margin - btn.w / 2,
+          btn.y + btn.h + 14,
+          `${this.page + 1}/${pages}`,
+          textStyle(FS_BODY, T.white),
+        )
+        .setOrigin(0.5),
+    );
   }
 
   /** P3-34: the Challenge list over the screen. */

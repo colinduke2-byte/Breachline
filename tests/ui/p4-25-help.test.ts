@@ -35,15 +35,12 @@ function flatText(pages = buildHelpPages()): string {
 
 describe('help pages', () => {
   it('has controls, damage, counters, camo, flying, regen/bosses and modes pages', () => {
-    expect(buildHelpPages().map((p) => p.id)).toEqual([
-      'controls',
-      'damage',
-      'counters',
-      'camo',
-      'flying',
-      'threats',
-      'modes',
-    ]);
+    // P5-53: the optional 'mechanics' page appears once the Wave 5 content exists.
+    expect(
+      buildHelpPages()
+        .map((p) => p.id)
+        .filter((id) => id !== 'mechanics'),
+    ).toEqual(['controls', 'damage', 'counters', 'camo', 'flying', 'threats', 'modes']);
   });
 
   it('controls cover PC and phone', () => {

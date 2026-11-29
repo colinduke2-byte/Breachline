@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { rectCentre, settingsActionRects } from '../../src/game/ui/settings/settingsConfig';
 
 /**
  * P4-25: "How to play" is reachable from the main menu (? button and Settings) and from the pause
@@ -11,15 +12,15 @@ const HELP_BTN = { x: 1542, y: 58 };
 const SETTINGS_BTN = { x: 687, y: 646 };
 const NEXT = { x: 1322, y: 812 };
 const CLOSE = { x: 800, y: 812 };
-const MENU_HOW = { x: 990, y: 490 };
-const MENU_REPLAY = { x: 990, y: 554 };
+const MENU_HOW = rectCentre(settingsActionRects('menu').howTo); // P5-53: derived
+const MENU_REPLAY = rectCentre(settingsActionRects('menu').replay);
 const PLAY = { x: 800, y: 435 };
 const START = { x: 1355, y: 834 };
 const DUSTFALL = { x: 280, y: 316 };
 const EASY = { x: 300, y: 614 };
 const LOADOUT_START = { x: 1260, y: 844 };
 const PAUSE = { x: 1562, y: 31 };
-const PAUSE_HOW = { x: 830, y: 490 };
+const PAUSE_HOW = rectCentre(settingsActionRects('pause').howTo);
 const FLAG = 'breachline.tutorial.v1';
 
 type P = { x: number; y: number };
@@ -43,7 +44,10 @@ async function scenes(page: Page): Promise<string[]> {
 const waitScene = (page: Page, key: string) =>
   expect.poll(() => scenes(page), { timeout: 20_000, intervals: [100] }).toContain(key);
 
-function shooter(page: Page, info: { project: { name: string }; outputPath: (n: string) => string }) {
+function shooter(
+  page: Page,
+  info: { project: { name: string }; outputPath: (n: string) => string },
+) {
   const tag = info.project.name === 'desktop-chromium' ? 'desktop' : 'pixel7';
   return (name: string) =>
     page.screenshot({
@@ -81,7 +85,11 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
     const fit = await page.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const h = (window as any).__breachline.scene.getScene('Menu').help;
-      return { used: h.usedHeight as number, room: h.contentHeight as number, scale: h.scale as number };
+      return {
+        used: h.usedHeight as number,
+        room: h.contentHeight as number,
+        scale: h.scale as number,
+      };
     });
     // >= 10% slack whatever font the engine resolves for system-ui (G4 F2)
     expect(fit.used, `${name} scale ${fit.scale}`).toBeLessThanOrEqual(fit.room * 0.9);
@@ -107,7 +115,9 @@ test('menu: ? opens the help, every page shows, Settings has How to play + Repla
   expect(errors).toEqual([]);
 });
 
-test('pause: the pause panel opens How to play and closes it with the panel', async ({ page }, info) => {
+test('pause: the pause panel opens How to play and closes it with the panel', async ({
+  page,
+}, info) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

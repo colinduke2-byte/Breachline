@@ -211,3 +211,10 @@ Adding `gravity-well` to the standard bundle trips four contract tests outside P
 
 ## P5-13 (Aegis/Phantom): dynamic shield ring in UnitViews
 The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws nothing for it (only the P5-00 phased alpha). Please add a ring or fade of the baked hex bubble keyed on shield fraction (and a break flash on `unitShieldBreak`). Aegis art already has a static hex bubble.
+## P5-53 (sonnet-builder): `reduceMotion` belongs in the settings schema (Opus)
+- `SettingsSchema` (src/data/schemas.ts) and `Settings` (src/meta/settings.ts) need `reduceMotion: z.boolean().catch(false)` (default: OS `prefers-reduced-motion`). I may not edit either.
+- Workaround, marked TODO: `src/game/ui/settings/reduceMotion.ts` stores it under its own key `breachline.reduceMotion.v1` and exports `isReduceMotion()` / `sharedReduceMotion()` (P5-51 reads these). The Settings panel toggle already works. When the schema field lands, make `isReduceMotion` read the store and delete the extra storage.
+
+## P5-53 (sonnet-builder): small port and schema follow-ups
+- `src/game/ui/simPort.ts` / `mockPort.ts` only label hotkeys for the first 9 shop cards (`i <= 9`). The HUD now derives keys 10-12 (`0`, `-`, `=`) itself (`shopHotkeys`), so nothing is blocked; the port cap can go.
+- `MapDefSchema.tier` is `beginner | intermediate | advanced`; MapSelect already styles an `expert` badge (purple, hint text) and reads tiers as strings. Add `expert` to the enum (P5-20/21 or Opus).
