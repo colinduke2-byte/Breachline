@@ -20,6 +20,9 @@ import orbitNineJson from './maps/orbit-nine.json';
 // maps (P5-23) imports
 import crystalCavernsJson from './maps/crystal-caverns.json';
 // end maps (P5-23) imports
+// maps (P5-22) imports
+import tidewaterDocksJson from './maps/tidewater-docks.json';
+// end maps (P5-22) imports
 import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
@@ -66,6 +69,9 @@ export const orbitNine = MapDefSchema.parse(orbitNineJson);
 // maps (P5-23)
 export const crystalCaverns = MapDefSchema.parse(crystalCavernsJson);
 // end maps (P5-23)
+// maps (P5-22)
+export const tidewaterDocks = MapDefSchema.parse(tidewaterDocksJson);
+// end maps (P5-22)
 
 export { pulseTurret, standardRounds, units };
 
@@ -120,5 +126,8 @@ export const standardContent: GameContentInput = {
     // maps (P5-23)
     crystalCaverns,
     // end maps (P5-23)
+    // maps (P5-22)
+    tidewaterDocks,
+    // end maps (P5-22)
   ],
 };

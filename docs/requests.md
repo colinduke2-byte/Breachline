@@ -232,3 +232,8 @@ The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws
 - **MapSelect list (P5-53)** and `tools/map-editor/editor.ts` `MAP_IDS`: add `crystalCaverns` (exported from `@data/standard`) or derive from `standardContent.maps`.
 - **Map music (Game.ts / P5-52):** `musicModeForMap` has no entry for `crystal-caverns` (falls back to `game`).
 - **Edits outside owned paths:** `src/game/assets/entries.ts` (one manifest line in a marker block) and `src/game/views/Ambient.ts` (a `crystal` theme block plus one `AMBIENT_MAP_THEME` line; the theme table entry is more than one line, but fenced and additive).
+
+## From P5-22 (Tidewater Docks)
+- `tests/sim/p5-21-orbit-nine.test.ts` "every anti-air tower ... 300 px of the air lane" now fails for `radar` (range 130 can put at most 260 px of a straight lane in one circle). Suggest the same fix P5-22 uses: require `min(300, 1.8 x range)`. `tests/sim/p3-21-research-data.test.ts` "keeps the original 20 nodes" also fails (43 nodes after wave-5 research); neither is caused by P5-22. Same radar rule applies to Cinder Rift if its test grows an anti-air check.
+- `tier: "expert"` is not a schema tier; Tidewater is `beginner`, so no change needed from this card.
+- Edited outside owned paths (one fenced line/block each): `src/game/views/Ambient.ts` (`tide` theme + map id), `src/game/assets/entries.ts`, `src/data/modes/dailyPool.ts` (map id in the daily pool).

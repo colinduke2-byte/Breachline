@@ -115,6 +115,9 @@ export const manifest: readonly AssetEntry[] = [
   // maps (P5-23)
   e('bg-crystal-caverns', 'maps/bg-crystal-caverns.svg', 1280, 900),
   // end maps (P5-23)
+  // maps (P5-22)
+  e('bg-tidewater-docks', 'maps/bg-tidewater-docks.svg', 1280, 900),
+  // end maps (P5-22)
 
   e('icon-kinetic', 'ui/icon-kinetic.svg', 48, 48),
   e('icon-blast', 'ui/icon-blast.svg', 48, 48),

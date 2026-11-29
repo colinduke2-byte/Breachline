@@ -218,6 +218,22 @@ export const AMBIENT_THEMES: Readonly<Record<string, AmbientTheme>> = {
         sway: 8,
         swayHz: 0.15,
         twinkleHz: 0.8,
+  // P5-22: sunny harbour, drifting gulls-of-light motes and a slow sea haze
+  tide: {
+    layers: [
+      {
+        mode: 'drift',
+        count: 18,
+        frame: 'dot',
+        tints: [0xffffff, 0xfff1c2, 0xcdeeff],
+        additive: false,
+        size: [3, 7],
+        alpha: [0.3, 0.7],
+        vx: [8, 20],
+        vy: [-4, 4],
+        sway: 10,
+        swayHz: 0.22,
+        twinkleHz: 0.3,
         air: true,
       },
     ],
@@ -251,6 +267,7 @@ export const AMBIENT_MAP_THEME: Readonly<Record<string, string>> = {
   'cinder-rift': 'ember',
   'orbit-nine': 'orbit',
   'crystal-caverns': 'crystal',
+  'tidewater-docks': 'tide', // P5-22
 };
 export const AMBIENT_FALLBACK_THEME = 'generic';
 
