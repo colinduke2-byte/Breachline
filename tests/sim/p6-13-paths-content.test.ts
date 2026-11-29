@@ -190,9 +190,9 @@ describe('P6-13 Laser Lance', () => {
     ]);
   });
 
-  it('B5 Cathedral of Light: 9 beams, stronger cross-boost, faster', () => {
+  it('B5 Cathedral of Light: 7 beams, stronger cross-boost, faster', () => {
     const b5 = behavior(laserLance, [0, 5, 0], 'main')!;
-    expect(b5.beams).toBe(9);
+    expect(b5.beams).toBe(7); // P6-60: was 9
     expect(b5.crossBoost as number).toBeGreaterThan(0.1);
     expect(b5.interval as number).toBeLessThan(0.2);
   });

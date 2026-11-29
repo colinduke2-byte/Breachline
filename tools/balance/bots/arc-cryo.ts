@@ -27,6 +27,11 @@ export const arcCryo: BotDef = {
     have(A, 4, [2, 1]),
     have(A, 1, [4, 2]),
     have(C, 1, [4, 2]),
+    // P6-60: Cryo Mines (C3), a Tesla Field Arc that keeps Signal Scanner (0-2-4), Cataclysm (A5)
+    have(C, 1, [2, 0, 3], { from: 2 }),
+    have(A, 1, [0, 2, 4], { from: 4 }),
+    have(A, 1, [5, 2, 0], { minRound: 60, tag: 't5' }),
+    have(A, 1, [0, 2, 5], { from: 4, minRound: 68, tag: 't5-2' }),
   ],
   repeat: [have(A, 2, [2, 2]), have(A, 1, [3, 2]), have(C, 1, [2, 2])],
 };

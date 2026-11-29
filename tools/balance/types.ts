@@ -31,6 +31,18 @@ export type Goal =
       from?: number;
       due?: number;
       tag?: string;
+      /**
+       * P6-60: not considered before this round (the goal and its saving wait). Used for T5
+       * ultimates: from `minRound` on the bot saves for it like any goal, so it buys the T5 "late,
+       * when cash allows" without starving the early defence. Only read for `goals` (the
+       * `repeat` block ignores it).
+       */
+      minRound?: number;
+      /**
+       * P6-60: place new copies with support placement (near the army, like Radar), for an aura
+       * build of an attack tower (Pulse Support Uplink).
+       */
+      support?: boolean;
     }
   | { kind: 'hero'; due?: number; tag?: string };
 

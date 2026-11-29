@@ -23,6 +23,9 @@ export const droneAir: BotDef = {
     have(D, 1, [3, 2], { due: 40, tag: 'boss' }),
     have(D, 4, [2, 2]),
     have(D, 1, [4, 2]),
+    // P6-60: a Recon Drone (C3: camo reveal + painter), Hive Sovereign (A5) late
+    have(D, 1, [0, 2, 3], { from: 4 }),
+    have(D, 1, [5, 2, 0], { minRound: 62, tag: 't5' }),
   ],
   repeat: [have(D, 2, [2, 2]), have(D, 1, [3, 2]), have(R, 1, [2, 1])],
 };

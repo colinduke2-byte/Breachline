@@ -18,12 +18,15 @@ export const laserBoss: BotDef = {
     have(L, 2, [1, 0]),
     have(L, 1, [1, 3], { from: 1, due: 22, tag: 'detection' }),
     have(L, 1, [2, 2]),
-    have(L, 1, [2, 1], { from: 2 }),
+    have(L, 1, [0, 1, 2], { from: 2 }), // P6-60: Scatter Optics (C) for the swarm
     have(L, 1, [3, 2], { due: 40, tag: 'boss' }),
     have(L, 1, [2, 3], { from: 1 }),
-    have(L, 2, [2, 2], { from: 2 }),
+    have(L, 1, [0, 2, 4], { from: 2 }),
+    have(L, 1, [2, 2], { from: 3 }),
     have(L, 1, [4, 2]),
+    have(L, 1, [5, 2, 0], { minRound: 60, tag: 't5' }),
   ],
-  // Copies from the third on: Focus path (A); the first Laser is the T4 boss killer.
-  repeat: [have(L, 2, [2, 2], { from: 2 }), have(L, 1, [3, 2], { from: 2 })],
+  // Copies from the fourth on: Focus path (A); the first Laser is the boss killer (T5 late), the
+  // third the Scatter Optics swarm beam (0-2-4).
+  repeat: [have(L, 2, [2, 2], { from: 3 }), have(L, 1, [3, 2], { from: 3 })],
 };
