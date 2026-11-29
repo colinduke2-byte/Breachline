@@ -1593,6 +1593,14 @@ export const GameRulesSchema = z.object({
        */
       specialUnits: z.array(IdSchema).min(1).optional(),
       specialShare: z.number().min(0).max(0.5).optional(),
+      // G6 begin
+      /**
+       * G6 (Colin: several big bosses on screen at once): a group of BOSS units spawns at most
+       * this many seconds apart (the group's spacing is min(duration / count, this)), so two or
+       * more arrive together. Absent = bosses spread over the whole duration (pre-G6 freeplay).
+       */
+      bossSpacingMax: PositiveSeconds.optional(),
+      // G6 end
     })
     .refine((g) => g.groupsMin <= g.groupsMax, 'groupsMin must be <= groupsMax')
     .optional(),

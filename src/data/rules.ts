@@ -53,5 +53,7 @@ export const rules: GameRules = {
     // P5-60: the Wave 5 mechanic units get 12% of every freeplay round (one extra group).
     specialUnits: ['aegis', 'phantom', 'mender', 'burrower'],
     specialShare: 0.12,
+    // G6: boss packs (2+ Dreadnoughts / Titans in one group) arrive within 4 s of each other
+    bossSpacingMax: 4,
   },
 };

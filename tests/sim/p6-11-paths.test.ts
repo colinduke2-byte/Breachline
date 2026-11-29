@@ -58,18 +58,18 @@ describe('P6-11 data', () => {
   });
 
   it.each(TOWERS.map((t) => [t.id, t] as const))(
-    '%s: T3 < T4 < T5 XP, T5 costs 3-5x T4 (A, B) and is about 2x XP',
+    '%s: T3 < T4 < T5 XP, T5 costs 2-3x T4 and needs T4 + 450 XP (G6-fix-t5)',
     (_id, t) => {
       for (let p = 0; p < 3; p++) {
         const tiers = t.paths[p]!.tiers;
         const xp = tiers.slice(2).map((x) => x.xpRequired ?? 0);
         expect(xp[0]).toBeLessThan(xp[1]!);
         expect(xp[1]).toBeLessThan(xp[2]!);
-        expect(xp[2]! / xp[1]!).toBeGreaterThanOrEqual(1.8);
-        expect(xp[2]! / xp[1]!).toBeLessThanOrEqual(2.2);
+        // G6-fix-t5 (Colin: T5 by ~r50-60): was 2x XP and 3-5x cost
+        expect(xp[2]! - xp[1]!).toBe(450);
         const ratio = tiers[4]!.cost / tiers[3]!.cost;
-        expect(ratio).toBeGreaterThanOrEqual(3);
-        expect(ratio).toBeLessThanOrEqual(5);
+        expect(ratio).toBeGreaterThanOrEqual(2);
+        expect(ratio).toBeLessThanOrEqual(3);
         for (const k of [2, 3, 4])
           expect(tiers[k]!.visualKey).toBe(`${t.visualKey}-${'abc'[p]}${k + 1}`);
       }

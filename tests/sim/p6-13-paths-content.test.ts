@@ -92,21 +92,17 @@ describe.each(TOWERS)('P6-13 $id data', ({ id, raw, vk, file }) => {
     }
   });
 
-  it('XP gates rise T3 < T4 < T5 and T5 is about 2x T4; T5 costs 3-5x the T4 of its path', () => {
+  // G6-fix-t5: T5 = T4 + 450 XP and 2-3x the T4 cost (was about 2x XP, 3-5x cost)
+  it('XP gates rise T3 < T4 < T5 (T5 = T4 + 450); T5 costs 2-3x the T4 of its path', () => {
     for (const p of def.paths) {
       const [, , t3, t4, t5] = p.tiers;
       const c0 = t5!.cost / t4!.cost;
-      expect(c0).toBeGreaterThanOrEqual(3);
-      expect(c0).toBeLessThanOrEqual(5.1);
+      expect(c0).toBeGreaterThanOrEqual(2);
+      expect(c0).toBeLessThanOrEqual(3);
       if (t4!.xpRequired === 0) continue; // ungated tower (Radar: no XP source), see g2b-data XP_GATES
       expect(t3!.xpRequired!).toBeLessThan(t4!.xpRequired!);
       expect(t4!.xpRequired!).toBeLessThan(t5!.xpRequired!);
-      const r = t5!.xpRequired! / t4!.xpRequired!;
-      expect(r).toBeGreaterThanOrEqual(1.8);
-      expect(r).toBeLessThanOrEqual(2.2);
-      const c = t5!.cost / t4!.cost;
-      expect(c).toBeGreaterThanOrEqual(3);
-      expect(c).toBeLessThanOrEqual(5.1);
+      expect(t5!.xpRequired! - t4!.xpRequired!).toBe(450);
     }
   });
 

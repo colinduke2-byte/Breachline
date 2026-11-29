@@ -49,7 +49,8 @@ function place(w: World, type: string): number {
 /** Buys `n` tiers on `path`, returns the last verdict ('ok' or the reject reason). */
 function buy(w: World, id: number, path: 0 | 1 | 2, n: number): string {
   let last = 'ok';
-  for (let i = 0; i < n; i++) last = exec(w, { type: 'upgradeTower', towerId: id, path }).reason ?? 'ok';
+  for (let i = 0; i < n; i++)
+    last = exec(w, { type: 'upgradeTower', towerId: id, path }).reason ?? 'ok';
   return last;
 }
 
