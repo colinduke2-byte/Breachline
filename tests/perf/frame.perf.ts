@@ -222,6 +222,19 @@ async function upgradeAllT5(page: Page): Promise<void> {
   expect(t5).toBeGreaterThanOrEqual(tiers.length - 1);
 }
 
+/**
+ * G6 F5: T5 builds kill the swarm faster than the 4/2 builds, so the top-up spawner adds up to
+ * `T5_BATCH` per 100 ms, and the swarm counts as ready at half of `HARD_LIVE` or after
+ * `T5_SETTLE_MS` of round time (whatever the towers let live; the row reports peak units).
+ */
+const T5_BATCH = 40;
+const T5_SETTLE_MS = 30_000;
+async function swarmReady(page: Page, t5: boolean, t0: number): Promise<boolean> {
+  const units = (await sample(page)).units;
+  if (!t5) return units >= HARD_LIVE * 0.8;
+  return units >= HARD_LIVE * 0.5 || (Date.now() - t0 > T5_SETTLE_MS && units >= 50);
+}
+
 /** G6 F5: fires every ready tower ability every 500 ms (point abilities on a live unit). */
 async function fireAbilities(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -603,19 +616,20 @@ async function hard3x(page: Page, throttle: number, graphics: Gfx, t5 = false): 
   await page.waitForTimeout(200);
   await start(page, 3);
   await page.evaluate(
-    ({ live, swarm }) => {
+    ({ live, swarm, batch }) => {
       const h = (window as any).__breachlineTest;
       let k = 0;
       setInterval(() => {
         // Small batches: spawn commands apply on the next tick and popped layers add children.
-        const n = Math.min(10, live - h.counts().units);
+        const n = Math.min(batch, live - h.counts().units);
         for (let i = 0; i < n; i++) h.port.sandboxSpawn(swarm[k++ % swarm.length], [], 0);
       }, 100);
     },
-    { live: HARD_LIVE, swarm: HARD_SWARM },
+    { live: HARD_LIVE, swarm: HARD_SWARM, batch: t5 ? T5_BATCH : 10 },
   );
   if (t5) await fireAbilities(page);
   await throttleCpu(page, throttle);
+  const t0 = Date.now();
   const lowNow = async (): Promise<boolean> =>
     page.evaluate(() => (window as any).__breachlineTest.graphics().low);
   await measure(
@@ -623,8 +637,7 @@ async function hard3x(page: Page, throttle: number, graphics: Gfx, t5 = false): 
     `hard3x${t5 ? 'T5' : ''} ${graphics === 'low' ? 'Low' : graphics === 'auto' ? 'Auto' : 'High'}`,
     throttle,
     // Auto: wait for the switch (software GL is far below 30 fps), then measure the Low frames.
-    async () =>
-      (await sample(page)).units >= HARD_LIVE * 0.8 && (graphics !== 'auto' || (await lowNow())),
+    async () => (await swarmReady(page, t5, t0)) && (graphics !== 'auto' || (await lowNow())),
     12,
   );
   if (graphics === 'auto') {
@@ -667,20 +680,21 @@ async function hard3xAB(page: Page, throttle: number, t5 = false): Promise<void>
   await page.waitForTimeout(200);
   await start(page, 3);
   await page.evaluate(
-    ({ live, swarm }) => {
+    ({ live, swarm, batch }) => {
       const h = (window as any).__breachlineTest;
       let k = 0;
       setInterval(() => {
-        const n = Math.min(10, live - h.counts().units);
+        const n = Math.min(batch, live - h.counts().units);
         for (let i = 0; i < n; i++) h.port.sandboxSpawn(swarm[k++ % swarm.length], [], 0);
       }, 100);
     },
-    { live: HARD_LIVE, swarm: HARD_SWARM },
+    { live: HARD_LIVE, swarm: HARD_SWARM, batch: t5 ? T5_BATCH : 10 },
   );
   if (t5) await fireAbilities(page);
   await throttleCpu(page, throttle);
+  const t0 = Date.now();
   await expect
-    .poll(async () => (await sample(page)).units >= HARD_LIVE * 0.8, {
+    .poll(async () => swarmReady(page, t5, t0), {
       timeout: 120_000,
       intervals: [250],
     })

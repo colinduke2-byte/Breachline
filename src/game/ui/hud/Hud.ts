@@ -34,6 +34,7 @@ import {
   slotPipCount,
 } from './upgradePanel3';
 import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
+import { CORNER, cornerLayout } from './cornerLayout'; // G6-fix-ui
 // G6-fix-ui: upgrade detail popover
 import {
   DETAIL,
@@ -415,22 +416,24 @@ export class Hud {
     c.removeAll(true);
     this.needsBake = true;
     if (total <= 0) return;
-    const w = 250;
-    const h = 52;
-    c.add(
-      makeButton(this.scene, {
-        x: ABILITY_BAR.margin,
-        y: GAME_HEIGHT - ABILITY_BAR.margin - ABILITY_BAR.size - 12 - h,
-        w,
-        h,
-        label: `Collect all ${formatCash(total)}${this.opts.touch ? '' : '  [C]'}`,
-        fontSize: FS_BODY,
-        fill: C.yellow,
-        shade: 0xc9a21c,
-        textColor: T.ink,
-        onClick: () => this.port.collectAll(),
-      }),
-    );
+    // G6-fix-ui: own row of the corner stack (cornerLayout.ts); dark label with no stroke, so the
+    // letters stay crisp on yellow (a 4 px ink stroke on ink text blurred them together)
+    const r = cornerLayout(0, true, 0).collect!;
+    const btn = makeButton(this.scene, {
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: r.h,
+      label: `Collect all ${formatCash(total)}${this.opts.touch ? '' : '  [C]'}`,
+      fontSize: CORNER.collectFont,
+      strokeThickness: 0,
+      fill: C.yellow,
+      shade: 0xc9a21c,
+      textColor: T.ink,
+      onClick: () => this.port.collectAll(),
+    });
+    btn.setName('collect-all');
+    c.add(btn);
   }
 
   private useAbility(a: AbilityGroup): void {
@@ -1604,10 +1607,12 @@ export class Hud {
     const s = this.scene;
     const drops = vm.supportDrops ?? [];
     const size = DROP_SIZE;
-    const cy = GAME_HEIGHT - 24 - 76 - 14 - size / 2; // above the 76 px ability row
+    // G6-fix-ui: above the abilities bar AND the Collect all row (cornerLayout.ts)
+    const rects = cornerLayout(0, false, drops.length).drops;
+    const cy = (rects[0]?.y ?? 0) + size / 2;
     let note: string | null = null;
     drops.forEach((d, i) => {
-      const cx = 24 + size / 2 + i * (size + 12);
+      const cx = (rects[i]?.x ?? 0) + size / 2;
       const aiming = vm.aiming?.dropId === d.dropId;
       const dim = !d.usable;
       const g = s.add.graphics();

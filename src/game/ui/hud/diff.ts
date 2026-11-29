@@ -3,6 +3,7 @@
  * section so it only rebuilds what changed. Pure (no Phaser) and unit-tested.
  */
 import type { UiViewModel } from '../port';
+import { groupAbilities } from './abilityBar';
 
 export type SectionKey =
   | 'top'
@@ -57,15 +58,20 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
         : null,
     ]),
     bottom: JSON.stringify([vm.phase, vm.speed, vm.autoStart]),
+    // G6-fix-ui (G6 F5 hot spot): the bar draws one button per ability GROUP, so only what a
+    // group shows counts. Keyed per tower, 25 T5 towers with abilities rebuilt (and re-baked)
+    // the bar whenever ANY tower's cooldown crossed a step.
     abilities: JSON.stringify(
-      vm.abilities.map((a) => [
-        a.towerId,
-        a.abilityId,
-        a.name,
-        a.iconKey,
-        a.ready,
-        a.needsPoint,
-        quantize(a.readiness, READINESS_STEPS),
+      groupAbilities(vm.abilities).map((g) => [
+        g.abilityId,
+        g.name,
+        g.iconKey,
+        g.needsPoint,
+        g.towerId,
+        g.ready,
+        quantize(g.readiness, READINESS_STEPS),
+        g.readyCount,
+        g.total,
       ]),
     ),
     // P3-33: the Support Drops row (the aiming drop is highlighted) and the challenge banner.
