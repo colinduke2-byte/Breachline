@@ -125,3 +125,8 @@ Art exists in the manifest: `proj-bomblet`, `proj-scatter-blade`, `proj-scatter-
 tuned softly with it (1.15 behaves like 2). Request: round per layer after the multiplier only when
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
+
+## P5-20 (sonnet-builder): Cinder Rift needs to be in MapSelect's list
+- `src/game/scenes/MapSelect.ts` has a hardcoded `MAPS = [dustfallMine, verdantHollow, rimeholmColony]` (and `tools/map-editor/editor.ts` a hardcoded `MAP_IDS`), so Cinder Rift (`cinderRift`, exported from `@data/standard`) does not appear on the picker yet. The match itself works through `?map=cinder-rift`. Owner: P5-53 (paging); suggest building the list from `standardContent.maps` instead of a constant.
+- `src/game/assets/entries.ts` is outside P5-20's paths, but `bg-cinder-rift` must be in the manifest for the map to render; I added the single `e('bg-cinder-rift', ...)` line inside the existing maps marker block. `npm run atlas` is not needed (map backgrounds are single SVGs, not atlas entries).
+- No `expert` tier exists in `MapDefSchema`; Cinder Rift uses `intermediate` per its card title, so nothing is needed there.

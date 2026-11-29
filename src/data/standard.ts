@@ -8,6 +8,9 @@
  */
 import { challenges } from './challenges';
 import { difficulties } from './difficulties';
+// maps (P5) imports
+import cinderRiftJson from './maps/cinder-rift.json';
+// end maps (P5) imports
 import dustfallMineJson from './maps/dustfall-mine.json';
 import rimeholmColonyJson from './maps/rimeholm-colony.json';
 import verdantHollowJson from './maps/verdant-hollow.json';
@@ -38,6 +41,9 @@ export const dustfallMine = MapDefSchema.parse(dustfallMineJson);
 
 export const verdantHollow = MapDefSchema.parse(verdantHollowJson);
 export const rimeholmColony = MapDefSchema.parse(rimeholmColonyJson);
+// maps (P5)
+export const cinderRift = MapDefSchema.parse(cinderRiftJson);
+// end maps (P5)
 
 export { pulseTurret, standardRounds, units };
 
@@ -69,5 +75,12 @@ export const standardContent: GameContentInput = {
   // challenges (P3-31)
   challenges,
   // end challenges (P3-31)
-  maps: [dustfallMine, verdantHollow, rimeholmColony],
+  maps: [
+    dustfallMine,
+    verdantHollow,
+    rimeholmColony,
+    // maps (P5): append only
+    cinderRift,
+    // end maps (P5)
+  ],
 };

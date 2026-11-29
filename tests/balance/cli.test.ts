@@ -9,13 +9,14 @@ import { RESEARCH_POINTS, RESEARCH_PRESETS } from '../../tools/balance/loadouts'
 const content = loadContent(JSON.parse(JSON.stringify(standardContent)), { partial: true });
 
 describe('balance CLI (P4-01)', () => {
-  it('defaults to everything: 3 maps x 3 difficulties x all bots x 3 seeds, no loadout', () => {
+  it('defaults to everything: every map x 3 difficulties x all bots x 3 seeds, no loadout', () => {
     const o = parseArgs([]);
-    expect(o.maps).toHaveLength(3);
+    const nMaps = standardContent.maps?.length ?? 0; // P5: grows with each new map
+    expect(o.maps).toHaveLength(nMaps);
     expect(o.difficulties).toEqual(['easy', 'medium', 'hard']);
     expect(o.bots).toHaveLength(BOTS.length);
     const specs = buildSpecs({ ...o, workers: 0 });
-    expect(specs).toHaveLength(3 * 3 * BOTS.length * 3);
+    expect(specs).toHaveLength(nMaps * 3 * BOTS.length * 3);
     expect(specs.every((s) => s.hero === null && s.research.length === 0)).toBe(true);
   });
 
