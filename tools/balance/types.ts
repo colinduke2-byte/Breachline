@@ -31,6 +31,18 @@ export type Goal =
       from?: number;
       due?: number;
       tag?: string;
+      /**
+       * P6-60: not considered before this round (the goal and its saving wait). Used for T5
+       * ultimates: from `minRound` on the bot saves for it like any goal, so it buys the T5 "late,
+       * when cash allows" without starving the early defence. Only read for `goals` (the
+       * `repeat` block ignores it).
+       */
+      minRound?: number;
+      /**
+       * P6-60: place new copies with support placement (near the army, like Radar), for an aura
+       * build of an attack tower (Pulse Support Uplink).
+       */
+      support?: boolean;
     }
   | { kind: 'hero'; due?: number; tag?: string };
 
@@ -124,6 +136,15 @@ export interface MatchResult {
   placed: Record<string, number>;
   /** Highest tiers reached per tower type, "a/b". */
   maxTiers: Record<string, string>;
+  /**
+   * G6-fix-t5: round (build phase before it) of the first Tier 5 the bot bought, 0 = none.
+   * Absent in results written before G6.
+   */
+  firstT5?: number;
+  /** G6-fix-t5: tower type of that first T5 ("" = none). */
+  firstT5Tower?: string;
+  /** P6-60: every copy's tiers at the end ("a/b/c"), per tower type, purchase order. */
+  builds?: Record<string, string[]>;
   /** Lives lost per lane id. */
   leaksByLane: Record<string, number>;
   /**

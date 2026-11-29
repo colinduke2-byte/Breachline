@@ -21,8 +21,11 @@ export const droneAir: BotDef = {
     have(A, 1, [0, 2], { due: 26, tag: 'detection-2' }),
     have(D, 2, [2, 2]),
     have(D, 1, [3, 2], { due: 40, tag: 'boss' }),
+    have(D, 1, [5, 2, 0], { minRound: 48, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(D, 4, [2, 2]),
     have(D, 1, [4, 2]),
+    // P6-60: Hive Sovereign (A5) late. No Recon Drone here: its painter lifted the drones-only
+    // build over 80% Drone damage; the generalist carries Drone path C instead.
   ],
   repeat: [have(D, 2, [2, 2]), have(D, 1, [3, 2]), have(R, 1, [2, 1])],
 };

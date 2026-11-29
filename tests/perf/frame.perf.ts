@@ -11,6 +11,10 @@
  *   4/2 (chain arcs, beams, drones, freeze fields, splash, ...), round 70 at 3x speed, the swarm
  *   topped up to ~500 live units with mixed late-game types, Graphics High (FX on).
  * - hard3xLow: the same with Graphics Low (what the device tier would fall back to).
+ * - hard3xT5 / hard3xT5Low / hard3xT5AB (G6 F5): the hard3x swarm with the same 25 towers on
+ *   T5 builds (5-2-0 / 2-0-5 / 0-2-5 in turn, so every path's T5 fx is on screen) and every
+ *   tower ability fired as soon as it is ready (point abilities on a live unit). AB interleaves
+ *   High / Low like hard3xAB and is the row to read the Low / High ratio from.
  * - hard3xAuto (P5-30): the same with Graphics Auto (`?autogfx=1` turns it on under automation);
  *   asserts that Auto drops to Low on this (software GL) box and records the Low frames after it.
  * - hard3xAB (P5-30): the hard3x swarm, with Graphics switched High / Low every `AB_SLICE_MS` for
@@ -186,6 +190,73 @@ async function placeTowers(page: Page, n: number, mix: readonly string[]): Promi
     },
     { n, mix },
   );
+}
+
+/**
+ * G6 F5: T5 builds by tower index (5-2-0, 2-0-5, 0-2-5): the T5 path first, then the T2 path.
+ * Sandbox has infinite cash and no XP gates; one tick between rounds of buys.
+ */
+const T5_BUILDS: readonly (readonly number[])[] = [
+  [0, 0, 0, 0, 0, 1, 1],
+  [2, 2, 2, 2, 2, 0, 0],
+  [2, 2, 2, 2, 2, 1, 1],
+];
+async function upgradeAllT5(page: Page): Promise<void> {
+  for (let step = 0; step < 7; step++) {
+    await page.evaluate(
+      ({ step, builds }) => {
+        const h = (window as any).__breachlineTest;
+        h.world.towerList().forEach((t: any, i: number) => {
+          h.port.upgrade(t.state.id, builds[i % builds.length]![step]);
+        });
+      },
+      { step, builds: T5_BUILDS },
+    );
+    await page.waitForTimeout(120);
+  }
+  const tiers: number[][] = await page.evaluate(() =>
+    (window as any).__breachlineTest.world.towerList().map((t: any) => [...t.state.tiers]),
+  );
+  const t5 = tiers.filter((t) => t.includes(5) && t.reduce((a, x) => a + x, 0) === 7).length;
+  console.log(`[perf]   T5 builds: ${t5} / ${tiers.length} towers at 5+2`);
+  expect(t5).toBeGreaterThanOrEqual(tiers.length - 1);
+}
+
+/**
+ * G6 F5: T5 builds kill the swarm faster than the 4/2 builds, so the top-up spawner adds up to
+ * `T5_BATCH` per 100 ms, and the swarm counts as ready at half of `HARD_LIVE` or after
+ * `T5_SETTLE_MS` of round time (whatever the towers let live; the row reports peak units).
+ */
+const T5_BATCH = 40;
+const T5_SETTLE_MS = 30_000;
+async function swarmReady(page: Page, t5: boolean, t0: number): Promise<boolean> {
+  const units = (await sample(page)).units;
+  if (!t5) return units >= HARD_LIVE * 0.8;
+  return units >= HARD_LIVE * 0.5 || (Date.now() - t0 > T5_SETTLE_MS && units >= 50);
+}
+
+/** G6 F5: fires every ready tower ability every 500 ms (point abilities on a live unit). */
+async function fireAbilities(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const h = (window as any).__breachlineTest;
+    setInterval(() => {
+      const u = h.world.units;
+      let px = 640;
+      let py = 450;
+      for (let i = 0; i < u.count; i++) {
+        if (u.hp[i] > 0) {
+          px = u.x[i];
+          py = u.y[i];
+          break;
+        }
+      }
+      for (const a of h.port.getViewModel().abilities) {
+        if (!a.ready) continue;
+        if (a.needsPoint) h.port.useAbility(a.towerId, a.abilityId, px, py);
+        else h.port.useAbility(a.towerId, a.abilityId);
+      }
+    }, 500);
+  });
 }
 
 async function upgradeAll(page: Page): Promise<void> {
@@ -534,37 +605,39 @@ async function throttleCpu(page: Page, rate: number): Promise<void> {
  * live units (at most 10 spawns per 100 ms), so the towers never clear it. The timer is a few
  * port calls per 200 ms, negligible next to a frame.
  */
-async function hard3x(page: Page, throttle: number, graphics: Gfx): Promise<void> {
+async function hard3x(page: Page, throttle: number, graphics: Gfx, t5 = false): Promise<void> {
   const auto = graphics === 'auto' ? '&autogfx=1' : '';
   await boot(page, `seed=1&debug=1&touch=0&difficulty=hard&mode=sandbox${auto}`, graphics);
   const placed = await placeTowers(page, 25, HARD_MIX);
   expect(placed).toBeGreaterThanOrEqual(24);
-  await upgradeAll(page);
+  if (t5) await upgradeAllT5(page);
+  else await upgradeAll(page);
   await page.evaluate(() => (window as any).__breachlineTest.port.sandboxSkipToRound(70));
   await page.waitForTimeout(200);
   await start(page, 3);
   await page.evaluate(
-    ({ live, swarm }) => {
+    ({ live, swarm, batch }) => {
       const h = (window as any).__breachlineTest;
       let k = 0;
       setInterval(() => {
         // Small batches: spawn commands apply on the next tick and popped layers add children.
-        const n = Math.min(10, live - h.counts().units);
+        const n = Math.min(batch, live - h.counts().units);
         for (let i = 0; i < n; i++) h.port.sandboxSpawn(swarm[k++ % swarm.length], [], 0);
       }, 100);
     },
-    { live: HARD_LIVE, swarm: HARD_SWARM },
+    { live: HARD_LIVE, swarm: HARD_SWARM, batch: t5 ? T5_BATCH : 10 },
   );
+  if (t5) await fireAbilities(page);
   await throttleCpu(page, throttle);
+  const t0 = Date.now();
   const lowNow = async (): Promise<boolean> =>
     page.evaluate(() => (window as any).__breachlineTest.graphics().low);
   await measure(
     page,
-    graphics === 'low' ? 'hard3x Low' : graphics === 'auto' ? 'hard3x Auto' : 'hard3x High',
+    `hard3x${t5 ? 'T5' : ''} ${graphics === 'low' ? 'Low' : graphics === 'auto' ? 'Auto' : 'High'}`,
     throttle,
     // Auto: wait for the switch (software GL is far below 30 fps), then measure the Low frames.
-    async () =>
-      (await sample(page)).units >= HARD_LIVE * 0.8 && (graphics !== 'auto' || (await lowNow())),
+    async () => (await swarmReady(page, t5, t0)) && (graphics !== 'auto' || (await lowNow())),
     12,
   );
   if (graphics === 'auto') {
@@ -597,28 +670,31 @@ export interface AbRow {
 }
 const abRows: AbRow[] = [];
 
-async function hard3xAB(page: Page, throttle: number): Promise<void> {
+async function hard3xAB(page: Page, throttle: number, t5 = false): Promise<void> {
   await boot(page, 'seed=1&debug=1&touch=0&difficulty=hard&mode=sandbox', 'high');
   const placed = await placeTowers(page, 25, HARD_MIX);
   expect(placed).toBeGreaterThanOrEqual(24);
-  await upgradeAll(page);
+  if (t5) await upgradeAllT5(page);
+  else await upgradeAll(page);
   await page.evaluate(() => (window as any).__breachlineTest.port.sandboxSkipToRound(70));
   await page.waitForTimeout(200);
   await start(page, 3);
   await page.evaluate(
-    ({ live, swarm }) => {
+    ({ live, swarm, batch }) => {
       const h = (window as any).__breachlineTest;
       let k = 0;
       setInterval(() => {
-        const n = Math.min(10, live - h.counts().units);
+        const n = Math.min(batch, live - h.counts().units);
         for (let i = 0; i < n; i++) h.port.sandboxSpawn(swarm[k++ % swarm.length], [], 0);
       }, 100);
     },
-    { live: HARD_LIVE, swarm: HARD_SWARM },
+    { live: HARD_LIVE, swarm: HARD_SWARM, batch: t5 ? T5_BATCH : 10 },
   );
+  if (t5) await fireAbilities(page);
   await throttleCpu(page, throttle);
+  const t0 = Date.now();
   await expect
-    .poll(async () => (await sample(page)).units >= HARD_LIVE * 0.8, {
+    .poll(async () => swarmReady(page, t5, t0), {
       timeout: 120_000,
       intervals: [250],
     })
@@ -658,7 +734,7 @@ async function hard3xAB(page: Page, throttle: number): Promise<void> {
     low: f('low'),
   });
   const row: AbRow = {
-    scenario: 'hard3x A/B',
+    scenario: t5 ? 'hard3xT5 A/B' : 'hard3x A/B',
     throttle,
     frames: both((l) => render[l].length),
     renderP50: both((l) => pct(render[l], 50)),
@@ -675,7 +751,7 @@ async function hard3xAB(page: Page, throttle: number): Promise<void> {
     return `High ${v.high.toFixed(1)} Low ${v.low.toFixed(1)} (Low/High ${(v.low / v.high).toFixed(2)})`;
   };
   console.log(
-    `[perf] hard3x A/B x${throttle} (${row.frames.high} / ${row.frames.low} frames, ${row.units} units)\n` +
+    `[perf] ${row.scenario} x${throttle} (${row.frames.high} / ${row.frames.low} frames, ${row.units} units)\n` +
       `[perf]   render avg ${r('renderAvg')}; p50 ${r('renderP50')}; p95 ${r('renderP95')}\n` +
       `[perf]   cpu at 60 fps avg ${r('cpu60Avg')}; p95 ${r('cpu60P95')}\n` +
       `[perf]   visible objects ${r('drawn')}`,
@@ -689,6 +765,10 @@ const SCENARIOS: Record<string, (page: Page, throttle: number) => Promise<void>>
   hard3xLow: (page, throttle) => hard3x(page, throttle, 'low'),
   hard3xAuto: (page, throttle) => hard3x(page, throttle, 'auto'),
   hard3xAB: (page, throttle) => hard3xAB(page, throttle),
+  // G6 F5: T5 builds with abilities firing
+  hard3xT5: (page, throttle) => hard3x(page, throttle, 'high', true),
+  hard3xT5Low: (page, throttle) => hard3x(page, throttle, 'low', true),
+  hard3xT5AB: (page, throttle) => hard3xAB(page, throttle, true),
   r1: async (page, throttle) => {
     await boot(page, 'seed=1&debug=1&touch=0&difficulty=hard');
     await placeTowers(page, 2, ['pulse-turret']);

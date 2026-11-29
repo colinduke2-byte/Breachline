@@ -103,7 +103,11 @@ describe('G2b-F2 event to sound mapping', () => {
     expect(shots.get('proj-missile')).toBe('missileLaunch');
     expect(shots.get('proj-cryo')).toBe('cryoPulse');
     expect(shots.get('proj-drone-dart')).toBe('droneDart');
-    expect(new Set(shots.values()).size).toBe(shots.size);
+    // P6-12: the two Wave 6 projectiles (cryo mine, ore drill bolt) borrow existing presets until
+    // dedicated ones exist (docs/requests.md), so uniqueness is checked for the original keys
+    const borrowed = new Set(['proj-cryo-mine', 'proj-ore-drill']);
+    const original = [...shots].filter(([k]) => !borrowed.has(k)).map(([, v]) => v);
+    expect(new Set(original).size).toBe(original.length);
     // every projectile visual key used by tower data is mapped
     const keys = new Set<string>();
     JSON.stringify(standardContent.towers, (_k, v) => {

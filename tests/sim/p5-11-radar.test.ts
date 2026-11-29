@@ -53,7 +53,7 @@ describe('P5-11 Radar Array data', () => {
     expect(radarArray.cost).toBe(450);
     expect(radarArray.category).toBe('support');
     expect(radarArray.base.behaviors).toEqual([{ kind: 'reveal', id: 'scan' }]);
-    expect(radarArray.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(radarArray.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
       ['Long Sweep', 'Target Painter', 'Weak-Point Scan', 'Deep Scan'],
       ['Signal Boost', 'Fire Control', 'Network', 'Satellite Uplink'],
     ]);
@@ -72,7 +72,7 @@ describe('P5-11 Radar Array data', () => {
     upgrade(w, id, 1, 2);
     expect(exec(w, { type: 'upgradeTower', towerId: id, path: 1 }).ok).toBe(false);
     upgrade(w, id, 0, 1);
-    expect(w.getTower(id)!.state.tiers).toEqual([4, 2]);
+    expect(w.getTower(id)!.state.tiers.slice(0, 2)).toEqual([4, 2]); // P6-13
   });
 });
 
@@ -174,26 +174,27 @@ describe('P5-11 auras and stack keys', () => {
         }
       }
     };
-    walk(radarArray);
+    // P6-13: the original A/B x 4 tiers only (path C and T5 keys are pinned in p6-13)
+    walk(radarArray.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4)));
     for (const reserved of ['overcharge-grid', 'command-relay', 'overwatch', 'rook-command'])
       expect(keys.has(reserved)).toBe(false);
     expect(keys.size).toBe(6);
   });
 
-  it('B4 Satellite Uplink: every attack tower gets +25% range and camo sight for 10 s', () => {
+  it('B4 Satellite Uplink: every attack tower gets +40% range (no camo; Colin) for 12 s', () => {
     const w = arena5();
     const radar = placeAt(w, 'radar', 400, 380);
     const faraway = placeAt(w, 'gun', 1100, 300);
     upgrade(w, radar, 1, 4);
-    expect(w.getTower(radar)!.state.tiers).toEqual([0, 4]);
+    expect(w.getTower(radar)!.state.tiers.slice(0, 2)).toEqual([0, 4]); // P6-13
     expect(exec(w, { type: 'useAbility', towerId: radar, abilityId: 'satellite-uplink' }).ok).toBe(
       true,
     );
     w.tick();
-    expect(buffs(w, faraway).rangeMul).toBeCloseTo(1.25);
-    expect(buffs(w, faraway).grantCamo).toBe(true);
+    expect(buffs(w, faraway).rangeMul).toBeCloseTo(1.4);
+    expect(buffs(w, faraway).grantCamo).toBe(false);
     roundPhase(w);
-    run(w, 60 * 10 + 5);
+    run(w, 60 * 12 + 5);
     expect(buffs(w, faraway).grantCamo).toBe(false);
     expect(buffs(w, faraway).rangeMul).toBe(1);
   });

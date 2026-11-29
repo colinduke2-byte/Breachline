@@ -113,6 +113,34 @@ export const TOWER_FX = {
       { kind: 'ring', ms: 360, radius: 70, color: 0xffffff },
     ],
     strafe: [{ kind: 'ring', ms: 640, radius: 180, color: 0xff9a5a }],
+    // P6-11 T5 abilities
+    'bullet-tempest': [
+      { kind: 'ring', ms: 520, radius: 140, color: 0xffd93a },
+      { kind: 'ring', ms: 700, radius: 80, color: 0xff9a3c },
+    ],
+    'rail-barrage': [{ kind: 'column', ms: 480, width: 60, color: 0x7ee8ff }],
+    'zero-point': [
+      { kind: 'column', ms: 600, width: 70, color: 0xffffff },
+      { kind: 'ring', ms: 600, radius: 110, color: 0xffd93a },
+    ],
+    'orbital-volley': [{ kind: 'column', ms: 520, width: 50, color: 0x3fd0f0 }],
+    'nova-storm': [
+      { kind: 'ring', ms: 640, radius: 160, color: 0xff9a3c },
+      { kind: 'ring', ms: 840, radius: 100, color: 0xffd93a },
+    ],
+    'carpet-bomb': [
+      { kind: 'column', ms: 520, width: 80, color: 0xff6a3a },
+      { kind: 'ring', ms: 640, radius: 190, color: 0xffa05a },
+    ],
+    quake: [
+      { kind: 'ring', ms: 700, radius: 200, color: 0x9fe8ff },
+      { kind: 'ring', ms: 500, radius: 110, color: 0xffffff },
+    ],
+    firestorm: [
+      { kind: 'ring', ms: 760, radius: 190, color: 0xff6a1a },
+      { kind: 'ring', ms: 520, radius: 100, color: 0xffd93a },
+    ],
+    // end P6-11
     // P3-32 hero abilities (ids from src/data/heroes). Rally / Overload Beam fire at the hero.
     rally: [
       { kind: 'ring', ms: 700, radius: 170, color: 0x7dffb0 },
@@ -151,6 +179,80 @@ export const TOWER_FX = {
       { kind: 'frost', ms: 1600, color: 0x9fdcff, alpha: 0.38 },
       { kind: 'ring', ms: 800, radius: 900, color: 0xbfeaff },
     ],
+    // P6-12 (paths v2 abilities; ids from src/data/towers/{cryo,arc,drone,ore}.ts)
+    'ice-age': [
+      { kind: 'frost', ms: 2400, color: 0xbfeaff, alpha: 0.5 },
+      { kind: 'flash', ms: 260, color: 0xffffff, alpha: 0.45 },
+      { kind: 'ring', ms: 1100, radius: 900, color: 0x58d6ff },
+      { kind: 'ring', ms: 700, radius: 420, color: 0xe6faff },
+    ],
+    'cold-snap': [
+      { kind: 'frost', ms: 900, color: 0x9fdcff, alpha: 0.2 },
+      { kind: 'ring', ms: 700, radius: 130, color: 0xbfeaff },
+    ],
+    cataclysm: [
+      { kind: 'flash', ms: 420, color: 0xffffff, alpha: 0.85 },
+      { kind: 'ring', ms: 900, radius: 900, color: 0xffd93a },
+      { kind: 'ring', ms: 600, radius: 360, color: 0xfff6c0 },
+    ],
+    'overload-grid': [
+      { kind: 'ring', ms: 700, radius: 380, color: 0x3fd0f0 },
+      { kind: 'ring', ms: 500, radius: 200, color: 0xb8f1ff },
+    ],
+    'field-surge': [
+      { kind: 'ring', ms: 560, radius: 160, color: 0xffd93a },
+      { kind: 'flash', ms: 180, color: 0xfff6c0, alpha: 0.25 },
+    ],
+    'hive-frenzy': [{ kind: 'ring', ms: 600, radius: 220, color: 0x3fd0f0 }],
+    'ion-lance': [
+      { kind: 'column', ms: 700, width: 120, color: 0xfff0b0 },
+      { kind: 'flash', ms: 260, color: 0xfff6d8, alpha: 0.45 },
+    ],
+    'recon-strike': [
+      { kind: 'column', ms: 420, width: 60, color: 0x7dffb0 },
+      { kind: 'ring', ms: 520, radius: 100, color: 0x52e6a0 },
+    ],
+    'overwatch-barrage': [
+      { kind: 'flash', ms: 300, color: 0xd8ffe8, alpha: 0.4 },
+      { kind: 'ring', ms: 900, radius: 900, color: 0x52e6a0 },
+    ],
+    detonate: [
+      { kind: 'flash', ms: 340, color: 0xffd9a0, alpha: 0.6 },
+      { kind: 'ring', ms: 800, radius: 900, color: 0xff7a2e },
+    ],
+    'mother-lode': [
+      { kind: 'flash', ms: 260, color: 0xfff0b0, alpha: 0.35 },
+      { kind: 'ring', ms: 800, radius: 260, color: 0xffd93a },
+    ],
+    // end P6-12
+    // P6-13 (T5 ultimates and path C abilities)
+    sunspear: [
+      { kind: 'column', ms: 640, width: 70, color: 0xffd93a },
+      { kind: 'ring', ms: 560, radius: 110, color: 0xff9a3c },
+      { kind: 'flash', ms: 240, color: 0xfff3b0, alpha: 0.35 },
+    ],
+    'black-hole': [
+      { kind: 'flash', ms: 300, color: 0x2a1060, alpha: 0.45 },
+      { kind: 'ring', ms: 1100, radius: 320, color: 0xff5fd2 },
+      { kind: 'ring', ms: 800, radius: 160, color: 0x8a5cff },
+    ],
+    tsunami: [
+      { kind: 'frost', ms: 1400, color: 0x58d6ff, alpha: 0.3 },
+      { kind: 'ring', ms: 1000, radius: 900, color: 0x3fd0f0 },
+    ],
+    'targeting-lock': [
+      { kind: 'flash', ms: 240, color: 0xb9ffe0, alpha: 0.3 },
+      { kind: 'ring', ms: 800, radius: 900, color: 0xff4f6a },
+    ],
+    'orbital-overdrive': [
+      { kind: 'flash', ms: 260, color: 0xfff3b0, alpha: 0.35 },
+      { kind: 'ring', ms: 900, radius: 900, color: 0xffd93a },
+    ],
+    blackout: [
+      { kind: 'flash', ms: 400, color: 0x05070f, alpha: 0.6 },
+      { kind: 'ring', ms: 1000, radius: 900, color: 0x52e6a0 },
+    ],
+    // end P6-13
   } as Readonly<Record<string, readonly AbilityFxPart[]>>,
   /** P3-32 Support Drops that reuse the strike parts (the orbital column), by drop id. */
   drops: {

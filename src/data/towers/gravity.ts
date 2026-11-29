@@ -24,6 +24,8 @@
  *   'pull' (P5-60 integration to confirm the key).
  * - Unlocks at player level 7 (with Laser Lance): tests/ui/p3-22-profile.test.ts requires every tower
  *   to be unlocked by level 7, so a later unlock needs that test raised first (P5-60).
+ * - P6-13 (paths v2): T5 for both paths (A5 Collapse Core + Black Hole ability, B5 Dying Star) and a third
+ *   path C, Tidal Engine (a separate `tide` burst: slow, drain, Tsunami ability). 3 paths x 5 tiers.
  */
 import { defineTower } from '../schemas';
 
@@ -143,6 +145,47 @@ export const gravityWell = defineTower({
             ],
           },
         },
+        // P6-13
+        {
+          name: 'Collapse Core',
+          description:
+            'Drags and crushes harder, more often. Ability: Black Hole drags everything nearby back and crushes it.',
+          cost: 12500,
+          xpRequired: 1050,
+          visualKey: 'tower-gravity-a5',
+          patch: {
+            add: { 'behaviors.main.distance': 25, 'behaviors.main.damage.amount': 2 },
+            mul: { 'behaviors.main.interval': 0.75 },
+            addAbility: [
+              {
+                id: 'black-hole',
+                name: 'Black Hole',
+                description:
+                  'Opens a black hole that repeatedly drags every unit in a huge radius back along the road, crushing them. Bosses are dragged less.',
+                cooldown: 90,
+                iconKey: 'ability-black-hole',
+                effects: [
+                  {
+                    effect: 'addBehavior',
+                    duration: 6,
+                    behavior: {
+                      kind: 'pull',
+                      id: 'black-hole-pull',
+                      interval: 0.5,
+                      range: 320,
+                      distance: 28,
+                      bossMul: 0.25,
+                      regrabCooldown: 0.5,
+                      damage: { amount: 4, type: 'energy' },
+                      visualKey: 'fx-gravity-pulse',
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        // end P6-13
       ],
     },
     {
@@ -198,7 +241,134 @@ export const gravityWell = defineTower({
             ],
           },
         },
+        // P6-13
+        {
+          name: 'Dying Star',
+          description:
+            'The implosion is far wider, far more frequent and devastating, and leaves survivors badly exposed.',
+          cost: 14000,
+          xpRequired: 1050,
+          visualKey: 'tower-gravity-b5',
+          patch: {
+            mul: { 'behaviors.singularity.interval': 0.5 },
+            add: {
+              'behaviors.singularity.range': 55,
+              'behaviors.singularity.damage.amount': 10,
+              range: 40,
+            },
+            append: {
+              'behaviors.singularity.statuses': [
+                { status: 'vulnerable', bonusDamage: 2, duration: 6, stackKey: 'dying-star' },
+              ],
+            },
+          },
+        },
+        // end P6-13
       ],
     },
+    // P6-13: path C, Tidal Engine. A second behavior (`tide`, an instant field pulse) that slows
+    // and drains everything in range. It never touches `main` (the pull), so paths A and B
+    // combine freely with it. The tide's slow lasts 2.5 s+ and uses its own stackKey; it is
+    // independent of the pull's regrab immunity (it does not move units).
+    {
+      name: 'Tidal Engine',
+      tiers: [
+        {
+          name: 'Tidal Pulse',
+          description: 'Adds a field pulse that slows every unit in range.',
+          cost: 350,
+          patch: {
+            addBehavior: [
+              {
+                kind: 'burst',
+                id: 'tide',
+                interval: 2.5,
+                status: { status: 'slow', factor: 0.8, duration: 3, stackKey: 'tidal-current' },
+                visualKey: 'fx-gravity-pulse',
+              },
+            ],
+          },
+        },
+        {
+          name: 'Undertow',
+          description: 'The tide slows units much more.',
+          cost: 650,
+          patch: { mul: { 'behaviors.tide.status.factor': 0.8 } },
+        },
+        {
+          name: 'Riptide',
+          description: 'The tide also drains units over time.',
+          cost: 1600,
+          xpRequired: 100,
+          visualKey: 'tower-gravity-c3',
+          patch: {
+            append: {
+              'behaviors.tide.statuses': [
+                {
+                  status: 'burn',
+                  duration: 3,
+                  tickInterval: 0.5,
+                  damage: { amount: 1, type: 'energy' },
+                  stackKey: 'tidal-drain',
+                },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Maelstrom Current',
+          description: 'The tide strikes harder, pulses faster and reaches further.',
+          cost: 4500,
+          xpRequired: 600,
+          visualKey: 'tower-gravity-c4',
+          patch: {
+            set: { 'behaviors.tide.damage': { amount: 1, type: 'energy' } },
+            mul: { 'behaviors.tide.interval': 0.6 },
+            add: { range: 30 },
+          },
+        },
+        {
+          name: 'Tsunami Engine',
+          description:
+            'The tide hits much harder. Gains an ability: a tsunami that slows and drains every unit on the map.',
+          cost: 11000,
+          xpRequired: 1050,
+          visualKey: 'tower-gravity-c5',
+          patch: {
+            add: { 'behaviors.tide.damage.amount': 2 },
+            mul: { 'behaviors.tide.interval': 0.7 },
+            addAbility: [
+              {
+                id: 'tsunami',
+                name: 'Tsunami',
+                description:
+                  'A wave of tidal force slows and drains every unit on the map for a while.',
+                cooldown: 60,
+                iconKey: 'ability-tsunami',
+                effects: [
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: { status: 'slow', factor: 0.4, duration: 6, stackKey: 'tsunami' },
+                  },
+                  {
+                    effect: 'applyStatus',
+                    area: { area: 'screen' },
+                    status: {
+                      status: 'burn',
+                      duration: 6,
+                      tickInterval: 0.5,
+                      damage: { amount: 4, type: 'energy' },
+                      stackKey: 'tsunami',
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    // end P6-13
   ],
 });

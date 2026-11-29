@@ -10,10 +10,12 @@ import { furnace } from './furnace';
 import { generalist } from './generalist';
 import { laserBoss } from './laser-boss';
 import { missileSniper } from './missile-sniper';
+import { napalm } from './napalm';
 import { naive } from './naive';
 import { pulseSpam } from './pulse-spam';
 import { scatter } from './scatter';
 import { spotter } from './spotter';
+import { uplink } from './uplink';
 
 export const BOTS: readonly BotDef[] = [
   generalist,
@@ -29,6 +31,9 @@ export const BOTS: readonly BotDef[] = [
   // P5-60: Wave 5 towers
   furnace,
   spotter,
+  // P6-60: path C builds
+  uplink,
+  napalm,
 ];
 
 export function botById(id: string): BotDef {

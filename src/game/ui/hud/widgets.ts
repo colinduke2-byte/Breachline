@@ -54,6 +54,8 @@ export interface ButtonOpts {
   radius?: number;
   /** Visual-only dimming. The click still fires so the adapter can answer with a toast. */
   dim?: boolean;
+  /** G6-fix-ui: label stroke width (default: textStyle's 4-5 px; 0 = none, for dark text). */
+  strokeThickness?: number;
   /** P5-53: fires on pointerdown (hold-to-repeat arms here). */
   onPress?: () => void;
   onClick: () => void;
@@ -80,7 +82,10 @@ export function makeButton(scene: Phaser.Scene, o: ButtonOpts): Phaser.GameObjec
   bakeGraphics(scene, g); // P4-02: a static shape; see ../bake.ts
   if (o.label) {
     const t = scene.add
-      .text(o.w / 2, o.h / 2, o.label, textStyle(o.fontSize ?? FS_BODY, o.textColor ?? T.white))
+      .text(o.w / 2, o.h / 2, o.label, {
+        ...textStyle(o.fontSize ?? FS_BODY, o.textColor ?? T.white),
+        ...(o.strokeThickness !== undefined ? { strokeThickness: o.strokeThickness } : {}),
+      })
       .setOrigin(0.5);
     c.add(t);
   }

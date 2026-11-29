@@ -1522,6 +1522,15 @@ export const GameRulesSchema = z.object({
    * Normal play peaks at a few hundred. Absent = no cap.
    */
   liveUnitSoftCap: Int.min(1).optional(),
+  // G6 begin
+  /**
+   * G6-fix-t5 (Colin 2026-11-29: one ultimate per tower type). At most this many towers of ONE
+   * type may own a Tier 5 (tier ≥ 5 on any path) at a time. Buying a T5 while that many towers of the type
+   * already have one is rejected as `tierLimit` (src/sim/world.ts). Selling a T5 tower frees the
+   * slot. Sandbox mode ignores it. Absent = no limit (pre-G6 content).
+   */
+  maxT5PerType: Int.min(1).optional(),
+  // G6 end
   freeplay: z.object({
     /** Pop income multiplier once past `popIncomeDropRound`. */
     popIncomeDropRound: Int.min(1),
@@ -1584,6 +1593,14 @@ export const GameRulesSchema = z.object({
        */
       specialUnits: z.array(IdSchema).min(1).optional(),
       specialShare: z.number().min(0).max(0.5).optional(),
+      // G6 begin
+      /**
+       * G6 (Colin: several big bosses on screen at once): a group of BOSS units spawns at most
+       * this many seconds apart (the group's spacing is min(duration / count, this)), so two or
+       * more arrive together. Absent = bosses spread over the whole duration (pre-G6 freeplay).
+       */
+      bossSpacingMax: PositiveSeconds.optional(),
+      // G6 end
     })
     .refine((g) => g.groupsMin <= g.groupsMax, 'groupsMin must be <= groupsMax')
     .optional(),

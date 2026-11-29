@@ -59,7 +59,7 @@
 <circle cx="438.3" cy="562.6" r="3" fill="#fff" opacity="0.9"/>
 <circle cx="476.1" cy="459.2" r="2.2" fill="#fff" opacity="0.9"/>
 <circle cx="1249.1" cy="103.4" r="2.4" fill="#fff" opacity="0.9"/>
-<circle cx="1124.9" cy="574.9" r="1.5" fill="#fff" opacity="0.9"/>
+<circle cx="991.1" cy="55.4" r="2" fill="#fff" opacity="0.9"/>
 <circle cx="563.2" cy="436.6" r="1.7" fill="#fff" opacity="0.9"/>
 <circle cx="470.3" cy="41.6" r="3.3" fill="#fff" opacity="0.9"/>
 <circle cx="83.1" cy="564.9" r="2" fill="#fff" opacity="0.9"/>
@@ -68,8 +68,8 @@
 <circle cx="597.6" cy="61.5" r="1.7" fill="#fff" opacity="0.9"/>
 <circle cx="1025" cy="568.2" r="2.6" fill="#fff" opacity="0.9"/>
 <circle cx="1191.4" cy="21.8" r="1.5" fill="#fff" opacity="0.9"/>
-<circle cx="1093.6" cy="454.2" r="2.8" fill="#fff" opacity="0.9"/>
-<circle cx="39.1" cy="339.2" r="2" fill="#fff" opacity="0.9"/>
+<circle cx="849.9" cy="27.5" r="2.3" fill="#fff" opacity="0.9"/>
+<circle cx="1116.1" cy="797.5" r="2.8" fill="#fff" opacity="0.9"/>
 <circle cx="1075.7" cy="881.9" r="2.9" fill="#fff" opacity="0.9"/>
 <circle cx="777.8" cy="443.4" r="3.4" fill="#fff" opacity="0.9"/>
 <circle cx="1255" cy="194.6" r="2.7" fill="#fff" opacity="0.9"/>
@@ -922,18 +922,23 @@
 <rect x="58" y="784" width="12" height="12" rx="3" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
 <rect x="50.2" y="814.7" width="12" height="12" rx="3" fill="#1b2233" stroke="#1b2233" stroke-width="2.5"/>
 <rect x="28.6" y="837.9" width="12" height="12" rx="3" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
-<rect x="1160" y="340" width="120" height="220" rx="16" fill="#6c7a8c" stroke="#1b2233" stroke-width="4"/>
-<path d="M1160 380 H1280" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>
-<rect x="1146" y="354" width="30" height="52" rx="8" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1161" cy="380" r="9" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
-<path d="M1160 520 H1280" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.85"/>
-<rect x="1146" y="494" width="30" height="52" rx="8" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1161" cy="520" r="9" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
-<circle cx="1260" cy="450" r="56" fill="#ff9a3c" stroke="#1b2233" stroke-width="5"/>
-<circle cx="1260" cy="450" r="44" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1260" cy="450" r="20" fill="#3fd0f0" stroke="#1b2233" stroke-width="4"/>
-<circle cx="1256" cy="446" r="5" fill="#fff"/>
+<rect x="1090" y="318" width="166" height="264" rx="14" fill="#6c7a8c" stroke="#1b2233" stroke-width="4"/>
+<path d="M1090 380 H1252" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>
+<path d="M1090 520 H1252" stroke="#3fd0f0" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>
+<circle cx="1202" cy="450" r="46" fill="#ff9a3c" stroke="#1b2233" stroke-width="5"/>
+<circle cx="1202" cy="450" r="36" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1202" cy="450" r="16" fill="#3fd0f0" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1198" cy="446" r="4" fill="#fff"/>
+<rect x="1068" y="300" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="322" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="319" r="3" fill="#fff"/>
+<rect x="1068" y="556" width="44" height="44" rx="10" fill="#f4f8ff" stroke="#1b2233" stroke-width="4"/>
+<circle cx="1090" cy="578" r="11" fill="#3fd0f0" stroke="#1b2233" stroke-width="3"/>
+<circle cx="1087" cy="575" r="3" fill="#fff"/>
 <defs><linearGradient id="gradeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe3ff" stop-opacity="0.16"/><stop offset="1" stop-color="#ffcfa0" stop-opacity="0.16"/></linearGradient><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#0b1226" stop-opacity="0"/><stop offset="1" stop-color="#0b1226" stop-opacity="0.26"/></radialGradient></defs>
 <rect width="1280" height="900" fill="url(#gradeV)"/>
 <rect width="1280" height="900" fill="url(#vig)"/>
+<polygon points="1066,290 1256,290 1256,352 1066,352" fill="none" stroke="none"/>
+<polygon points="1066,408 1256,408 1256,492 1066,492" fill="none" stroke="none"/>
+<polygon points="1066,548 1256,548 1256,610 1066,610" fill="none" stroke="none"/>
 </svg>

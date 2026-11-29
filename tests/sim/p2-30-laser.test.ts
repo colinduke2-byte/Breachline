@@ -49,7 +49,7 @@ describe('P2-30 Laser Lance', () => {
     expect(laserLance.unlockLevel).toBe(7);
     expect(laserLance.base.targets).toBe('both');
     expect(laserLance.base.behaviors?.[0]?.kind).toBe('rampBeam');
-    expect(laserLance.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(laserLance.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([ // P6-13: additive
       ['Focus Lens', 'Overcharge', 'Melt', 'Solar Lance'],
       ['Split Beam', 'Refractor', 'Thermal Optics', 'Prism Array'],
     ]);

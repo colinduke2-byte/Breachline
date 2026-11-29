@@ -77,7 +77,7 @@ describe('P2-28 Cryo Emitter data', () => {
     expect(cryoEmitter.cost).toBe(400);
     expect(cryoEmitter.unlockLevel).toBe(3);
     expect(cryoEmitter.base.targets).toBe('ground');
-    expect(cryoEmitter.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    expect(cryoEmitter.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name))).toEqual([
       ['Longer Freeze', 'Deep Freeze', 'Permafrost', 'Absolute Zero'],
       ['Wide Field', 'Shatter', 'Cryo Lance', 'Glacier Core'],
     ]);

@@ -8,10 +8,17 @@
  *   - at most 1 path above T2 (`SECONDARY_PATH_CAP`) → else `pathCapped`
  * Examples (3×5): 5-2-0, 2-0-5, 0-2-4 legal; 3-3-0, 1-1-1 not. For the original 2×4 towers this
  * is exactly the old rule (4/2, 2/4 legal, 3/3 not), so their behaviour is unchanged.
- * Cash / XP / challenge checks happen in `world.check`.
+ * Cash / XP / challenge checks and the one-T5-per-type rule (`rules.maxT5PerType`, reason
+ * `tierLimit`, G6) happen in `world.check`.
  */
 import { MAX_OPEN_PATHS, SECONDARY_PATH_CAP } from '@data/schemas';
 import { LEGACY_SHAPE, type PathShape, type Tiers } from '@data/patch';
+
+/**
+ * G6-fix-t5: the tier that counts as an "ultimate" for `rules.maxT5PerType` (one T5 per tower
+ * type, checked in `world.check`, not here: it depends on the other towers).
+ */
+export const T5_TIER = 5;
 
 export type UpgradeCheck = { ok: true } | { ok: false; reason: 'maxTier' | 'pathCapped' };
 

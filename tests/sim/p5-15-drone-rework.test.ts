@@ -45,8 +45,10 @@ describe('P5-15 Drone Bay rework', () => {
     ).toBeGreaterThanOrEqual(2);
   });
 
-  it('keeps the 2x4 shape', () => {
-    expect(swarm).toHaveLength(4);
-    expect(ordnance).toHaveLength(4);
+  it('keeps the original four tiers per path (P6-12 adds a T5 to each)', () => {
+    expect(swarm.slice(0, 4)).toHaveLength(4);
+    expect(ordnance.slice(0, 4)).toHaveLength(4);
+    expect([4, 5]).toContain(swarm.length);
+    expect([4, 5]).toContain(ordnance.length);
   });
 });

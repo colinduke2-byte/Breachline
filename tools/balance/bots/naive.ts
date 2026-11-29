@@ -24,6 +24,7 @@ export const naive: BotDef = {
     have(P, 2, [3, 0]),
     have(S, 3, [2, 0]),
     have(P, 1, [4, 0]),
+    have(P, 1, [5, 0], { minRound: 45, tag: 't5' }), // P6-60: rate path only, as before
   ],
   repeat: [have(P, 2, [3, 0]), have(S, 1, [2, 0]), have(P, 1, [4, 0])],
 };

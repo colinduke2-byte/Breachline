@@ -20,7 +20,8 @@
  *   the heaviest type that fits (the roster is too light: the round is under budget); nothing
  *   fits at all → the lightest type, 1 of it. Each group spawns over
  *   min(durationMax, durationBase + durationPerRound × r) s; groups are interleaved by
- *   offsetting group k's delay by k/g of its spacing. Lanes are 'auto'.
+ *   offsetting group k's delay by k/g of its spacing. Lanes are 'auto'. G6: a group of boss units
+ *   spawns at most `bossSpacingMax` s apart, so a boss pack is on screen together.
  * Bosses never get camo/regen/flying (validateAll's rule), so every generated round validates.
  *
  * P5-60 special group: with `specialUnits` set, `specialShare` of the budget is held back from
@@ -123,7 +124,10 @@ export function createRoundGenerator(units: readonly UnitDef[]): RoundGenerator 
       }
       if (fortified && unit.fortifiable) mods.push('fortified');
       const count = Math.min(g.maxCount, Math.max(1, Math.floor(share / rbeOf(unit))));
-      const spacing = count > 1 ? duration / count : 0;
+      let spacing = count > 1 ? duration / count : 0;
+      // G6: boss packs arrive together (rules.roundgen.bossSpacingMax)
+      if (unit.boss && g.bossSpacingMax !== undefined && spacing > g.bossSpacingMax)
+        spacing = g.bossSpacingMax;
       groups.push({
         unit: unit.id,
         count,

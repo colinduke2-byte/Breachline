@@ -40,7 +40,10 @@ function tower(tiers: [number, number] = [0, 0]): { w: World; id: number } {
   const id = placeAt(w, 'missile-battery', SPOT.x, SPOT.y);
   for (const p of [0, 1] as const)
     for (let i = 0; i < tiers[p]; i++)
-      expect(exec(w, { type: 'upgradeTower', towerId: id, path: p }).ok, `path ${p} tier ${i + 1}`).toBe(true);
+      expect(
+        exec(w, { type: 'upgradeTower', towerId: id, path: p }).ok,
+        `path ${p} tier ${i + 1}`,
+      ).toBe(true);
   return { w, id };
 }
 
@@ -67,7 +70,10 @@ describe('P2-27 Missile Battery data', () => {
     expect(missileBattery.cost).toBe(600);
     expect(missileBattery.unlockLevel).toBe(2);
     expect(missileBattery.base.targets).toBe('ground');
-    expect(missileBattery.paths.map((p) => p.tiers.map((t) => t.name))).toEqual([
+    // P6-11: the original 2 paths x 4 tiers (T5 and path C are covered by p6-11-paths.test.ts)
+    expect(
+      missileBattery.paths.slice(0, 2).map((p) => p.tiers.slice(0, 4).map((t) => t.name)),
+    ).toEqual([
       ['Bigger Warheads', 'Cluster Payload', 'Swarm Missiles', 'Bunker Buster'],
       ['Long Range', 'Fragmentation', 'Stun Charge', 'Shockwave'],
     ]);

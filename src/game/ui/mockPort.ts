@@ -118,7 +118,11 @@ const MIN_PLACE_DIST = 44;
 const PLAY_W = 1280;
 
 const medium = difficulties.find((d) => d.id === 'medium') ?? difficulties[0]!;
-const pulse = pulseTurret;
+// P6-11: the mock previews the usual 2x4 shape, so trim the (now 3x5) standard Pulse Turret to it
+const pulse = {
+  ...pulseTurret,
+  paths: pulseTurret.paths.slice(0, 2).map((p) => ({ ...p, tiers: p.tiers.slice(0, 4) })),
+} as unknown as typeof pulseTurret;
 
 const FAKES: FakeTowerDef[] = [
   { defId: 'fake-mine', name: 'Dustfall Mine', iconKey: 'tower-mine', cost: 120, unlockLevel: 1 },
@@ -314,6 +318,9 @@ export function createMockUiPort(): MockUiPort {
     const crosspath: UpgradeSlotVM['crosspath'] =
       legal || owned >= maxTier ? null : owned === 0 ? 'closed' : 'capped';
     const tier = def.paths[path]?.tiers[owned];
+    // G6-fix-ui: the owned top tier
+    const have = owned > 0 ? def.paths[path]?.tiers[owned - 1] : undefined;
+    const current = have ? { tier: owned, name: have.name, description: have.description } : null;
     if (!tier)
       return {
         path,
@@ -323,6 +330,7 @@ export function createMockUiPort(): MockUiPort {
         pathName,
         lock: 'maxed',
         crosspath,
+        current, // G6-fix-ui
         next: null,
       };
     const xpNeed = tier.xpRequired ?? 0;
@@ -347,6 +355,7 @@ export function createMockUiPort(): MockUiPort {
       pathName,
       lock,
       crosspath,
+      current, // G6-fix-ui
       next: {
         name: tier.name,
         description: tier.description,

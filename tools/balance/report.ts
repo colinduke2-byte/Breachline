@@ -190,6 +190,40 @@ export function renderMarkdown(
       );
   L.push('');
 
+  // P6-60: paths v2
+  L.push('### Path C and T5 use by winning runs (P6-60)', '');
+  L.push(
+    'Per tower: winning runs that placed it, how many used its path C (any copy C ≥ 1), and how many',
+    'had a T5 on path A / B / C. Only 3-path towers have a path C.',
+    '',
+  );
+  L.push('| loadout | scope | tower | runs | path C | T5 A / B / C |', '|---|---|---|---|---|---|');
+  for (const sec of sections)
+    for (const u of sec.analysis.pathUse ?? [])
+      for (const [t, e] of Object.entries(u.towers).sort())
+        L.push(
+          `| ${sec.loadout} | ${u.scope} | ${t} | ${e.runs}/${u.winningRuns} | ${e.pathC} | ${e.t5.join(' / ')} |`,
+        );
+  L.push('');
+
+  // G6-fix-t5: first T5 purchase round per bot
+  L.push('### First T5 purchase per bot (G6)', '');
+  L.push(
+    'Per bot and difficulty: runs that bought a Tier 5 at all, the median (earliest) round of the',
+    'first one, and how many winning runs owned one. Bots ignore tower-XP gates (see the header).',
+    '',
+  );
+  L.push(
+    '| loadout | bot | difficulty | runs with T5 | first T5 median (earliest) | wins with T5 | first T5 tower |',
+    '|---|---|---|---|---|---|---|',
+  );
+  for (const sec of sections)
+    for (const f of sec.analysis.firstT5 ?? [])
+      L.push(
+        `| ${sec.loadout} | ${f.bot} | ${f.difficulty} | ${f.withT5}/${f.runs} | ${f.median ? `r${f.median} (r${f.earliest})` : '—'} | ${f.winsWithT5}/${f.wins} | ${f.towers.slice(0, 2).join(', ') || '—'} |`,
+      );
+  L.push('');
+
   L.push(
     `### Wall rounds: ≥ ${pct(WALL_BOT_SHARE)} of the runs that played the round lost ≥ ${pct(WALL_LIVES_SHARE)} of their lives in it (dying counts)`,
     '',

@@ -162,23 +162,25 @@ const BOSSES: Readonly<Record<number, BossGroup[]>> = {
   55: [{ unit: 'carrier', count: 1, mods: ['fortified'], spacing: 1, delay: 4 }],
   58: [{ unit: 'carrier', count: 3, spacing: 8, delay: 4 }],
   60: [{ unit: 'dreadnought', count: 1, spacing: 1, delay: 6 }],
+  // G6 (Colin: several big bosses on screen at once, so one single-target ramp is not enough):
+  // the boss groups of r65-r78 keep their units and RBE but arrive together (tighter spacing).
   65: [
     { unit: 'dreadnought', count: 1, spacing: 1, delay: 6 },
-    { unit: 'carrier', count: 2, spacing: 12, delay: 20 },
+    { unit: 'carrier', count: 2, spacing: 4, delay: 9 }, // G6: was 12 s apart from 20 s
   ],
   // P5-60: the Hive Queen joins the two Dreadnoughts (milestone), half-way through the window.
   70: [
-    { unit: 'dreadnought', count: 2, spacing: 20, delay: 6 },
-    { unit: 'hive-queen', count: 1, spacing: 1, delay: 24 },
+    { unit: 'dreadnought', count: 2, spacing: 4, delay: 6 }, // G6: was 20 s apart
+    { unit: 'hive-queen', count: 1, spacing: 1, delay: 12 }, // G6: was at 24 s
   ],
   74: [{ unit: 'dreadnought', count: 1, mods: ['fortified'], spacing: 1, delay: 6 }],
   // P5-60: graded boss checks up to the Titan (r70 7.8k, r74 3.9k, r76 5.3k, r78 12.7k boss RBE,
   // r80 16.7k), so a defence short of boss damage finds out with lives and rounds to spare.
-  76: [{ unit: 'hive-queen', count: 2, mods: ['fortified'], spacing: 14, delay: 4 }],
+  76: [{ unit: 'hive-queen', count: 2, mods: ['fortified'], spacing: 4, delay: 4 }], // G6: was 14
   // r78 is the Titan's core without its shell: four Dreadnoughts close together, the same burst of
   // Carriers the Titan releases when it cracks (the r80 deaths are that cascade leaking, not the
   // shell). A defence that is short loses lives here and still has r79 to spend its cash.
-  78: [{ unit: 'dreadnought', count: 4, spacing: 4, delay: 6 }],
+  78: [{ unit: 'dreadnought', count: 4, spacing: 3, delay: 6 }], // G6: was 4 s apart
   80: [{ unit: 'titan', count: 1, spacing: 1, delay: 8 }],
 };
 
@@ -434,14 +436,16 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('swarmer', 25, 0.15, 34),
     h('racer', 30, 0.4, 36, CAMO),
   ],
-  // r60 Dreadnought.
+  // r60 Dreadnought. G6: a Hive Queen walks with it (two big bosses at once); the escort is trimmed
+  // (Bulwarks 4 -> 2, Prisms 10 -> 6, Hybrids 14 -> 8, Swarmers 20 -> 10) to pay for part of her.
   60: [
-    h('bulwark', 4, 3, 3),
-    h('prism', 10, 1.6, 12),
+    h('bulwark', 2, 3, 3),
+    h('prism', 6, 1.6, 12),
     h('plated', 6, 2.4, 24),
-    h('hybrid', 14, 0.2, 36),
-    h('swarmer', 20, 0.12, 46),
+    h('hybrid', 8, 0.2, 36),
+    h('swarmer', 10, 0.12, 46),
     h('dreadnought', 1, 1, 6),
+    h('hive-queen', 1, 1, 9),
   ],
   // r66 signature: breather after the r65 boss, regen theme, tanky and spaced.
   66: [
@@ -463,16 +467,19 @@ const HAND: Readonly<Record<number, OutGroup[]>> = {
     h('swarmer', 40, 0.12, 36),
     h('prism', 20, 0.8, 24, FLY, 'air'),
   ],
-  // r80 Titan.
+  // r80 Titan. G6: an escort Dreadnought walks with it (two big bosses at once, five once the
+  // Titan cracks); the escort is trimmed (Bulwarks 16 -> 8, Prisms 30 -> 16 and 10 -> 6, Hybrids
+  // 30 -> 18 and 20 -> 12, Plated 14 -> 8) to pay for most of it (r80 RBE +4%).
   80: [
-    h('bulwark', 16, 2, 2),
-    h('prism', 30, 0.3, 16),
-    h('hybrid', 30, 0.2, 36),
-    h('plated', 14, 1.8, 12),
-    h('prism', 10, 1, 40, CAMO),
-    h('hybrid', 20, 0.8, 28, FLY, 'air'),
+    h('bulwark', 8, 2, 2),
+    h('prism', 16, 0.3, 16),
+    h('hybrid', 18, 0.2, 36),
+    h('plated', 8, 1.8, 12),
+    h('prism', 6, 1, 40, CAMO),
+    h('hybrid', 12, 0.8, 28, FLY, 'air'),
     h('plated', 8, 2, 20, REGEN),
     h('titan', 1, 1, 8),
+    h('dreadnought', 1, 1, 11),
   ],
 };
 

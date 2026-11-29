@@ -70,6 +70,8 @@ export type RejectReason =
   | 'maxTier'
   | 'pathCapped'
   | 'upgradeLocked'
+  /** G6: `rules.maxT5PerType` towers of this type already own a Tier 5 (one T5 per type). */
+  | 'tierLimit'
   | 'sellingDisabled'
   | 'invalidTargetingMode'
   | 'abilityNotFound'

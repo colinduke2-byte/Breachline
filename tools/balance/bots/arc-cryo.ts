@@ -23,10 +23,16 @@ export const arcCryo: BotDef = {
     have(C, 2, [2, 0], { due: 28, tag: 'plated' }),
     have(A, 3, [2, 1]),
     have(A, 1, [3, 2], { due: 40, tag: 'boss' }),
+    have(A, 1, [5, 2, 0], { minRound: 46, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(C, 2, [2, 2]),
     have(A, 4, [2, 1]),
     have(A, 1, [4, 2]),
     have(C, 1, [4, 2]),
+    // P6-60: Cryo Mines (C3), a Tesla Field Arc that keeps Signal Scanner (0-2-4), Cataclysm (A5)
+    have(C, 1, [2, 0, 3], { from: 2 }),
+    have(A, 1, [0, 2, 4], { from: 4 }),
+    // G6: one T5 per type, so the second ultimate is a Cryo Heart of Winter (was a second Arc)
+    have(C, 1, [5, 2, 0], { minRound: 58, tag: 't5-2' }),
   ],
   repeat: [have(A, 2, [2, 2]), have(A, 1, [3, 2]), have(C, 1, [2, 2])],
 };

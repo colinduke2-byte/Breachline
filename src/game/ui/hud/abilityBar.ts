@@ -1,4 +1,5 @@
 /** P5-53: grouping for the one-tap abilities bar. Pure (no Phaser), unit-tested in tests/ui. */
+import { PLAY_AREA } from '../../layout';
 import type { AbilityVM } from '../port';
 
 /** Bar tuning (presentation). Every button is >= 44 px. */
@@ -68,4 +69,13 @@ export function abilityHotkey(index: number): string | undefined {
 export function abilityButtonX(index: number): number {
   const { size, gap, margin } = ABILITY_BAR;
   return margin + size / 2 + index * (size + gap);
+}
+
+/**
+ * G6-fix-ui: how many bar buttons fit the play area's width (beyond it they would run under the
+ * side panel). Groups past this are not shown (only the first 6 have hotkeys anyway).
+ */
+export function abilityBarCapacity(): number {
+  const { size, gap, margin } = ABILITY_BAR;
+  return Math.floor((PLAY_AREA.w - margin * 2 + gap) / (size + gap));
 }

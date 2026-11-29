@@ -58,7 +58,10 @@ import type {
 } from './port';
 import { towerXpBar, xpLockText } from './port'; // P5-56
 import type { CompiledTower } from '@sim/content'; // P6-00
-import { REJECT_TEXT, rejectText } from './rejectText';
+import { GHOST_UNDER_HUD, HUD_REJECT_TEXT, hudRectsOnMap, overlapsHud } from '../input/placement'; // G6-polish
+import { abilityBarCapacity, groupAbilities } from './hud/abilityBar'; // G6-polish
+import { FEEL } from '../config'; // G6-polish
+import { REJECT_TEXT, rejectText, TIER_LIMIT_LABEL, tierLimitText } from './rejectText'; // G6
 import { statDeltas } from './statDeltas';
 
 export type UiSound = 'uiTap' | 'uiError';
@@ -112,6 +115,8 @@ export class SimUiPort implements UiPort {
   private selectedId: number | null = null;
   private ghostPos: { x: number; y: number } | null = null;
   private ghostResult: CommandResult | null = null;
+  /** G6-polish: the cached ghost result was rejected for sitting under an on-map HUD widget. */
+  private ghostUnderHud = false;
   private toasts: (ToastVM & { expires: number })[] = [];
   private nextToastId = 1;
   private totalPops = 0;
@@ -257,8 +262,29 @@ export class SimUiPort implements UiPort {
   /** `world.check` for the current ghost (cached per ghost position / tick). */
   placementResult(): CommandResult | null {
     if (!this.placing || !this.ghostPos) return null;
-    if (!this.ghostResult) this.ghostResult = this.w.check(this.placeCommand(this.placing));
+    if (!this.ghostResult) {
+      // G6-polish: UI-layer rule first (the sim knows nothing about the HUD)
+      this.ghostUnderHud = this.ghostUnderHudNow();
+      this.ghostResult = this.ghostUnderHud
+        ? GHOST_UNDER_HUD
+        : this.w.check(this.placeCommand(this.placing));
+    }
     return this.ghostResult;
+  }
+
+  /** G6-polish: would the ghost tower be drawn (partly) under the abilities bar, drops, etc.? */
+  private ghostUnderHudNow(): boolean {
+    const def = this.placingDef;
+    if (!def || !this.ghostPos) return false;
+    const vm = this.vm;
+    const rects = hudRectsOnMap({
+      abilities: Math.min(groupAbilities(vm.abilities).length, abilityBarCapacity()),
+      collect: (vm.collectAllTotal ?? 0) > 0,
+      drops: vm.supportDrops?.length ?? 0,
+      boss: vm.boss != null,
+    });
+    const radius = Math.max(def.footprint, FEEL.towerDisplay / 2);
+    return overlapsHud(this.ghostPos.x, this.ghostPos.y, radius, rects);
   }
 
   /** Invalidate cached checks (call after ticks: cash may have changed). */
@@ -354,7 +380,10 @@ export class SimUiPort implements UiPort {
     if (!this.placing) return;
     if (!this.ghostPos) return this.toast('Tap the map to place', 'info');
     const r = this.placementResult();
-    if (r && !r.ok) return this.toast(rejectText(r.reason, r.detail), 'error');
+    if (r && !r.ok) {
+      const text = this.ghostUnderHud ? HUD_REJECT_TEXT : rejectText(r.reason, r.detail);
+      return this.toast(text, 'error'); // G6-polish
+    }
     this.w.enqueue(this.placeCommand(this.placing)); // P3-02: placeTower or placeHero
     this.placing = null;
     this.clearGhost();
@@ -383,6 +412,11 @@ export class SimUiPort implements UiPort {
       if (r.reason === 'upgradeLocked' && up && t) {
         return this.toast(xpLockText(up.xpRequired, this.w.towerXp(t.state.type)), 'error'); // P5-56
       }
+      // G6 begin: one T5 per type
+      if (r.reason === 'tierLimit' && t) {
+        return this.toast(tierLimitText(this.towerDef(t.state.type)?.name ?? 'tower'), 'error');
+      }
+      // G6 end
       return this.toast(rejectText(r.reason, r.detail), 'error');
     }
     this.tap();
@@ -977,6 +1011,10 @@ export class SimUiPort implements UiPort {
     const cross = crosspathState(tiers, path, compiled.shape);
     const crosspath = cross === 'closed' || cross === 'capped' ? cross : null;
     const up = def.paths[path]?.tiers[owned];
+    // G6-fix-ui begin: the owned top tier of this path (MAXED / capped cards, detail view)
+    const have = owned > 0 ? def.paths[path]?.tiers[owned - 1] : undefined;
+    const current = have ? { tier: owned, name: have.name, description: have.description } : null;
+    // G6-fix-ui end
     if (!up) {
       return {
         path,
@@ -986,6 +1024,7 @@ export class SimUiPort implements UiPort {
         pathName,
         lock: 'maxed',
         crosspath,
+        current, // G6-fix-ui
         next: null,
       };
     }
@@ -1013,6 +1052,13 @@ export class SimUiPort implements UiPort {
         case 'insufficientCash':
           lock = 'cash';
           break;
+        // G6 begin: one T5 per type (the HUD shows lockDetail on the locked card)
+        case 'tierLimit':
+          lockReason = 'locked';
+          lock = 'locked';
+          lockDetail = TIER_LIMIT_LABEL; // the toast names the tower (tierLimitText)
+          break;
+        // G6 end
         default:
           lockReason = 'locked';
           lock = 'locked';
@@ -1022,6 +1068,12 @@ export class SimUiPort implements UiPort {
     const nextTiers = tiers.slice();
     nextTiers[path] = owned + 1;
     const nextLoadout = compiled.loadouts[tierIndex(nextTiers, compiled.tierBase)];
+    // G6-fix-ui: abilities the next tier adds (UI only, built on selection refresh)
+    const gainsAbilities = nextLoadout
+      ? nextLoadout.abilities
+          .filter((a) => !cur.abilities.some((b) => b.id === a.id))
+          .map((a) => a.name)
+      : [];
     return {
       path,
       nextTier: owned,
@@ -1030,6 +1082,7 @@ export class SimUiPort implements UiPort {
       pathName,
       lock,
       crosspath,
+      current, // G6-fix-ui
       next: {
         name: up.name,
         description: up.description,
@@ -1041,6 +1094,7 @@ export class SimUiPort implements UiPort {
         tier: owned + 1,
         xpRequired: up.xpRequired,
         lock,
+        gainsAbilities, // G6-fix-ui
       },
     };
   }

@@ -22,9 +22,13 @@ export const missileSniper: BotDef = {
     have(M, 2, [2, 2]),
     have(R, 3, [2, 2]),
     have(R, 1, [3, 2], { due: 40, tag: 'boss' }),
+    have(M, 1, [5, 2, 0], { minRound: 48, tag: 't5' }), // G6: right after the deadlines (banks from minRound)
     have(M, 3, [2, 2]),
     have(M, 1, [4, 2]),
     have(R, 1, [4, 2]),
+    // P6-60: a Napalm Missile (C3) for crowds, then Doomsday Salvo (A5) and Strike Command (B5)
+    have(M, 1, [0, 2, 3], { from: 3 }),
+    have(R, 1, [2, 5, 0], { from: 1, minRound: 60, tag: 't5-2' }),
   ],
   repeat: [have(M, 2, [3, 2]), have(R, 2, [2, 2]), have(R, 1, [3, 2])],
 };

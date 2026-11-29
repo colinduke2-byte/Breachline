@@ -116,7 +116,8 @@ describe('Cinder Rift data', () => {
   });
 
   it('spawns are clear and lava pools stay off the lanes, inside the map', () => {
-    for (const poly of map.blocked)
+    // the 4 lava pools only: G6 appends the exit-gate no-build rectangles after them
+    for (const poly of map.blocked.slice(0, 4))
       for (const p of poly as Pt[]) {
         expect(p[0]).toBeGreaterThan(0);
         expect(p[0]).toBeLessThan(1280);

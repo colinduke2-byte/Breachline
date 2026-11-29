@@ -49,7 +49,8 @@ describe('P5-56 tower XP helpers', () => {
     const half = towerXpBar(pulse, Math.floor(T3.xpRequired / 2), 5);
     expect(half.progress).toBeCloseTo(Math.floor(T3.xpRequired / 2) / T3.xpRequired, 5);
     expect(half.earned).toBe(5);
-    if (T3.xpRequired === T3b.xpRequired) expect(a.nextUnlocks).toEqual([T3.name, T3b.name]);
+    if (T3.xpRequired === T3b.xpRequired)
+      expect(a.nextUnlocks.slice(0, 2)).toEqual([T3.name, T3b.name]); // + path C (P6-11)
     const past = towerXpBar(pulse, T4.xpRequired + 1e6, 0);
     expect(past).toMatchObject({ nextGate: null, progress: 1, nextUnlocks: [] });
   });

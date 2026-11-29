@@ -44,6 +44,11 @@ export const furnace: BotDef = {
     have(R, 1, [4, 2]),
     have(G, 1, [4, 2]),
     have(I, 1, [4, 2], { from: 1 }),
+    // P6-60: a Tidal Engine Gravity Well (C3), a Napalm Spray Inferno (C4), Starbeam (B5) late
+    have(G, 1, [2, 0, 3], { from: 1 }),
+    have(I, 1, [2, 0, 4], { from: 3 }),
+    have(I, 1, [2, 5, 0], { minRound: 46, tag: 't5' }), // G6: kept last (earlier cost this bot its Medium/Hard wins)
+    have(G, 1, [5, 2, 0], { minRound: 58, tag: 't5-2' }), // G6: a Gravity T5 (Collapse Core)
   ],
   repeat: [have(I, 2, [2, 3]), have(R, 2, [2, 2]), have(G, 1, [3, 2]), have(RA, 1, [2, 2])],
 };
