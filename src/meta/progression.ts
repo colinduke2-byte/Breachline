@@ -475,6 +475,8 @@ export function applyMatchOutcome(
   content: ProgressionContent,
   now: number,
   t: Progression = PROGRESSION,
+  /** P5-65: XP multiplier from the daily crate's boost token (1 = none). */
+  xpMul = 1,
 ): { profile: Profile; summary: MatchEndSummary } {
   const survived = roundsSurvived(o);
   const before = profile.xp;
@@ -504,7 +506,7 @@ export function applyMatchOutcome(
     };
   }
 
-  const gained = matchXp(o, t);
+  const gained = xpMul === 1 ? matchXp(o, t) : Math.round(matchXp(o, t) * xpMul);
   const after = before + gained;
   const levelAfter = levelForXp(after, t);
   const levelUps: number[] = [];

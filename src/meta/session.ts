@@ -37,6 +37,14 @@ import {
   type MatchResultKind,
 } from './progression';
 import { recordModeMatch, type ModeBest, type ModeStorage } from './modeRecords';
+import { xpBoostMul } from './dailyReward'; // P5-65
+import {
+  loadExtras,
+  markSeen,
+  recordMatchStats,
+  updateExtras,
+  type ExtrasStorage,
+} from './extras'; // P5-65
 import type { Profile } from './schema';
 import type { MetaWorldInputs } from './worldInputs';
 
@@ -66,6 +74,11 @@ export interface MatchSessionOptions {
    * (none in Node tests = nothing recorded); null = never record.
    */
   modeRecordStorage?: ModeStorage | null;
+  /**
+   * P5-65: where the stats, the Bestiary's seen list and the daily XP boost live (src/meta/extras.ts).
+   * Omitted = localStorage when there is one; null = never read or write them.
+   */
+  extrasStorage?: ExtrasStorage | null;
 }
 
 const bump = (rec: Record<string, number>, key: string, n: number): void => {
@@ -127,6 +140,14 @@ export class MatchSession {
   private lastMode: { best: ModeBest; improved: boolean } | null = null;
   /** G3 F4: stable across resumes (stored in the save). */
   readonly matchId: string;
+  // P5-65: stats bookkeeping, flushed to the extras at round ends, awards and abandon
+  private readonly seen = new Set<string>();
+  private readonly bossTypes = new Set<string>();
+  private readonly bossIds = new Set<number>();
+  private placed: Record<string, number> = {};
+  private bossKills = 0;
+  private lastTick = 0;
+  private heroPending: boolean;
 
   constructor(
     private readonly host: MetaHost,
@@ -134,6 +155,8 @@ export class MatchSession {
   ) {
     this.autosave = opts.autosave ?? opts.config.mode !== 'sandbox';
     this.matchId = opts.matchId ?? newMatchId(host.now());
+    // a resumed match was counted for its hero when it started
+    this.heroPending = opts.matchId === undefined && opts.progress === undefined;
     const p = opts.progress ?? emptyProgress();
     this.progress = {
       awarded: p.awarded,
@@ -182,9 +205,23 @@ export class MatchSession {
       this.progress.xpPaid = paid;
     }
     // end P5-56
+    this.bossTypes.clear();
+    this.bossIds.clear();
+    for (const u of world.content.units) if (u.def.boss) this.bossTypes.add(u.def.id);
+    this.lastTick = world.state.tick;
     const ev = world.events;
     this.offs = [
-      ev.on('towerPlaced', (e) => void this.types.set(e.towerId, e.towerType)),
+      ev.on('towerPlaced', (e) => {
+        this.types.set(e.towerId, e.towerType);
+        this.placed[e.towerType] = (this.placed[e.towerType] ?? 0) + 1;
+      }),
+      ev.on('unitSpawned', (e) => {
+        this.seen.add(e.unitType);
+        if (this.bossTypes.has(e.unitType)) this.bossIds.add(e.unitId);
+      }),
+      ev.on('unitRemoved', (e) => {
+        if (e.reason === 'destroyed' && this.bossIds.delete(e.unitId)) this.bossKills++;
+      }),
       ev.on('layerPopped', (e) => {
         if (e.towerId < 0) return;
         const type = this.types.get(e.towerId);
@@ -195,6 +232,7 @@ export class MatchSession {
         if (type !== undefined && e.amount > 0) bump(this.progress.cash, type, e.amount);
       }),
       ev.on('roundEnded', () => {
+        this.flushExtras(null);
         if (this.autosave) this.saveAt(true);
       }),
       ev.on('gameWon', () => this.award('won')),
@@ -291,6 +329,39 @@ export class MatchSession {
   }
 
   /**
+   * P5-65: writes what this match has shown since the last flush into the extras (seen units,
+   * towers placed, boss kills, play time; the hero once). `end` closes the match: its result and
+   * the unpaid pops (mid-match flushes leave pops alone: they are saved with the match).
+   */
+  private flushExtras(
+    end: { result: MatchResultKind | null; pops: Readonly<Record<string, number>> } | null,
+  ): void {
+    const w = this.world;
+    if (!w || this.opts.extrasStorage === null) return;
+    const c = this.opts.config;
+    const tick = w.state.tick;
+    const seconds = Math.max(0, (tick - this.lastTick) / TICK_RATE);
+    this.lastTick = tick;
+    const input = {
+      mapId: c.mapId,
+      difficultyId: c.difficultyId,
+      mode: c.mode,
+      heroId: c.heroId ?? null,
+      result: end?.result ?? null,
+      round: w.state.round,
+      towerPops: end?.pops ?? {},
+      placed: this.placed,
+      bossKills: this.bossKills,
+      seconds,
+      countHero: this.heroPending,
+    };
+    this.placed = {};
+    this.bossKills = 0;
+    this.heroPending = false;
+    updateExtras((ex) => markSeen(recordMatchStats(ex, input), this.seen), this.opts.extrasStorage);
+  }
+
+  /**
    * Quit without saving (also Restart): pay the tower XP earned since the last award (P5-56,
    * Orchestrator decision: like BTD5), consume the drops used, clear the save. No match XP,
    * shards or medal. Idempotent; the `matchId:quit` token stops a second payment.
@@ -298,6 +369,7 @@ export class MatchSession {
   abandon(): void {
     if (this.finished) return;
     this.payQuitXp(); // P5-56
+    this.flushExtras({ result: null, pops: this.progress.pops });
     this.consumeDrops();
     this.finished = true;
     this.host.clearMatch();
@@ -330,6 +402,9 @@ export class MatchSession {
     const c = this.opts.config;
     const before = this.host.profile as Profile;
     const token = awardToken(this.matchId, result, w.state.round);
+    // P5-65: the daily crate's XP boost token (a finished match only, not the Freeplay tail)
+    const boostOn = result !== 'freeplayEnd' && this.opts.extrasStorage !== null;
+    const xpMul = boostOn ? xpBoostMul(loadExtras(this.opts.extrasStorage).daily) : 1;
     const paid = (before.paidAwards ?? []).includes(token);
     const { profile, summary } = applyMatchOutcome(
       before,
@@ -347,6 +422,8 @@ export class MatchSession {
       },
       w.content.content,
       this.host.now(),
+      undefined,
+      xpMul,
     );
     if (paid) {
       this.last = { ...summary, awarded: false, alreadyPaid: true };
@@ -356,6 +433,15 @@ export class MatchSession {
         this.host.commit({ ...profile, paidAwards: tokens });
       }
       this.consumeDrops();
+      this.flushExtras({ result, pops: this.progress.pops });
+      if (summary.awarded && xpMul > 1)
+        updateExtras(
+          (ex) => ({
+            ...ex,
+            daily: { ...ex.daily, boostMatches: Math.max(0, ex.daily.boostMatches - 1) },
+          }),
+          this.opts.extrasStorage,
+        );
       this.last = summary;
       if (result !== 'freeplayEnd') this.recordMode(result === 'won', w);
     }

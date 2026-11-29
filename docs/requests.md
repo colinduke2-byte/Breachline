@@ -226,3 +226,22 @@ The snapshot exposes the shield fraction but `src/game/views/UnitViews.ts` draws
 ## P5-53 (sonnet-builder): small port and schema follow-ups
 - `src/game/ui/simPort.ts` / `mockPort.ts` only label hotkeys for the first 9 shop cards (`i <= 9`). The HUD now derives keys 10-12 (`0`, `-`, `=`) itself (`shopHotkeys`), so nothing is blocked; the port cap can go.
 - `MapDefSchema.tier` is `beginner | intermediate | advanced`; MapSelect already styles an `expert` badge (purple, hint text) and reads tiers as strings. Add `expert` to the enum (P5-20/21 or Opus).
+
+## P5-63 (sonnet-builder): Tower Labs wiring and contract asks
+- **Menu button (P5-53 / Orchestrator):** add a "Labs" button that does `startScene(this, 'Labs')` (lazy, registered in `src/game/scenes/lazy.ts`). The Menu has no free slot in the Research/Profile row; a third small button or a row under Settings/Credits works. The scene's Back button returns to `Menu`.
+- **Loadout toggle "Labs: on/off" (P5-53 / Loadout owner):** `MatchConfig.labs?: boolean` exists (absent = on). Loadout should write it and call `labsEnabled(cfg)` (`src/game/matchContent.ts`) to grey the toggle out in Challenges and the Daily (rules in `LAB_TUNING.modes` / `challengeAllowList`, `src/data/labs.ts`). `matchConfigFromParams` and `saveConfigOf` do not carry `labs` (the save schema has no field); a resumed match keeps its Labs through the saved `inputs.research` ids, a Restart after Continue uses the default (on).
+- **`labs` in `ProfileSchema` (Opus, `src/data/schemas.ts`):** Lab levels live under their own storage key (`labs`, `MetaService.labs` / `commitLabs`, written in the same `setMany` as the Shards spend) because the profile schema strips unknown fields. Consequences: Labs are not in save codes (export/import) and not in the profile mirror. Fix: add `labs: z.record(z.string(), z.number().int().min(0).max(5)).default({})` to `ProfileSchema` (+ migration default), then have `MetaService` read/write `p.labs` and delete the `labs` key code (`LABS_KEY` in `src/meta/service.ts`); `src/meta/labs.ts` stays as the pure math. Also fold `LabDefSchema` (local to `src/data/labs.ts`) into `schemas.ts`.
+- **New buff primitives (Opus, optional):** a cost discount (`priceMul` buff stat) and a per-shot rule ("every 5th shot +1 projectile") would let the Lab perks match the BTD5 originals. Today the level-5 perks are stat bundles (range / rate / damage / pierce).
+- **Game.ts (edited by P5-63, fenced comment):** passes `labsEnabled(config) ? meta.labs : undefined` as the new 5th argument of `worldInputsFor`; the Labs-off path is simply "no lab ids in `research`".
+- **P5-60 balance:** Labs total at most about +25% rate or range per tower at level 5 across the ladder (about 3% x 4 plus the perk). The balance runner never lists lab ids, so `--loadout none` means Labs off; to balance a Labs-on player add `labNodeIdsFor(levels)` (`src/meta/labs.ts`) to the bot's `research` list. Shard sinks now: Support Drops (60-90 each) and Labs (4,680 total for all 12).
+
+## P5-23 Crystal Caverns
+- **Expert tier (schemas.ts, Opus).** `tier: "expert"` is not valid; Crystal Caverns ships as `advanced` (same note as Orbit Nine).
+- **MapSelect list (P5-53)** and `tools/map-editor/editor.ts` `MAP_IDS`: add `crystalCaverns` (exported from `@data/standard`) or derive from `standardContent.maps`.
+- **Map music (Game.ts / P5-52):** `musicModeForMap` has no entry for `crystal-caverns` (falls back to `game`).
+- **Edits outside owned paths:** `src/game/assets/entries.ts` (one manifest line in a marker block) and `src/game/views/Ambient.ts` (a `crystal` theme block plus one `AMBIENT_MAP_THEME` line; the theme table entry is more than one line, but fenced and additive).
+
+## From P5-22 (Tidewater Docks)
+- `tests/sim/p5-21-orbit-nine.test.ts` "every anti-air tower ... 300 px of the air lane" now fails for `radar` (range 130 can put at most 260 px of a straight lane in one circle). Suggest the same fix P5-22 uses: require `min(300, 1.8 x range)`. `tests/sim/p3-21-research-data.test.ts` "keeps the original 20 nodes" also fails (43 nodes after wave-5 research); neither is caused by P5-22. Same radar rule applies to Cinder Rift if its test grows an anti-air check.
+- `tier: "expert"` is not a schema tier; Tidewater is `beginner`, so no change needed from this card.
+- Edited outside owned paths (one fenced line/block each): `src/game/views/Ambient.ts` (`tide` theme + map id), `src/game/assets/entries.ts`, `src/data/modes/dailyPool.ts` (map id in the daily pool).

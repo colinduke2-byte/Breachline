@@ -17,6 +17,12 @@ import verdantHollowJson from './maps/verdant-hollow.json';
 // maps (P5-21) imports
 import orbitNineJson from './maps/orbit-nine.json';
 // end maps (P5-21) imports
+// maps (P5-23) imports
+import crystalCavernsJson from './maps/crystal-caverns.json';
+// end maps (P5-23) imports
+// maps (P5-22) imports
+import tidewaterDocksJson from './maps/tidewater-docks.json';
+// end maps (P5-22) imports
 import { supportDrops } from './supportDrops';
 import { standardRounds } from './rounds/standard';
 import { research } from './research';
@@ -60,6 +66,12 @@ export const cinderRift = MapDefSchema.parse(cinderRiftJson);
 // maps (P5-21)
 export const orbitNine = MapDefSchema.parse(orbitNineJson);
 // end maps (P5-21)
+// maps (P5-23)
+export const crystalCaverns = MapDefSchema.parse(crystalCavernsJson);
+// end maps (P5-23)
+// maps (P5-22)
+export const tidewaterDocks = MapDefSchema.parse(tidewaterDocksJson);
+// end maps (P5-22)
 
 export { pulseTurret, standardRounds, units };
 
@@ -111,5 +123,11 @@ export const standardContent: GameContentInput = {
     // maps (P5-21)
     orbitNine,
     // end maps (P5-21)
+    // maps (P5-23)
+    crystalCaverns,
+    // end maps (P5-23)
+    // maps (P5-22)
+    tidewaterDocks,
+    // end maps (P5-22)
   ],
 };

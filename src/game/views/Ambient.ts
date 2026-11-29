@@ -203,6 +203,41 @@ export const AMBIENT_THEMES: Readonly<Record<string, AmbientTheme>> = {
       },
     ],
   },
+  crystal: {
+    layers: [
+      {
+        mode: 'drift',
+        count: 22,
+        frame: 'dot',
+        tints: [0x8fe0ff, 0xb48cff, 0xff9ae6],
+        additive: true,
+        size: [3, 8],
+        alpha: [0.3, 0.85],
+        vx: [-3, 3],
+        vy: [-14, -4],
+        sway: 8,
+        swayHz: 0.15,
+        twinkleHz: 0.8,
+  // P5-22: sunny harbour, drifting gulls-of-light motes and a slow sea haze
+  tide: {
+    layers: [
+      {
+        mode: 'drift',
+        count: 18,
+        frame: 'dot',
+        tints: [0xffffff, 0xfff1c2, 0xcdeeff],
+        additive: false,
+        size: [3, 7],
+        alpha: [0.3, 0.7],
+        vx: [8, 20],
+        vy: [-4, 4],
+        sway: 10,
+        swayHz: 0.22,
+        twinkleHz: 0.3,
+        air: true,
+      },
+    ],
+  },
   generic: {
     layers: [
       {
@@ -231,6 +266,8 @@ export const AMBIENT_MAP_THEME: Readonly<Record<string, string>> = {
   'rimeholm-colony': 'rime',
   'cinder-rift': 'ember',
   'orbit-nine': 'orbit',
+  'crystal-caverns': 'crystal',
+  'tidewater-docks': 'tide', // P5-22
 };
 export const AMBIENT_FALLBACK_THEME = 'generic';
 

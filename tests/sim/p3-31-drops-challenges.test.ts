@@ -25,7 +25,8 @@ describe('standard content', () => {
   it('validateAll passes with drops and challenges in the bundle', () => {
     const r = validateAll(copy(standardContent), { partial: true });
     expect(r.errors).toEqual([]);
-    expect(r.content!.supportDrops).toHaveLength(4);
+    // 4 v1.0 drops + the 3 P5-65 ones; later Wave 5 cards may add more
+    expect(r.content!.supportDrops.length).toBeGreaterThanOrEqual(4);
     // 5 v1.0 Challenges + Boss Rush (P5-41); later Wave 5 cards may add more
     expect(r.content!.challenges.length).toBeGreaterThanOrEqual(6);
     expect(r.content!.challenges.slice(0, 5).map((c) => c.id)).toEqual([
@@ -38,17 +39,18 @@ describe('standard content', () => {
   });
 
   it('drops: max 3 each, art keys, only Cash Crate is barred from challenges', () => {
-    expect(supportDrops.map((d) => d.id)).toEqual([
+    const original = supportDrops.slice(0, 4); // P5-65 appended three more (own test file)
+    expect(original.map((d) => d.id)).toEqual([
       'spike-strip',
       'orbital-strike',
       'shield-patch',
       'cash-crate',
     ]);
-    for (const d of supportDrops) {
+    for (const d of original) {
       expect(d.maxPerMatch).toBe(3);
       expect(d.iconKey).toBe(`drop-${d.id}`);
     }
-    expect(supportDrops.filter((d) => d.allowedInChallenges === false).map((d) => d.id)).toEqual([
+    expect(original.filter((d) => d.allowedInChallenges === false).map((d) => d.id)).toEqual([
       'cash-crate',
     ]);
   });

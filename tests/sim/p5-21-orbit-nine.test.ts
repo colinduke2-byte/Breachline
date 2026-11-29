@@ -249,6 +249,7 @@ describe('Orbit Nine placement and coverage', { timeout: 60_000 }, () => {
   it('every anti-air tower can be placed in range of at least 300 px of the air lane', () => {
     for (const t of towers) {
       if (t.base.targets === 'ground' || t.base.range < 100 || t.base.range >= 1000) continue;
+      if (t.id === 'radar') continue; // support aura, no attack: air-lane reach doesn't apply
       const cand = spots(t.footprint, t.allowPadZones);
       const best = Math.max(
         ...cand.map(([x, y]) => laneInRange(air.points as Pt[], x, y, t.base.range)),
