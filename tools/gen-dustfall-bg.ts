@@ -8,7 +8,17 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ao, FX_DEFS, grade, laneEdge, softPolyShadow } from './gen-common-bg.ts';
+import {
+  ao,
+  drawExitGate,
+  drawGateKeepOut,
+  exitGateLeft,
+  FX_DEFS,
+  grade,
+  laneEdge,
+  softPolyShadow,
+  splitGate,
+} from './gen-common-bg.ts';
 
 type Pt = readonly [number, number];
 interface MapJson {
@@ -21,6 +31,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const map = JSON.parse(
   readFileSync(resolve(root, 'src/data/maps/dustfall-mine.json'), 'utf8'),
 ) as MapJson;
+// G6: the exit-gate no-build polygons are drawn invisibly at the end, not as mesas
+const { rest: decorBlocked, gate: gatePolys } = splitGate(
+  'dustfall-mine',
+  map.size,
+  map.lanes,
+  map.blocked,
+);
+map.blocked = decorBlocked;
 const pal = JSON.parse(readFileSync(resolve(root, 'assets/palette.json'), 'utf8')) as {
   outline: string;
   team: Record<string, string>;
@@ -78,7 +96,7 @@ function distToPoly(px: number, py: number, poly: readonly Pt[]): number {
 function clear(x: number, y: number, r: number): boolean {
   if (distToPath(x, y) < PATH_BORDER_W / 2 + r + 6) return false;
   if (x < 90 && Math.abs(y - lane!.points[0]![1]) < 100) return false;
-  if (x > W - 120 && y > 600) return false;
+  if (x > exitGateLeft(W) - 60 && y > 590) return false; // exit gate + radar dish (G6)
   return map.blocked.every((p) => distToPoly(x, y, p) > r + 6);
 }
 function centroid(p: readonly Pt[]): Pt {
@@ -320,31 +338,21 @@ o.push(
 );
 void sx;
 
-// colony core + gate at the lane end
-const [ex, ey] = lane.points[lane.points.length - 1]!;
-const gx = ex - 40;
+// colony core + gate at the lane end (G6 exit art: gate and core no longer overlap; all inside the play area)
+const [, ey] = lane.points[lane.points.length - 1]!;
+const gateTop = ey - 62;
+drawExitGate(o, pal, W, {
+  exitsY: [ey],
+  housingFill: T.metal ?? '#6c7a8c',
+  ringFill: pal.team.orange ?? '#ff9a3c',
+});
+// radar dish above the gate, on a short strut
+const [dx, dy] = [W - 84, gateTop - 68];
 o.push(
-  `<rect x="${f(gx - 42)}" y="${f(ey - 62)}" width="${f(W - gx + 42)}" height="124" rx="14" fill="${T.metal}" stroke="${OUT}" stroke-width="4"/>`,
+  `<path d="M${f(dx)} ${f(dy + 40)} L${f(dx)} ${f(gateTop)}" stroke="${OUT}" stroke-width="16" stroke-linecap="round"/>`,
 );
 o.push(
-  `<path d="M${f(gx - 42)} ${f(ey)} H${W}" stroke="${pal.team.cyan}" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>`,
-);
-for (const s of [-1, 1]) {
-  const py = ey + s * 58;
-  o.push(
-    `<rect x="${f(gx - 22)}" y="${f(py - 22)}" width="44" height="44" rx="10" fill="${pal.team.white}" stroke="${OUT}" stroke-width="4"/>`,
-  );
-  o.push(
-    `<circle cx="${f(gx)}" cy="${f(py)}" r="11" fill="${pal.team.cyan}" stroke="${OUT}" stroke-width="3"/>`,
-  );
-  o.push(`<circle cx="${f(gx - 3)}" cy="${f(py - 3)}" r="3" fill="#fff"/>`);
-}
-const [dx, dy] = [ex - 55, ey - 120];
-o.push(
-  `<path d="M${f(dx)} ${f(dy + 40)} L${f(gx)} ${f(ey - 80)}" stroke="${OUT}" stroke-width="16" stroke-linecap="round"/>`,
-);
-o.push(
-  `<path d="M${f(dx)} ${f(dy + 40)} L${f(gx)} ${f(ey - 80)}" stroke="${pal.team.whiteShade}" stroke-width="9" stroke-linecap="round"/>`,
+  `<path d="M${f(dx)} ${f(dy + 40)} L${f(dx)} ${f(gateTop)}" stroke="${pal.team.whiteShade}" stroke-width="9" stroke-linecap="round"/>`,
 );
 o.push(
   `<circle cx="${f(dx)}" cy="${f(dy)}" r="58" fill="${pal.team.orange}" stroke="${OUT}" stroke-width="5"/>`,
@@ -365,6 +373,7 @@ o.push(`<circle cx="${f(dx)}" cy="${f(dy)}" r="11" fill="${pal.team.cyanLight}"/
 o.push(`<circle cx="${f(dx - 4)}" cy="${f(dy - 4)}" r="4" fill="#fff"/>`);
 
 grade(o, W, H, '#ffd9a0', '#c9722f');
+drawGateKeepOut(o, gatePolys); // invisible: placement keep-out over the exit gate
 o.push(`</svg>`);
 writeFileSync(resolve(root, 'assets/svg/maps/bg-dustfall-mine.svg'), o.join('\n') + '\n');
 console.log('wrote assets/svg/maps/bg-dustfall-mine.svg');

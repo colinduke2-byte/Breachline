@@ -325,3 +325,6 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **Hard `default` generalist wins at 100% lives on 5 maps** (card goal 2 part, unmet; same as P5-60 before T5s). The lever is the hero (Commander Rook) or research presets, not tower numbers (outside P6-60's owned paths).
 - **Orbit Nine Breach:** the default generalist wins 4/4 (beginner maps 1/4). Breach is decided by the first leak in r13-26, so this is an early-round / lane matter for the map or Breach owner.
 - **Black Hole regrab** left at regrab = interval (the guardrail is met exactly); bumping regrab above the interval halves the pull, so it stays as a deliberate choice.
+
+## G6-exit-art (sonnet-builder) · requests
+- Both earlier requests are DONE by the follow-up (gate no-build polygons in the map JSON via `tools/gen-exit-blocked.ts`; `coreSpot()` y = midpoint of the ground exits). Nothing open.

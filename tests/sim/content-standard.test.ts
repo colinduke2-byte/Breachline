@@ -171,10 +171,11 @@ describe('Dustfall Mine', () => {
     expect(len).toBeLessThanOrEqual(4500);
   });
 
-  it('has an air lane and 2-3 blocked polygons', () => {
+  it('has an air lane and 2-3 decorative blocked polygons (plus the gate keep-out)', () => {
     expect(lane('air').kind).toBe('air');
     expect(dustfallMine.blocked.length).toBeGreaterThanOrEqual(2);
-    expect(dustfallMine.blocked.length).toBeLessThanOrEqual(3);
+    // 2-3 decorative polygons; G6 appends the exit-gate no-build rectangles after them (max 8)
+    expect(dustfallMine.blocked.length).toBeLessThanOrEqual(3 + 8);
   });
 
   it('no blocked polygon covers a lane spawn point', () => {

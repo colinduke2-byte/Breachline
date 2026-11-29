@@ -3,7 +3,10 @@
   "name": "Tidewater Docks",
   "flavor": "Shipments arrive daily. So do they.",
   "tier": "beginner",
-  "size": { "w": 1280, "h": 900 },
+  "size": {
+    "w": 1280,
+    "h": 900
+  },
   "backgroundKey": "bg-tidewater-docks",
   "lanes": [
     {
@@ -84,6 +87,18 @@
       [1200, 280],
       [1200, 350],
       [1120, 350]
+    ],
+    [
+      [1066, 550],
+      [1256, 550],
+      [1256, 612],
+      [1066, 612]
+    ],
+    [
+      [1066, 668],
+      [1256, 668],
+      [1256, 730],
+      [1066, 730]
     ]
   ],
   "padZones": [

@@ -20,13 +20,27 @@ export function hazardRotation(dirX: number, dirY: number): number {
   return Math.atan2(dirY, dirX);
 }
 
-/** The Core: the end of the first ground lane (falls back to the first lane, then null). */
+/**
+ * The Core ring's lane-side anchor: x is the end of the first ground lane (the caller applies
+ * `drop.coreOffsetX`); y is the midpoint of the topmost and lowest ground-lane exits, which is
+ * where the exit art centres its ring (one exit: that exit; Rimeholm: between its two). Falls back
+ * to the first lane, then null.
+ */
 export function coreSpot(
   lanes: readonly { kind: string; xs: ArrayLike<number>; ys: ArrayLike<number> }[],
 ): { x: number; y: number } | null {
-  const lane = lanes.find((l) => l.kind !== 'air') ?? lanes[0];
+  const ground = lanes.filter((l) => l.kind !== 'air' && l.xs.length > 0);
+  const lane = ground[0] ?? lanes[0];
   if (!lane || lane.xs.length === 0) return null;
-  return { x: lane.xs[lane.xs.length - 1] as number, y: lane.ys[lane.ys.length - 1] as number };
+  let top = Infinity;
+  let bot = -Infinity;
+  for (const l of ground) {
+    const y = l.ys[l.ys.length - 1] as number;
+    if (y < top) top = y;
+    if (y > bot) bot = y;
+  }
+  const y = ground.length > 0 ? (top + bot) / 2 : (lane.ys[lane.ys.length - 1] as number);
+  return { x: lane.xs[lane.xs.length - 1] as number, y };
 }
 
 /** Crate height above its rest spot at progress t in 0..1 (accelerating fall, no bounce). */
