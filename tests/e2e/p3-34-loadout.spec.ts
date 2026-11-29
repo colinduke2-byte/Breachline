@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotDir } from './shotDir';
+import { profileDiagnostics, seedProfileBeforeBoot } from './helpers-profile';
 
 /**
  * P3-34: Menu -> MapSelect -> Loadout (pick a hero) -> Game shows the hero card; a Challenge
@@ -49,46 +50,43 @@ const challengesOpen = (page: Page): Promise<boolean> =>
     return !!s && s.sys.isActive() && s.challengesOpen === true;
   });
 
-/** Writes a level-10 profile with a Medium win on Dustfall Mine and drops, then reloads. */
+/**
+ * G6-E1: a level-10 profile with a Medium win on Dustfall Mine and drops, seeded BEFORE the app
+ * boots (helpers-profile.ts). The old seed wrote IndexedDB after boot and reloaded; on WebKit the
+ * app's own first-boot write of the default profile could land after it (or the reload fell back
+ * to localStorage, which never had the seed), so Challenges stayed locked.
+ */
 async function seedProfile(page: Page): Promise<void> {
+  await seedProfileBeforeBoot(page, {
+    xp: 100000,
+    level: 10,
+    shards: 500,
+    medals: { 'dustfall-mine/medium/standard': { wins: 1, bestRound: 60 } },
+    supportDrops: {
+      'spike-strip': 2,
+      'orbital-strike': 2,
+      'shield-patch': 2,
+      'cash-crate': 2,
+    },
+  });
   await page.goto('/');
   await page.waitForSelector('#game canvas');
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('breachline', 1);
-        open.onupgradeneeded = () => open.result.createObjectStore('kv');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const profile = {
-            version: 1,
-            // G3 F1: newer than the first boot's default, which is also mirrored to localStorage
-            updatedAt: Date.now(),
-            xp: 100000,
-            level: 10,
-            shards: 500,
-            towerXp: {},
-            unlocks: [],
-            research: [],
-            medals: { 'dustfall-mine/medium/standard': { wins: 1, bestRound: 60 } },
-            supportDrops: {
-              'spike-strip': 2,
-              'orbital-strike': 2,
-              'shield-patch': 2,
-              'cash-crate': 2,
-            },
-            settings: {},
-            stats: {},
-          };
-          const tx = open.result.transaction('kv', 'readwrite');
-          tx.objectStore('kv').put(JSON.stringify(profile), 'profile');
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-  );
-  await page.reload();
-  await page.waitForSelector('#game canvas');
+}
+
+/** G6-E1: runs `step`; on failure, rethrows with the profile / scene diagnostics attached. */
+async function withDiagnostics(page: Page, what: string, step: () => Promise<void>) {
+  try {
+    await step();
+  } catch (e) {
+    const diag = await profileDiagnostics(page);
+    const text = JSON.stringify(diag, null, 1);
+    await test
+      .info()
+      .attach(`${what}-diagnostics`, { body: text, contentType: 'application/json' });
+    throw new Error(`${what}: ${(e as Error).message.split('\n')[0]}\nDiagnostics: ${text}`, {
+      cause: e,
+    });
+  }
 }
 
 async function toLoadout(page: Page, touch: boolean, challengeRow: number | null) {
@@ -167,13 +165,22 @@ test('challenge: starts with its banner, no Cash Crate on the loadout', async ({
   await expect.poll(() => activeScene(page), { timeout: 20_000 }).toContain('Menu');
   await press(page, touch, PLAY);
   await expect.poll(() => activeScene(page)).toContain('MapSelect');
-  // G5-D2: the Challenges button only opens the list once the profile has loaded (before that
-  // it shows "Loading your profile..."); WebKit's IndexedDB can be slower than the first tap.
-  // Press until the list is open instead of trusting one tap after a fixed wait.
-  await expect(async () => {
-    if (!(await challengesOpen(page))) await press(page, touch, MAP_CHALLENGES);
-    expect(await challengesOpen(page)).toBe(true);
-  }).toPass({ timeout: 20_000, intervals: [250, 500, 1000] });
+  // G6-E1: first the LOADED profile must show the unlock (the label drops "(locked)" once the
+  // seeded profile has loaded); a failure here is the profile, not the tap.
+  await withDiagnostics(page, 'Challenges button never unlocked', () =>
+    expect
+      .poll(async () => (await profileDiagnostics(page)).mapSelect?.buttonLabel ?? null, {
+        timeout: 20_000,
+      })
+      .toBe('Challenges'),
+  );
+  // G5-D2: a tap during a scene's first frames can be lost; press until the list is open.
+  await withDiagnostics(page, 'Challenges list never opened', () =>
+    expect(async () => {
+      if (!(await challengesOpen(page))) await press(page, touch, MAP_CHALLENGES);
+      expect(await challengesOpen(page)).toBe(true);
+    }).toPass({ timeout: 20_000, intervals: [250, 500, 1000] }),
+  );
   await page.waitForTimeout(400);
   await shot(page, 'challenges', project);
   const hasList = await activeScene(page);
