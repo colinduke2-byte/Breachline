@@ -38,7 +38,14 @@ import {
 } from './progression';
 import { recordModeMatch, type ModeBest, type ModeStorage } from './modeRecords';
 import { xpBoostMul } from './dailyReward'; // P5-65
-import { loadExtras, markSeen, recordMatchStats, updateExtras, type ExtrasStorage } from './extras'; // P5-65
+import {
+  loadDeviceExtras,
+  markSeen,
+  recordMatchStats,
+  updateExtras,
+  type ExtrasStorage,
+} from './extras'; // P5-65
+import { withDaily, withProfileState } from './profileState'; // G5 F5
 import {
   applyUnlocks,
   evaluateAchievements,
@@ -380,7 +387,8 @@ export class MatchSession {
     const storage = this.opts.extrasStorage;
     if (storage === null || !summary.awarded) return summary;
     const c = this.opts.config;
-    const ex = loadExtras(storage);
+    // G5 F5: unlocked ids and the streak are the profile's; the counters are this device's
+    const ex = withProfileState(loadDeviceExtras(storage), this.host.profile as Profile);
     const newly = evaluateAchievements(
       ex,
       {
@@ -451,7 +459,9 @@ export class MatchSession {
     const token = awardToken(this.matchId, result, w.state.round);
     // P5-65: the daily crate's XP boost token (a finished match only, not the Freeplay tail)
     const boostOn = result !== 'freeplayEnd' && this.opts.extrasStorage !== null;
-    const xpMul = boostOn ? xpBoostMul(loadExtras(this.opts.extrasStorage).daily) : 1;
+    // G5 F5: the boost token is in the profile (`Profile.daily`; an unfolded one: the device's)
+    const daily = before.daily ?? loadDeviceExtras(this.opts.extrasStorage).daily;
+    const xpMul = boostOn ? xpBoostMul(daily) : 1;
     const paid = (before.paidAwards ?? []).includes(token);
     const { profile, summary } = applyMatchOutcome(
       before,
@@ -477,18 +487,17 @@ export class MatchSession {
     } else {
       if (summary.awarded) {
         const tokens = [...(profile.paidAwards ?? []), token].slice(-PAID_AWARDS_KEPT);
-        this.host.commit({ ...profile, paidAwards: tokens });
+        // G5 F5: one boost match used, in the same commit as the XP it boosted
+        const used = xpMul > 1;
+        const nextDaily = used
+          ? { ...daily, boostMatches: Math.max(0, daily.boostMatches - 1) }
+          : null;
+        const paidProfile = { ...profile, paidAwards: tokens };
+        this.host.commit(nextDaily ? withDaily(paidProfile, nextDaily) : paidProfile);
+        if (nextDaily) updateExtras((ex) => ({ ...ex, daily: nextDaily }), this.opts.extrasStorage);
       }
       this.consumeDrops();
       this.flushExtras({ result, pops: this.progress.pops });
-      if (summary.awarded && xpMul > 1)
-        updateExtras(
-          (ex) => ({
-            ...ex,
-            daily: { ...ex.daily, boostMatches: Math.max(0, ex.daily.boostMatches - 1) },
-          }),
-          this.opts.extrasStorage,
-        );
       this.last = this.withAchievements(summary, result); // P5-66
       if (result !== 'freeplayEnd') this.recordMode(result === 'won', w);
     }

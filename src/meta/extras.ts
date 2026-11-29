@@ -3,15 +3,17 @@
  * time, favourites, boss kills), the Bestiary's "seen" list and the daily reward state (streak,
  * XP boost token). No Phaser, no DOM access outside a guarded `localStorage`.
  *
- * Stored in its own localStorage key, not in the Profile: `ProfileSchema` lives in
- * src/data/schemas.ts (Opus-owned), so like the mode records these are per device and not part of
- * save codes (docs/requests.md "Extras in the profile"). Shards and Support Drops won from the
- * crate DO go into the Profile (they use existing fields).
+ * G5 F5 split: the stats and the seen list are per device (no currency value) and stay in this
+ * localStorage record, out of save codes. The daily crate state and the unlocked achievements
+ * carry Shards, so since G5 they live in the Profile (`Profile.daily` / `Profile.achievements`,
+ * src/meta/profileState.ts); the copies here are a display echo, folded into the profile once.
  *
  * Versioned like the profile: `EXTRAS_MIGRATIONS[v]` turns a version-v object into v + 1;
  * `migrateExtras` chains them and falls back to an empty record for anything unreadable. Every
  * field is read leniently (garbage becomes 0 / empty), so a hand-edited value can't break a screen.
  */
+import { boundProfile, withProfileState } from './profileState'; // G5-F2
+
 export const EXTRAS_VERSION = 2; // v2 (P5-66): popsByUnit + achievements
 export const EXTRAS_KEY = 'breachline.extras.v1';
 
@@ -256,8 +258,17 @@ function defaultStorage(): ExtrasStorage | null {
   }
 }
 
-/** Reads the extras (empty when missing or unreadable). */
+// G5-F2: `daily` and `achievements` now live in the Profile (src/meta/profileState.ts). The
+// screens' `loadExtras()` overlays the app-wide profile's values; `loadDeviceExtras` is the raw
+// device record (the one-time fold reads it).
+/** Reads the extras (empty when missing or unreadable), daily/achievements from the profile. */
 export function loadExtras(storage: ExtrasStorage | null = defaultStorage()): Extras {
+  return withProfileState(loadDeviceExtras(storage), boundProfile());
+}
+// end G5-F2
+
+/** Reads this device's extras record as stored (empty when missing or unreadable). */
+export function loadDeviceExtras(storage: ExtrasStorage | null = defaultStorage()): Extras {
   try {
     const text = storage?.getItem(EXTRAS_KEY);
     return text ? migrateExtras(JSON.parse(text)) : emptyExtras();

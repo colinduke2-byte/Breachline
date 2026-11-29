@@ -11,6 +11,7 @@
 import { PROGRESSION, levelForXp } from './progression';
 import { PROFILE_VERSION, ProfileSchema, type Profile } from './schema';
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './settings';
+import { addSessionProfileState, mergeProfileState } from './profileState'; // G5 F2
 
 export type RawObject = Record<string, unknown>;
 export type ProfileMigration = (raw: RawObject) => RawObject;
@@ -134,6 +135,7 @@ const maxRecord = (
  *   exceed the points available.
  * - settings: the local device's (volumes and graphics are per device).
  * - paidAwards (G3 F4): union.
+ * - labs / achievements / daily (G5 F2): `mergeProfileState` (Lab max, union, later claim).
  * Generous by design (friends-only game, G3 F4 decision): see docs/PLAYTEST.md.
  */
 export function mergeProfiles(local: Profile, incoming: Profile, now: number): Profile {
@@ -162,6 +164,7 @@ export function mergeProfiles(local: Profile, incoming: Profile, now: number): P
     ...(local.paidAwards || incoming.paidAwards
       ? { paidAwards: [...new Set([...(local.paidAwards ?? []), ...(incoming.paidAwards ?? [])])] }
       : {}),
+    ...mergeProfileState(local, incoming),
   });
 }
 
@@ -197,6 +200,8 @@ const addDelta = (
  * - unlocks: anchor ∪ unlocked this session. research: anchor's, minus nodes the session removed
  *   (a reset), plus nodes it bought.
  * - paidAwards: union; settings: the session's (this device). `level` is re-derived from xp.
+ * - labs / achievements / daily (G5 F2): `addSessionProfileState` (levels bought added, union,
+ *   later claim).
  */
 export function addSessionGains(
   anchor: Profile,
@@ -241,5 +246,6 @@ export function addSessionGains(
     settings: current.settings,
     stats,
     ...(paid.length > 0 ? { paidAwards: [...new Set(paid)] } : {}),
+    ...addSessionProfileState(anchor, base, current),
   });
 }
