@@ -235,6 +235,9 @@ export class GameScene extends Phaser.Scene {
     this.towerFx = new TowerFx(this, this.settings.get().graphics === 'low');
     this.ghost = new GhostView(this);
     this.units.setReducedEffects(this.settings.get().graphics === 'low'); // P4-02
+    // P5-54: tier-art recoil from P5-50 Effects, and the Low-graphics T4 glow
+    this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now));
+    this.towers.setReducedEffects(this.settings.get().graphics === 'low');
     // P4-02: no suggestion under automation (e2e runs on software GL) or when already Low.
     this.lowTier =
       lowTierSuggested || navigator.webdriver || this.settings.get().graphics === 'low'
@@ -576,6 +579,7 @@ export class GameScene extends Phaser.Scene {
       this.effects.setReducedEffects(st.graphics === 'low');
       this.towerFx.setReducedEffects(st.graphics === 'low');
       this.units.setReducedEffects(st.graphics === 'low'); // P4-02
+      this.towers.setReducedEffects(st.graphics === 'low'); // P5-54
     }
     if (changed.includes('autoStart')) this.port.setAutoStart(st.autoStart);
   }

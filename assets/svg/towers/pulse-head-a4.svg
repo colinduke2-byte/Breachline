@@ -12,4 +12,8 @@
   <g fill="#ffe08a" stroke="#1b2233" stroke-width="1.5"><circle cx="92" cy="30" r="2.5"/><circle cx="92" cy="40.5" r="2.5"/><circle cx="92" cy="51" r="2.5"/><circle cx="92" cy="61.5" r="2.5"/></g>
   <circle cx="48" cy="48" r="7" fill="#ffd93a" stroke="#1b2233" stroke-width="2.5"/>
   <circle cx="50" cy="46" r="2" fill="#ffffff"/>
+  <!-- p5-54 T4 power core -->
+  <circle cx="48" cy="48" r="11" fill="#3fd0f0" opacity="0.4"/>
+  <circle cx="48" cy="48" r="3" fill="#ffffff"/>
+  <path d="M48 30 V35 M48 61 V66 M30 48 H35 M61 48 H66" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
 </svg>

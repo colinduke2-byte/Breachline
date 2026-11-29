@@ -126,6 +126,9 @@ tuned softly with it (1.15 behaves like 2). Request: round per layer after the m
 the layer's HP exceeds some floor, or a `startCashMul` / `priceMul` rule, so Nonstop and Austerity can
 be tightened without a difficulty change.
 
+## P5-54 (tier art)
+- `src/game/scenes/Game.ts`: after `this.towers = new TowerViews(this)` call `this.towers.setReducedEffects(this.settings.get().graphics === 'low')` (and on settings change) so the T4 glow is static on Graphics Low. TowerViews already honours `prefers-reduced-motion`.
+- `src/game/assets/entries.ts`: I appended a marked "tier art (P5-54)" block (20 mod overlays + 5 base-t2 entries); outside my owned paths but required by the atlas. New towers (P5-55, Stage B) should add `tower-<id>-mod-{a1,a2,b1,b2}` / `-base-t2` the same way; TowerViews picks them up automatically, and also needs an accent in `TIER_ART.accent`.
 ## P5-50 (sonnet-builder): tower recoil needs a TowerViews hook
 `Effects.recoilFor(towerId, nowMs)` (src/game/views/Effects.ts) returns the head kick offset in px
 (zero when idle or in Graphics Low; one reused object, no allocation) and is tested, but nothing
@@ -174,3 +177,4 @@ Also: mod keys follow `tower-<id>-mod-<a1|a2|b1|b2>` and `tower-<id>-base-t2` in
 - **MapSelect list (P5-53).** `MAPS` in `src/game/scenes/MapSelect.ts` is a hardcoded array; add `orbitNine` (exported from `@data/standard`) or derive it from `standardContent.maps`. The thumbnail uses the map background (`bg-orbit-nine`), so no extra art is needed.
 - **Map editor and balance tooling.** `tools/map-editor/editor.ts` `MAP_IDS` does not list `orbit-nine`. The balance CLI picks the map up from the bundle automatically.
 - **Edits outside the card's owned paths:** `src/game/assets/entries.ts` (one manifest line, `bg-orbit-nine`, needed for the background to load and for the manifest test) and `tests/balance/cli.test.ts` (map count no longer hardcoded to 3).
+- P5-54 applied the P5-50 recoil in TowerViews via `setRecoilSource`. Game.ts must wire it: `this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now))` (right after both are created). Until then no recoil shows. The kick is skipped on Low / Reduce motion (static flag) and Effects already returns zero on Low.
