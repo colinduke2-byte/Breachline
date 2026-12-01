@@ -893,3 +893,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+
+## P7-44 rimeholm-colony map repaint (sonnet-builder, Wave 7)
+- `tools/gen-rimeholm-bg.ts` rewritten to STYLE-v2: layered snow/blue-ice ground, raised ice shelves (lit top, shadowed side), ice cliffs with spires, worn path border with cast shadow, clustered props (pines, crystals, boulders, supply crates, beacons, drifts), glowing spawn hatches and colony core. `bg-rimeholm-colony.svg` regenerated; map JSON untouched (overlay verified in `docs/screens/p7-4x-rimeholm-colony-sheet.png`).
+- Uses a local correct `inPoly`/`makeClear`; gen-common-bg's buggy `inPoly` (never toggles) was left alone. TODO for the Orchestrator: fix it in gen-common-bg.ts (it rejects most prop positions on other maps too).
+- Decorative shelves sit on buildable ground only visually; hit boxes, ranges and placement are unchanged.
