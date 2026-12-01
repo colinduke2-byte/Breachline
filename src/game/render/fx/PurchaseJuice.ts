@@ -32,6 +32,7 @@ import { bannerAlpha, bannerScale, dropScale, shrinkScale } from './fxCurves';
 import { JUICE7 } from './fxTuning';
 import type { FxParticles } from './FxParticles';
 import { DEFAULT_DUST, MAP_DUST } from './towerFx';
+import { screenFlashGate } from './screenFlash';
 
 const ART = RENDER.tower.artSize;
 const OV_NONE = 0;
@@ -125,6 +126,7 @@ export class PurchaseJuice {
     this.title?.setVisible(false);
     this.sub?.setVisible(false);
     this.bannerStart = this.screenStart = -Infinity;
+    screenFlashGate.reset(); // G7-D1: a new world starts with no flash history
   }
 
   /** Remember a shot direction so a sold tower shrinks facing where it last aimed. */
@@ -202,7 +204,8 @@ export class PurchaseJuice {
     p.burst(U.aura, k.x, k.y + 10, -HALF_PI, 0xffd54a, 1, true);
     p.burst(U.embers, k.x, k.y, 0, 0xffd54a, 1, true);
     if (!reduce) this.startOverlay(towerId, OV_FLASH, U.ms, 0xffd54a, 0.9);
-    if (!reduce && !this.reduced) {
+    // G7-D1: full-screen flashes share one ≥ 1 s gap (screenFlash.ts)
+    if (!reduce && !this.reduced && screenFlashGate.request(this.now)) {
       this.ensureScreen();
       this.screenStart = this.now;
       this.screenColor = accent;

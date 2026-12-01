@@ -484,6 +484,33 @@ export const JUICE7 = {
       color: 0xfff4c8,
     }),
   },
-  /** Unit hit flash: white silhouette for `ms` (≈2 frames), at most once per `throttleMs` per unit. */
-  hit: { ms: 34, throttleMs: 90, alpha: 0.85, maxPerFrame: 24, pool: 48 },
+  /**
+   * Unit hit flash: white silhouette for `ms` (≈2 frames), at most once per `throttleMs` per
+   * unit. G7-D1 (photosensitivity): `throttleMs` ≥ 350 keeps any one unit under 3 flashes a
+   * second (PHOTO_SAFETY). The alpha shrinks with the unit's display size: `alpha` at
+   * `alphaRefPx` or smaller, `alpha × alphaRefPx / size` above it, never below `alphaMin`.
+   * Bosses get no silhouette: a soft rim (`rim`) drawn just under the unit sprite instead, so
+   * only a thin edge lights up (`scale` × size, fading over `ms`).
+   */
+  hit: {
+    ms: 34,
+    throttleMs: 400,
+    alpha: 0.75,
+    alphaRefPx: 48,
+    alphaMin: 0.2,
+    maxPerFrame: 24,
+    pool: 48,
+    rim: { scale: 1.08, alpha: 0.5, ms: 140, color: 0xfff1d6, pool: 8 },
+  },
+} as const;
+
+/**
+ * G7-D1 photosensitivity limits. Common guidance (WCAG 2.3.1, Harding test): no more than
+ * 3 flashes a second. Every flashing effect is tested against these (tests/ui/g7-d1-*.test.ts).
+ */
+export const PHOTO_SAFETY = {
+  /** Most flashes a second any one unit may show (strictly below). */
+  maxUnitFlashHz: 3,
+  /** Least time between the starts of two full-screen flashes (src/game/render/fx/screenFlash.ts). */
+  screenFlashMinGapMs: 1000,
 } as const;

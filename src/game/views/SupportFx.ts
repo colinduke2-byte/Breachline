@@ -9,7 +9,8 @@
  * Graphics Low skips the second ring and the scorch.
  */
 import { RENDER } from '../render/renderConfig'; // P7-00: tower art size
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { BLEND_NORMAL } from '../render/fx/phaserConsts';
 import type { World } from '@sim/world';
 import { DEPTHS } from '../config';
 import { SUPPORT_FX as S } from './supportFxConfig';
@@ -181,7 +182,7 @@ export class SupportFx {
       this.imgs[i] = im;
     }
     if (im.texture.key !== key) im.setTexture(key);
-    return im.setVisible(true).setBlendMode(Phaser.BlendModes.NORMAL).setDepth(S.drop.depth);
+    return im.setVisible(true).setBlendMode(BLEND_NORMAL).setDepth(S.drop.depth);
   }
 
   update(nowMs: number): void {

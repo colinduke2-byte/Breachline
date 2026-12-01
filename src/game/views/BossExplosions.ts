@@ -26,6 +26,7 @@ import { deathStages, newDeathStages, shade, shakeFor, shardAt } from './boss/bo
 import { bossSlowMo } from './boss/slowMo';
 import { CameraOffset } from './boss/cameraOffset';
 import { shakeOffset } from './effectsMath';
+import { screenFlashGate } from '../render/fx/screenFlash';
 
 const B = VIEWS.boss;
 const D = BOSS_FX.death;
@@ -34,6 +35,8 @@ const D = BOSS_FX.death;
 interface DeathSlot {
   active: boolean;
   final: boolean;
+  /** G7-D1: the finale won the shared full-screen flash gate (screenFlash.ts). */
+  flashOk: boolean;
   start: number;
   x: number;
   y: number;
@@ -67,6 +70,7 @@ export class BossExplosions {
   private readonly slots: DeathSlot[] = Array.from({ length: D.slots }, () => ({
     active: false,
     final: false,
+    flashOk: false,
     start: 0,
     x: 0,
     y: 0,
@@ -133,6 +137,7 @@ export class BossExplosions {
     this.deaths = this.finales = 0;
     this.pendingFinal = -1;
     bossSlowMo.reset();
+    screenFlashGate.reset(); // G7-D1: a new world starts with no flash history
     this.shakeStart = -Infinity;
     this.shakeAmp = 0;
     if (this.cam.engaged) this.cam.release(this.scene.cameras.main);
@@ -271,6 +276,7 @@ export class BossExplosions {
     const sl = this.slots[i] as DeathSlot;
     sl.active = true;
     sl.final = false;
+    sl.flashOk = false;
     sl.start = this.now;
     sl.x = x;
     sl.y = y;
@@ -294,6 +300,7 @@ export class BossExplosions {
     this.finales++;
     this.shake(sl.size, true);
     const prefs = motionPrefs();
+    sl.flashOk = !prefs.low && !prefs.reduce && screenFlashGate.request(this.now);
     if (!prefs.low && !prefs.reduce) bossSlowMo.trigger(this.now);
   }
 
@@ -387,7 +394,7 @@ export class BossExplosions {
       if (st.flash >= 0) {
         fg.fillStyle(0xffffff, st.flash);
         fg.fillCircle(sl.x, sl.y, R * D.flashR * (1.4 - st.flash * 0.4));
-        if (sl.final && ms < D.screenFlashMs)
+        if (sl.final && sl.flashOk && ms < D.screenFlashMs)
           flash = Math.max(flash, D.screenFlashAlpha * (1 - ms / D.screenFlashMs));
       }
     }

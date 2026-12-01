@@ -13,7 +13,8 @@
  * from the tower's FX spec (`beam` block of render/fx/towerFx.ts, resolved per tier); chains get
  * an edge-glow pass on High. Spec-less towers use DEFAULT_FX, the pre-7B look.
  */
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { BLEND_ADD } from '../render/fx/phaserConsts';
 import type { World } from '@sim/world';
 import { DEPTHS } from '../config';
 import { PLAY_AREA } from '../layout';
@@ -32,6 +33,7 @@ import { motionPrefs } from '../ui/transitions'; // P5-58
 import { SupportFx } from './SupportFx';
 import { fxForWorld, type TowerFxCache } from '../render/fx/resolveFx'; // P7-50
 import { lighten } from '../render/fx/fxCurves'; // P7-50
+import { screenFlashGate } from '../render/fx/screenFlash';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -78,7 +80,7 @@ class ImagePool {
     let s = this.items[this.used];
     if (!s) {
       s = this.scene.add.image(-100, -100, this.key).setDepth(this.depth);
-      if (this.additive) s.setBlendMode(Phaser.BlendModes.ADD);
+      if (this.additive) s.setBlendMode(BLEND_ADD);
       if (this.lineOrigin) s.setOrigin(0, 0.5);
       else if (!Number.isNaN(this.originX)) s.setOrigin(this.originX, 0.5); // P5-58
       this.items.push(s);
@@ -195,6 +197,7 @@ export class TowerFx {
     this.tracerOf.clear();
     this.implodeOf.clear(); // P5-58
     this.flashStart = this.frostStart = -Infinity;
+    screenFlashGate.reset(); // G7-D1
     this.hazards.setWorld(world);
     this.support.setWorld(world);
     const ev = world.events;
@@ -471,7 +474,8 @@ export class TowerFx {
         this.add(K_RING, p.ms, x, y, x, y, p.radius, -1, p.color, 0);
         break;
       case 'flash':
-        if (this.reducedEffects) break;
+        // G7-D1: full-screen flashes share one ≥ 1 s gap (render/fx/screenFlash.ts)
+        if (this.reducedEffects || !screenFlashGate.request(this.now)) break;
         this.flashStart = this.now;
         this.flashMs = p.ms;
         this.flashColor = p.color;
