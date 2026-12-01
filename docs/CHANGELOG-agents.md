@@ -979,3 +979,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - F2 bloom: the per-channel threshold is now 0.93, with a per-map `bloomThreshold`, and `tests/ui/g7-bloom-contract.test.ts` checks the rasterised bgs (≤ 3 %; Rimeholm is pending its repaint). F6: per-map vignettes keep every pad zone ≤ 35 % dark (Cinder 0.3→0.22, Crystal 0.3→0.18, Orbit 0.3→0.22, Docks 0.18).
 - F7: tray slots 56→64 px; Q-Y are bound to ability types across pages. F10: one accent table (`render/accents.ts`); the HUD and views both read it, and heroes use their own colour. F4: `tools/shots-p7.mjs --menu --matchend won|lost|both`.
 - F8: measured 540-850 ms per bg raster (3.5-4.5× 1.2.0) and 6.1 s boot-to-menu (25.7 s at 4×). Game has a lazy-bg fallback; the Boot/MapSelect side is filed in docs/requests.md.
+
+## G7-fix-art (Sonnet, g7/art)
+- F5 Gravity: per-path colours and shapes. A = one fat indigo ring that grows per tier; B = cyan crossing rings (3/4/5) with orbs; C = pink ripples plus 2/4/8 dishes. B/C mods recoloured. T5 keeps gold.
+- F5 Sniper: pad shrunk to an octagon of apothem 34 (T2 plates pulled inside); rails thickened and run out to x=92, lime slits at least 6 px. Arc: pad rebuilt light (`#c9d3ea`/`#9aa6c4`/`#c3cde3`), head coil rings now violet.
+- F10: Prism is a seven-wedge rainbow heptagon again (spectrum pop shards); Hybrid a split void/ice ball with zebra stripes and horns; Mender a round green body with white/red cross, eye and two orb antennae. Mender pop frames still the old cross shards (TODO optional).
+- Heads were edited by generator scripts in /tmp; SVGs are the source of truth. Sheets: /tmp/g7art/{g2,s1,a2,u1}.png.
