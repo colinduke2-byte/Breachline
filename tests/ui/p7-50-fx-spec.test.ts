@@ -109,14 +109,25 @@ describe('P7-50 resolution', () => {
   });
 
   it('walks the tier down the head path to the nearest patch, else base', () => {
-    // cryo has a3 and a5, no a4: a4 uses a3
-    expect(resolvedFxKey('cryo-emitter', [4, 0, 0])).toBe('a3');
-    expect(resolvedFxKey('cryo-emitter', [5, 0, 0])).toBe('a5');
-    expect(resolvedFxKey('cryo-emitter', [2, 0, 0])).toBeNull();
-    expect(resolveTowerFx('cryo-emitter', [2, 1, 0])).toBe(TOWER_FX['cryo-emitter']!.base);
-    expect(resolveTowerFx('cryo-emitter', [4, 0, 0])).toBe(
-      resolveTowerFx('cryo-emitter', [3, 2, 0]),
-    );
+    // P7-60: the per-tower cards fill every T3-T5, so the walk is checked on whatever gap is left
+    // (a tier with no patch uses the nearest lower patch on its path), plus the T1/T2 -> base case.
+    for (const [type, def] of Object.entries(TOWER_FX)) {
+      for (const letter of LETTERS) {
+        for (const tier of [2, 3, 4, 5]) {
+          const key = `${letter}${tier}` as keyof typeof def.tiers;
+          if (def.tiers?.[key]) continue;
+          const lower = `${letter}${tier - 1}` as keyof typeof def.tiers;
+          const idx = LETTERS.indexOf(letter);
+          const at = (n: number) => [0, 0, 0].map((_, i) => (i === idx ? n : 0));
+          if (tier > 1 && def.tiers?.[lower]) {
+            expect(resolvedFxKey(type, at(tier))).toBe(lower);
+          }
+        }
+      }
+    }
+    expect(resolvedFxKey('pulse-turret', [5, 0, 0])).toBe('a5');
+    expect(resolvedFxKey('cryo-emitter', [1, 0, 0])).toBeNull();
+    expect(resolveTowerFx('cryo-emitter', [1, 1, 0])).toBe(TOWER_FX['cryo-emitter']!.base);
   });
 
   it('a patch overrides only its fields; trail null removes a trail', () => {
