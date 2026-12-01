@@ -24,15 +24,26 @@ import { towerXpText } from '../port'; // P5-56
 import { SectionTracker, type SectionKey } from './diff';
 // P6-00: 2 or 3 upgrade path cards
 import {
+  CARD_ART,
+  CARD_STRIPE_W,
   CARD_TOP_H,
   PATH_ACCENTS,
+  cardGreyed,
+  nextTierArt,
+  pathBarText,
   pathCardContent,
   pathCardRects,
   pathLockText,
   pathNameLines,
-  pipLayout,
   slotPipCount,
+  tierPipStates,
+  topRowLayout,
+  type PipState,
 } from './upgradePanel3';
+// P7-54: round splash, cash pop-ups, glass plates
+import { bossBarsBottom } from '../../views/boss/BossBars'; // P7-54
+import { CashPopups } from './fx/cashPopups';
+import { RoundSplash, roundBossName } from './fx/roundSplash';
 import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
 import { CORNER, cornerLayout } from './cornerLayout'; // G6-fix-ui
 // G6-fix-ui: upgrade detail popover
@@ -60,7 +71,6 @@ import {
   formatDelta,
   formatRound,
   nextTargetingMode,
-  pipStates,
   speedGlyph,
 } from './format';
 import {
@@ -108,6 +118,7 @@ import {
   makeDamageTypeIcon,
   makeIcon,
   makeTowerArt,
+  glassPlate,
   roundedBox,
   textStyle,
 } from './widgets';
@@ -219,6 +230,12 @@ export class Hud {
   /** Screen rects of the path cards of the current tower panel, by path index. */
   private cardRects: { x: number; y: number; w: number; h: number }[] = [];
   // G6-fix-ui end
+  // P7-54 begin: round splash + cash pop-ups (pooled, created once)
+  private readonly splash: RoundSplash;
+  private readonly popups: CashPopups;
+  private splashPhase: string | null = null;
+  private shownBossBottom = 0;
+  // P7-54 end
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -260,6 +277,9 @@ export class Hud {
       this.resultC,
     ])
       c.setScrollFactor(0);
+    // P7-54: the splash centres on the play area (left of the side panel)
+    this.splash = new RoundSplash(scene, PANEL.x / 2);
+    this.popups = new CashPopups(scene);
     this.unsubscribe = port.subscribe((vm) => {
       this.vm = vm;
       this.dirty = true;
@@ -313,6 +333,8 @@ export class Hud {
   }
 
   destroy(): void {
+    this.splash.destroy(); // P7-54
+    this.popups.destroy();
     this.matchEnd?.destroy();
     this.unsubscribe();
     this.scene.input.keyboard?.off('keydown', this.keyHandler);
@@ -376,6 +398,7 @@ export class Hud {
       this.drawAbilityRings(groupAbilities(vm.abilities).slice(0, abilityBarCapacity()));
     }
     this.animTick(); // P7-20
+    this.fxTick(vm); // P7-54
     // Remembered speed: only right after a round starts, press the speed button until it matches.
     // Once matched (or the player takes over) it never fights later speed changes.
     if (vm.phase !== this.lastPhase) {
@@ -392,6 +415,37 @@ export class Hud {
       }
     }
   }
+
+  // P7-54 begin
+  /** Round-start splash trigger (build -> round) and per-frame splash / pop-up animation. */
+  private fxTick(vm: Readonly<UiViewModel>): void {
+    const reduce = motionPrefs().reduce;
+    if (vm.phase !== this.splashPhase) {
+      const was = this.splashPhase;
+      this.splashPhase = vm.phase;
+      if (vm.phase === 'round' && was !== null && !vm.result) {
+        const name = roundBossName(vm.round) ?? (vm.boss ? vm.boss.name : null);
+        this.splash.start(vm.round, name !== null, name, reduce);
+      }
+    }
+    this.splash.tick(reduce);
+    this.popups.tick(reduce);
+  }
+
+  /**
+   * Float "+$amount" up from screen point (x, y) (logical px). The Hud calls it for its own
+   * Collect buttons; the scene can call it for world events (an ore extractor's collect), see
+   * docs/requests.md (P7-54).
+   */
+  cashPopup(x: number, y: number, amount: number): void {
+    this.popups.spawn(x, y, amount, motionPrefs().reduce);
+  }
+
+  /** Collect button feedback: a pop-up above the button's centre. */
+  private collectPopup(x: number, y: number, amount: number): void {
+    this.cashPopup(x, y - 18, amount);
+  }
+  // P7-54 end
 
   private onPointerRelease(p: Phaser.Input.Pointer): void {
     // The hold stops repeating; `hold.fired` stays until the button's own release reads it.
@@ -474,7 +528,10 @@ export class Hud {
       fill: C.yellow,
       shade: 0xc9a21c,
       textColor: T.ink,
-      onClick: () => this.port.collectAll(),
+      onClick: () => {
+        this.collectPopup(r.x + r.w / 2, r.y, this.vm.collectAllTotal ?? total); // P7-54
+        this.port.collectAll();
+      },
     });
     btn.setName('collect-all');
     c.add(btn);
@@ -499,6 +556,9 @@ export class Hud {
       ev.preventDefault();
     } else {
       if (ev.key === 'c' || ev.key === 'C') {
+        const r = cornerLayout(0, true, 0).collect; // P7-54
+        if (r && (vm.collectAllTotal ?? 0) > 0)
+          this.collectPopup(r.x + r.w / 2, r.y, vm.collectAllTotal ?? 0);
         this.port.collectAll();
         return;
       }
@@ -520,8 +580,9 @@ export class Hud {
     g.fillStyle(C.panelDeep, 1);
     g.fillRect(PANEL.x, 0, PANEL.w, PANEL.h);
     // top bar + bottom bar plates
-    roundedBox(g, PANEL.x + 4, 4, PANEL.w - 8, TOP_H - 6, C.panelFill, 14);
-    roundedBox(g, PANEL.x + 4, BOTTOM_Y - 4, PANEL.w - 8, GAME_HEIGHT - BOTTOM_Y, C.panelFill, 14);
+    // P7-54: glass plates (shadow, inner border, top highlight)
+    glassPlate(g, PANEL.x + 4, 4, PANEL.w - 8, TOP_H - 6, C.panelFill, 14);
+    glassPlate(g, PANEL.x + 4, BOTTOM_Y - 4, PANEL.w - 8, GAME_HEIGHT - BOTTOM_Y, C.panelFill, 14);
     g.lineStyle(3, C.orange, 1);
     g.strokeRect(PANEL.x + 1.5, 1.5, PANEL.w - 3, PANEL.h - 3);
   }
@@ -642,8 +703,10 @@ export class Hud {
       const card = s.add.container(x, y);
       const g = s.add.graphics();
       const active = vm.placing === item.defId;
-      roundedBox(g, 0, 0, cw, ch, C.panelFill, 14, active ? C.orange : C.ink);
+      glassPlate(g, 0, 0, cw, ch, C.panelFill, 14); // P7-54
       if (active) {
+        g.lineStyle(OUTLINE_W, C.orange, 1);
+        g.strokeRoundedRect(0, 0, cw, ch, 14);
         g.lineStyle(OUTLINE_W + 1, C.orange, 1);
         g.strokeRoundedRect(1, 1, cw - 2, ch - 2, 14);
       } else if (!item.locked && item.affordable) {
@@ -895,7 +958,10 @@ export class Hud {
           fontSize: FS_BODY - 2,
           fill: C.cyan,
           shade: C.cyanDark,
-          onClick: () => this.port.collect(sel.towerId),
+          onClick: () => {
+            this.collectPopup(PANEL.x + PAD + (INNER_W - 8) / 4, L.collectY ?? 0, sel.collectable); // P7-54
+            this.port.collect(sel.towerId);
+          },
         }),
       );
       c.add(
@@ -909,7 +975,14 @@ export class Hud {
           fill: C.yellow,
           shade: 0xc9a21c,
           textColor: T.ink,
-          onClick: () => this.port.collectAll(),
+          onClick: () => {
+            this.collectPopup(
+              PANEL.x + PAD + Math.ceil((INNER_W + 8) / 2) + (INNER_W - 8) / 4,
+              L.collectY ?? 0,
+              this.vm.collectAllTotal ?? sel.collectable,
+            ); // P7-54
+            this.port.collectAll();
+          },
         }),
       );
     }
@@ -1208,24 +1281,167 @@ export class Hud {
     h: number,
     compact = false, // P6-00
   ): void {
+    // P7-54 begin: a crosspath-locked card is greyed as a whole, with a "PATH LOCKED" bar on top
+    const startIdx = c.length;
+    this.renderPathBody(c, sel, slot, x, y, w, h, compact);
+    const bar = pathBarText(slot);
+    if (bar !== null) {
+      for (let i = startIdx; i < c.length; i++)
+        (
+          c.list[i] as Phaser.GameObjects.Components.Alpha & Phaser.GameObjects.GameObject
+        ).setAlpha?.(0.5);
+      this.drawPathLockedBar(c, bar, x, y, w, h);
+    }
+    // P7-54 end
+  }
+
+  /** P7-54: lock icon (body + shackle) centred on (cx, cy), `size` px tall. */
+  private drawLockIcon(
+    g: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    size: number,
+    col: number,
+  ): void {
+    const bw = size * 0.8;
+    const bh = size * 0.55;
+    const top = cy - size / 2 + size * 0.45;
+    g.lineStyle(Math.max(2, size * 0.14), col, 1);
+    g.beginPath();
+    g.arc(cx, top + 1, bw * 0.3, Math.PI, 0, false);
+    g.strokePath();
+    g.fillStyle(col, 1);
+    g.fillRoundedRect(cx - bw / 2, top, bw, bh, 3);
+    g.lineStyle(2, C.ink, 1);
+    g.strokeRoundedRect(cx - bw / 2, top, bw, bh, 3);
+    g.fillStyle(C.ink, 1);
+    g.fillCircle(cx, top + bh * 0.45, Math.max(1.5, size * 0.07));
+  }
+
+  /** P7-54: the "PATH LOCKED" / "CAPPED AT T2" bar across the lower part of a greyed card. */
+  private drawPathLockedBar(
+    c: Container,
+    text: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): void {
     const s = this.scene;
-    // P6-00 begin: per-path accent, 4 or 5 pips
-    const accent = PATH_ACCENTS[slot.path] ?? C.cyan;
+    const by = y + 8 + CARD_TOP_H + 2;
+    const barH = Math.max(28, y + h - 8 - by);
     const g = s.add.graphics();
-    roundedBox(g, x, y, w, h, C.panelFill, 12, C.ink);
-    g.lineStyle(2, accent, 1);
-    g.strokeRoundedRect(x + 3, y + 3, w - 6, h - 6, 10);
-    const topH = CARD_TOP_H;
-    const pips = pipLayout(slotPipCount(slot), w, 156);
-    pipStates(slot.owned, slotPipCount(slot)).forEach((on, i) => {
-      const px = x + (pips.xs[i] ?? 20);
-      g.fillStyle(on ? accent : C.panelDeep, 1);
-      g.fillCircle(px, y + 8 + topH / 2, pips.radius);
-      g.lineStyle(OUTLINE_W, C.ink, 1);
-      g.strokeCircle(px, y + 8 + topH / 2, pips.radius);
-    });
-    // P6-00 end
+    g.fillStyle(0x2a1620, 1);
+    g.fillRoundedRect(x + 8, by, w - 16, barH, 8);
+    g.lineStyle(2, C.red, 0.9);
+    g.strokeRoundedRect(x + 8, by, w - 16, barH, 8);
+    this.drawLockIcon(g, x + 28, by + barH / 2, 20, C.orange);
     c.add(g);
+    c.add(
+      s.add.text(x + 46, by + barH / 2, text, textStyle(FS_BODY - 3, T.orange)).setOrigin(0, 0.5),
+    );
+  }
+
+  /** P7-54: one tier pip: an owned chip, the open next tier, or a locked / XP-locked socket. */
+  private drawPip(
+    g: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    size: number,
+    state: PipState,
+    accent: number,
+  ): void {
+    const r = 4;
+    const x0 = cx - size / 2;
+    const y0 = cy - size / 2;
+    if (state === 'owned') {
+      g.fillStyle(accent, 1);
+      g.fillRoundedRect(x0, y0, size, size, r);
+      g.fillStyle(C.white, 0.45);
+      g.fillRoundedRect(x0 + 2, y0 + 2, size - 4, size * 0.34, 2);
+      g.lineStyle(OUTLINE_W - 1, C.ink, 1);
+      g.strokeRoundedRect(x0, y0, size, size, r);
+      return;
+    }
+    const closed = state === 'closed';
+    g.fillStyle(closed ? 0x1a2233 : C.panelDeep, 1);
+    g.fillRoundedRect(x0, y0, size, size, r);
+    if (state === 'next') {
+      g.lineStyle(3, accent, 1);
+      g.strokeRoundedRect(x0 - 1, y0 - 1, size + 2, size + 2, r + 1);
+      g.fillStyle(accent, 0.45);
+      g.fillRoundedRect(x0 + 4, y0 + 4, size - 8, size - 8, 2);
+    } else if (state === 'xp') {
+      g.lineStyle(2, C.yellow, 1);
+      g.strokeRoundedRect(x0, y0, size, size, r);
+      this.drawLockIcon(g, cx, cy, size - 3, C.yellow);
+    } else {
+      g.lineStyle(2, closed ? 0x3a4458 : 0x55627a, 1);
+      g.strokeRoundedRect(x0, y0, size, size, r);
+    }
+  }
+
+  /** P7-54: the art chip of a card: the tier's base + head (+ mods), turned to face up. */
+  private drawTierArt(
+    c: Container,
+    sel: SelectedTowerVM,
+    slot: UpgradeSlotVM,
+    x: number,
+    y: number,
+    accent: number,
+    maxed: boolean,
+  ): void {
+    const s = this.scene;
+    const tier = maxed ? slot.owned : (slot.next?.tier ?? slot.owned + 1);
+    const g = s.add.graphics();
+    g.fillStyle(mixColor(accent, C.panelDeep, 0.8), 1);
+    g.fillRoundedRect(x, y, CARD_ART, CARD_ART, 9);
+    g.fillStyle(C.white, 0.1);
+    g.fillRoundedRect(x + 3, y + 3, CARD_ART - 6, CARD_ART * 0.32, 6);
+    g.lineStyle(OUTLINE_W, maxed ? C.yellow : C.ink, 1);
+    g.strokeRoundedRect(x, y, CARD_ART, CARD_ART, 9);
+    c.add(g);
+    if (tier < 1) return;
+    const art = nextTierArt(sel.defId, slot.path, tier, (k) => s.textures.exists(k));
+    if (!art) return;
+    const size = CARD_ART + 6;
+    const cx = x + CARD_ART / 2;
+    const cy = y + CARD_ART / 2;
+    const keys = [art.base, art.head, ...art.mods];
+    keys.forEach((k, i) => {
+      const img = s.add.image(cx, cy, k).setDisplaySize(size, size);
+      if (i > 0) img.setRotation(-Math.PI / 2);
+      c.add(img);
+    });
+  }
+
+  private renderPathBody(
+    c: Container,
+    sel: SelectedTowerVM,
+    slot: UpgradeSlotVM,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    compact = false,
+  ): void {
+    const s = this.scene;
+    // P6-00 / P7-54: per-path accent, art chip + 4 or 5 pips with lock states
+    const accent = PATH_ACCENTS[slot.path] ?? C.cyan;
+    const greyed = cardGreyed(slot);
+    const g = s.add.graphics();
+    glassPlate(g, x, y, w, h, greyed ? 0x1b2434 : C.panelFill, 12, greyed ? 0x55627a : accent);
+    g.fillStyle(greyed ? C.grey : accent, 1); // the coloured path stripe
+    g.fillRoundedRect(x + 3, y + 12, CARD_STRIPE_W, h - 24, 3);
+    const topH = CARD_TOP_H;
+    const top = topRowLayout(w, slotPipCount(slot));
+    const states = tierPipStates(slot);
+    states.forEach((st, i) => {
+      this.drawPip(g, x + (top.pipXs[i] ?? 20), y + 8 + topH / 2, top.pipSize, st, accent);
+    });
+    c.add(g);
+    this.drawTierArt(c, sel, slot, x + top.art, y + 8, accent, slot.next === null);
+    // P6-00 / P7-54 end
     // G6-fix-ui begin: the card BODY opens the detail (tap / click pins it, mouse hover peeks).
     // Added before the buy button, so the button (on top) keeps press = buy, hold = repeat.
     const body = s.add.zone(x + w / 2, y + h / 2, w, h).setName(`path-card-${slot.path}`);
@@ -1251,7 +1467,7 @@ export class Hud {
       const ig = s.add.graphics();
       this.drawInfoGlyph(ig, x + w - 22, y + 8 + topH + 4 + (FS_BODY + 4) / 2);
       c.add(ig);
-      const pipsEnd = x + (pips.xs[pips.xs.length - 1] ?? 20) + pips.radius + 10;
+      const pipsEnd = x + (top.pipXs[top.pipXs.length - 1] ?? 20) + top.pipSize / 2 + 8;
       c.add(
         s.add
           .text(x + w - 12, y + 8 + topH / 2, cardTitle(slot), {
@@ -1278,24 +1494,30 @@ export class Hud {
     }
     const inner = w - 20;
     const reason = pathLockText(slot); // P6-00: closed vs capped
-    const btnW = 156;
-    const btnX = x + w - btnW - 8;
+    const btnW = top.btnW;
+    const btnX = x + top.btnX;
     const btnY = y + 8;
 
     if (reason !== null) {
       const b = s.add.graphics();
       roundedBox(b, btnX, btnY, btnW, topH, C.panelDeep, 10);
-      c.add(b);
-      c.add(
-        s.add
-          .text(btnX + btnW / 2, btnY + topH / 2, reason, {
-            ...textStyle(FS_BODY, T.orange),
-            align: 'center',
-            wordWrap: { width: btnW - 10 },
-          })
-          .setOrigin(0.5)
-          .setMaxLines(2),
-      );
+      if (greyed) {
+        // P7-54: the "PATH LOCKED" bar says why; the button slot just shows a lock
+        this.drawLockIcon(b, btnX + btnW / 2, btnY + topH / 2, 26, C.grey);
+        c.add(b);
+      } else {
+        c.add(b);
+        c.add(
+          s.add
+            .text(btnX + btnW / 2, btnY + topH / 2, reason, {
+              ...textStyle(FS_BODY - 3, T.orange),
+              align: 'center',
+              wordWrap: { width: btnW - 8 },
+            })
+            .setOrigin(0.5)
+            .setMaxLines(2),
+        );
+      }
       // still clickable so the adapter can answer with a toast
       const hit = s.add.zone(btnX + btnW / 2, btnY + topH / 2, btnW, topH);
       hit.setInteractive();
@@ -1877,6 +2099,12 @@ export class Hud {
       this.bannerShownAt = now;
       this.bannerForce = true;
     }
+    // P7-54: the boss bars grow / shrink; keep the banner and toasts below them
+    const bb = bossBarsBottom();
+    if (bb !== this.shownBossBottom) {
+      this.shownBossBottom = bb;
+      this.bannerForce = true;
+    }
     const big = ch !== null && bannerExpanded(now, this.bannerShownAt, BANNER_MS);
     if (big !== this.bannerBig || this.bannerForce) {
       this.bannerBig = big;
@@ -1897,7 +2125,7 @@ export class Hud {
       const w = 640;
       const h = 96;
       const x = PLAY_AREA.w / 2 - w / 2;
-      const y = vm.boss ? 62 : 14;
+      const y = Math.max(vm.boss ? 62 : 14, bossBarsBottom() + 8); // P7-54
       const g = s.add.graphics();
       roundedBox(g, x, y, w, h, C.panelFill, 18, C.orange);
       g.lineStyle(2, C.yellow, 1);
@@ -1926,7 +2154,7 @@ export class Hud {
       const h = 46;
       const w = Math.ceil(label.width) + 70;
       const x = 12;
-      const y = 12;
+      const y = Math.max(12, bossBarsBottom() + 8); // P7-54: below the boss bars
       const g = s.add.graphics();
       roundedBox(g, x, y, w, h, C.panelFill, h / 2, C.orange);
       c.add(g);
@@ -1944,41 +2172,10 @@ export class Hud {
     }
   }
 
+  /** P7-54: a no-op now; P7-52's stacked boss HP bars (views/boss/BossBars) draw the boss bar. */
   private renderBoss(vm: Readonly<UiViewModel>): void {
-    const c = this.bossC;
-    c.removeAll(true);
-    const b = vm.boss;
-    if (!b) return;
-    const w = 520;
-    const h = 40;
-    const x = PLAY_AREA.w / 2 - w / 2;
-    const y = 14;
-    const g = this.scene.add.graphics();
-    roundedBox(g, x, y, w, h, C.panelDeep, 12);
-    const frac = Math.min(1, Math.max(0, b.hp / Math.max(1, b.maxHp)));
-    if (frac > 0) {
-      g.fillStyle(C.red, 1);
-      g.fillRoundedRect(x + 4, y + 4, Math.max(14, (w - 8) * frac), h - 8, 8);
-    }
-    // P2-22: one divider per boss generation (fractions of the total HP).
-    g.lineStyle(3, C.ink, 1);
-    for (const seg of b.segments ?? []) {
-      const sx = x + 4 + (w - 8) * seg;
-      g.lineBetween(sx, y + 4, sx, y + h - 4);
-    }
-    g.lineStyle(OUTLINE_W, C.ink, 1);
-    g.strokeRoundedRect(x, y, w, h, 12);
-    c.add(g);
-    c.add(
-      this.scene.add
-        .text(
-          x + w / 2,
-          y + h / 2,
-          `${b.name}  ${Math.ceil(frac * 100)}%`,
-          textStyle(FS_BODY, T.white),
-        )
-        .setOrigin(0.5),
-    );
+    void vm;
+    this.bossC.removeAll(true);
   }
 
   private renderToasts(vm: Readonly<UiViewModel>): void {
@@ -1990,7 +2187,7 @@ export class Hud {
       const w = Math.max(160, txt.width + 40);
       const h = 48;
       const x = PLAY_AREA.w / 2 - w / 2;
-      const y = 70 + (this.bannerBig ? 100 : 0) + i * (h + 8);
+      const y = Math.max(70, bossBarsBottom() + 8) + (this.bannerBig ? 100 : 0) + i * (h + 8); // P7-54
       const g = s.add.graphics();
       roundedBox(
         g,

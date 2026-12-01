@@ -50,3 +50,51 @@ export const DEPTH = { panel: 1000, overlay: 1100, toast: 1200, result: 1300 } a
 export const BANNER_MS = 4500;
 /** P3-33: Support Drop button size (logical px; the abilities row is 76). */
 export const DROP_SIZE = 64;
+
+/**
+ * P7-54: glass panel tokens (`glassPlate` in widgets.ts): a drop shadow under the plate, an inner
+ * 2 px border one tone lighter than the fill, and a soft highlight band along the top edge.
+ */
+export const GLASS = {
+  /** Shadow under the plate: offset (px) and alpha. */
+  shadowDy: 4,
+  shadowAlpha: 0.35,
+  /** Inner border colour (inset `innerInset` px) and alpha. */
+  inner: 0x41608f,
+  innerInset: 4,
+  innerAlpha: 0.75,
+  /** Top highlight: height as a fraction of the plate (capped), alpha of the two stacked bands. */
+  highlightFrac: 0.34,
+  highlightMaxH: 30,
+  highlightAlpha: 0.1,
+  /** A 2 px bright rim on the very top edge. */
+  rimAlpha: 0.28,
+} as const;
+
+/** P7-54: round splash and cash pop-up tuning (presentation only). */
+export const FX_UI = {
+  splash: {
+    /** Visible time (ms) incl. the fade-out, normal and boss. */
+    ms: 800,
+    bossMs: 1300,
+    /** Centre-top y (logical px). */
+    y: 150,
+    fadeInMs: 120,
+    fadeOutMs: 260,
+    /** Stamp slam: starts this much bigger and settles. */
+    slamScale: 1.9,
+    slamMs: 160,
+    fontSize: 64,
+    bossFontSize: 84,
+    bossColor: 0xff4a4a,
+  },
+  cash: {
+    /** Pooled pop-up texts. */
+    pool: 12,
+    ms: 900,
+    rise: 70,
+    fontSize: 30,
+    /** Colour of the amount text. */
+    color: '#ffe066',
+  },
+} as const;

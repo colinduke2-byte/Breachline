@@ -991,6 +991,10 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - F6: Docks small-prop density halved, plaza piles removed, prop outlines 2 px, barrels desaturated; Cinder corners lifted (net vignette about 0.2 via a counter-lift in the generator, `gen-common-bg.ts` untouched).
 - Sheets: `docs/screens/p7-4x-<map>-g7fix-sheet.png` (before | after, blockers in red). TODO: the bright-pixel test and the STYLE-v2 wording belong to opus/orchestrator.
 
+## P7-54 (sonnet-builder, Wave 7B): clear UI (tier-art cards, glass, splash, pop-ups)
+- Upgrade cards: next-tier art chip (base + head + mods from the tier-art key convention, `nextTierArt`), coloured path stripe, 5 pips with owned / next / XP-lock / locked / closed states (lock icons), greyed card with a "PATH LOCKED" / "CAPPED AT T2" bar for crosspath locks; buy button 116 px, rows stay 44 px.
+- Glass panels (`glassPlate`, `GLASS` tokens in theme.ts) on the top / bottom plates, the shop cards and path cards; round-start splash ("ROUND n" 0.8 s, "BOSS ROUND" red 1.3 s with the boss name, no slam under reduceMotion) and pooled cash pop-ups (`fx/`), pure models in `fx/model.ts`. Tests: `tests/ui/p7-54-ui.test.ts`, `tests/e2e/p7-54-shots.spec.ts`.
+- TODO (docs/requests.md): Game.ts wiring for extractor-position pop-ups (`Hud.cashPopup`), and a `roundHasBoss` VM field for Boss Rush sets.
 ## P7-53 unit status and pops (sonnet-builder, p7/53)
 - Redrew fx-{camo,regen,frozen,burn,stun,flying}.svg to STYLE-v2 (outline plus `glow` group); overlays now animate pooled from the scene clock (camo spin and shimmer, frozen glint, burn flicker, stun orbit; static under Reduce motion, hidden on Low as before).
 - UnitFx: layer-coloured pop confetti (5-8 shards by tier plus white ring; Low 3 shards), speed trails under fast types (def.speed >= 2.8), fortified steel plates, armour-chip sparks, spawn/pop squash-and-stretch (UnitViews). Tuning in new `src/game/views/unitFxConfig.ts`; tests `tests/game/p7-53-unit-fx.test.ts`.
@@ -1009,3 +1013,4 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Map Select cards use the thumbnails and prefetch the picked map's background; `GameScene.lazyBackground` → `loadBackground` (assets/manifest.ts) draws it at once when resident, else behind a "Loading map…" veil that fades out. Only one background stays resident (4.6 MB, was 7 × 18 MB). Dev still rasterises the SVG so map edits show without re-running the atlas.
 - Production no longer emits any SVG (the dev-only eager glob had shipped and precached all 111): precache 156 entries / 6.4 MB → 59 / 6.1 MB with the rasters.
 - Boot-to-menu (Chrome, quiet box) 6.2 s → 1.4 s at 1×, 25.9 s → 3.5 s at 4× (1.2.0: 2.1 s / 6.9 s). Map entry via Map Select 0.25-0.46 s at 1×, 0.54-1.18 s at 4×. New e2e `tests/e2e/g7-boot.spec.ts` (desktop + pixel-7).
+- Orchestrator follow-ups done: `renderBoss` is a no-op (P7-52's bars draw it); the challenge banner / pill and toasts sit below `bossBarsBottom()` and re-layout when it changes. Note for merge: RoundJuice's round banner (views/RoundJuice.ts, P7-52) duplicates the Hud splash and should be removed.
