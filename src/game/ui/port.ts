@@ -178,6 +178,12 @@ export interface BuffChipVM {
   sourceY?: number;
   /** Seconds left for timed buffs (abilities, drops). */
   remainingSec?: number;
+  /**
+   * G8 F7 (additive): the timed buff's full duration in seconds (the ability / drop effect's
+   * `duration`), set whenever `remainingSec` is and the effect is found; always >= remainingSec.
+   * The countdown ring is `remainingSec / durationSec`. Absent for permanent buffs.
+   */
+  durationSec?: number;
   /** Accent of the source (render/accents.ts); research gold, drops orange. */
   color: number;
 }

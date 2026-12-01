@@ -38,6 +38,7 @@ import type { SimEventMap } from '@sim/events';
 import type { World } from '@sim/world';
 import type {
   AbilityVM,
+  BuffChipVM, // G8 F7
   AimingVM,
   ChallengeVM,
   HeroPanelVM,
@@ -66,6 +67,7 @@ import { REJECT_TEXT, rejectText, TIER_LIMIT_LABEL, tierLimitText } from './reje
 import { statDeltas } from './statDeltas';
 import { buffChips, buffedStats, placementPreview } from './buffChips'; // P8-00
 import type { BuffBreakdownEntry } from '@sim/buffs'; // P8-00
+import type { Buff } from '@data/schemas'; // G8 F7
 
 export type UiSound = 'uiTap' | 'uiError';
 
@@ -347,13 +349,14 @@ export class SimUiPort implements UiPort {
   private buffVM(t: ReadinessTower): Pick<SelectedTowerVM, 'buffs' | 'stats' | 'recipients'> {
     const id = t.state.id;
     this.shownBuffKey = this.buffKey(id);
+    const entries = this.w.buffBreakdown(id);
     const recipients: SelectedTowerVM['recipients'] = [];
     for (const rid of this.w.auraRecipients(id)) {
       const r = this.w.getTower(rid);
       if (r) recipients.push({ id: rid, x: r.state.x, y: r.state.y });
     }
     return {
-      buffs: buffChips(this.w, this.w.buffBreakdown(id), t.loadout),
+      buffs: withDurations(this.w, buffChips(this.w, entries, t.loadout), entries),
       stats: buffedStats(t.loadout, t.buffs),
       recipients,
     };
@@ -1290,4 +1293,66 @@ function primaryDamage(l: TowerLoadout): DamageTypeVM {
     if (b.kind === 'projectile') return DAMAGE_VM[b.projectile.damage.type];
   }
   return 'none';
+}
+
+// G8 F7 ── full durations of timed buffs (the countdown ring's total) ───────────────────────
+
+/** The `duration` of the `buffTowers` effect in `effects` that applies `buff`, or undefined. */
+function effectDuration(
+  effects: readonly { effect: string; buff?: unknown; duration?: number }[],
+  buff: Buff,
+): number | undefined {
+  for (const f of effects) if (f.effect === 'buffTowers' && f.buff === buff) return f.duration;
+  return undefined;
+}
+
+/**
+ * Full duration (s) of a timed buff entry: the `buffTowers` effect that cast it (the source
+ * tower's / hero's abilities, or a Support Drop for source -1). The sim stores only the time
+ * left; it starts at the effect's `duration` (a recast refreshes it to max(left, duration)),
+ * so the effect's duration is the ring's total. Undefined when the effect can't be found (the
+ * source was sold or upgraded away from that ability).
+ */
+export function timedBuffDuration(w: World, e: BuffBreakdownEntry): number | undefined {
+  if (e.kind !== 'timed') return undefined;
+  if (e.sourceId >= 0) {
+    const t = w.getTower(e.sourceId);
+    if (t)
+      for (const a of t.loadout.abilities) {
+        const d = effectDuration(a.effects, e.buff);
+        if (d !== undefined) return d;
+      }
+    return undefined;
+  }
+  for (const drop of w.content.supportDrops.values()) {
+    const d = effectDuration(drop.effects, e.buff);
+    if (d !== undefined) return d;
+  }
+  return undefined;
+}
+
+/**
+ * Sets `durationSec` on the timed chips of `chips` (built from `entries` by `buffChips`, which
+ * groups per (kind, source) and shows the group's longest `remaining`): the duration of the
+ * entry with that longest remaining time, never below it. Returns `chips` (mutated).
+ */
+export function withDurations(
+  w: World,
+  chips: BuffChipVM[],
+  entries: readonly BuffBreakdownEntry[],
+): BuffChipVM[] {
+  for (const c of chips) {
+    if (c.remainingSec === undefined) continue;
+    let best: BuffBreakdownEntry | null = null;
+    for (const e of entries)
+      if (
+        e.kind === 'timed' &&
+        e.sourceId === c.sourceId &&
+        (!best || e.remaining > best.remaining)
+      )
+        best = e;
+    const d = best ? timedBuffDuration(w, best) : undefined;
+    if (d !== undefined) c.durationSec = Math.max(d, c.remainingSec);
+  }
+  return chips;
 }
