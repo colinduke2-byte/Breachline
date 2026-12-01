@@ -990,3 +990,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - F2: ground/snow/dune fills capped at channel 224 (Rimeholm ground now `#9fb0c7` with `#b8c6d8` tops). Bright-pixel share (any channel > 0.9): Dustfall 8.76 to 1.84, Rimeholm 24.73 to 1.41, Orbit 0.54 to 0.53, Docks 2.11 to 2.00, Cinder 3.31 to 3.34 (lava glow only).
 - F6: Docks small-prop density halved, plaza piles removed, prop outlines 2 px, barrels desaturated; Cinder corners lifted (net vignette about 0.2 via a counter-lift in the generator, `gen-common-bg.ts` untouched).
 - Sheets: `docs/screens/p7-4x-<map>-g7fix-sheet.png` (before | after, blockers in red). TODO: the bright-pixel test and the STYLE-v2 wording belong to opus/orchestrator.
+
+## P7-51 living maps (sonnet-builder, p7/51)
+- `Ambient.ts` is now a data-driven engine; per-map themes live in `src/game/views/ambient/themes.ts` (types in `types.ts`, geometry helpers in `placement.ts`). New modes: rise, pulse, blink, sweep, cross, bob, swirl, plus a dust devil that walks an off-lane route.
+- Layers: Verdant 6 (fireflies, spores, pond ripples, lily bob, rift swirl, fronds), Cinder 6 (lava flow, pool glow, embers, fumarole smoke, rift shimmer and sparks), Crystal 4 (motes, glow pulses, glints, roof drips), Dustfall 5 (dust, devil, sand streaks, lamp flicker, tumbleweed), Orbit Nine 7 (stars x3, console lights, warning lamps, searchlights, ships), Rimeholm 6 (snow x2, aurora, beacons, steam, rift glow), Docks 6 (glints, waves, wakes, buoy and crane lights, gulls).
+- Caps: 120 sprites per map (was 60), Low keeps one `lowKeep` layer (max 20 sprites), Reduce motion freezes to a static scene with 40% of the sprites. Big layers are faint and on the ground under towers. Updated p5-57 Low/Reduce test to the new contract; added `tests/ui/p7-51-living-maps.test.ts`.
+- TODO: boats/buoys are not animated sprites (the bg art is static); wakes and lamp blinks sell the motion instead. A real bobbing boat needs separate prop sprites.
