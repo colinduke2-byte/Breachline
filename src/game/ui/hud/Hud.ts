@@ -101,6 +101,7 @@ import { abilityAccent, mixColor } from './accents'; // P7-20
 import { TickingCounter } from './counters'; // P7-20
 import { motionPrefs } from '../transitions'; // P7-20: Reduce motion
 import { HoldRepeater } from './holdRepeat';
+import { highlightSource } from '../../views/buffs/highlight'; // P8-01 hook
 import { DetailGesture } from './detailGesture'; // G6-D
 import {
   BUFF_UI,
@@ -1059,13 +1060,11 @@ export class Hud {
   }
 
   // P8-02 begin ------------------------------------------------------ buff chips + tooltip
-  /** The P8-01 map hook (`highlightSource`) via the port/scene; a no-op until it exists. */
+  /** The P8-01 map hook: pulses the source tower's outline (null clears it). */
   private setBuffHighlight(id: number | null): void {
     if (this.buffHighlight === id) return;
     this.buffHighlight = id;
-    (this.port as unknown as { highlightSource?: (id: number | null) => void }).highlightSource?.(
-      id,
-    );
+    highlightSource(id);
   }
 
   /** The chip zone: chips, the buffed stats line and the countdown rings (live Graphics). */
