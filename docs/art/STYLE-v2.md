@@ -21,7 +21,7 @@
    - hazard stripes on bases (sparingly)
 
    Every tower base sits on a **round or octagonal pad** with a visible lip.
-3. **Glow parts.** Lenses, coils, energy cells and exhaust go in their own `<g id="glow">`, using the bright accent color plus a white core dot. These are the only parts the bloom pass should catch, so keep the rest of the palette below 85% brightness.
+3. **Glow parts.** Lenses, coils, energy cells and exhaust go in their own `<g id="glow">`, using the bright accent color plus a white core dot. These are the only parts the bloom pass should catch, so non-glow fills keep every channel at or below 0.93 (237/255): the bloom threshold is per channel (G7 F2).
 4. **Silhouette first.** Each tower and enemy type must be identifiable from its black outline alone. No two types share a footprint shape.
 5. **Tier progression.**
    - T1–T2 mods: add parts to the base (plates, antennae, extra cells).
@@ -74,3 +74,7 @@ The first sheets went dark, grey and busy, which loses what Colin likes about th
 - **Tiers differ by big shapes** (mass, barrel count, fins/dishes/crowns), not small details.
 - **Judge on the 70 px row:** the new art must read *more* clearly than the old.
 - **Palette:** the `p2-13` palette test will be widened at merge for the STYLE-v2 tones. Ignore that one failure.
+
+## Process notes (G7 F9)
+- Wave 7 art was produced by throwaway generator scripts outside the repo; **the committed SVGs are the source of truth**. Hand-edit them, or write a new generator, for future changes.
+- `assets/palette.json` `styleV2` lists the shading colours of the Wave 7 art, so the palette tests now only catch colours outside that set. `tests/ui/g7-bloom-contract.test.ts` enforces the bloom cap on map backgrounds.

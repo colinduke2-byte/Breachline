@@ -129,7 +129,7 @@ function terrace(o: string[], poly: readonly Pt[]): void {
   o.push(`<polygon points="${pts(scaled(poly, 0.9))}" fill="#b4c4d8" opacity="0.55"/>`);
 }
 
-function raised(o: string[], poly: readonly Pt[], depth: number, sw = 4): void {
+function _raised(o: string[], poly: readonly Pt[], depth: number, sw = 4): void {
   const c = PL;
   const n = poly.length;
   let area = 0;

@@ -31,7 +31,6 @@ const MAX_OVER = 0.03;
  * then holds it to `MAX_OVER` like every other map.
  */
 const PENDING_REPAINT: Readonly<Record<string, number>> = {
-  'rimeholm-colony': 0.14, // 13.5% at 0.93 before the repaint (23.2% at the old 0.9)
 };
 
 const maps = standardContent.maps ?? [];
