@@ -948,3 +948,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 ## P7-43 orbit-nine map repaint (Sonnet)
 - Rewrote `tools/gen-orbit-nine-bg.ts` and regenerated `assets/svg/maps/bg-orbit-nine.svg` (STYLE-v2): blue-steel deck with soft tonal patches, panel seams/rivets/grating, raised cargo decks in the lane pockets, worn lane border + cast shadow, clustered props (crates, glow vents, wreckage, masts, cables), glowing reactor, emergency-lit airlock spawns.
 - Local correct `inPoly`/`distToPoly` in the generator (gen-common's `inPoly` never toggles). Path, pads, blockers unchanged (overlay-checked); sheet at `docs/screens/p7-4x-orbit-nine-sheet.png`. No TODOs.
+
+## P7-44 rimeholm-colony map repaint (sonnet-builder, Wave 7)
+- `tools/gen-rimeholm-bg.ts` rewritten to STYLE-v2: layered snow/blue-ice ground, raised ice shelves (lit top, shadowed side), ice cliffs with spires, worn path border with cast shadow, clustered props (pines, crystals, boulders, supply crates, beacons, drifts), glowing spawn hatches and colony core. `bg-rimeholm-colony.svg` regenerated; map JSON untouched (overlay verified in `docs/screens/p7-4x-rimeholm-colony-sheet.png`).
+- Uses a local correct `inPoly`/`makeClear`; gen-common-bg's buggy `inPoly` (never toggles) was left alone. TODO for the Orchestrator: fix it in gen-common-bg.ts (it rejects most prop positions on other maps too).
+- Decorative shelves sit on buildable ground only visually; hit boxes, ranges and placement are unchanged.
