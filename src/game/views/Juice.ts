@@ -10,6 +10,7 @@ import type { UiViewModel } from '../ui/port';
 import { applySettingsToMotion } from '../ui/transitions';
 import { BossWarning } from './BossJuice';
 import { RoundJuice } from './RoundJuice';
+import { safely } from '../shutdownStep';
 
 export interface JuicePort {
   onWorld(fn: (w: World) => void): () => void;
@@ -37,10 +38,11 @@ export function bindJuice(scene: Phaser.Scene, port: JuicePort, settings: JuiceS
   };
   scene.events.on('update', onUpdate);
   scene.events.once('shutdown', () => {
-    scene.events.off('update', onUpdate);
-    offWorld();
-    offSettings();
-    warning.destroy();
-    round.destroy();
+    // 1.3.1: isolated steps (see Game.shutdown)
+    safely('juice.update', () => scene.events.off('update', onUpdate));
+    safely('juice.world', offWorld);
+    safely('juice.settings', offSettings);
+    safely('juice.warning', () => warning.destroy());
+    safely('juice.round', () => round.destroy());
   });
 }
