@@ -175,13 +175,21 @@ export function addTitleGlint(scene: Phaser.Scene, title: Phaser.GameObjects.Tex
   const left = title.x - title.width / 2;
   const style = { ...titleStyle(150), color: T.white };
   const probe = scene.add.text(0, 0, '', style).setVisible(false);
+  // Every Text's width includes the same stroke/shadow padding `pad`, so a prefix width alone
+  // drifted each copy right (the "BIREACHLINE" glint). Place copies by their measured centre:
+  // centre_i = (W(prefix + ch) + W(prefix)) / 2 - pad / 2, with pad = 2·W('I') - W('II').
+  const W = (t: string): number => {
+    probe.setText(t);
+    return t === '' ? 0 : probe.width;
+  };
+  const pad = Math.max(0, 2 * W('I') - W('II'));
   const n = str.length;
   for (let i = 0; i < n; i++) {
-    probe.setText(str.slice(0, i));
-    const px = i === 0 ? 0 : probe.width; // prefix width (kerned)
+    const before = i === 0 ? pad : W(str.slice(0, i));
+    const centre = (W(str.slice(0, i + 1)) + before) / 2 - pad / 2;
     const letter = scene.add
-      .text(left + px, title.y, str.charAt(i), style)
-      .setOrigin(0, 0.5)
+      .text(left + centre, title.y, str.charAt(i), style)
+      .setOrigin(0.5, 0.5)
       .setDepth(title.depth + 0.1)
       .setAlpha(0);
     scene.tweens.add({
