@@ -45,6 +45,7 @@ import type {
   DamageTypeVM,
   PhaseVM,
   SelectedTowerVM,
+  PlacementPreviewVM,
   ShopItemVM,
   TowerXpVM, // P5-56
   SpeedVM,
@@ -63,6 +64,8 @@ import { abilityBarCapacity, groupAbilities } from './hud/abilityBar'; // G6-pol
 import { FEEL } from '../config'; // G6-polish
 import { REJECT_TEXT, rejectText, TIER_LIMIT_LABEL, tierLimitText } from './rejectText'; // G6
 import { statDeltas } from './statDeltas';
+import { buffChips, buffedStats, placementPreview } from './buffChips'; // P8-00
+import type { BuffBreakdownEntry } from '@sim/buffs'; // P8-00
 
 export type UiSound = 'uiTap' | 'uiError';
 
@@ -126,6 +129,9 @@ export class SimUiPort implements UiPort {
   private shownCollectable = 0;
   /** P5-56: live tower XP of the selected tower's type as last shown. */
   private shownXp = 0;
+  // P8-00: a key of the selected tower's applied buffs (whole seconds of timed ones) as shown
+  private shownBuffKey = 0;
+  private readonly buffScratch: BuffBreakdownEntry[] = [];
   // P5-53: total waiting in all collectable towers as last shown, and when it was last measured.
   private shownCollectAll = 0;
   private lastCollectAllCheck = -1e9;
@@ -196,6 +202,13 @@ export class SimUiPort implements UiPort {
       if (t && this.vm.selected?.xpBar && this.w.towerXp(t.state.type) !== this.shownXp)
         soft = true; // P5-56: Ore earns XP from payouts, not pops
     }
+    // P8-00: buffs come and go with no event (timed expiry, countdown seconds, aura changes)
+    if (
+      this.selectedId !== null &&
+      this.vm.selected &&
+      this.buffKey(this.selectedId) !== this.shownBuffKey
+    )
+      soft = true;
     // P2-02: pickups / vault growth on the selected economy tower (no event announces them)
     if (this.selectedId !== null && this.vm.selected?.canCollect) {
       const t = this.w.getTower(this.selectedId);
@@ -315,6 +328,35 @@ export class SimUiPort implements UiPort {
   subscribe(listener: (vm: Readonly<UiViewModel>) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** P8-00: see `UiPort.previewPlacement` (sim queries via ./buffChips). */
+  previewPlacement(type: string, x: number, y: number): PlacementPreviewVM | null {
+    return placementPreview(this.w, type, x, y);
+  }
+
+  /** P8-00: cheap change key of a tower's applied buffs (sources, kinds, whole seconds left). */
+  private buffKey(towerId: number): number {
+    const es = this.w.buffBreakdown(towerId, this.buffScratch);
+    let k = es.length;
+    for (const e of es) k = (k * 31 + e.sourceId * 7 + Math.ceil(e.remaining) + 1) | 0;
+    return k;
+  }
+
+  /** P8-00: the selection panel's buff fields. */
+  private buffVM(t: ReadinessTower): Pick<SelectedTowerVM, 'buffs' | 'stats' | 'recipients'> {
+    const id = t.state.id;
+    this.shownBuffKey = this.buffKey(id);
+    const recipients: SelectedTowerVM['recipients'] = [];
+    for (const rid of this.w.auraRecipients(id)) {
+      const r = this.w.getTower(rid);
+      if (r) recipients.push({ id: rid, x: r.state.x, y: r.state.y });
+    }
+    return {
+      buffs: buffChips(this.w, this.w.buffBreakdown(id), t.loadout),
+      stats: buffedStats(t.loadout, t.buffs),
+      recipients,
+    };
   }
 
   pendingPlacementValid(): boolean {
@@ -957,6 +999,7 @@ export class SimUiPort implements UiPort {
       collectable: 0,
       paths: [none(0), none(1)],
       hero,
+      ...this.buffVM(t), // P8-00
     };
   }
 
@@ -1010,6 +1053,7 @@ export class SimUiPort implements UiPort {
           ]) as SelectedTowerVM['paths'],
       towerXp: Math.floor(this.w.towerXp(def.id)), // P5-56: live (start + earned this match)
       ...this.xpBarVM(def), // P5-56
+      ...this.buffVM(t), // P8-00
     };
   }
 

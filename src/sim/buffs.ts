@@ -154,3 +154,30 @@ export const buffedDamage = (amount: number, b: Readonly<TowerBuffs>): number =>
 /** Integer rounding rule for buffed integer stats: round half up, minimum 1. */
 export const buffedPierce = (pierce: number, b: Readonly<TowerBuffs>): number =>
   Math.max(1, Math.round((pierce + b.pierceAdd) * b.pierceMul));
+
+// ── P8-00: read-only buff queries (UI buff visibility) ───────────────────────────────────────
+
+/** Where an active buff came from: a research node, a tower/hero aura, or a timed effect. */
+export type BuffEntryKind = 'research' | 'aura' | 'timed';
+
+/**
+ * One APPLIED buff (it won its stackKey contest), as returned by `World.buffBreakdown`,
+ * `World.previewBuffsAt` and `World.previewAuraRecipients`. Read-only view; `buff` is the content
+ * object itself (compare by identity to find the research node / ability / drop that owns it).
+ */
+export interface BuffBreakdownEntry {
+  /** Tower / hero id; -1 for research and for Support Drops (timed, no tower). */
+  sourceId: number;
+  kind: BuffEntryKind;
+  buff: Buff;
+  /** Seconds left for a timed buff (counts down only in rounds), else 0. */
+  remaining: number;
+}
+
+/** P8-00: a tower a (ghost) support tower would buff, with the buffs that would apply. */
+export interface AuraRecipientPreview {
+  towerId: number;
+  x: number;
+  y: number;
+  buffs: BuffBreakdownEntry[];
+}
