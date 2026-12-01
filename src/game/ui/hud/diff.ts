@@ -49,14 +49,19 @@ export function sectionSignatures(vm: Readonly<UiViewModel>): SectionSignatures 
     top: JSON.stringify([vm.cash, vm.lives, vm.round, vm.finalRound]),
     shop: JSON.stringify(vm.shop),
     // P3-33: a selected hero's panel also lists its abilities (readiness quantised like the row).
-    tower: JSON.stringify([
-      vm.selected,
-      vm.selected?.hero
-        ? vm.abilities
-            .filter((a) => a.towerId === vm.selected?.towerId)
-            .map((a) => [a.abilityId, a.ready, quantize(a.readiness, READINESS_STEPS)])
-        : null,
-    ]),
+    tower: JSON.stringify(
+      [
+        vm.selected,
+        vm.selected?.hero
+          ? vm.abilities
+              .filter((a) => a.towerId === vm.selected?.towerId)
+              .map((a) => [a.abilityId, a.ready, quantize(a.readiness, READINESS_STEPS)])
+          : null,
+      ],
+      // P8-02: buff countdowns tick every frame; the chips' rings are drawn live, so the timer
+      // value stays out of the signature (a timer appearing / expiring still changes it).
+      (k, v) => (k === 'remainingSec' ? typeof v === 'number' : v),
+    ),
     bottom: JSON.stringify([vm.phase, vm.speed, vm.autoStart]),
     // G6-fix-ui (G6 F5 hot spot): the bar draws one button per ability GROUP, so only what a
     // group shows counts, and the cooldown sweep is redrawn live (Hud.drawAbilityRings). Keyed

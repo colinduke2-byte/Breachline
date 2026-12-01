@@ -210,7 +210,12 @@ import { UnitStore, type UnitStoreSnapshot, type UnitView } from './units';
 import { canUpgrade, T5_TIER } from './upgrades'; // G6: T5_TIER
 // P2-01
 import { SUPPORTED_EFFECTS, pickPointTower, selectTowers } from './abilities';
-import { buffWins } from './buffs';
+import {
+  buffWins,
+  type AuraRecipientPreview,
+  type BuffBreakdownEntry,
+  type BuffEntryKind,
+} from './buffs'; // P8-00: + query types
 import { StatusStore, type StatusEntrySnapshot, type StatusHost, type StatusView } from './status';
 import type { TowerFxKind } from './behaviors/types';
 import type { LanePath } from './lanes';
@@ -435,6 +440,37 @@ interface BuffSlot {
   buff: Buff;
 }
 
+/** G8 F5: one 32-bit mixing step of `World.buffKeyOf` (murmur-style finaliser). */
+function keyMix(h: number, v: number): number {
+  let x = Math.imul(h ^ (v | 0), 0x9e3779b1);
+  x ^= x >>> 15;
+  x = Math.imul(x, 0x85ebca6b);
+  return (x ^ (x >>> 13)) | 0;
+}
+
+/** Mixes a buff stat (micro-units; absent = `none`) into `h`. */
+const statMix = (h: number, v: number | undefined, none: number): number =>
+  keyMix(h, Math.round((v ?? none) * 1e6));
+
+/** G8 F5: allocation-free hash of a buff's content (identity across object swaps). */
+function buffContentHash(b: Buff): number {
+  let h = 0x1b873593;
+  const s = b.stackKey;
+  for (let i = 0; i < s.length; i++) h = keyMix(h, s.charCodeAt(i));
+  h = keyMix(h, b.priority);
+  const { add, mul } = b;
+  h = statMix(h, add.range, 0);
+  h = statMix(h, add.rate, 0);
+  h = statMix(h, add.damage, 0);
+  h = statMix(h, add.pierce, 0);
+  h = statMix(h, mul.range, 1);
+  h = statMix(h, mul.rate, 1);
+  h = statMix(h, mul.damage, 1);
+  h = statMix(h, mul.pierce, 1);
+  h = keyMix(h, b.grantCamo ? 1 : 0);
+  return keyMix(h, b.pathMods ? 1 : 0);
+}
+
 /** Key for `internals(world)` in src/sim/testing.ts. */
 export const WORLD_INTERNALS: unique symbol = Symbol('breachline.world.internals');
 
@@ -488,6 +524,10 @@ class TowerRuntime implements TowerSelf {
   readonly active: BuffSlot[] = [];
   /** Mod index per active entry (-1 none): pathMods buffs switch variants only if they win. */
   readonly activeMod: number[] = [];
+  /** P8-00: kind per active entry (read-only queries; not used by the sim itself). */
+  readonly activeKind: BuffEntryKind[] = [];
+  /** P8-00: the timed entry behind each active entry (null for research / auras). */
+  readonly activeTimed: (TimedEntry | null)[] = [];
   activeCount = 0;
   lastActive = 0;
   // end P2-01
@@ -591,6 +631,18 @@ export class World {
   /** Units picked by an ability area (command time). */
   private areaBuf = new Int32Array(256);
   // end P2-01
+  // P8-00: scratch for the read-only buff queries (a hypothetical tower and a reusable list)
+  private readonly qGhost: {
+    id: number;
+    type: string;
+    x: number;
+    y: number;
+    category: TowerCategory | null;
+  } = { id: 0, type: '', x: 0, y: 0, category: null };
+  private readonly qList: BuffSlot[] = [];
+  private readonly qKind: BuffEntryKind[] = [];
+  private qCount = 0;
+  // end P8-00
   /** G2a F4.2: buffs for sub-munitions of a sold tower. */
   private readonly noBuffs: TowerBuffs = neutralBuffs();
   // G2a F2: status inheritance (one filter function, created once; reads the two fields)
@@ -1037,6 +1089,225 @@ export class World {
 
   towerList(): readonly (TowerSelf & { readonly state: DeepReadonly<TowerState> })[] {
     return this.towers;
+  }
+
+  // ── P8-00: read-only buff queries (UI buff visibility; never mutate, golden hash unaffected) ─
+
+  /**
+   * The buffs APPLYING to tower `towerId` right now, with their sources. Reads the active list
+   * tick step 4 (`stepBuffs`) built this tick and keeps exactly the entries that win their
+   * stackKey contest (`buffWins`, the rule `combineBuffs` uses), so `combineBuffs(entries)` equals
+   * the tower's `buffs`. Order: research, auras (by source id, then behavior order), timed (in
+   * application order). Empty for an unknown id, and for a tower placed since the last tick
+   * (its list is built on the next tick). `out` is cleared and reused when given.
+   */
+  buffBreakdown(towerId: number, out: BuffBreakdownEntry[] = []): BuffBreakdownEntry[] {
+    out.length = 0;
+    const t = this.findTower(towerId);
+    if (!t) return out;
+    const n = t.activeCount;
+    for (let k = 0; k < n; k++) {
+      if (!buffWins(t.active, n, k)) continue;
+      const slot = t.active[k] as BuffSlot;
+      const e = t.activeTimed[k] ?? null;
+      out.push({
+        sourceId: slot.sourceId,
+        kind: t.activeKind[k] as BuffEntryKind,
+        buff: slot.buff,
+        remaining: e ? Math.max(0, e.left) : 0,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * G8 F5: allocation-free change key of what `buffBreakdown(towerId)` returns, for the UI's
+   * per-frame "did the selected tower's buffs change?" check. Mixes, per applied entry in order:
+   * the source id, the kind, the buff's identity by content (stackKey characters, priority, every
+   * add / mul value, grantCamo: a hero level-up or a pathMods variant that swaps the buff object
+   * changes it) and the whole seconds left of timed entries (the HUD countdown), plus the count.
+   * 32-bit multiplicative mixing, so unequal breakdowns collide only by hash chance (~2^-32).
+   * Unknown tower → 0. Read-only; the sim never calls it.
+   */
+  buffKeyOf(towerId: number): number {
+    const t = this.findTower(towerId);
+    if (!t) return 0;
+    const n = t.activeCount;
+    let h = 0x2545f491;
+    let applied = 0;
+    for (let k = 0; k < n; k++) {
+      if (!buffWins(t.active, n, k)) continue;
+      applied++;
+      const slot = t.active[k] as BuffSlot;
+      const kind = t.activeKind[k] as BuffEntryKind;
+      h = keyMix(h, slot.sourceId);
+      h = keyMix(h, kind === 'research' ? 1 : kind === 'aura' ? 2 : 3);
+      h = keyMix(h, buffContentHash(slot.buff));
+      const e = t.activeTimed[k] ?? null;
+      h = keyMix(h, e ? Math.ceil(Math.max(0, e.left)) : -1);
+    }
+    return keyMix(h, applied);
+  }
+
+  /**
+   * Ids of the towers (and heroes) that tower `towerId`'s AURAS buff right now: at least one of
+   * its aura buffs wins on them (a buff beaten by a stronger same-key aura is not counted). The
+   * source itself is left out. Ascending id. `out` is cleared and reused when given.
+   */
+  auraRecipients(towerId: number, out: number[] = []): number[] {
+    out.length = 0;
+    const ts = this.towers;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i] as TowerRuntime;
+      if (t.state.id === towerId) continue;
+      const n = t.activeCount;
+      for (let k = 0; k < n; k++) {
+        if (
+          t.activeKind[k] === 'aura' &&
+          (t.active[k] as BuffSlot).sourceId === towerId &&
+          buffWins(t.active, n, k)
+        ) {
+          out.push(t.state.id);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The buffs a NEW tower (or hero) of `type` placed at (x, y) now, at T0 (hero: level 1), would
+   * get: research, the auras of every tower whose selector would pick it, and its own `self` /
+   * `includeSelf` auras, combined with the same stacking rule (`buffWins`; it would get the next
+   * tower id, which decides same-priority ties). Timed buffs are left out: they never reach a
+   * tower placed after they were cast. Doesn't check placement legality. Unknown type → empty.
+   * O(research + towers × auras); scratch lists are reused, only `out` entries are allocated.
+   */
+  previewBuffsAt(
+    type: string,
+    x: number,
+    y: number,
+    out: BuffBreakdownEntry[] = [],
+  ): BuffBreakdownEntry[] {
+    out.length = 0;
+    const gl = this.setGhost(type, x, y);
+    if (!gl) return out;
+    const g = this.qGhost;
+    this.qCount = 0;
+    for (let r = 0; r < this.research.length; r++) {
+      const rb = this.research[r] as { selector: TowerSelector; buff: Buff };
+      if (selectTowers(rb.selector, null, 0, g)) this.qPush(-1, rb.buff, 'research');
+    }
+    const ts = this.towers;
+    for (let a = 0; a < ts.length; a++) {
+      const src = ts[a] as TowerRuntime;
+      const defs = src.loadout.behaviors;
+      for (let b = 0; b < defs.length; b++) {
+        const def = defs[b] as (typeof defs)[number];
+        if (def.kind === 'aura' && selectTowers(def.selector, src, src.loadout.range, g))
+          this.qPush(src.state.id, def.buff, 'aura');
+      }
+    }
+    const own = gl.behaviors;
+    for (let b = 0; b < own.length; b++) {
+      const def = own[b] as (typeof own)[number];
+      if (def.kind === 'aura' && selectTowers(def.selector, g, gl.range, g))
+        this.qPush(g.id, def.buff, 'aura');
+    }
+    const n = this.qCount;
+    for (let k = 0; k < n; k++) {
+      if (!buffWins(this.qList, n, k)) continue;
+      const slot = this.qList[k] as BuffSlot;
+      out.push({
+        sourceId: slot.sourceId,
+        kind: this.qKind[k] as BuffEntryKind,
+        buff: slot.buff,
+        remaining: 0,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * The towers a NEW support tower (or hero) of `type` at (x, y) would buff with its T0 auras
+   * (hero: level 1), and the buffs that would apply on each: its aura buffs are added to each
+   * tower's current list and kept only where they would win (`buffWins`). Towers it would cover
+   * only with beaten buffs are left out. Ascending id; empty for a type without auras.
+   */
+  previewAuraRecipients(
+    type: string,
+    x: number,
+    y: number,
+    out: AuraRecipientPreview[] = [],
+  ): AuraRecipientPreview[] {
+    out.length = 0;
+    const gl = this.setGhost(type, x, y);
+    if (!gl) return out;
+    const g = this.qGhost;
+    const own = gl.behaviors;
+    let hasAura = false;
+    for (let b = 0; b < own.length && !hasAura; b++)
+      hasAura = (own[b] as (typeof own)[number]).kind === 'aura';
+    if (!hasAura) return out;
+    const ts = this.towers;
+    for (let i = 0; i < ts.length; i++) {
+      const tgt = ts[i] as TowerRuntime;
+      const n0 = tgt.activeCount;
+      this.qCount = 0;
+      for (let k = 0; k < n0; k++) {
+        const slot = tgt.active[k] as BuffSlot;
+        this.qPush(slot.sourceId, slot.buff, tgt.activeKind[k] as BuffEntryKind);
+      }
+      for (let b = 0; b < own.length; b++) {
+        const def = own[b] as (typeof own)[number];
+        if (def.kind === 'aura' && selectTowers(def.selector, g, gl.range, tgt))
+          this.qPush(g.id, def.buff, 'aura');
+      }
+      const n = this.qCount;
+      let rec: AuraRecipientPreview | null = null;
+      for (let k = n0; k < n; k++) {
+        if (!buffWins(this.qList, n, k)) continue;
+        rec ??= { towerId: tgt.state.id, x: tgt.state.x, y: tgt.state.y, buffs: [] };
+        rec.buffs.push({
+          sourceId: g.id,
+          kind: 'aura',
+          buff: (this.qList[k] as BuffSlot).buff,
+          remaining: 0,
+        });
+      }
+      if (rec) out.push(rec);
+    }
+    return out;
+  }
+
+  /** P8-00: point the reusable ghost at a hypothetical new `type` at (x, y); its T0 loadout. */
+  private setGhost(type: string, x: number, y: number): TowerLoadout | null {
+    const g = this.qGhost;
+    const compiled = this.towerDef(type);
+    let l: TowerLoadout | null | undefined;
+    if (compiled) {
+      l = compiled.loadouts[0]; // all tiers 0 (tierIndex of zeros)
+      g.category = compiled.def.category;
+    } else {
+      l = this.content.variants.heroes.get(type)?.table[0]?.[0];
+      g.category = null; // heroes match no `categories` filter
+    }
+    if (!l) return null;
+    g.id = this.s.nextTowerId; // the id it would get (same-priority tie-break)
+    g.type = type;
+    g.x = x;
+    g.y = y;
+    return l;
+  }
+
+  private qPush(sourceId: number, buff: Buff, kind: BuffEntryKind): void {
+    const k = this.qCount++;
+    const slot = this.qList[k];
+    if (slot) {
+      slot.sourceId = sourceId;
+      slot.buff = buff;
+    } else this.qList.push({ sourceId, buff });
+    this.qKind[k] = kind;
   }
 
   snapshot(): WorldSnapshot {
@@ -2268,7 +2539,14 @@ export class World {
     this.s.timed.push({ target, source, buff, mod, left: d });
   }
 
-  private pushBuff(t: TowerRuntime, sourceId: number, buff: Buff, mod: number): void {
+  private pushBuff(
+    t: TowerRuntime,
+    sourceId: number,
+    buff: Buff,
+    mod: number,
+    kind: BuffEntryKind,
+    timed: TimedEntry | null,
+  ): void {
     const k = t.activeCount++;
     const slot = t.active[k];
     if (slot) {
@@ -2276,6 +2554,8 @@ export class World {
       slot.buff = buff;
     } else t.active.push({ sourceId, buff }); // grows once per tower, then reused
     t.activeMod[k] = mod;
+    t.activeKind[k] = kind; // P8-00 (queries only)
+    t.activeTimed[k] = timed;
   }
 
   /**
@@ -2292,7 +2572,8 @@ export class World {
       const rb = this.research[r] as { selector: TowerSelector; buff: Buff };
       for (let t = 0; t < n; t++) {
         const tgt = ts[t] as TowerRuntime;
-        if (selectTowers(rb.selector, null, 0, tgt)) this.pushBuff(tgt, -1, rb.buff, -1);
+        if (selectTowers(rb.selector, null, 0, tgt))
+          this.pushBuff(tgt, -1, rb.buff, -1, 'research', null);
       }
     }
     for (let a = 0; a < n; a++) {
@@ -2304,7 +2585,7 @@ export class World {
         for (let t = 0; t < n; t++) {
           const tgt = ts[t] as TowerRuntime;
           if (selectTowers(def.selector, src, src.loadout.range, tgt))
-            this.pushBuff(tgt, src.state.id, def.buff, -1);
+            this.pushBuff(tgt, src.state.id, def.buff, -1, 'aura', null);
         }
       }
     }
@@ -2314,7 +2595,7 @@ export class World {
       const e = timed[i] as TimedEntry;
       if (e.buff < 0) continue;
       const tgt = this.towerById(e.target);
-      if (tgt) this.pushBuff(tgt, e.source, buffs[e.buff] as Buff, e.mod);
+      if (tgt) this.pushBuff(tgt, e.source, buffs[e.buff] as Buff, e.mod, 'timed', e);
     }
     for (let t = 0; t < n; t++) {
       const tgt = ts[t] as TowerRuntime;
