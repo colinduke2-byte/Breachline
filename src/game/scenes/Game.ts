@@ -46,6 +46,7 @@ import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
 import { bindJuice } from '../views/Juice'; // P5-51
+import { bossSlowMo } from '../views/boss/slowMo'; // P7-52
 import { CombatLights } from '../render/CombatLights'; // P7-00
 import { PostFx } from '../render/PostFx'; // P7-00
 import {
@@ -523,7 +524,9 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (!paused) {
-      const n = this.stepper.advance(delta, world.state.speed);
+      // P7-52 begin: visual slow-mo on a boss's final kill (paces the stepper; sim untouched)
+      const n = this.stepper.advance(delta * bossSlowMo.scale(this.time.now), world.state.speed);
+      // P7-52 end
       if (n > 0) {
         const t0 = performance.now();
         for (let i = 0; i < n && (i === 0 || !world.isOver); i++) world.tick();
