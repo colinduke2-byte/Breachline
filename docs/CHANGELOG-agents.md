@@ -893,3 +893,4 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+- P7-32 (units bulwark, aegis, phantom, mender): redrawn in STYLE-v2 (3-tone, glow groups, 3 px outline) with new silhouettes: bulwark = armored treaded ram-tank, aegis = hex shield with 6 corner nodes plus core drone, phantom = ragged-tailed ghost, mender = cross-shaped medic with dashed heal ring. Pop frames are 4 outlined shards each. Same file names/canvas/facing (east). Sheet: docs/screens/p7-3x-32-sheet.png. No TODOs.
