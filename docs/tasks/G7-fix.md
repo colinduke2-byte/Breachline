@@ -1,0 +1,54 @@
+# G7 fixes (see docs/reviews/G7.md for each finding's detail)
+
+## G7-fix-opus (branch `g7/opus`, PW_PORT 5490)
+**Owns:** `src/game/render/**`, `src/game/views/**`, `src/game/loop/**`, `src/game/config.ts`, `src/game/scenes/Game.ts` (wiring), `src/game/ui/hud/**`, `src/meta/settings.ts` (an additive field only, with migration), `tests/ui/g7-*`, `tests/e2e/g7-*`, `tools/shots-p7.mjs`
+
+- **F1:** Graphics Auto.
+  - Persist the auto verdict across launches (settings or profile, additive with a migration).
+  - Measure from the build phase too.
+  - No re-raise to post-on within a match after a drop.
+  - Detect a steady 30 fps cap (iOS Low Power Mode) and don't treat it as struggling (e.g. a stable p95 near 33 ms keeps post on if p95-to-p50 jitter is low), or degrade to "post on, lights reduced" rather than all-off.
+  - Colin's target: full effects on the iPhone 18 Pro, playable on the iPhone 13.
+- **F2:** Bloom.
+  - Make the threshold luma-based (or apply a luma pre-pass) so pale fills don't bloom, plus an optional per-map threshold in `mapStyle.ts`.
+  - Add a raster test: render each bg (or sample its SVG fills) and assert luma above the threshold covers ≤ 3% of pixels. Rimeholm must pass after the map fix (coordinate via the assert's numbers).
+  - Fix the STYLE-v2 pad contradiction in your report; the orchestrator edits STYLE-v2.
+- **F6 (part):** Cinder's vignette must not hide the landing pad. Reduce the per-map vignette where it covers HUD or pads.
+- **F7:** Raise tray slot size toward about 64–68 logical px if it fits without overlapping Collect all/Support Drops. Keep the Q–T hotkeys bound to ability *types* in a stable order across pages (paging only changes what's visible).
+- **F10 (code):** unify the accent tables into one `TOWER_ACCENTS` module that both render and hud import.
+- **F8:** Measure bg decode/boot cost (rasterization at boot) and, if over about 150 ms per map on 4× CPU throttle, pre-rasterize map bgs to PNG/WebP at build time (`npm run atlas`-style step) or lazy-load per map. Report numbers.
+- **F4:** After the other G7 fixes merge, the orchestrator reruns shots. You only need to ensure `tools/shots-p7.mjs` can also shoot the menu and the match-end panel (`--menu`, `--matchend won|lost`).
+
+`npm run check` and `npm run build` green; e2e for your changes. Changelog. Commit.
+
+## G7-fix-art (branch `g7/art`, Sonnet)
+**Owns:** `assets/svg/towers/{gravity,sniper,arc}-*.svg`, `assets/svg/units/unit-{prism,hybrid,mender}*.svg`, atlas outputs
+
+- **F5:**
+  - **Gravity:** paths must differ by big shapes *and* a secondary color. A stays indigo (one thick ring that gets heavier); B gets a cyan accent (multiple crossing rings and orbs); C gets a pink/magenta accent (ripples plus dishes). Restore some of the old pink/cyan life.
+  - **Sniper:** shrink the pad (radius about 34 at 96 px canvas) so the rail clearly overhangs; make the rail thicker with a lime slit of at least 5 px.
+  - **Arc:** lighten the pad to `#c9d3ea`/`#9aa6c4` like the other towers.
+- **F10:**
+  - **Prism:** keep the rainbow but return a heptagon or round gem silhouette closer to the old one, so players recognise it.
+  - **Hybrid:** must clearly read as half void and half ice (the old split ball).
+  - **Mender:** keep the cross, but restore its old green orb-and-antennae cue (two small antennae).
+- Pads: use `#c3cde3`/`#9aa6c4` (blue channel under 0.9) to stay below the bloom threshold.
+- Make contact sheets old vs new and read them. Run `npm run atlas` and `npx tsc --noEmit -p .`. Changelog. Commit.
+
+## G7-fix-maps (branch `g7/maps`, Sonnet)
+**Owns:** `tools/gen-{dustfall,orbit-nine,rimeholm,tidewater-docks,cinder-rift}-bg.ts` and their `assets/svg/maps/bg-*.svg`
+
+- **F3:** Decorative raised terrain on buildable ground must never look like a blocker.
+  - Rule: **real blockers** (`blocked` polygons in the map JSON) keep tall rock/hull with dark shadow sides, hazard marks or a darker tone.
+  - **Buildable areas** may only have *low* terraces: a flat top in the ground tone (slightly lighter), a thin 4–6 px lip, no tall shadow face, no props that look solid. Alternatively, convert them to ground-tone pads with a subtle edge.
+  - Dustfall: the four buildable plateaus must look clearly different from the two blocker mesas.
+  - Orbit Nine: lockers and props in buildable gaps become flat deck markings or low cargo with no tall faces.
+  - Rimeholm: buildable slabs become flat packed-snow terraces.
+  - Docks: buildable slabs are flat paving; keep containers only on blockers.
+- **F2 (maps):** keep every ground/plateau fill's luma under about 0.85 and every channel under 0.9. Rimeholm's snow especially: use a blue-grey snow (e.g. `#b8c6d8` tops, `#9fb0c7` ground), not near-white.
+- **F6:** declutter Docks. Halve the small-prop density on buildable ground so towers read first; keep props clustered at edges and near water.
+- Overlay `blocked` polygons from the JSON on your render to verify the visual distinction. Render before/after sheets and read them. Run `npx tsc --noEmit -p .`. Changelog. Commit.
+
+## G7-fix-tests (orchestrator, at merge)
+- **F9:** document throwaway generators in STYLE-v2; record that palette tests are now loose.
+- **F10:** the two accent tables are unified by G7-fix-opus (it owns render and hud): one `TOWER_ACCENTS`.
