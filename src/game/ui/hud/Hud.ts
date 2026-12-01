@@ -238,6 +238,27 @@ export class Hud {
   private readonly countdowns = new CountdownTracker();
   private buffSelId = -1;
   private buffHighlight: number | null = null;
+  private buffLabels: string[] = [];
+  private buffTipLines: string[] = [];
+
+  /**
+   * Test hook (G8 F3): what the buff zone drew, so e2e checks the RENDER and not just the port.
+   * Rects are in logical game coordinates; `tip` is the open tooltip's key and its text lines.
+   */
+  private installBuffHook(): void {
+    (globalThis as unknown as { __breachlineBuffHud?: unknown }).__breachlineBuffHud = {
+      rects: () => this.buffRects.map((r) => ({ ...r })),
+      labels: () => [...this.buffLabels],
+      tip: () => (this.buffTip ? { key: this.buffTip.key, lines: [...this.buffTipLines] } : null),
+      highlight: () => this.buffHighlight,
+      badgeY: () => MID_Y + 98 + (this.midC?.y ?? 0),
+      panel: () => ({ x: PANEL.x, y: this.midC?.y ?? 0, w: PANEL.w, bottom: MID_BOTTOM }),
+    };
+  }
+
+  private removeBuffHook(): void {
+    delete (globalThis as unknown as { __breachlineBuffHud?: unknown }).__breachlineBuffHud;
+  }
   // P8-02 end
   // G6-fix-ui begin: upgrade detail popover state
   private readonly detailC: Container;
@@ -293,6 +314,7 @@ export class Hud {
     this.confirmC = mk(0, DEPTH.overlay);
     this.detailC = mk(0, DEPTH.overlay); // G6-fix-ui
     this.buffTipC = mk(0, DEPTH.overlay + 1); // P8-02
+    this.installBuffHook(); // P8-02
     this.toastsC = mk(0, DEPTH.toast);
     this.resultC = mk(0, DEPTH.result);
     // HUD roots ignore camera scroll, so the boss-hit shake only moves the play area.
@@ -370,6 +392,7 @@ export class Hud {
 
   destroy(): void {
     this.setBuffHighlight(null); // P8-02
+    this.removeBuffHook(); // P8-02
     this.splash.destroy(); // P7-54
     this.popups.destroy();
     this.matchEnd?.destroy();
@@ -705,6 +728,7 @@ export class Hud {
     this.midC.removeAll(true);
     this.cardRects = []; // G6-fix-ui
     this.buffRects = []; // P8-02
+    this.buffLabels = [];
     this.buffTimers = [];
     this.buffRingG = null;
     if (this.sellFor !== null && vm.selected?.towerId !== this.sellFor) {
@@ -1103,6 +1127,7 @@ export class Hud {
     );
     this.buffRects = res.rects.map((r) => ({ ...r, x: r.x + PANEL.x, y: r.y + c.y }));
     this.buffTimers = res.timers;
+    this.buffLabels = res.labels;
     this.buffTargets.clear();
     // Targets are rebuilt from the VM for the tooltip (keys match renderBuffZone's).
     for (const b of buffs) {
@@ -1172,6 +1197,7 @@ export class Hud {
     const tip = this.buffTip;
     const sel = vm.selected;
     const target = tip ? this.buffTargets.get(tip.key) : undefined;
+    this.buffTipLines = [];
     if (!tip || !sel || sel.towerId !== tip.towerId || !target || vm.result) {
       this.buffTip = null;
       this.setBuffHighlight(null);
@@ -1187,6 +1213,9 @@ export class Hud {
     const y = Math.max(12, Math.min(rect?.y ?? MID_Y, GAME_HEIGHT - 12 - built.h));
     built.box.setPosition(x, y);
     this.buffTipTexts = built.timerText;
+    this.buffTipLines = built.box.list
+      .filter((o) => o.type === 'Text')
+      .map((o) => (o as Phaser.GameObjects.Text).text);
     c.add(built.box);
   }
   // P8-02 end

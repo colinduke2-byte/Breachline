@@ -20,6 +20,8 @@ export interface BuffChipLike {
   sourceX?: number;
   sourceY?: number;
   remainingSec?: number;
+  /** Total length of a timed buff (G8 F7); absent on older VMs. */
+  durationSec?: number;
   color: number;
 }
 
@@ -41,18 +43,23 @@ export interface BuffSelectionLike {
 export const BUFF_UI = {
   /** Chips shown before the "+N" chip. */
   maxChips: 3,
-  /** Chip box height; ≥ 32 so three fit above the badges, and the zone stays under 44 px tall. */
+  /** Chip box height (visual); the hit zone is `hitH` tall. */
   chipH: 32,
+  /** Hit-zone height of a chip (MIN_TOUCH_TARGET), reaching `hitUp` above the chip. */
+  hitH: 44,
+  hitUp: 0,
   chipGap: 6,
   /** Horizontal padding inside a chip, icon diameter and gap between icon and text. */
   padX: 8,
-  icon: 18,
+  icon: 20,
   iconGap: 6,
-  fontSize: 18,
+  fontSize: 20,
   /** Panel-local offsets from MID_Y: chip row and the buffed stats line under it. */
   chipDy: 38,
   statsDy: 72,
   statsFont: 20,
+  /** The stats line's hit zone is at least this tall (the chip zones win where they overlap). */
+  statsHitH: 44,
 } as const;
 
 export function buffsOf(sel: Readonly<BuffSelectionLike>): readonly BuffChipLike[] {
@@ -80,7 +87,7 @@ export function chipTooltip(c: Readonly<BuffChipLike>): { title: string; lines: 
 
 export function formatSeconds(sec: number): string {
   const s = Math.max(0, sec);
-  return s >= 10 ? `${Math.ceil(s)}s` : `${(Math.ceil(s * 10) / 10).toFixed(1)}s`;
+  return `${Math.ceil(s)}s`;
 }
 
 export interface ChipPack {
@@ -157,15 +164,18 @@ function fmt(n: number): string {
 }
 
 /**
- * Remembers the longest remaining time seen per timed chip, so the countdown ring can show a
- * fraction without the VM carrying the total. Pure; `reset` on selection change.
+ * Fraction left (0..1) for the countdown ring. Uses the chip's `durationSec` (the real total)
+ * when the VM has it; otherwise falls back to the longest remaining time seen since selection
+ * (a mid-buff selection then shows a full ring). Pure; `reset` on selection change.
  */
 export class CountdownTracker {
   private readonly max = new Map<string, number>();
 
-  /** Fraction left (0..1) of a timed chip; 1 for a chip with no timer. */
   fraction(c: Readonly<BuffChipLike>): number {
     if (c.remainingSec === undefined) return 1;
+    if (c.durationSec !== undefined && c.durationSec > 0) {
+      return Math.min(1, Math.max(0, c.remainingSec / c.durationSec));
+    }
     const key = chipKey(c);
     const prev = this.max.get(key) ?? 0;
     const m = Math.max(prev, c.remainingSec);

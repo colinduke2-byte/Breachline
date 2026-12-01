@@ -1070,3 +1070,10 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - New `src/game/views/buffs/`: `RangeRing` (effective range ring, buff tint, dashed base ring, "+N%" tag at the ring's top-right), `BuffOverlay` (ghost stat-icon row, max 5 + "+N", dashed source-coloured link lines, recipient/source outline glows, pulsing `highlightSource(id | null)` hook in `highlight.ts` for P8-02's chips), `PreviewCache` (re-query on >4 px move, 120 ms settle, tower-set change, 500 ms refresh), generated stat icons, pure `buffVizMath` + `buffVizConfig`.
 - `TowerViews`/`GhostView` draw the port's effective range (`SelectedTowerVM.stats.range`, `previewPlacement`); Game.ts (fenced `// P8-01`) wires the preview, Low (solid lines, single-ring glows) and Reduce motion (steady highlight), and a `__breachlineTest.buffViz()` hook. Touch: the icon row goes below the ghost, or above the ✓/✕ pair near the bottom edge.
 - Tests: `tests/ui/p8-01-buff-viz.test.ts` (14), `tests/e2e/p8-01-buff-viz.spec.ts` (desktop + pixel-7). No sim, data or port changes.
+
+## G8-fix-sonnet (F2, F3, F4, F7-HUD)
+- F2: chip hit zones 44 px tall (stats zone 44, chip zones win), chip/tooltip text 20 px, icon 20; `packChips` now drops to fewer chips plus "+N" (two on pixel-7).
+- F3: Hud exposes a test hook `globalThis.__breachlineBuffHud` (rects, drawn labels, open tip lines, highlight id); e2e checks render, fit (desktop + pixel-7, 1 chip and +N case), tip text, `highlightSource`.
+- F4: `src/game/ui/buffChips.ts` groups entries and calls the sim's `combineBuffs` / `rateFactor`.
+- F7 (HUD): ring uses `BuffChipVM.durationSec` (merged from g8/opus), tracker kept as fallback; tooltip shows whole seconds.
+- TODO: hook lives on globalThis (Game.ts GameTestHook not owned); move into the hook if desired.

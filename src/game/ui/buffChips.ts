@@ -161,6 +161,8 @@ interface Group {
   key: string;
   entry: BuffBreakdownEntry;
   details: string[];
+  /** The group's applied entries; `b` is `combineBuffs` of them (the sim's own combine step). */
+  entries: BuffBreakdownEntry[];
   b: TowerBuffs;
   remaining: number;
 }
@@ -181,19 +183,10 @@ export function buffChips(
     const key = `${e.kind}:${e.sourceId}`;
     let g = groups.find((x) => x.key === key);
     if (!g) {
-      g = { key, entry: e, details: [], b: neutralBuffs(), remaining: 0 };
+      g = { key, entry: e, details: [], entries: [], b: neutralBuffs(), remaining: 0 };
       groups.push(g);
     }
-    const { add, mul } = e.buff;
-    g.b.rangeAdd += add.range ?? 0;
-    g.b.rateAdd += add.rate ?? 0;
-    g.b.damageAdd += add.damage ?? 0;
-    g.b.pierceAdd += add.pierce ?? 0;
-    g.b.rangeMul *= mul.range ?? 1;
-    g.b.rateMul *= mul.rate ?? 1;
-    g.b.damageMul *= mul.damage ?? 1;
-    g.b.pierceMul *= mul.pierce ?? 1;
-    if (e.buff.grantCamo) g.b.grantCamo = true;
+    g.entries.push(e);
     if (e.remaining > g.remaining) g.remaining = e.remaining;
     if (e.kind === 'research') {
       const d = sourceOf(w, e, ghost).detail;
@@ -203,6 +196,7 @@ export function buffChips(
   const atk = baseAttack(l);
   const out: BuffChipVM[] = [];
   for (const g of groups) {
+    combineBuffs(g.entries, g.b);
     const src = sourceOf(w, g.entry, ghost);
     const detail = g.entry.kind === 'research' ? g.details.join(', ') || undefined : src.detail;
     const chip = (stat: BuffStat, label: string): void => {
@@ -224,7 +218,7 @@ export function buffChips(
       if (p !== 0) chip('range', `${signed(p)}% range`);
     }
     if (b.rateAdd !== 0 || b.rateMul !== 1) {
-      const p = pct((1 + b.rateAdd) * b.rateMul);
+      const p = pct(rateFactor(b));
       if (p !== 0) chip('rate', `${signed(p)}% attack speed`);
     }
     const addMul = (stat: 'damage' | 'pierce', add: number, mul: number): void => {

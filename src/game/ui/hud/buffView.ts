@@ -39,6 +39,8 @@ export interface BuffZoneRect {
 }
 
 export interface BuffZoneResult {
+  /** Chip texts as drawn, in order (the "+N" chip last), for the e2e render check. */
+  labels: string[];
   rects: BuffZoneRect[];
   /** Timed chips, with the centre of their icon (panel-local) for the live countdown ring. */
   timers: { chip: BuffChipLike; cx: number; cy: number }[];
@@ -101,6 +103,7 @@ export function renderBuffZone(
 ): BuffZoneResult {
   const U = BUFF_UI;
   const rects: BuffZoneRect[] = [];
+  const labels: string[] = [];
   const timers: BuffZoneResult['timers'] = [];
   const measure = scene.add.text(0, 0, '', textStyle(U.fontSize, T.white));
   const widthOf = (s: string): number => {
@@ -121,6 +124,27 @@ export function renderBuffZone(
     zone.on('pointerup', (p: Phaser.Input.Pointer) => hooks.up(t, p));
   };
 
+  // Buffed stats, one green line ("Range 180 → 252 · Attack speed +25%"), the rest in the tip.
+  if (stats.length > 0) {
+    const t = scene.add
+      .text(geo.x + 2, geo.statsY, '', textStyle(U.statsFont, T.green))
+      .setOrigin(0, 0);
+    const full = stats.map((s) => s.text);
+    let shown = full.length;
+    const fits = (n: number): boolean => {
+      t.setText(full.slice(0, n).join(' · ') + (n < full.length ? ' …' : ''));
+      return t.width <= geo.innerW - 4;
+    };
+    while (shown > 1 && !fits(shown)) shown--;
+    fits(shown);
+    t.setMaxLines(1);
+    c.add(t);
+    const hitH = Math.max(t.height, U.statsHitH);
+    const zone = scene.add.zone(geo.x + geo.innerW / 2, geo.statsY + hitH / 2, geo.innerW, hitH);
+    attach(zone, { key: 'stats', chips: [], stats });
+    c.add(zone);
+    rects.push({ key: 'stats', x: geo.x, y: geo.statsY, w: geo.innerW, h: hitH });
+  }
   let x = geo.x;
   for (let i = 0; i < pack.shown; i++) {
     const b = buffs[i]!;
@@ -141,10 +165,12 @@ export function renderBuffZone(
         .setOrigin(0, 0.5),
     );
     const key = `${b.sourceKind}:${b.sourceId}:${b.stat}`;
-    const zone = scene.add.zone(x + w / 2, geo.y + U.chipH / 2, w, U.chipH);
+    const hitY = geo.y + U.hitUp;
+    const zone = scene.add.zone(x + w / 2, hitY + U.hitH / 2, w, U.hitH);
     attach(zone, { key, chips: [b], stats: [] });
     c.add(zone);
-    rects.push({ key, x, y: geo.y, w, h: U.chipH });
+    rects.push({ key, x, y: hitY, w, h: U.hitH });
+    labels.push(chipText(b));
     if (b.remainingSec !== undefined) timers.push({ chip: b, cx, cy });
     x += w + U.chipGap;
   }
@@ -159,38 +185,14 @@ export function renderBuffZone(
         .text(x + moreW / 2, geo.y + U.chipH / 2, label, textStyle(U.fontSize, T.cyan))
         .setOrigin(0.5),
     );
-    const zone = scene.add.zone(x + moreW / 2, geo.y + U.chipH / 2, moreW, U.chipH);
+    const hitY = geo.y + U.hitUp;
+    const zone = scene.add.zone(x + moreW / 2, hitY + U.hitH / 2, moreW, U.hitH);
     attach(zone, { key: 'more', chips: rest, stats: [] });
     c.add(zone);
-    rects.push({ key: 'more', x, y: geo.y, w: moreW, h: U.chipH });
+    rects.push({ key: 'more', x, y: hitY, w: moreW, h: U.hitH });
+    labels.push(label);
   }
-
-  // Buffed stats, one green line ("Range 180 → 252 · Attack speed +25%"), the rest in the tip.
-  if (stats.length > 0) {
-    const t = scene.add
-      .text(geo.x + 2, geo.statsY, '', textStyle(U.statsFont, T.green))
-      .setOrigin(0, 0);
-    const full = stats.map((s) => s.text);
-    let shown = full.length;
-    const fits = (n: number): boolean => {
-      t.setText(full.slice(0, n).join(' · ') + (n < full.length ? ' …' : ''));
-      return t.width <= geo.innerW - 4;
-    };
-    while (shown > 1 && !fits(shown)) shown--;
-    fits(shown);
-    t.setMaxLines(1);
-    c.add(t);
-    const zone = scene.add.zone(
-      geo.x + geo.innerW / 2,
-      geo.statsY + t.height / 2,
-      geo.innerW,
-      t.height,
-    );
-    attach(zone, { key: 'stats', chips: [], stats });
-    c.add(zone);
-    rects.push({ key: 'stats', x: geo.x, y: geo.statsY, w: geo.innerW, h: t.height });
-  }
-  return { rects, timers };
+  return { rects, timers, labels };
 }
 
 /**
@@ -231,7 +233,7 @@ export function buildBuffTip(
       }),
     );
     for (const line of tip.lines) {
-      const t = scene.add.text(P, y, line, textStyle(FS_BODY - 4, hex(0xffd84a)));
+      const t = scene.add.text(P, y, line, textStyle(FS_BODY - 2, hex(0xffd84a)));
       timerText.set(`${b.sourceKind}:${b.sourceId}:${b.stat}`, t);
       add(t);
     }

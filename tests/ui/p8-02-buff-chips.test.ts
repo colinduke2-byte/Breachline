@@ -10,6 +10,7 @@ import {
   type BuffChipLike,
   type BuffedStatsLike,
 } from '../../src/game/ui/hud/buffChips';
+import { MIN_TOUCH_TARGET } from '../../src/game/layout';
 import { sectionSignatures } from '../../src/game/ui/hud/diff';
 import { createMockUiPort } from '../../src/game/ui/mockPort';
 
@@ -38,7 +39,7 @@ describe('chip text and tooltip', () => {
       chip({ sourceKind: 'ability', sourceName: 'Overclock (ability)', remainingSec: 4.2 }),
     );
     expect(t.title).toBe('From Overclock (ability)');
-    expect(t.lines).toEqual(['4.2s left']);
+    expect(t.lines).toEqual(['5s left']);
     expect(chipTooltip(chip({ remainingSec: 12.1 })).lines).toEqual(['13s left']);
   });
   it('keys one chip per source and stat', () => {
@@ -87,6 +88,19 @@ describe('buffedStatLines', () => {
   });
 });
 
+describe('G8 F2: touch sizes', () => {
+  it('chip hit zones are at least 44 px and the text at least 20 px', () => {
+    expect(BUFF_UI.hitH).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    expect(BUFF_UI.statsHitH).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    expect(BUFF_UI.fontSize).toBeGreaterThanOrEqual(20);
+    expect(BUFF_UI.hitUp + BUFF_UI.hitH).toBeGreaterThanOrEqual(BUFF_UI.chipH);
+  });
+  it('packs two chips plus +N when three of the 20 px chips no longer fit', () => {
+    expect(packChips([150, 150, 130], 296, 44)).toEqual({ shown: 1, extra: 2 });
+    expect(packChips([120, 120, 120, 120], 296, 44)).toEqual({ shown: 2, extra: 2 });
+  });
+});
+
 describe('CountdownTracker', () => {
   it('reports the fraction of the longest time seen', () => {
     const t = new CountdownTracker();
@@ -96,6 +110,12 @@ describe('CountdownTracker', () => {
     expect(t.fraction(chip())).toBe(1);
     t.reset();
     expect(t.fraction(chip({ remainingSec: 4 }))).toBe(1);
+  });
+  it('G8 F7: uses the real duration when the VM has it (mid-buff selection)', () => {
+    const t = new CountdownTracker();
+    expect(t.fraction(chip({ remainingSec: 2, durationSec: 10 }))).toBe(0.2);
+    expect(t.fraction(chip({ remainingSec: 12, durationSec: 10 }))).toBe(1);
+    expect(t.fraction(chip({ remainingSec: 0, durationSec: 10 }))).toBe(0);
   });
 });
 
