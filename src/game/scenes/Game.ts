@@ -118,6 +118,11 @@ export interface GameTestHook {
     /** P7-00: the post stack (bloom / grade / vignette) is on, and lights drawn last frame. */
     post: boolean;
     lights: number;
+    /**
+     * G7 CI: the game runs on WebGL. False = Phaser's Canvas fallback (e.g. Firefox on a Linux box
+     * with no GPU blocks software WebGL): the post stack is inert there, everything else runs.
+     */
+    webgl: boolean;
   };
 }
 
@@ -503,6 +508,7 @@ export class GameScene extends Phaser.Scene {
         overlays: this.units.overlaysDrawn,
         post: this.post?.active ?? false,
         lights: this.combatLights.pool.drawn,
+        webgl: this.sys.game.renderer.type === Phaser.WEBGL, // G7 CI
       }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;

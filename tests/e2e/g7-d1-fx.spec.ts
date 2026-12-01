@@ -2,8 +2,15 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * G7-D1 in the real game (Graphics High):
- * - D1: a boss under focus fire gets rim flashes only (no white silhouette), under 3 a second;
- *   two T5 moments 100 ms apart produce ONE full-screen flash (shared ≥ 1 s gate).
+ * - D1: a boss under focus fire gets rim flashes only (no white silhouette), under 3 a second.
+ *   The boss is fought in the BUILD phase (towers fire, units stand still, no round spawns), so it
+ *   is the only unit on the map however fast the engine renders (G7 CI: on a fast Canvas
+ *   renderer the round-1 Sparks reached the towers within the 5 s and got silhouettes).
+ * - D1: two T5 moments in the same frame produce ONE full-screen flash (shared ≥ 1 s gate). A
+ *   third T5 ~100 ms of wall time later is checked in the GATE'S clock (the scene clock the
+ *   flash is drawn with): it may flash only if that clock moved ≥ 1 s (G7 CI: software-GL frames
+ *   on CI can be > 1 s apart, and then the gate rightly allows it; the flash fade is drawn on
+ *   that same clock, so the two flashes are still ≥ 1 s apart on screen).
  * - D3: an ore extractor's collect plays its FX row and a HUD cash pop-up; a radar pings.
  * Run: PW_CHANNEL=chrome PW_PORT=5495 npx playwright test tests/e2e/g7-d1-fx.spec.ts
  *   --project=desktop-chromium --project=pixel-7-landscape --workers=1
@@ -80,21 +87,35 @@ test('D1: boss hits are rims under 3 Hz; back-to-back T5s give one screen flash'
       ['pulse-turret', -60, -60],
     ] as const)
       place(t, x + dx, y + dy);
-    h.port.startOrFastForward();
+    // no startRound: towers fire in the build phase too, and no round units spawn
     const fx = (window as any).__breachline.scene.getScene('Game').combatFx;
     return { flashes: fx.hits.flashes, rims: fx.hits.rimFlashes, t: performance.now() };
   });
   await page.waitForTimeout(5000);
   const after = await page.evaluate(() => {
+    const w = (window as any).__breachlineTest.world;
     const fx = (window as any).__breachline.scene.getScene('Game').combatFx;
-    return { flashes: fx.hits.flashes, rims: fx.hits.rimFlashes, t: performance.now() };
+    let nonBoss = 0;
+    for (let i = 0; i < w.units.count; i++)
+      if (!w.content.units[w.units.type[i]].def.boss) nonBoss++;
+    return {
+      flashes: fx.hits.flashes,
+      rims: fx.hits.rimFlashes,
+      t: performance.now(),
+      phase: w.state.phase,
+      units: w.units.count,
+      nonBoss,
+    };
   });
   const secs = (after.t - before.t) / 1000;
+  expect(after.phase).toBe('build');
+  expect(after.units).toBeGreaterThan(0);
+  expect(after.nonBoss).toBe(0); // the scene holds bosses only
   expect(after.flashes - before.flashes).toBe(0); // the only unit is a boss: no silhouette
   expect(after.rims - before.rims).toBeGreaterThan(0); // it was hit, and showed it
   expect((after.rims - before.rims) / secs).toBeLessThan(3);
 
-  // two T5 moments 100 ms apart (two different tower types): one full-screen flash
+  // two T5 moments in the same frame (two different tower types): one full-screen flash
   const gate = await page.evaluate(async () => {
     const h = (window as any).__breachlineTest;
     const w = h.world;
@@ -102,22 +123,41 @@ test('D1: boss hits are rims under 3 Hz; back-to-back T5s give one screen flash'
     const fx = (window as any).__breachline.scene.getScene('Game').combatFx;
     const a = place('missile-battery', 360, 500);
     const b = place('cryo-emitter', 900, 500);
+    const c = place('pulse-turret', 640, 650);
     const allowed0 = fx.screenFlashes.allowed;
     const denied0 = fx.screenFlashes.denied;
+    // no await between the two: no frame runs, so both ask the gate at the same scene time
     for (let k = 0; k < 5; k++) w.enqueue({ type: 'upgradeTower', towerId: a, path: 0 });
     w.tick();
-    await new Promise((r) => setTimeout(r, 100));
+    const firstStart = fx.screenFlashes.lastStart;
     for (let k = 0; k < 5; k++) w.enqueue({ type: 'upgradeTower', towerId: b, path: 0 });
     w.tick();
-    return {
-      t5: [fx.juice.hasPlayedUltimate(a), fx.juice.hasPlayedUltimate(b)],
+    const same = {
       allowed: fx.screenFlashes.allowed - allowed0,
       denied: fx.screenFlashes.denied - denied0,
     };
+    // a third T5 ~100 ms (wall) later: judged in the gate's own clock (the scene time)
+    await new Promise((r) => setTimeout(r, 100));
+    const allowed1 = fx.screenFlashes.allowed;
+    for (let k = 0; k < 5; k++) w.enqueue({ type: 'upgradeTower', towerId: c, path: 0 });
+    w.tick();
+    return {
+      t5: [a, b, c].map((id) => fx.juice.hasPlayedUltimate(id)),
+      same,
+      firstStart,
+      third: {
+        allowed: fx.screenFlashes.allowed - allowed1,
+        sceneGapMs: fx.juice.now - firstStart,
+        lastStart: fx.screenFlashes.lastStart,
+      },
+    };
   });
-  expect(gate.t5).toEqual([true, true]);
-  expect(gate.allowed).toBe(1);
-  expect(gate.denied).toBe(1);
+  expect(gate.t5).toEqual([true, true, true]);
+  expect(gate.same).toEqual({ allowed: 1, denied: 1 });
+  // the invariant, in the clock the flashes are drawn with: allowed iff ≥ 1 s since the last one
+  expect(gate.third.allowed).toBe(gate.third.sceneGapMs >= 1000 ? 1 : 0);
+  if (gate.third.allowed === 1)
+    expect(gate.third.lastStart - gate.firstStart).toBeGreaterThanOrEqual(1000);
   await page.waitForTimeout(300);
   expect(errors).toEqual([]);
 });

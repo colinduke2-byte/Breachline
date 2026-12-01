@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { canvasFallbackAllowed } from './renderEngine';
 
 /**
  * G7 F1 in a real page.
@@ -24,7 +25,7 @@ async function waitHook(page: Page): Promise<void> {
 
 test('Auto drops during the build phase, persists, and the next launch starts on Low', async ({
   page,
-}) => {
+}, testInfo) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -34,6 +35,33 @@ test('Auto drops during the build phase, persists, and the next launch starts on
   const g0 = await page.evaluate(() => (window as any).__breachlineTest.graphics());
   expect(g0.setting).toBe('auto');
   expect(g0.autoActive).toBe(true);
+  if (!g0.webgl) {
+    // Canvas fallback (allowed on Firefox only): no post stack, whatever Auto decides
+    expect(canvasFallbackAllowed(testInfo.project.name)).toBe(true);
+    for (let k = 0; k < 16; k++) {
+      // 8 s: warm-up + two of Auto's windows, so a drop or a cap probe can happen
+      const g = await page.evaluate(() => (window as any).__breachlineTest.graphics());
+      expect(g.post).toBe(false);
+      await page.waitForTimeout(500);
+    }
+    expect(await page.evaluate(() => (window as any).__breachlineTest.world.state.phase)).toBe(
+      'build',
+    );
+    // a device hint that says Low still starts the next launch on Low
+    await page.evaluate(
+      (k) => localStorage.setItem(k, JSON.stringify({ v: 1, low: true, drops: 1, at: Date.now() })),
+      HINT_KEY,
+    );
+    await page.reload();
+    await waitHook(page);
+    const gc = await page.evaluate(() => (window as any).__breachlineTest.graphics());
+    expect(gc.webgl).toBe(false);
+    expect(gc.low).toBe(true);
+    expect(gc.post).toBe(false);
+    expect(gc.autoDrops).toBe(1);
+    expect(errors).toEqual([]);
+    return;
+  }
   // never start a round: Auto must decide in the build phase
   await expect
     .poll(() => page.evaluate(() => (window as any).__breachlineTest.graphics().low), {

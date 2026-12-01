@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { canvasFallbackAllowed } from './renderEngine';
 
 /**
  * P7-00: a sandbox match boots on Graphics High (post stack on, combat lights) and on Low (post
@@ -76,14 +77,19 @@ async function fight(page: Page): Promise<number> {
   return page.evaluate(() => (window as any).__p7pops as number);
 }
 
-test('Graphics High: post stack on, combat runs with lights, no page errors', async ({ page }) => {
+test('Graphics High: post stack on, combat runs with lights, no page errors', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(150_000);
   const errors = await boot(page, 'high');
   const g0 = await page.evaluate(() => (window as any).__breachlineTest.graphics());
   expect(g0.setting).toBe('high');
   expect(g0.low).toBe(false);
-  // the post stack needs WebGL; every e2e project renders with WebGL
-  expect(g0.post).toBe(true);
+  // The post stack needs WebGL. Chromium and WebKit render with WebGL in every e2e project.
+  // Firefox on a GPU-less Linux CI box blocks software WebGL, so Phaser falls back to Canvas:
+  // there the post stack must be inert (and the fight below must still run with no errors).
+  if (!canvasFallbackAllowed(testInfo.project.name)) expect(g0.webgl).toBe(true);
+  expect(g0.post).toBe(g0.webgl);
   const pops = await fight(page);
   const counts = await page.evaluate(() => (window as any).__breachlineTest.counts());
   expect(counts.towers).toBeGreaterThanOrEqual(2);
