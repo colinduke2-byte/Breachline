@@ -905,3 +905,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Paths: A = bigger tank, more emitters; B = fan of 3/4/5 lance barrels; C = dishes, antennae, ring emitters. T5 heads add gold trim/gems, crown spikes (C5: gold halo) and a baked aura ring (in the head sprite, since there is no T5 base variant: TODO if P7-00 wants an under-base aura layer).
 - Atlas rebuilt (`npm run atlas`; atlas-2/4 + atlas.json will conflict at merge, rebuild). Added `tools/p7-03-sheet.ts` (old vs new sheet -> `docs/screens/p7-03-sheet.png`). No TODOs in code.
 - P7-30 (units drone, striker, racer, swarmer): redrawn as quad-rotor X, green pincer, yellow needle with tail fins, pink trefoil cluster; 3-tone shading, glow groups, new 2-frame pop shards. Names/canvas/anchors unchanged. Sheet docs/screens/p7-3x-30-sheet.png. No TODOs.
+
+## P7-31 units void, cryo, hybrid, prism (Sonnet)
+- Redrew unit-void (forward-opening crescent plus violet orb), unit-cryo (spiked ice crystal), unit-hybrid (peanut: dark lobe + ice lobe + violet belt), unit-prism (kite gem with rainbow facets), each with 2 pop frames of 4-5 outlined shards. All face right, 64x64 as before.
+- Colors kept (void dark violet, cryo pale ice, hybrid split of both, prism rainbow). Glow parts in `<g id="glow">`. Atlas rebuilt; sheet at docs/screens/p7-3x-31-sheet.png.
+- TODO: none. The old void/cryo/hybrid/prism had no dmg frames, so none were added.
