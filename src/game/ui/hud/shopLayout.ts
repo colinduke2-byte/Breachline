@@ -166,3 +166,16 @@ export function shopCardMetrics(h: number, hero = false): ShopCardMetrics {
   const costY = costTop + shopTextBoxH(font, 1) / 2;
   return { iconSize, iconY, nameY: nameTop, nameFont: font, nameLines: 2, costY, costFont: font };
 }
+
+/**
+ * P7-20: shop cards draw the tower's real base + head (`makeTowerArt`) instead of the small
+ * icon. Tower art fills ~86% of its 96 px canvas (transparent rim), so the art is drawn larger
+ * than the icon box: in full cards by `full` (the visible art grows ~30% and stays inside the
+ * icon box's gap to the name), in compact cards by `compact` (the visible art just fills the box).
+ */
+export const SHOP_ART = { full: 1.3, compact: 96 / 83 } as const;
+
+/** Edge (px) of the tower art for a card whose metrics have `iconSize` (`full`: full layout). */
+export function shopArtSize(iconSize: number, full: boolean): number {
+  return Math.round(iconSize * (full ? SHOP_ART.full : SHOP_ART.compact));
+}

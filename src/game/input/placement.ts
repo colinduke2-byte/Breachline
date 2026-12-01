@@ -240,7 +240,7 @@ export function ghostRejectText(check: CommandResult): string | null {
 
 /** What the HUD currently draws over the play area (counts as the Hud renders them). */
 export interface HudOnMap {
-  /** Abilities bar buttons shown (already capped to `abilityBarCapacity`). */
+  /** Ability groups on the tray (P7-20: the whole tray plate is rejected, whatever the page). */
   abilities: number;
   /** "Collect all" is showing. */
   collect: boolean;
@@ -256,7 +256,8 @@ export interface HudOnMap {
  */
 export function hudRectsOnMap(h: HudOnMap): Rect[] {
   const l = cornerLayout(h.abilities, h.collect, h.drops);
-  const out: Rect[] = [...l.abilities, ...l.drops];
+  // P7-20: the tray plate as one rect (slots + gaps + pager), so no tower hides between slots
+  const out: Rect[] = [...(l.tray ? [l.tray] : []), ...l.drops];
   if (l.collect) out.push(l.collect);
   if (h.boss) out.push(BOSS_BAR_RECT);
   return out;
