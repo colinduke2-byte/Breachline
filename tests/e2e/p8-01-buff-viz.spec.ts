@@ -136,6 +136,10 @@ test('P8-01: buffed ghost ring + icons, support ghost, selected Radar recipients
     await expect
       .poll(async () => (await viz(page)).glows)
       .toBeGreaterThanOrEqual(pv2.recipients.length);
+  } else {
+    // G8 F6: a T0 Radar has no aura: the towers in its range get the neutral outline instead
+    await expect.poll(async () => (await viz(page)).inRange).toBeGreaterThanOrEqual(1);
+    expect((await viz(page)).glows).toBe(0);
   }
   await page.screenshot({ path: shotDir('docs/screens/p8-01-ghost-support.png') });
   await page.evaluate(() => (window as any).__breachlineTest.port.cancelPlacement());
@@ -158,5 +162,23 @@ test('P8-01: buffed ghost ring + icons, support ghost, selected Radar recipients
   await expect.poll(async () => (await viz(page)).selectedRing).toBeCloseTo(stats.range[1], 3);
   expect(stats.range[1]).toBeGreaterThan(stats.range[0]);
   expect((await viz(page)).selectedTag).toMatch(/^\+\d+%$/);
+  // G8 F1: the selected Pulse shows its buffs on the map too: icon row, link + source glow
+  const selBuffs = await page.evaluate(
+    () => (window as any).__breachlineTest.port.getViewModel().selected.buffs,
+  );
+  expect(selBuffs.some((c: any) => c.stat === 'rate' && c.sourceId === radar)).toBe(true);
+  await expect.poll(async () => (await viz(page)).icons).toBe(Math.min(5, selBuffs.length));
+  expect((await viz(page)).links).toBeGreaterThanOrEqual(1);
+  expect((await viz(page)).glows).toBeGreaterThanOrEqual(1);
   await page.screenshot({ path: shotDir('docs/screens/p8-01-selected-pulse.png') });
+
+  // G8 F6: a placed T0 Radar (no aura yet) outlines the towers in its range, neutral
+  const radar0 = await place(page, 'radar', spot2[0], spot2[1]);
+  await page.evaluate((id) => (window as any).__breachlineTest.port.selectTower(id), radar0);
+  await expect.poll(async () => (await viz(page)).inRange).toBeGreaterThanOrEqual(1);
+  expect(
+    await page.evaluate(
+      () => (window as any).__breachlineTest.port.getViewModel().selected.recipients.length,
+    ),
+  ).toBe(0);
 });

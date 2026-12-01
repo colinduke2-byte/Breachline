@@ -440,6 +440,37 @@ interface BuffSlot {
   buff: Buff;
 }
 
+/** G8 F5: one 32-bit mixing step of `World.buffKeyOf` (murmur-style finaliser). */
+function keyMix(h: number, v: number): number {
+  let x = Math.imul(h ^ (v | 0), 0x9e3779b1);
+  x ^= x >>> 15;
+  x = Math.imul(x, 0x85ebca6b);
+  return (x ^ (x >>> 13)) | 0;
+}
+
+/** Mixes a buff stat (micro-units; absent = `none`) into `h`. */
+const statMix = (h: number, v: number | undefined, none: number): number =>
+  keyMix(h, Math.round((v ?? none) * 1e6));
+
+/** G8 F5: allocation-free hash of a buff's content (identity across object swaps). */
+function buffContentHash(b: Buff): number {
+  let h = 0x1b873593;
+  const s = b.stackKey;
+  for (let i = 0; i < s.length; i++) h = keyMix(h, s.charCodeAt(i));
+  h = keyMix(h, b.priority);
+  const { add, mul } = b;
+  h = statMix(h, add.range, 0);
+  h = statMix(h, add.rate, 0);
+  h = statMix(h, add.damage, 0);
+  h = statMix(h, add.pierce, 0);
+  h = statMix(h, mul.range, 1);
+  h = statMix(h, mul.rate, 1);
+  h = statMix(h, mul.damage, 1);
+  h = statMix(h, mul.pierce, 1);
+  h = keyMix(h, b.grantCamo ? 1 : 0);
+  return keyMix(h, b.pathMods ? 1 : 0);
+}
+
 /** Key for `internals(world)` in src/sim/testing.ts. */
 export const WORLD_INTERNALS: unique symbol = Symbol('breachline.world.internals');
 
@@ -1087,6 +1118,35 @@ export class World {
       });
     }
     return out;
+  }
+
+  /**
+   * G8 F5: allocation-free change key of what `buffBreakdown(towerId)` returns, for the UI's
+   * per-frame "did the selected tower's buffs change?" check. Mixes, per applied entry in order:
+   * the source id, the kind, the buff's identity by content (stackKey characters, priority, every
+   * add / mul value, grantCamo: a hero level-up or a pathMods variant that swaps the buff object
+   * changes it) and the whole seconds left of timed entries (the HUD countdown), plus the count.
+   * 32-bit multiplicative mixing, so unequal breakdowns collide only by hash chance (~2^-32).
+   * Unknown tower → 0. Read-only; the sim never calls it.
+   */
+  buffKeyOf(towerId: number): number {
+    const t = this.findTower(towerId);
+    if (!t) return 0;
+    const n = t.activeCount;
+    let h = 0x2545f491;
+    let applied = 0;
+    for (let k = 0; k < n; k++) {
+      if (!buffWins(t.active, n, k)) continue;
+      applied++;
+      const slot = t.active[k] as BuffSlot;
+      const kind = t.activeKind[k] as BuffEntryKind;
+      h = keyMix(h, slot.sourceId);
+      h = keyMix(h, kind === 'research' ? 1 : kind === 'aura' ? 2 : 3);
+      h = keyMix(h, buffContentHash(slot.buff));
+      const e = t.activeTimed[k] ?? null;
+      h = keyMix(h, e ? Math.ceil(Math.max(0, e.left)) : -1);
+    }
+    return keyMix(h, applied);
   }
 
   /**
