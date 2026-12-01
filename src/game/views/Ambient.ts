@@ -1,282 +1,54 @@
 /**
- * Ambient life (P5-57): a small pooled layer of drifting decoration under the units, themed per
- * map: dust motes and a dust devil (Dustfall), fireflies and swaying fronds (Verdant), light
- * snowfall and aurora shimmer (Rimeholm), plus a generic default for every other map id.
+ * Living maps (P5-57, extended by P7-51): a small pooled layer of decoration under the units,
+ * themed per map. Each map has 3-6 layers (fireflies, lava flow, snow, searchlights, gulls...)
+ * described as pure data in `ambient/themes.ts`; this file is the engine that animates them.
  *
  * Cheap by construction: one Image per particle, all taken from the P5-50 particle sheet (so they
- * batch with the other effects), at most `MAX_SPRITES` in total, positions are pure functions of
- * the scene clock (no per-frame allocation, no state beyond the preallocated Float32Arrays).
- * Graphics Low switches it off; Reduce motion keeps a few particles and slows them to a crawl.
+ * batch with the other effects), at most `MAX_SPRITES` (120) per map, positions are pure
+ * functions of the scene clock (no per-frame allocation, no state beyond the preallocated typed
+ * arrays). Graphics Low keeps only the theme's single `lowKeep` layer (at most `LOW_MAX_SPRITES`
+ * sprites); Reduce motion freezes the layers into a static scene with 40% of the sprites.
  *
- * To theme a new map, add its id to `AMBIENT_MAP_THEME` (or define a new theme in `AMBIENT_THEMES`).
- * Pure view code: it reads the map geometry once and never touches the sim.
+ * To theme a new map, add its id to `AMBIENT_MAP_THEME` (or define a new theme in
+ * `AMBIENT_THEMES`). Pure view code: it reads the map geometry once and never touches the sim.
  */
 import type Phaser from 'phaser';
 import { effectiveReduceMotion, type SettingsStore } from '@meta/settings'; // P5-58
 import { DEPTHS } from '../config';
 import { ensureFxSheet } from './fxTextures';
+import {
+  devilRoute,
+  hash,
+  mulberry,
+  nearLane,
+  polyCenter,
+  randomInPoly,
+  pointInPoly,
+} from './ambient/placement';
+import {
+  AMBIENT_FALLBACK_THEME,
+  AMBIENT_MAP_THEME,
+  AMBIENT_THEMES,
+  LOW_MAX_SPRITES,
+  MAX_SPRITES,
+} from './ambient/themes';
+import type {
+  AmbientLayer,
+  AmbientMapGeometry,
+  AmbientMode,
+  AmbientTheme,
+  Range,
+} from './ambient/types';
 
-/** Hard cap on live sprites, across all layers. */
+export { AMBIENT_FALLBACK_THEME, AMBIENT_MAP_THEME, AMBIENT_THEMES, LOW_MAX_SPRITES, MAX_SPRITES };
+export type { AmbientLayer, AmbientMapGeometry, AmbientMode, AmbientTheme };
+
 /** Phaser.BlendModes.ADD (kept literal so this module loads without Phaser in unit tests). */
 const BLEND_ADD = 1;
+const TAU = Math.PI * 2;
 
-export const MAX_SPRITES = 60;
-
-export type AmbientMode =
-  /** Wraps around the play area, with a sine sway. */
-  | 'drift'
-  /** A swirling column of puffs around a slowly wandering centre. */
-  | 'devil'
-  /** Fixed spot off the path, rotating back and forth. */
-  | 'sway';
-
-export interface AmbientLayer {
-  mode: AmbientMode;
-  count: number;
-  frame: 'dot' | 'puff' | 'streak';
-  /** Tints, picked per particle. */
-  tints: readonly number[];
-  additive: boolean;
-  /** Display size range, px. */
-  size: readonly [number, number];
-  /** Alpha range. */
-  alpha: readonly [number, number];
-  /** Velocity range, px per second (x then y, each [min, max]). */
-  vx: readonly [number, number];
-  vy: readonly [number, number];
-  /** Sway amplitude px (drift) or radians (sway) and its frequency in Hz. */
-  sway: number;
-  swayHz: number;
-  /** Alpha pulses at this rate in Hz (0 = steady). */
-  twinkleHz: number;
-  /** Sprite is above towers, under units (true) or on the ground under the towers (false). */
-  air: boolean;
-  /** Restrict drift particles to a band of the play area (fractions of its height). */
-  band?: readonly [number, number];
-}
-
-export interface AmbientTheme {
-  layers: readonly AmbientLayer[];
-}
-
-const none = [0, 0] as const;
-
-export const AMBIENT_THEMES: Readonly<Record<string, AmbientTheme>> = {
-  dust: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 22,
-        frame: 'dot',
-        tints: [0xf5d9a0, 0xe0b878, 0xfff0cc],
-        additive: false,
-        size: [4, 9],
-        alpha: [0.25, 0.5],
-        vx: [26, 52],
-        vy: [-4, 6],
-        sway: 14,
-        swayHz: 0.18,
-        twinkleHz: 0,
-        air: true,
-      },
-      {
-        mode: 'devil',
-        count: 14,
-        frame: 'puff',
-        tints: [0xe8c48a, 0xf2d6a4],
-        additive: false,
-        size: [26, 44],
-        alpha: [0.14, 0.26],
-        vx: none,
-        vy: none,
-        sway: 60,
-        swayHz: 0.9,
-        twinkleHz: 0,
-        air: true,
-      },
-    ],
-  },
-  verdant: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 18,
-        frame: 'dot',
-        tints: [0xe6ff7a, 0x8ff4ff, 0xffd0f6],
-        additive: true,
-        size: [7, 13],
-        alpha: [0.5, 0.95],
-        vx: [-6, 6],
-        vy: [-9, 3],
-        sway: 22,
-        swayHz: 0.22,
-        twinkleHz: 0.45,
-        air: true,
-      },
-      {
-        mode: 'sway',
-        count: 10,
-        frame: 'streak',
-        tints: [0x2b8a5e, 0x3fb36b, 0x6e3f93],
-        additive: false,
-        size: [46, 70],
-        alpha: [0.55, 0.8],
-        vx: none,
-        vy: none,
-        sway: 0.28,
-        swayHz: 0.3,
-        twinkleHz: 0,
-        air: false,
-      },
-    ],
-  },
-  rime: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 22,
-        frame: 'dot',
-        tints: [0xffffff, 0xdff3ff],
-        additive: false,
-        size: [3, 7],
-        alpha: [0.5, 0.9],
-        vx: [-10, 8],
-        vy: [28, 56],
-        sway: 10,
-        swayHz: 0.25,
-        twinkleHz: 0,
-        air: true,
-      },
-      {
-        mode: 'drift',
-        count: 5,
-        frame: 'puff',
-        tints: [0x7dffc8, 0xb48cff, 0x8fe0ff],
-        additive: true,
-        size: [260, 420],
-        alpha: [0.05, 0.12],
-        vx: [3, 8],
-        vy: none,
-        sway: 40,
-        swayHz: 0.05,
-        twinkleHz: 0.12,
-        air: false,
-        band: [0, 0.3],
-      },
-    ],
-  },
-  ember: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 24,
-        frame: 'dot',
-        tints: [0xff9a3c, 0xffd93a, 0xff5a3c],
-        additive: true,
-        size: [4, 9],
-        alpha: [0.45, 0.9],
-        vx: [-8, 8],
-        vy: [-48, -20],
-        sway: 12,
-        swayHz: 0.3,
-        twinkleHz: 0.6,
-        air: true,
-      },
-    ],
-  },
-  orbit: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 24,
-        frame: 'dot',
-        tints: [0xffffff, 0xb8f1ff, 0xffe9a8],
-        additive: true,
-        size: [3, 8],
-        alpha: [0.3, 0.9],
-        vx: [-4, 4],
-        vy: [-3, 3],
-        sway: 8,
-        swayHz: 0.1,
-        twinkleHz: 0.5,
-        air: true,
-      },
-    ],
-  },
-  crystal: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 22,
-        frame: 'dot',
-        tints: [0x8fe0ff, 0xb48cff, 0xff9ae6],
-        additive: true,
-        size: [3, 8],
-        alpha: [0.3, 0.85],
-        vx: [-3, 3],
-        vy: [-14, -4],
-        sway: 8,
-        swayHz: 0.15,
-        twinkleHz: 0.8,
-        air: true,
-      },
-    ],
-  },
-  // P5-22: sunny harbour, drifting gulls-of-light motes and a slow sea haze
-  tide: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 18,
-        frame: 'dot',
-        tints: [0xffffff, 0xfff1c2, 0xcdeeff],
-        additive: false,
-        size: [3, 7],
-        alpha: [0.3, 0.7],
-        vx: [8, 20],
-        vy: [-4, 4],
-        sway: 10,
-        swayHz: 0.22,
-        twinkleHz: 0.3,
-        air: true,
-      },
-    ],
-  },
-  generic: {
-    layers: [
-      {
-        mode: 'drift',
-        count: 16,
-        frame: 'dot',
-        tints: [0xffffff, 0xeaf6ff],
-        additive: false,
-        size: [3, 7],
-        alpha: [0.15, 0.35],
-        vx: [10, 24],
-        vy: [-6, 6],
-        sway: 12,
-        swayHz: 0.2,
-        twinkleHz: 0,
-        air: true,
-      },
-    ],
-  },
-};
-
-/** Map id to theme name; unlisted ids use `AMBIENT_FALLBACK_THEME`. */
-export const AMBIENT_MAP_THEME: Readonly<Record<string, string>> = {
-  'dustfall-mine': 'dust',
-  'verdant-hollow': 'verdant',
-  'rimeholm-colony': 'rime',
-  'cinder-rift': 'ember',
-  'orbit-nine': 'orbit',
-  'crystal-caverns': 'crystal',
-  'tidewater-docks': 'tide', // P5-22
-};
-export const AMBIENT_FALLBACK_THEME = 'generic';
-
-/** Particles kept (fraction) and clock speed under Reduce motion. */
-export const REDUCED_MOTION = { keep: 0.4, speed: 0.25 } as const;
+/** Particles kept (fraction) under Reduce motion, where the layers are frozen (speed 0). */
+export const REDUCED_MOTION = { keep: 0.4, speed: 0 } as const;
 
 export function themeFor(mapId: string): AmbientTheme {
   return (
@@ -301,6 +73,10 @@ export function wrap(v: number, lo: number, span: number): number {
   return (m < 0 ? m + span : m) + lo;
 }
 
+function frac(v: number): number {
+  return v - Math.floor(v);
+}
+
 export function prefersReducedMotion(): boolean {
   try {
     return (
@@ -311,40 +87,9 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
-/** Minimal map geometry the layer needs (a `MapDef` satisfies it). */
-export interface AmbientMapGeometry {
-  id: string;
-  size: { w: number; h: number };
-  lanes: readonly { points: readonly (readonly [number, number])[]; halfWidth?: number }[];
-}
-
 export interface AmbientOptions {
   low: boolean;
   reduceMotion: boolean;
-}
-
-function mulberry(seed: number): () => number {
-  let s = seed | 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hash(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
-function distToSeg(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const l2 = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 type Img = Phaser.GameObjects.Image;
@@ -353,7 +98,7 @@ export class Ambient {
   private readonly imgs: Img[] = [];
   private readonly n: number;
   private readonly layerOf: Uint8Array;
-  /** Rank of the sprite inside its layer (Reduce motion keeps the lowest ranks). */
+  /** Rank of the sprite inside its layer (Reduce motion and Low keep the lowest ranks). */
   private readonly rank: Uint16Array;
   private readonly x0: Float32Array;
   private readonly y0: Float32Array;
@@ -361,13 +106,20 @@ export class Ambient {
   private readonly vy: Float32Array;
   private readonly ph: Float32Array;
   private readonly al: Float32Array;
+  /** Base display size of each sprite. */
+  private readonly sz: Float32Array;
+  /** Cycle length of each sprite, seconds. */
+  private readonly per: Float32Array;
   private readonly layers: readonly AmbientLayer[];
   private readonly counts: number[];
   private readonly w: number;
   private readonly h: number;
+  /** Dust-devil waypoints (flat x,y list, walked there and back); empty without a devil layer. */
+  private readonly route: number[] = [];
   private low: boolean;
   private reduce: boolean;
-  private shownUntil = 0;
+  /** Reduce motion: the frozen scene has been drawn already. */
+  private frozenDrawn = false;
   private frameKey: string | null = null;
 
   constructor(
@@ -393,6 +145,8 @@ export class Ambient {
     this.vy = new Float32Array(total);
     this.ph = new Float32Array(total);
     this.al = new Float32Array(total);
+    this.sz = new Float32Array(total);
+    this.per = new Float32Array(total);
     this.frameKey = ensureFxSheet(scene);
     if (!this.frameKey) {
       this.n = 0;
@@ -400,7 +154,8 @@ export class Ambient {
     }
     const sheet = this.frameKey;
     const rnd = mulberry(hash(map.id) ^ 0x5eed57);
-    const range = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * rnd();
+    const range = (r: Range): number => r[0] + (r[1] - r[0]) * rnd();
+    if (this.layers.some((l) => l.mode === 'devil')) this.route = devilRoute(map, rnd);
     let idx = 0;
     this.layers.forEach((L, li) => {
       for (let k = 0; k < (this.counts[li] as number); k++, idx++) {
@@ -409,44 +164,58 @@ export class Ambient {
         const band = L.band ?? [0, 1];
         let x = rnd() * this.w;
         let y = (band[0] + (band[1] - band[0]) * rnd()) * this.h;
-        if (L.mode === 'sway') {
+        this.vx[idx] = range(L.vx);
+        this.vy[idx] = range(L.vy);
+        this.per[idx] = L.period ? range(L.period) : 4;
+        if (L.anchors && L.anchors.length > 0) {
+          const a = L.anchors[k % L.anchors.length] as readonly [number, number];
+          const j = L.jitter ?? 0;
+          x = a[0] + (rnd() - 0.5) * 2 * j;
+          y = a[1] + (rnd() - 0.5) * 2 * j;
+        } else if (L.region && map.blocked) {
+          const pi = L.region.poly[k % L.region.poly.length] as number;
+          const poly = map.blocked[pi];
+          if (poly) {
+            if (L.region.at === 'center') [x, y] = polyCenter(poly);
+            else {
+              // keep a moving sprite's whole trip inside the polygon
+              const dx = (this.vx[idx] as number) * (this.per[idx] as number);
+              for (let tries = 0; tries < 12; tries++) {
+                [x, y] = randomInPoly(poly, rnd);
+                if (pointInPoly(x + dx, y - (L.rise ?? 0), poly)) break;
+              }
+            }
+          }
+        } else if (L.mode === 'sway') {
           // fixed spots, kept clear of every lane (decoration, not a path obstruction)
-          for (let tries = 0; tries < 24 && this.nearLane(map, x, y, 56); tries++) {
+          for (let tries = 0; tries < 24 && nearLane(map, x, y, 56); tries++) {
             x = rnd() * this.w;
             y = rnd() * this.h;
           }
         }
         this.x0[idx] = x;
         this.y0[idx] = y;
-        this.vx[idx] = range(L.vx);
-        this.vy[idx] = range(L.vy);
-        this.ph[idx] = rnd() * Math.PI * 2;
+        this.ph[idx] = rnd() * TAU;
         this.al[idx] = range(L.alpha);
+        this.sz[idx] = range(L.size);
         const img = scene.add
           .image(x, y, sheet, L.frame)
           .setDepth(L.air ? DEPTHS.units - 1 : DEPTHS.towers - 3)
           .setTint(L.tints[Math.floor(rnd() * L.tints.length) % L.tints.length] as number)
           .setAlpha(this.al[idx] as number)
           .setVisible(false);
-        const s = range(L.size);
-        if (L.frame === 'streak') img.setDisplaySize(s, s * 0.22).setOrigin(0, 0.5);
-        else img.setDisplaySize(s, s);
+        this.fit(img, L, this.sz[idx] as number, 1);
+        if (L.frame === 'streak' || L.mode === 'sweep') img.setOrigin(0, 0.5);
         if (L.additive) img.setBlendMode(BLEND_ADD);
         this.imgs.push(img);
       }
     });
   }
 
-  private nearLane(map: AmbientMapGeometry, x: number, y: number, pad: number): boolean {
-    for (const l of map.lanes) {
-      const r = (l.halfWidth ?? 24) + pad;
-      for (let i = 0; i + 1 < l.points.length; i++) {
-        const a = l.points[i] as readonly [number, number];
-        const b = l.points[i + 1] as readonly [number, number];
-        if (distToSeg(x, y, a[0], a[1], b[0], b[1]) < r) return true;
-      }
-    }
-    return false;
+  /** Display size of a sprite: `s` long, thickness by the layer's aspect, times `hk` (flap). */
+  private fit(img: Img, L: AmbientLayer, s: number, hk: number): void {
+    const aspect = L.aspect ?? (L.frame === 'streak' ? 0.22 : 1);
+    img.setDisplaySize(s, s * aspect * hk);
   }
 
   /** Sprites that exist (0 when the sheet could not be built). */
@@ -454,9 +223,8 @@ export class Ambient {
     return this.n;
   }
 
-  /** Sprites currently shown (0 on Graphics Low). */
+  /** Sprites currently allowed to show (Low and Reduce motion thin them out). */
   get activeCount(): number {
-    if (this.low) return 0;
     let c = 0;
     for (let i = 0; i < this.n; i++) if (this.isOn(i)) c++;
     return c;
@@ -464,43 +232,64 @@ export class Ambient {
 
   setLow(low: boolean): void {
     this.low = low;
-    if (low) this.hideAll();
+    if (low)
+      for (let i = 0; i < this.n; i++) if (!this.isOn(i)) (this.imgs[i] as Img).setVisible(false);
+    this.frozenDrawn = false;
   }
 
   setReduceMotion(reduce: boolean): void {
     this.reduce = reduce;
+    this.frozenDrawn = false;
   }
 
   private isOn(i: number): boolean {
+    const li = this.layerOf[i] as number;
+    const L = this.layers[li] as AmbientLayer;
+    const rank = this.rank[i] as number;
+    let count = this.counts[li] as number;
+    if (this.low) {
+      if (!L.lowKeep) return false;
+      count = Math.min(count, LOW_MAX_SPRITES);
+      if (rank >= count) return false;
+    }
     if (!this.reduce) return true;
-    const count = this.counts[this.layerOf[i] as number] as number;
-    return (this.rank[i] as number) < Math.max(1, Math.ceil(count * REDUCED_MOTION.keep));
+    return rank < Math.max(1, Math.ceil(count * REDUCED_MOTION.keep));
   }
 
-  private hideAll(): void {
-    for (let i = 0; i < this.shownUntil; i++) (this.imgs[i] as Img).setVisible(false);
-    this.shownUntil = 0;
-  }
-
-  /** Positions every particle for the scene clock `timeMs`. */
+  /** Positions every particle for the scene clock `timeMs` (frozen under Reduce motion). */
   update(timeMs: number): void {
-    if (this.low || this.n === 0) return;
-    const t = (timeMs / 1000) * (this.reduce ? REDUCED_MOTION.speed : 1);
-    const TAU = Math.PI * 2;
+    if (this.n === 0) return;
+    if (this.reduce) {
+      if (this.frozenDrawn) return;
+      this.frozenDrawn = true;
+    }
+    const t = this.reduce ? 0 : timeMs / 1000;
     for (let i = 0; i < this.n; i++) {
       const img = this.imgs[i] as Img;
       if (!this.isOn(i)) {
         if (img.visible) img.setVisible(false);
         continue;
       }
-      if (!img.visible) img.setVisible(true);
       const L = this.layers[this.layerOf[i] as number] as AmbientLayer;
-      const ph = this.ph[i] as number;
-      if (L.mode === 'drift') {
-        const x = wrap((this.x0[i] as number) + (this.vx[i] as number) * t, -20, this.w + 40);
+      const show = this.place(img, L, i, t);
+      if (show !== img.visible) img.setVisible(show);
+    }
+  }
+
+  /** Poses sprite `i` for clock `t` seconds; returns false when it should be hidden this frame. */
+  private place(img: Img, L: AmbientLayer, i: number, t: number): boolean {
+    const ph = this.ph[i] as number;
+    const al = this.al[i] as number;
+    const x0 = this.x0[i] as number;
+    const y0 = this.y0[i] as number;
+    const s0 = this.sz[i] as number;
+    const per = this.per[i] as number;
+    switch (L.mode) {
+      case 'drift': {
+        const x = wrap(x0 + (this.vx[i] as number) * t, -20, this.w + 40);
         const band = L.band ?? [0, 1];
         const y = wrap(
-          (this.y0[i] as number) + (this.vy[i] as number) * t,
+          y0 + (this.vy[i] as number) * t,
           band[0] * this.h - 20,
           (band[1] - band[0]) * this.h + 40,
         );
@@ -509,31 +298,108 @@ export class Ambient {
           y + Math.cos(t * L.swayHz * TAU * 0.7 + ph) * L.sway * 0.4,
         );
         if (L.twinkleHz > 0)
-          img.setAlpha(
-            (this.al[i] as number) * (0.55 + 0.45 * Math.sin(t * L.twinkleHz * TAU + ph)),
-          );
-      } else if (L.mode === 'devil') {
-        // column height 0..1 from the sprite's rank; centre wanders along the play area
+          img.setAlpha(al * (0.55 + 0.45 * Math.sin(t * L.twinkleHz * TAU + ph)));
+        return true;
+      }
+      case 'devil': {
+        // column height 0..1 from the sprite's rank; centre walks the off-lane route
         const hgt =
           (this.rank[i] as number) /
           Math.max(1, (this.counts[this.layerOf[i] as number] as number) - 1);
-        const cx = this.w * (0.5 + 0.32 * Math.cos(t * 0.06 + 1.3));
-        const cy = this.h * (0.62 + 0.18 * Math.sin(t * 0.045));
+        const legs = this.route.length / 2 - 1;
+        const total = legs * 2; // there and back
+        const u = (t / 16) % total;
+        const leg = Math.floor(u);
+        const k = leg < legs ? leg : total - 1 - leg;
+        const f0 = u - leg;
+        const f = f0 * f0 * (3 - 2 * f0);
+        const a = leg < legs ? k : k + 1;
+        const b = leg < legs ? k + 1 : k;
+        const r = this.route;
+        const cx = (r[a * 2] as number) + ((r[b * 2] as number) - (r[a * 2] as number)) * f;
+        const cy =
+          (r[a * 2 + 1] as number) + ((r[b * 2 + 1] as number) - (r[a * 2 + 1] as number)) * f;
         const ang = t * L.swayHz * TAU + ph + hgt * 4;
         const rad = 8 + hgt * L.sway * 0.5;
         img.setPosition(cx + Math.cos(ang) * rad, cy - hgt * 150 + Math.sin(ang) * rad * 0.35);
-        img.setAlpha((this.al[i] as number) * (1 - hgt * 0.5));
-      } else {
+        img.setAlpha(al * (1 - hgt * 0.5));
+        return true;
+      }
+      case 'sway':
         img.setRotation(-0.4 + Math.sin(t * L.swayHz * TAU + ph) * L.sway);
+        return true;
+      case 'rise': {
+        const u = frac(t / per + ph / TAU);
+        const v = Math.min(u / 0.2, (1 - u) / 0.8);
+        img.setPosition(
+          x0 + (this.vx[i] as number) * u * per + Math.sin(u * TAU * L.swayHz + ph) * L.sway,
+          y0 - (L.rise ?? 0) * u,
+        );
+        img.setAlpha(al * v);
+        if (L.grow) this.fit(img, L, s0 * (1 + L.grow * u), 1);
+        return true;
+      }
+      case 'pulse': {
+        const a = t * L.twinkleHz * TAU + ph;
+        const v = L.flicker
+          ? 0.62 + 0.2 * Math.sin(a) + 0.18 * Math.sin(a * 2.7 + 1.3)
+          : 0.55 + 0.45 * Math.sin(a);
+        img.setPosition(x0, y0);
+        img.setAlpha(al * v);
+        this.fit(img, L, s0 * (0.92 + 0.16 * v), 1);
+        return true;
+      }
+      case 'blink': {
+        const phase = frac(t * L.twinkleHz + ph / TAU);
+        const duty = L.duty ?? 0.35;
+        const v = phase < duty ? Math.sin((Math.PI * phase) / duty) : 0;
+        img.setPosition(x0, y0);
+        img.setAlpha(al * (0.06 + 0.94 * v));
+        return true;
+      }
+      case 'sweep': {
+        img.setPosition(x0, y0);
+        img.setRotation((this.vx[i] as number) + Math.sin(t * L.swayHz * TAU + ph) * L.sway);
+        img.setAlpha(al * (0.75 + 0.25 * Math.sin(t * 0.7 + ph)));
+        return true;
+      }
+      case 'cross': {
+        const duty = L.duty ?? 0.3;
+        const u = frac(t / per + ph / TAU);
+        if (u >= duty) return false;
+        const v = u / duty;
+        const span = L.span ?? [-60, this.w + 60];
+        const dir = (this.vx[i] as number) >= 0 ? 1 : -1;
+        const x = dir > 0 ? span[0] + (span[1] - span[0]) * v : span[1] - (span[1] - span[0]) * v;
+        const wob = Math.sin(v * TAU * L.swayHz + ph);
+        const y = y0 + (L.hop ? -Math.abs(wob) : wob * 0.5) * L.sway;
+        img.setPosition(x, y);
+        img.setAlpha(al * Math.min(1, v * 8, (1 - v) * 8));
+        img.setRotation(L.frame === 'shard' && dir < 0 ? Math.PI : v * TAU * 3 * (L.hop ? 1 : 0));
+        if (L.flap) this.fit(img, L, s0, 0.35 + 0.65 * Math.abs(Math.sin(v * Math.PI * L.flap)));
+        return true;
+      }
+      case 'bob': {
+        const a = t * L.swayHz * TAU + ph;
+        img.setPosition(x0 + Math.cos(a * 0.7) * L.sway * 0.6, y0 + Math.sin(a) * L.sway);
+        img.setRotation(Math.sin(a) * 0.12);
+        return true;
+      }
+      case 'swirl': {
+        const u = frac(t / per + ph / TAU);
+        const ang = t * L.swayHz * TAU + ph;
+        const r = L.sway * (1 - u) + 4;
+        img.setPosition(x0 + Math.cos(ang) * r, y0 + Math.sin(ang) * r * 0.6);
+        img.setAlpha(al * Math.sin(Math.PI * u));
+        this.fit(img, L, s0 * (1 - 0.4 * u), 1);
+        return true;
       }
     }
-    this.shownUntil = this.n;
   }
 
   destroy(): void {
     for (const im of this.imgs) im.destroy();
     this.imgs.length = 0;
-    this.shownUntil = 0;
   }
 }
 

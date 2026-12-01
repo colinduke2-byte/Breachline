@@ -6,6 +6,7 @@ import {
   AMBIENT_MAP_THEME,
   AMBIENT_THEMES,
   Ambient,
+  LOW_MAX_SPRITES,
   MAX_SPRITES,
   REDUCED_MOTION,
   layerCounts,
@@ -89,23 +90,22 @@ describe('P5-57 ambient layer', () => {
     expect(wrap(-5, 0, 100)).toBe(95);
     expect(wrap(205, 0, 100)).toBe(5);
   });
-  it('is off on Graphics Low and reduced under Reduce motion', () => {
+  it('keeps one cheap layer on Graphics Low and freezes under Reduce motion', () => {
     const f = fakeScene();
     const a = new Ambient(f.scene, map, { low: false, reduceMotion: false });
     a.update(1000);
     const full = a.activeCount;
     expect(full).toBe(a.spriteCount);
-    expect(f.imgs.every((i) => i.visible)).toBe(true);
     a.setReduceMotion(true);
     a.update(2000);
     expect(a.activeCount).toBeLessThan(full);
     expect(a.activeCount).toBeGreaterThanOrEqual(Math.floor(full * REDUCED_MOTION.keep));
+    // P7-51: Low keeps the single lowKeep layer (a few sprites), the rest is hidden
+    a.setReduceMotion(false);
     a.setLow(true);
-    expect(a.activeCount).toBe(0);
-    expect(f.imgs.every((i) => !i.visible)).toBe(true);
-    const before = f.imgs.map((i) => i.x);
-    a.update(5000);
-    expect(f.imgs.map((i) => i.x)).toEqual(before);
+    expect(a.activeCount).toBeGreaterThan(0);
+    expect(a.activeCount).toBeLessThanOrEqual(LOW_MAX_SPRITES);
+    expect(a.activeCount).toBeLessThan(full);
   });
   it('motion is deterministic in the clock and keeps drift particles on the map', () => {
     const run = (): number[] => {
