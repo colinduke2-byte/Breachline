@@ -7,8 +7,11 @@
  * - a camera nudge toward the spawn (out and back, 1 s);
  * - a name card under the banner: boss icon, name, total HP (this layer and every boss layer
  *   inside it), "×N" when several of that type arrive.
- * Multi-boss rounds stack the cards (up to 4) and never repeat the siren: the banner plays once
- * per round, and a second boss type arriving while it runs turns it into "N BOSSES INBOUND".
+ * Multi-boss rounds stack the cards (up to `card.max`, then a "+N" chip for the other types) and
+ * never repeat the siren: the banner plays once per round, and a second boss type arriving while
+ * it runs turns it into "N BOSSES INBOUND". G7-D5: cards are one line (icon, name, HP) on a
+ * translucent fill; a boss arriving within `splashWindowMs` of the round start waits
+ * `afterSplashDelayMs` so it does not land on the HUD round splash.
  * Outside a round (Sandbox build phase) the memory clears once every boss is gone.
  *
  * Graphics Low: no darken. Reduce motion: no slide, siren flashing, edge pulses or nudge (the
@@ -56,6 +59,12 @@ export class BossEntrance {
   private lastAdd = -Infinity;
   private start = -Infinity;
   private bannerTypes = 0;
+  /** G7-D5: boss types that got no card (more than `card.max`), shown as a "+N" chip. */
+  private overflow = 0;
+  private readonly more: Phaser.GameObjects.Text;
+  /** G7-D5: scene time of the last round start, and the entrance hold (after the splash). */
+  private roundAt = -Infinity;
+  private holdUntil = -Infinity;
   private sx = 0;
   private sy = 0;
   private readonly dir = { x: 0, y: 0 };
@@ -123,6 +132,7 @@ export class BossEntrance {
         .setDepth(E.depth + 1)
         .setScrollFactor(0)
         .setVisible(false);
+    this.more = txt(C.namePx, C.nameColor).setOrigin(0.5, 0.5);
     for (let k = 0; k < C.max; k++) {
       this.cards.push({
         type: -1,
@@ -134,7 +144,7 @@ export class BossEntrance {
           .setScrollFactor(0)
           .setVisible(false),
         name: txt(C.namePx, C.nameColor),
-        hp: txt(C.hpPx, C.hpColor),
+        hp: txt(C.hpPx, C.hpColor).setOrigin(1, 0.5), // G7-D5: right end of the one-line card
       });
     }
   }
@@ -151,6 +161,7 @@ export class BossEntrance {
     this.seen = new Uint8Array(units.length);
     this.sirenRound = -1;
     this.entrances = 0;
+    this.roundAt = this.holdUntil = -Infinity;
     this.hideAll();
     this.offs = [
       world.events.on('unitSpawned', (e) => {
@@ -162,6 +173,7 @@ export class BossEntrance {
       world.events.on('roundStarted', () => {
         this.seen.fill(0);
         this.sirenRound = -1;
+        this.roundAt = this.scene.time.now; // G7-D5
       }),
     ];
   }
@@ -190,7 +202,14 @@ export class BossEntrance {
   }
 
   private onBoss(type: number, unitId: number, x: number, y: number): void {
-    const now = this.scene.time.now;
+    const clock = this.scene.time.now;
+    // G7-D5: right after the round start the HUD splash is up; hold the entrance until it clears
+    if (
+      this.sirenRound !== (this.world?.state.round ?? 0) &&
+      clock - this.roundAt < E.splashWindowMs
+    )
+      this.holdUntil = Math.max(this.holdUntil, this.roundAt + E.afterSplashDelayMs);
+    const now = Math.max(clock, this.holdUntil);
     const round = this.world?.state.round ?? 0;
     if (this.seen[type] === 1) {
       // same type again this round: count it on its card
@@ -222,8 +241,16 @@ export class BossEntrance {
   }
 
   private addCard(type: number, unitId: number, now: number): void {
-    if (this.cardCount > 0 && now - this.lastAdd >= C.holdMs + C.fadeMs) this.cardCount = 0;
-    if (this.cardCount >= C.max) return;
+    if (this.cardCount > 0 && now - this.lastAdd >= C.holdMs + C.fadeMs) {
+      this.cardCount = 0;
+      this.overflow = 0;
+    }
+    if (this.cardCount >= C.max) {
+      this.overflow++; // G7-D5: "+N" chip instead of dropping the type silently
+      this.more.setText(`+${this.overflow}`);
+      this.lastAdd = now;
+      return;
+    }
     const c = this.cards[this.cardCount++] as Card;
     c.type = type;
     c.count = 1;
@@ -259,10 +286,23 @@ export class BossEntrance {
       c.type = -1;
     }
     this.cardCount = 0;
+    this.overflow = 0;
+    this.more.setVisible(false);
     this.releaseCamera();
   }
 
+  /** "+N" boss types beyond the cards (tests / e2e). */
+  get moreTypes(): number {
+    return this.overflow;
+  }
+
+  /** G7-D5: the entrance is waiting for the HUD round splash to clear (tests / e2e). */
+  waiting(now: number): boolean {
+    return now < this.holdUntil;
+  }
+
   update(now: number, reduce: boolean, low: boolean): void {
+    if (now < this.holdUntil) return; // G7-D5: nothing shows until the splash has cleared
     if (this.active) this.updateBanner(now, reduce, low);
     if (this.cardCount > 0) this.updateCards(now, reduce);
   }
@@ -373,13 +413,14 @@ export class BossEntrance {
       const a = f.alpha;
       g.fillStyle(0x000000, 0.35 * a);
       g.fillRoundedRect(x + 4, y + 6, C.w, C.h, 12);
-      g.fillStyle(C.fill, 0.96 * a);
+      g.fillStyle(C.fill, C.fillAlpha * a); // G7-D5: translucent
       g.fillRoundedRect(x, y, C.w, C.h, 12);
       g.fillStyle(C.edge, a);
       g.fillRect(x + 6, y + 6, 6, C.h - 12);
       g.lineStyle(4, E.ink, a);
       g.strokeRoundedRect(x, y, C.w, C.h, 12);
-      const ix = x + 22 + C.iconPx / 2;
+      // G7-D5: one line: icon, name, HP at the right end
+      const ix = x + 20 + C.iconPx / 2;
       g.fillStyle(0x2a2238, a);
       g.fillCircle(ix, y + C.h / 2, C.iconPx / 2 + 2);
       g.lineStyle(3, E.ink, a);
@@ -390,19 +431,36 @@ export class BossEntrance {
         .setAlpha(a)
         .setVisible(true);
       c.name
-        .setPosition(ix + C.iconPx / 2 + 12, y + C.h * 0.34)
+        .setPosition(ix + C.iconPx / 2 + 10, y + C.h / 2)
         .setAlpha(a)
         .setVisible(true);
       c.hp
-        .setPosition(ix + C.iconPx / 2 + 12, y + C.h * 0.72)
+        .setPosition(x + C.w - 14, y + C.h / 2)
         .setAlpha(a)
         .setVisible(true);
+      if (this.overflow > 0 && k === this.cardCount - 1) this.drawMore(g, x + C.w + 8, y, a);
+      else if (k === this.cardCount - 1) this.more.setVisible(false);
     }
     if (!any) {
       g.clear().setVisible(false);
       for (const c of this.cards) c.type = -1;
       this.cardCount = 0;
+      this.overflow = 0;
+      this.more.setVisible(false);
     }
+  }
+
+  /** G7-D5: the "+N" chip right of the last card (more boss types than cards). */
+  private drawMore(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
+    const w = C.h + 12;
+    g.fillStyle(C.fill, C.fillAlpha * a);
+    g.fillRoundedRect(x, y, w, C.h, 12);
+    g.lineStyle(4, E.ink, a);
+    g.strokeRoundedRect(x, y, w, C.h, 12);
+    this.more
+      .setPosition(x + w / 2, y + C.h / 2)
+      .setAlpha(a)
+      .setVisible(true);
   }
 
   destroy(): void {
@@ -414,6 +472,7 @@ export class BossEntrance {
     this.darken.destroy();
     this.reticle.destroy();
     this.cardG.destroy();
+    this.more.destroy();
     for (const c of this.cards) {
       c.icon.destroy();
       c.name.destroy();

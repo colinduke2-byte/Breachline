@@ -69,7 +69,10 @@ export const UNIT_FX = {
     ms: 280,
     amp: 0.38,
     waves: 2.2,
-    /** Cleanup sweep of the id map. */
-    sweepMs: 1000,
+    /**
+     * G7-D7: preallocated direct-mapped slots (unit id & (slots - 1); a power of two). Two live
+     * squashes whose ids share a slot: the newer wins (the older just stops wobbling early).
+     */
+    slots: 1024,
   },
 } as const;

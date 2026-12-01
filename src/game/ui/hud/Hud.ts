@@ -43,7 +43,7 @@ import {
 // P7-54: round splash, cash pop-ups, glass plates
 import { bossBarsBottom } from '../../views/boss/BossBars'; // P7-54
 import { CashPopups } from './fx/cashPopups';
-import { RoundSplash, roundBossName } from './fx/roundSplash';
+import { RoundSplash } from './fx/roundSplash';
 import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
 import { CORNER, cornerLayout } from './cornerLayout'; // G6-fix-ui
 // G6-fix-ui: upgrade detail popover
@@ -424,7 +424,10 @@ export class Hud {
       const was = this.splashPhase;
       this.splashPhase = vm.phase;
       if (vm.phase === 'round' && was !== null && !vm.result) {
-        const name = roundBossName(vm.round) ?? (vm.boss ? vm.boss.name : null);
+        // G7-D4: the port knows the active round set (Boss Rush, modes); a generated freeplay
+        // round (undefined) falls back to a boss already alive at round start
+        const rb = vm.roundHasBoss;
+        const name = rb !== undefined ? (rb?.name ?? null) : vm.boss ? vm.boss.name : null;
         this.splash.start(vm.round, name !== null, name, reduce);
       }
     }

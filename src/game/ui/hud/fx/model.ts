@@ -35,7 +35,11 @@ export function splashFrame(age: number, boss: boolean, reduce: boolean): Splash
 
 let bossNames: Map<number, string> | null = null;
 
-/** Name of the boss unit of `round` in the standard round set, or null (no boss that round). */
+/**
+ * Name of the boss unit of `round` in the STANDARD round set, or null (no boss that round).
+ * @deprecated G7-D4: the HUD uses `UiViewModel.roundHasBoss` (the active round set, from the
+ * port). Kept only for tests/ui/p7-54-ui.test.ts; see docs/requests.md to delete both.
+ */
 export function roundBossName(round: number): string | null {
   if (!bossNames) {
     bossNames = new Map();

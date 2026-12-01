@@ -18,10 +18,11 @@ export const BOSS_FX = {
     bannerH: 64,
     /**
      * G7-D5: delay before the banner when the HUD round splash shows BOSS ROUND in the same
-     * second, so a boss round does not get two banners at once. Needs wiring in BossEntrance
-     * (see docs/requests.md, G7-D1-sonnet); unused until then.
+     * second, so a boss round does not get two banners at once. Wired in BossEntrance (G7-D1-opus):
+     * a boss whose entrance would start within `splashWindowMs` of the round start waits.
      */
     afterSplashDelayMs: 600,
+    splashWindowMs: 1000,
     /** Slide in from the left (ease-out-back), hold, slide out to the right. */
     slideInMs: 320,
     holdMs: 1380,
@@ -63,7 +64,7 @@ export const BOSS_FX = {
       fadeMs: 280,
       iconPx: 32,
       fill: 0x1a1426,
-      /** G7-D5: translucent card fill. BossEntrance still hardcodes 0.96; see docs/requests.md. */
+      /** G7-D5: translucent card fill. */
       fillAlpha: 0.7,
       edge: 0xff5d5d,
       nameColor: '#ffffff',

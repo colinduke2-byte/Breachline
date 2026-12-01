@@ -276,6 +276,12 @@ export interface UiViewModel {
   abilities: AbilityVM[];
   // P5-53: cash waiting in ALL the player's collectable (ore) towers; omitted by older ports.
   collectAllTotal?: number;
+  /**
+   * G7-D4: the boss of round `round` in the ACTIVE round set (Boss Rush, challenges and modes
+   * included), from the round data: `{ name }` of its first boss group, null when that round has
+   * no boss. Omitted (undefined) when unknown: a generated freeplay round, or an older port.
+   */
+  roundHasBoss?: { name: string } | null;
   /** Boss bar (top of play area); null when no boss is alive. */
   boss: null | {
     name: string;

@@ -125,8 +125,11 @@ export class UnitFx {
   private watchId = new Float64Array(64).fill(-1);
   private watchType = new Int32Array(64).fill(-1);
   private watchHp = new Float64Array(64);
-  // squash: unit id -> start ms (event time only; swept lazily)
-  private readonly squashAt = new Map<number, number>();
+  // G7-D7 squash: direct-mapped slots, unit id -> start ms (preallocated, no per-spawn alloc)
+  private readonly squashId = new Float64Array(U.squash.slots).fill(-1);
+  private readonly squashAt = new Float64Array(U.squash.slots);
+  private squashLast = -Infinity;
+  private squashClock = -Infinity;
   private lastSweep = 0;
   private readonly under: Phaser.GameObjects.Graphics | null;
 
@@ -169,7 +172,8 @@ export class UnitFx {
     units.forEach((u, i) => this.typeIdx.set(u.def.id, i));
     this.popStart.fill(-1e9);
     this.chipStart.fill(-1e9);
-    this.squashAt.clear();
+    this.squashId.fill(-1);
+    this.squashLast = this.squashClock = -Infinity;
     this.watchId.fill(-1);
     const ev = world.events;
     this.offs = [
@@ -178,11 +182,11 @@ export class UnitFx {
         if (t === undefined || this.typeBoss[t]) return; // bosses have BossExplosions
         this.addPop(now(), e.x, e.y, t);
         if (e.childType !== '' && !this.reduced && !this.reduceMotion)
-          this.squashAt.set(e.unitId, now());
+          this.startSquash(e.unitId, now());
       }),
       ev.on('unitSpawned', (e) => {
         if (e.parentId >= 0 && !this.reduced && !this.reduceMotion)
-          this.squashAt.set(e.unitId, now());
+          this.startSquash(e.unitId, now());
       }),
       ev.on('unitShieldBreak', (e) => {
         if (!this.reduced) this.add(K_BREAK, now(), e.x, e.y, 0);
@@ -221,20 +225,28 @@ export class UnitFx {
    * along its travel axis by `1 + wave` and squashes the cross axis by the inverse.
    */
   squash(id: number, nowMs: number): number {
-    if (this.squashAt.size === 0) return 0;
-    const at = this.squashAt.get(id);
-    if (at === undefined) return 0;
-    const t = (nowMs - at) / U.squash.ms;
+    if (nowMs > this.squashClock) this.squashClock = nowMs;
+    const k = id & (U.squash.slots - 1);
+    if (this.squashId[k] !== id) return 0;
+    const t = (nowMs - (this.squashAt[k] as number)) / U.squash.ms;
     if (t >= 1) {
-      this.squashAt.delete(id);
+      this.squashId[k] = -1;
       return 0;
     }
     return squashWave(t);
   }
 
-  /** True while any squash is registered (lets UnitViews skip the per-unit lookup). */
+  /** True while a squash may still be running (lets UnitViews skip the per-unit lookup). */
   get squashing(): boolean {
-    return this.squashAt.size > 0;
+    return this.squashClock - this.squashLast < U.squash.ms;
+  }
+
+  private startSquash(id: number, t: number): void {
+    const k = id & (U.squash.slots - 1);
+    this.squashId[k] = id;
+    this.squashAt[k] = t;
+    if (t > this.squashLast) this.squashLast = t;
+    if (t > this.squashClock) this.squashClock = t;
   }
 
   private add(k: number, t: number, x: number, y: number, r: number): void {
