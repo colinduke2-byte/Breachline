@@ -198,7 +198,8 @@ const RAW: TowerFxTable = {
       c5: { impact: { kind: 'splash', color: 0xffd54a, size: 1.3 }, lights: { intensity: 1.2 } },
     },
   },
-  // ── Drone Bay: blue darts from the drones ──
+  // ── Drone Bay: blue darts. A = swarm (denser, thinner ribbons, gold swarm), B = ordnance
+  //    (smoky missile pods, orange blasts, orbital gold), C = recon (mint ring impacts) ──
   'drone-bay': {
     base: {
       muzzle: { sprite: 'fx:flash', scale: 0.6, color: 0xa8d0ff, ms: 60 },
@@ -212,18 +213,87 @@ const RAW: TowerFxTable = {
       lights: { intensity: 0.8 },
     },
     tiers: {
-      a3: { projectile: { trail: { kind: 'ribbon', color: 0x5ea8ff, length: 32, width: 5 } } },
+      a1: { projectile: { trail: { kind: 'ribbon', color: 0x5ea8ff, length: 26, width: 4 } } },
+      a2: { projectile: { trail: { kind: 'ribbon', color: 0x7cc0ff, length: 30, width: 4 } } },
+      a3: {
+        muzzle: { scale: 0.75 },
+        projectile: {
+          scale: 1.2,
+          trail: { kind: 'ribbon', color: 0x5ea8ff, length: 34, width: 6 },
+        },
+        impact: { kind: 'spark', color: 0xa8d0ff, size: 1 },
+      },
+      a4: {
+        muzzle: { sprite: 'fx:glow', scale: 0.85, color: 0xc8b8ff },
+        projectile: {
+          scale: 1.15,
+          tint: 0xe0d8ff,
+          trail: { kind: 'ribbon', color: 0xb9a4ff, length: 40, width: 4 },
+        },
+        impact: { kind: 'shock', color: 0xb9a4ff, size: 0.9 },
+        lights: { intensity: 1 },
+      },
       a5: {
-        projectile: { trail: { kind: 'ribbon', color: GOLD, length: 36, width: 6 } },
-        impact: { kind: 'shock', color: GOLD, size: 1 },
-        lights: { intensity: 1.2 },
+        muzzle: { sprite: 'fx:burst', scale: 0.95, color: GOLD },
+        projectile: {
+          scale: 1.3,
+          tint: 0xfff0b0,
+          trail: { kind: 'ribbon', color: GOLD, length: 40, width: 6 },
+        },
+        impact: { kind: 'shock', color: GOLD, size: 1.1 },
+        lights: { intensity: 1.4 },
       },
+      b1: { projectile: { scale: 1.1 }, impact: { kind: 'splash', color: 0xff9a5c, size: 0.6 } },
+      b2: { muzzle: { color: 0xc0e0ff, scale: 0.7 }, impact: { color: 0xc0e0ff, size: 0.9 } },
       b3: {
-        projectile: { trail: { kind: 'particle', color: 0xc8c0b0, length: 10, width: 9 } },
-        impact: { kind: 'splash', color: 0xff9a5c, size: 0.8 },
+        muzzle: { sprite: 'fx:burst', scale: 0.8, color: 0xffb47a },
+        projectile: {
+          scale: 1.2,
+          trail: { kind: 'particle', color: 0xc8c0b0, length: 10, width: 9 },
+        },
+        impact: { kind: 'splash', color: 0xff9a5c, size: 0.9 },
       },
-      b5: { impact: { kind: 'splash', color: GOLD, size: 1.2 }, lights: { intensity: 1.3 } },
-      c3: { impact: { kind: 'ring', color: 0x5effc2, size: 0.9 } },
+      b4: {
+        muzzle: { sprite: 'fx:burst', scale: 0.9, color: 0xffb47a },
+        projectile: {
+          scale: 1.25,
+          trail: { kind: 'particle', color: 0xffb02e, length: 9, width: 10, frame: 'flame' },
+        },
+        impact: { kind: 'splash', color: 0xff7a3d, size: 1.15 },
+        lights: { intensity: 1.1 },
+      },
+      b5: {
+        muzzle: { sprite: 'fx:burst', scale: 1, color: GOLD },
+        projectile: {
+          scale: 1.4,
+          tint: 0xfff0b0,
+          trail: { kind: 'particle', color: GOLD, length: 8, width: 11, frame: 'flame' },
+        },
+        impact: { kind: 'splash', color: GOLD, size: 1.3 },
+        lights: { intensity: 1.6 },
+      },
+      c1: { muzzle: { color: 0x9fffd8 }, impact: { color: 0x9fffd8 } },
+      c2: {
+        projectile: { trail: { kind: 'ribbon', color: 0x5effc2, length: 24, width: 4 } },
+        impact: { kind: 'ring', color: 0x5effc2, size: 0.8 },
+      },
+      c3: {
+        muzzle: { sprite: 'fx:ring', scale: 0.8, color: 0x5effc2, ms: 90 },
+        projectile: { trail: { kind: 'ribbon', color: 0x5effc2, length: 28, width: 5 } },
+        impact: { kind: 'ring', color: 0x5effc2, size: 0.95 },
+      },
+      c4: {
+        muzzle: { sprite: 'fx:ring', scale: 0.9, color: 0x9ef0ff, ms: 110 },
+        projectile: { trail: { kind: 'ribbon', color: 0x9ef0ff, length: 32, width: 5 } },
+        impact: { kind: 'shock', color: 0x5effc2, size: 1 },
+        lights: { intensity: 1 },
+      },
+      c5: {
+        muzzle: { sprite: 'fx:ring', scale: 1, color: GOLD, ms: 130 },
+        projectile: { scale: 1.25, trail: { kind: 'ribbon', color: GOLD, length: 38, width: 6 } },
+        impact: { kind: 'shock', color: GOLD, size: 1.2 },
+        lights: { intensity: 1.5 },
+      },
     },
   },
   // ── Missile Battery: orange rockets with smoke. A = bigger, B = shockwave, C = napalm ──
@@ -312,7 +382,9 @@ const RAW: TowerFxTable = {
       c5: { impact: { kind: 'burn', color: 0xff4f2e, size: 1.5 }, lights: { intensity: 1.4 } },
     },
   },
-  // ── Gravity Well: indigo pulls. No projectile; impacts on its pops ──
+  // ── Gravity Well: indigo pull rings (muzzle = the pulse, drawn at the tower, ×2.2). A = pull
+  //    (ring grows, gold at the Collapse Core), B = lens (thin rings, implosion burst), C = tide
+  //    (blue droplets, splash impacts) ──
   'gravity-well': {
     base: {
       muzzle: { sprite: 'fx:ring', scale: 1.4, color: 0xa890ff, ms: 220 },
@@ -322,14 +394,60 @@ const RAW: TowerFxTable = {
       lights: { intensity: 1 },
     },
     tiers: {
-      a5: { impact: { kind: 'shock', color: GOLD, size: 1.3 }, lights: { intensity: 1.5 } },
-      b3: { impact: { kind: 'shatter', color: 0xc8b8ff } },
-      b5: { impact: { kind: 'splash', color: 0x7d5cff, size: 1.5 }, lights: { intensity: 1.5 } },
-      c3: { impact: { kind: 'splash', color: 0x5ea8ff, size: 0.9 } },
-      c5: { impact: { kind: 'splash', color: 0x9ef0ff, size: 1.3 } },
+      a1: { muzzle: { scale: 1.55, ms: 240 } },
+      a2: { impact: { kind: 'shatter', color: 0xc8b8ff, size: 0.9 } },
+      a3: {
+        muzzle: { scale: 1.75, color: 0xc0a8ff, ms: 280 },
+        impact: { kind: 'ring', color: 0xc0a8ff, size: 1 },
+        lights: { intensity: 1.15 },
+      },
+      a4: {
+        muzzle: { sprite: 'fx:ring', scale: 2.1, color: 0x9a80ff, ms: 360 },
+        impact: { kind: 'shock', color: 0x9a80ff, size: 1.2 },
+        lights: { intensity: 1.3 },
+      },
+      a5: {
+        muzzle: { sprite: 'fx:ring', scale: 2.5, color: GOLD, ms: 440 },
+        impact: { kind: 'shock', color: GOLD, size: 1.5 },
+        lights: { intensity: 1.7 },
+      },
+      b1: { muzzle: { scale: 1.5 } },
+      b2: { muzzle: { scale: 1.6, color: 0xd8ccff } },
+      b3: {
+        muzzle: { scale: 1.7, color: 0xe4dcff, ms: 200 },
+        impact: { kind: 'shatter', color: 0xd8ccff, size: 0.95 },
+      },
+      b4: {
+        muzzle: { sprite: 'fx:burst', scale: 1.2, color: 0xb9a4ff, ms: 260 },
+        impact: { kind: 'splash', color: 0x7d5cff, size: 1.25 },
+        lights: { intensity: 1.3 },
+      },
+      b5: {
+        muzzle: { sprite: 'fx:burst', scale: 1.7, color: GOLD, ms: 340 },
+        impact: { kind: 'splash', color: GOLD, size: 1.8 },
+        lights: { intensity: 1.7 },
+      },
+      c1: { muzzle: { color: 0x7fb8ff, scale: 1.5 } },
+      c2: { muzzle: { color: 0x6fb0ff, scale: 1.6, ms: 240 } },
+      c3: {
+        muzzle: { color: 0x5ea8ff, scale: 1.7, ms: 260 },
+        impact: { kind: 'splash', color: 0x5ea8ff, size: 0.9 },
+      },
+      c4: {
+        muzzle: { color: 0x7fd0ff, scale: 2, ms: 300 },
+        impact: { kind: 'splash', color: 0x7fd0ff, size: 1.15 },
+        lights: { intensity: 1.25 },
+      },
+      c5: {
+        muzzle: { color: GOLD, scale: 2.4, ms: 420 },
+        impact: { kind: 'splash', color: 0x9ef0ff, size: 1.6 },
+        lights: { intensity: 1.6 },
+      },
     },
   },
-  // ── Radar Array: support; its strikes use the mint accent ──
+  // ── Radar Array: mint scan pings. Scan and auras emit no combat events (see docs/requests.md);
+  //    the visible pulse is the Electronic Warfare jam (path C). A = intel (pale mint), B = uplink
+  //    (cyan), C = jam (shock, violet, shatter, blackout) ──
   radar: {
     base: {
       muzzle: { sprite: 'fx:ring', scale: 1, color: 0x5effc2, ms: 200 },
@@ -339,10 +457,60 @@ const RAW: TowerFxTable = {
       lights: { intensity: 0.8 },
     },
     tiers: {
-      c3: { impact: { kind: 'shock', color: 0x5effc2 } },
+      a1: { muzzle: { scale: 1.2 } },
+      a3: {
+        muzzle: { scale: 1.3, color: 0xa8ffe0 },
+        impact: { kind: 'ring', color: 0xa8ffe0, size: 0.9 },
+      },
+      a4: {
+        muzzle: { scale: 1.5, color: 0xd0fff0, ms: 260 },
+        impact: { kind: 'shock', color: 0xa8ffe0, size: 0.9 },
+        lights: { intensity: 1 },
+      },
+      a5: {
+        muzzle: { scale: 1.9, color: GOLD, ms: 380 },
+        impact: { kind: 'shock', color: GOLD, size: 1.2 },
+        lights: { intensity: 1.5 },
+      },
+      b1: { muzzle: { scale: 1.2, color: 0x4fd8ff } },
+      b3: {
+        muzzle: { scale: 1.4, color: 0x4fd8ff },
+        impact: { kind: 'ring', color: 0x4fd8ff, size: 0.9 },
+      },
+      b4: {
+        muzzle: { sprite: 'fx:burst', scale: 1, color: 0x9ef0ff, ms: 240 },
+        impact: { kind: 'shock', color: 0x4fd8ff, size: 1 },
+        lights: { intensity: 1.1 },
+      },
+      b5: {
+        muzzle: { sprite: 'fx:burst', scale: 1.4, color: GOLD, ms: 340 },
+        impact: { kind: 'shock', color: GOLD, size: 1.3 },
+        lights: { intensity: 1.5 },
+      },
+      c1: { muzzle: { scale: 1.3, color: 0x5effc2, ms: 240 } },
+      c2: {
+        muzzle: { scale: 1.4 },
+        impact: { kind: 'shock', color: 0x5effc2, size: 0.9 },
+      },
+      c3: {
+        muzzle: { scale: 1.5, color: 0xb98cff },
+        impact: { kind: 'shock', color: 0xb98cff, size: 1 },
+      },
+      c4: {
+        muzzle: { scale: 1.7, color: 0x9ef0ff, ms: 280 },
+        impact: { kind: 'shatter', color: 0x9ef0ff, size: 1.1 },
+        lights: { intensity: 1.1 },
+      },
+      c5: {
+        muzzle: { scale: 2.1, color: GOLD, ms: 420 },
+        impact: { kind: 'shock', color: GOLD, size: 1.4 },
+        lights: { intensity: 1.6 },
+      },
     },
   },
-  // ── Ore Extractor: economy; Blasting path hits with gold rock ──
+  // ── Ore Extractor: economy; only Blast Mining (path C) has combat events (charges = burst
+  //    muzzle at the tower, drill bolts at c3+). A and B draw nothing in combat (see
+  //    docs/requests.md); their patches are kept so a future collect FX looks right ──
   'ore-extractor': {
     base: {
       muzzle: { sprite: 'fx:burst', scale: 0.9, color: 0xffcf6b, ms: 90 },
@@ -356,8 +524,63 @@ const RAW: TowerFxTable = {
       lights: { intensity: 0.9 },
     },
     tiers: {
-      c3: { impact: { kind: 'splash', color: 0xffcf6b, size: 1.2 } },
-      c5: { impact: { kind: 'splash', color: GOLD, size: 1.7 }, lights: { intensity: 1.5 } },
+      a3: {
+        muzzle: { sprite: 'fx:glow', scale: 1.1, color: 0xffe08a },
+        impact: { kind: 'ring', color: 0xffe08a, size: 0.9 },
+      },
+      a4: {
+        muzzle: { sprite: 'fx:glow', scale: 1.3, color: 0xfff0a0, ms: 140 },
+        impact: { kind: 'ring', color: 0xfff0a0, size: 1.1 },
+        lights: { intensity: 1.1 },
+      },
+      a5: {
+        muzzle: { sprite: 'fx:burst', scale: 1.5, color: GOLD, ms: 200 },
+        impact: { kind: 'shock', color: GOLD, size: 1.3 },
+        lights: { intensity: 1.5 },
+      },
+      b3: {
+        muzzle: { sprite: 'fx:ring', scale: 1.1, color: 0x9fe0b0 },
+        impact: { kind: 'ring', color: 0x9fe0b0, size: 0.9 },
+      },
+      b4: {
+        muzzle: { sprite: 'fx:ring', scale: 1.3, color: 0xbfffd0, ms: 140 },
+        impact: { kind: 'shock', color: 0xbfffd0, size: 1 },
+        lights: { intensity: 1.1 },
+      },
+      b5: {
+        muzzle: { sprite: 'fx:ring', scale: 1.6, color: GOLD, ms: 220 },
+        impact: { kind: 'shock', color: GOLD, size: 1.3 },
+        lights: { intensity: 1.5 },
+      },
+      c1: { muzzle: { scale: 1 }, impact: { size: 1.05 } },
+      c2: {
+        muzzle: { scale: 1.15, color: 0xffb02e },
+        impact: { kind: 'shatter', color: 0xffb02e, size: 1.15 },
+      },
+      c3: {
+        muzzle: { scale: 1.3, color: 0xffb02e },
+        projectile: {
+          scale: 1.1,
+          trail: { kind: 'particle', color: 0xffcf6b, length: 10, width: 8, frame: 'spark' },
+        },
+        impact: { kind: 'splash', color: 0xffcf6b, size: 1.2 },
+        lights: { intensity: 1.1 },
+      },
+      c4: {
+        muzzle: { sprite: 'fx:flash', scale: 1.4, color: 0xfff0c8 },
+        projectile: {
+          scale: 1.2,
+          trail: { kind: 'ribbon', color: 0xffe9a0, length: 36, width: 6 },
+        },
+        impact: { kind: 'splash', color: 0xff9a5c, size: 1.45 },
+        lights: { intensity: 1.3 },
+      },
+      c5: {
+        muzzle: { sprite: 'fx:burst', scale: 1.7, color: GOLD, ms: 200 },
+        projectile: { scale: 1.35, trail: { kind: 'ribbon', color: GOLD, length: 40, width: 8 } },
+        impact: { kind: 'splash', color: GOLD, size: 1.8 },
+        lights: { intensity: 1.7 },
+      },
     },
   },
 };
