@@ -23,6 +23,9 @@ test('High graphics: lose, then Menu returns to the menu with no errors', async 
   await page.waitForFunction(() => (window as any).__breachlineTest !== undefined, null, {
     timeout: 60_000,
   });
+  const gfx = await page.evaluate(() => (window as any).__breachlineTest.graphics());
+  test.skip(!gfx.webgl, 'needs WebGL: the post stack (and the original bug) only exists there');
+  expect(gfx.post).toBe(true); // the repro needs the post stack on
   const over = await page.evaluate(() => {
     const h = (window as any).__breachlineTest;
     const w = h.world;
@@ -33,7 +36,12 @@ test('High graphics: lose, then Menu returns to the menu with no errors', async 
   });
   expect(over).toBe(true);
   await page.waitForTimeout(1500);
-  await page.evaluate(() => (window as any).__breachline.scene.getScene('Game').leaveToMenu());
+  // leave mid boss-hit shake too (review F1: Effects.stopShake touched cameras.main at shutdown)
+  await page.evaluate(() => {
+    const g = (window as any).__breachline.scene.getScene('Game');
+    g.effects.shaking = true;
+    g.leaveToMenu();
+  });
   await expect
     .poll(
       () =>

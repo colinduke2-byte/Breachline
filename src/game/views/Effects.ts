@@ -412,7 +412,8 @@ export class Effects {
   private stopShake(): void {
     if (!this.shaking) return;
     this.shaking = false;
-    const cam = this.scene.cameras.main;
+    const cam = this.scene.cameras?.main; // 1.3.1: gone during scene SHUTDOWN
+    if (!cam) return;
     cam.scrollX = 0;
     cam.scrollY = 0;
   }
