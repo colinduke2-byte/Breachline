@@ -1,4 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
-  <g fill="none" stroke="#58d6ff" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"><polygon points="86.0,48.0 67.0,80.9 29.0,80.9 10.0,48.0 29.0,15.1 67.0,15.1" stroke-linejoin="round"/></g>
-  <g fill="#ff5fd2" stroke="#1b2233" stroke-width="2"><rect x="87.0" y="44.0" width="8" height="8" rx="2"/><rect x="65.5" y="81.2" width="8" height="8" rx="2"/><rect x="22.5" y="81.2" width="8" height="8" rx="2"/><rect x="1.0" y="44.0" width="8" height="8" rx="2"/><rect x="22.5" y="6.8" width="8" height="8" rx="2"/><rect x="65.5" y="6.8" width="8" height="8" rx="2"/></g>
+  <polygon points="89.6,65.2 65.2,89.6 30.8,89.6 6.4,65.2 6.4,30.8 30.8,6.4 65.2,6.4 89.6,30.8" fill="#9aa6c4" stroke="#141a2b" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="84.0,62.9 62.9,84.0 33.1,84.0 12.0,62.9 12.0,33.1 33.1,12.0 62.9,12.0 84.0,33.1" fill="#c9d3ea" stroke="#141a2b" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M14 36 L36 14 H52" fill="none" stroke="#eaf0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M82 60 L60 82 H44" fill="none" stroke="#9aa6c4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#9aa6c4" stroke="#141a2b" stroke-width="2"><circle cx="69.9" cy="69.9" r="3.5"/><circle cx="26.1" cy="69.9" r="3.5"/><circle cx="26.1" cy="26.1" r="3.5"/><circle cx="69.9" cy="26.1" r="3.5"/></g>
+  <circle cx="48" cy="48" r="22" fill="#9aa6c4" stroke="#141a2b" stroke-width="3"/>
+  <g id="glow"><circle cx="48" cy="48" r="16" fill="none" stroke="#7d5cff" stroke-width="4"/><circle cx="48" cy="48" r="16" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="3 9" opacity="0.0"/></g>
+  <g fill="#7d5cff" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"><rect x="42" y="1" width="12" height="12" rx="3"/><rect x="83" y="42" width="12" height="12" rx="3"/><rect x="42" y="83" width="12" height="12" rx="3"/><rect x="1" y="42" width="12" height="12" rx="3"/></g>
+  <g fill="#a99aff"><rect x="45" y="4" width="4" height="4"/><rect x="86" y="45" width="4" height="4"/><rect x="45" y="86" width="4" height="4"/><rect x="4" y="45" width="4" height="4"/></g>
 </svg>
