@@ -893,3 +893,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+
+## P7-43 orbit-nine map repaint (Sonnet)
+- Rewrote `tools/gen-orbit-nine-bg.ts` and regenerated `assets/svg/maps/bg-orbit-nine.svg` (STYLE-v2): blue-steel deck with soft tonal patches, panel seams/rivets/grating, raised cargo decks in the lane pockets, worn lane border + cast shadow, clustered props (crates, glow vents, wreckage, masts, cables), glowing reactor, emergency-lit airlock spawns.
+- Local correct `inPoly`/`distToPoly` in the generator (gen-common's `inPoly` never toggles). Path, pads, blockers unchanged (overlay-checked); sheet at `docs/screens/p7-4x-orbit-nine-sheet.png`. No TODOs.
