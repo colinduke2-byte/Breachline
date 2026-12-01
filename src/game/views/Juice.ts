@@ -1,13 +1,14 @@
 /**
  * One-call wiring of the P5-51 juice into the Game scene (`bindJuice(...)  // P5-51`): applies
- * the Reduce-motion / Low prefs, builds the boss bar fx, boss warning and round juice, follows
+ * the Reduce-motion / Low prefs, builds the boss warning and round juice, follows
  * world restarts and settings changes, and tears everything down on shutdown.
+ * (P7-50: the boss bar fx is gone; P7-52's stacked bars own the boss HP bars.)
  */
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import type { UiViewModel } from '../ui/port';
 import { applySettingsToMotion } from '../ui/transitions';
-import { BossBarFx, BossWarning } from './BossJuice';
+import { BossWarning } from './BossJuice';
 import { RoundJuice } from './RoundJuice';
 
 export interface JuicePort {
@@ -22,18 +23,15 @@ export interface JuiceSettings {
 
 export function bindJuice(scene: Phaser.Scene, port: JuicePort, settings: JuiceSettings): void {
   applySettingsToMotion(settings.get());
-  const bar = new BossBarFx(scene);
   const warning = new BossWarning(scene);
   const round = new RoundJuice(scene);
   const offWorld = port.onWorld((w) => {
-    bar.reset();
     warning.setWorld(w);
     round.setWorld(w);
   });
   const offSettings = settings.subscribe((s) => applySettingsToMotion(s));
-  const onUpdate = (_time: number, delta: number): void => {
+  const onUpdate = (): void => {
     const now = scene.time.now;
-    bar.update(now, delta, port.getViewModel().boss);
     warning.update(now);
     round.update(now);
   };
