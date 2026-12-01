@@ -893,3 +893,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+## P7-45 map tidewater-docks (sonnet-builder, p7/4x-tidewater-docks)
+- Repainted bg-tidewater-docks via tools/gen-tidewater-docks-bg.ts per STYLE-v2: soft 3-tone sand with wet tide lines, concrete quay walls with recessed water, moored boats and buoys, raised paving aprons (lit top, shadowed side) under crane, stacks and gate, 3D containers and gantry crane with hanging box, clustered cargo props, glowing cargo hatch and core glow.
+- Geometry unchanged (path, pads, blockers, gate keep-out overlay-checked). Uses a local correct point-in-polygon, since common `inPoly` never toggles and made `makeClear` reject whole bands of the map (other generators using `makeClear` or `distToPoly` are affected).
+- Sheet: docs/screens/p7-4x-tidewater-docks-sheet.png. No TODOs.
