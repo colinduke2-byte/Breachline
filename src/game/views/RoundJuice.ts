@@ -119,7 +119,8 @@ export class RoundJuice {
       .setColor(milestone ? R.milestoneColor : R.textColor)
       .setFontSize(milestone ? R.milestoneFontPx : R.fontPx);
     t.ms = milestone ? R.milestoneMs : R.bannerMs;
-    t.start = this.now;
+    // P7-54: the HUD round splash (ui/hud/fx/roundSplash.ts) is the single "ROUND N" banner now;
+    // this text stays hidden (t.start untouched) and only the milestone ring flourish plays.
     if (milestone && !motionPrefs().reduce) this.ringStart = this.now;
   }
 
