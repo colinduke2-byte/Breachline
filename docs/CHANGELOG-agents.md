@@ -911,3 +911,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Colors kept (void dark violet, cryo pale ice, hybrid split of both, prism rainbow). Glow parts in `<g id="glow">`. Atlas rebuilt; sheet at docs/screens/p7-3x-31-sheet.png.
 - TODO: none. The old void/cryo/hybrid/prism had no dmg frames, so none were added.
 - P7-32 (units bulwark, aegis, phantom, mender): redrawn in STYLE-v2 (3-tone, glow groups, 3 px outline) with new silhouettes: bulwark = armored treaded ram-tank, aegis = hex shield with 6 corner nodes plus core drone, phantom = ragged-tailed ghost, mender = cross-shaped medic with dashed heal ring. Pop frames are 4 outlined shards each. Same file names/canvas/facing (east). Sheet: docs/screens/p7-3x-32-sheet.png. No TODOs.
+
+## P7-33 (sonnet-builder): boss and burrower art, STYLE-v2
+- Redrew dreadnought (teal battleship: twin forward barrels, engine nacelles, prow cap), titan (red fortress walker: pincer claws, spike crown, 3 engine blocks, pauldrons), hive-queen (amber abdomen with glowing egg sacs, gold crown, mandibles) and burrower (tracked drill rig); all with 3-tone shading, glow groups and the same file names, canvases and facing.
+- Dmg frames (bosses) are cumulative cracks with enlarged glowing exposed internals; pop frames are flash discs plus 3-tone outlined shards (4 for bosses, 2 for burrower). Burrower has no dmg frames (not a boss).
+- Generator is not committed (/tmp/g33/gen.mjs); sheet at docs/screens/p7-3x-33-sheet.png. No TODOs.
