@@ -944,3 +944,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **Animated counters** (`hud/counters.ts` `TickingCounter`): cash and lives ease to the new value in 250 ms (snap under Reduce motion); a lives drop flashes a red plate behind the lives. Allocation-free per frame except when the shown integer changes.
 - **Shop cards** draw the tower's real base + T0 head (`widgets.makeTowerArt`), ~30% larger in full cards (`shopLayout.SHOP_ART`); card layout and touch sizes unchanged. Heroes keep their portraits.
 - Tests: `tests/ui/p7-20-tray.test.ts` (17), `tests/e2e/p7-20-tray.spec.ts` (desktop + Pixel 7); g6 corner/placement pins updated to the tray plate. Requests in docs/requests.md (one accent table with P7-00/P7-01; optional `AbilityVM.defId`).
+
+## P7-43 orbit-nine map repaint (Sonnet)
+- Rewrote `tools/gen-orbit-nine-bg.ts` and regenerated `assets/svg/maps/bg-orbit-nine.svg` (STYLE-v2): blue-steel deck with soft tonal patches, panel seams/rivets/grating, raised cargo decks in the lane pockets, worn lane border + cast shadow, clustered props (crates, glow vents, wreckage, masts, cables), glowing reactor, emergency-lit airlock spawns.
+- Local correct `inPoly`/`distToPoly` in the generator (gen-common's `inPoly` never toggles). Path, pads, blockers unchanged (overlay-checked); sheet at `docs/screens/p7-4x-orbit-nine-sheet.png`. No TODOs.
