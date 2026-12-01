@@ -37,3 +37,13 @@ Checked and fine (every `destroy()` reachable from `Game.shutdown` and from the 
 - Why it matters: the regression test may not guard the regression in CI.
 - Fix direction: before `leaveToMenu`, read `h.graphics()`; assert `post === true` when `webgl` is true, and `test.skip` otherwise. After F1, add a second case that leaves while a shake is active (emit `bossDamaged`, then call `leaveToMenu` in the same `page.evaluate`).
 - Owner: sonnet
+
+## Delta 1 — 2026-12-01
+Verdict: PASS
+Summary: F1–F3 are all fixed in a8b9deb and no shutdown step changed order. Reviewed by reading `git diff c02318e..a8b9deb`; I did not rerun the e2e or unit suites myself (reported green by the orchestrator: e2e + smoke on desktop-chromium and pixel-7, tests/ui + tests/game 884).
+
+- F1 fixed: `Effects.stopShake` (Effects.ts:412-419) clears `shaking` first, then returns if `scene.cameras?.main` is gone.
+- F2 fixed: `safely()` (src/game/shutdownStep.ts) logs with `console.error` and continues. All 19 steps of `Game.shutdown` and each `cleanup` fn go through it, as do the Juice (5) and Ambient (3) hook steps. Order is identical to c02318e line for line; the `= null` / `= []` resets stay outside the wrappers in the same positions.
+- F3 fixed: the spec skips without WebGL, asserts `post === true`, and sets `effects.shaking = true` in the same `evaluate` as `leaveToMenu()`. `scene.start` is queued and processed before the next scene update, so the shake is still active at shutdown. With `safely` in place a regression of F1 would surface as a console error, which the spec collects and asserts empty, so it still fails.
+
+No new findings.
