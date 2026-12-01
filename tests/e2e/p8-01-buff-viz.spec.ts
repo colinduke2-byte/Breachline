@@ -16,7 +16,7 @@ async function boot(page: Page): Promise<void> {
     })
     .toBe(true);
   await page.waitForTimeout(500);
-  // the Sandbox panel covers the left of the map: fold it
+  // a valid spot near (cx, cy): the placement check is the sim's own
   await page.evaluate(() => {
     (window as any).__p801Find = (type: string, cx: number, cy: number, maxR = 200) => {
       const h = (window as any).__breachlineTest;
@@ -106,9 +106,13 @@ test('P8-01: buffed ghost ring + icons, support ghost, selected Radar recipients
 
   // a Pulse ghost far from the Radar: base ring, no icons
   const far = await page.evaluate(() => (window as any).__p801Find('pulse-turret', 1180, 300));
-  await page.evaluate((p) => (window as any).__breachlineTest.port.setGhost(p[0], p[1]), far);
-  await expect.poll(async () => (await viz(page)).icons).toBe(0);
-  expect((await viz(page)).ghostRing).toBe(pulseBase);
+  await page.evaluate((p) => {
+    const h = (window as any).__breachlineTest;
+    h.port.beginPlacement('pulse-turret');
+    h.port.setGhost(p[0], p[1]);
+  }, far);
+  await expect.poll(async () => (await viz(page)).ghostRing).toBe(pulseBase);
+  expect((await viz(page)).icons).toBe(0);
   expect((await viz(page)).ghostTag).toBe('');
   await page.evaluate(() => (window as any).__breachlineTest.port.cancelPlacement());
 

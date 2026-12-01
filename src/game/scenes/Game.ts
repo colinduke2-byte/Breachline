@@ -49,7 +49,7 @@ import {
   type GhostBuffInput,
 } from '../views/buffs/BuffOverlay';
 import { BUFF_VIZ } from '../views/buffs/buffVizConfig';
-import type { BuffVizSource, PlacementPreviewVM, SelectedBuffVM } from '../views/buffs/contract';
+import type { PlacementPreviewVM, SelectedBuffVM } from '../views/buffs/contract';
 import { highlightSource } from '../views/buffs/highlight';
 import { PreviewCache } from '../views/buffs/PreviewCache';
 // P8-01 end
@@ -636,7 +636,7 @@ export class GameScene extends Phaser.Scene {
 
     // P8-01 begin: the selection's effective range comes from the port (the sim's buff query)
     const selId = this.port.selectedTowerId;
-    const vmSel = this.port.getViewModel().selected as SelectedBuffVM | null;
+    const vmSel: SelectedBuffVM | null = this.port.getViewModel().selected;
     const sel = vmSel && vmSel.towerId === selId ? vmSel : null;
     this.towers.draw(world, delta, selId, sel?.stats?.range ?? null);
     // P8-01 end
@@ -675,10 +675,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   // P8-01 begin
-  /** The port's read-only placement preview (WAVE8 contract), null when it has none. */
+  /** The port's read-only placement preview (WAVE8 contract, sim-backed). */
   private previewPlacement(type: string, x: number, y: number): PlacementPreviewVM | null {
-    const src = this.port as unknown as Partial<BuffVizSource>;
-    return src.previewPlacement ? src.previewPlacement(type, x, y) : null;
+    return this.port.previewPlacement(type, x, y);
   }
   // P8-01 end
 
