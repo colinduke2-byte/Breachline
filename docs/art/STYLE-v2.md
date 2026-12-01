@@ -65,3 +65,12 @@
 
 ## Sizes
 - Keep every file's canvas size and anchor. The render layer draws towers about 25% bigger, so detail must read at about 70 px on screen; avoid sub-2 px details.
+
+## Readability rules (added after the first sheets, binding)
+The first sheets went dark, grey and busy, which loses what Colin likes about the style. So:
+- **Pads stay light**, like the 1.2.0 art: light steel `#c9d3ea` / `#9aa6c4` with a darker lip. A quiet stage: at most 4 bolts and one inset per side. No dark pads, and no turntable races or vent rows on the pad.
+- **The head is the hero:** big bold shapes, a silhouette that clearly overhangs the pad, the identity color large and obvious (e.g. the Laser is a long magenta-lensed lance, the Sniper a very long rail).
+- **Nothing under about 3 px** at the 96 px canvas.
+- **Tiers differ by big shapes** (mass, barrel count, fins/dishes/crowns), not small details.
+- **Judge on the 70 px row:** the new art must read *more* clearly than the old.
+- **Palette:** the `p2-13` palette test will be widened at merge for the STYLE-v2 tones. Ignore that one failure.
