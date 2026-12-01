@@ -1,8 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
-  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M36 30 L28 12" fill="none" stroke="#1b2233" stroke-width="7"/>
-    <ellipse cx="26" cy="11" rx="10" ry="6" fill="#3fd0f0" transform="rotate(-30 26 11)"/>
-  </g>
-  <path d="M36 30 L29 14" stroke="#cfe0f0" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="26" cy="11" r="2.2" fill="#ffffff"/>
+<path d="M36 31 L27 14" fill="none" stroke="#141a2b" stroke-width="7" stroke-linecap="round"/><path d="M36 31 L27 14" fill="none" stroke="#aebdd0" stroke-width="3" stroke-linecap="round"/><clipPath id="c117"><rect x="31" y="27" width="10" height="8" rx="3"/></clipPath><mask id="m117"><rect x="31" y="27" width="10" height="8" rx="3" fill="#fff"/><rect x="31" y="27" width="10" height="8" rx="3" fill="#000" transform="translate(1.4,1.4)"/></mask><g clip-path="url(#c117)"><rect x="31" y="27" width="10" height="8" rx="3" fill="#8d9bbd"/><rect x="31" y="27" width="10" height="8" rx="3" fill="#c4d0e4" transform="translate(-2.0,-2.0)"/></g><rect x="31" y="27" width="10" height="8" rx="3" fill="#e8eefa" mask="url(#m117)"/><rect x="31" y="27" width="10" height="8" rx="3" fill="none" stroke="#141a2b" stroke-width="2.5" stroke-linejoin="round"/><g id="glow"><ellipse cx="25" cy="11" rx="10" ry="6" fill="#3fd0f0" stroke="#141a2b" stroke-width="2.5" transform="rotate(-30 25 11)"/><ellipse cx="23" cy="9.5" rx="4" ry="2" fill="#e8fbff" transform="rotate(-30 23 9.5)"/><circle cx="27" cy="13" r="1.8" fill="#fff"/></g>
 </svg>
