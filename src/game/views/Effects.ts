@@ -290,8 +290,10 @@ export class Effects {
         if (t) this.spawnFloat(t.state.x, t.state.y - RENDER.tower.artSize / 2, e.delta);
       }),
       // P2-22: economy payouts / collects / withdrawals (positioned by the sim)
+      // G7-D3: with the spec renderer on, Game.ts routes payouts to the HUD cash pop-up instead
       ev.on('towerCash', (e) => {
-        if (e.amount > 0) this.spawnFloat(e.x, e.y - RENDER.tower.artSize / 2, e.amount);
+        if (e.amount > 0 && !this.specFx)
+          this.spawnFloat(e.x, e.y - RENDER.tower.artSize / 2, e.amount);
       }),
       ev.on('projectileFired', (e) => {
         if (!this.specFx) this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY);

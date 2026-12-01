@@ -11,6 +11,7 @@ import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
 import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
 import { AUTO_GRAPHICS, DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
+import { RENDER } from '../render/renderConfig'; // G7-D3: tower art size (cash pop-up)
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
 import { loadBackground } from '../assets/manifest'; // G7 F8
@@ -354,6 +355,18 @@ export class GameScene extends Phaser.Scene {
           w.events.on('towerPlaced', dirty),
           w.events.on('towerSold', dirty),
           w.events.on('towerUpgraded', dirty),
+          // G7-D3 begin: economy payouts float a HUD cash pop-up over the paying tower (screen
+          // space through the main camera's scroll; Effects no longer floats its own)
+          w.events.on('towerCash', (e) => {
+            if (e.amount <= 0 || !this.hud) return;
+            const cam = this.cameras.main;
+            this.hud.cashPopup(
+              e.x - cam.scrollX,
+              e.y - cam.scrollY - RENDER.tower.artSize / 2,
+              e.amount,
+            );
+          }),
+          // G7-D3 end
         ];
         this.towers.reset();
         this.units.setWorld(w);

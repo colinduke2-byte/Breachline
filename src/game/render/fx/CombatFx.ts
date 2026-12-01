@@ -8,7 +8,9 @@
  * - `towerFx` chain (jump 0), beam → muzzle at the tower; impact (spec `impact`) at the far end
  * - `towerFx` burst / pull / cone → muzzle at the tower (× `burstMuzzleScale`)
  * - `towerFx` ramp               → impact at the target, throttled per tower
- * - `projectileImpact`           → impact (splash detonations are forced, never dropped)
+ * - `projectileImpact`           → impact (splash detonations are forced: their own budget)
+ * - `towerCash` (G7-D3)          → the Ore row's muzzle + impact at the extractor on a payout
+ * - radar pings (G7-D3)          → a render-side timer per Radar (paths A/B): its muzzle + impact
  * - `layerPopped`                → impact of the credited tower (budgeted)
  * - `unitShieldBreak`            → a white `shatter`
  * - `towerPlaced/Upgraded/Sold`  → PurchaseJuice
@@ -42,10 +44,19 @@ export class CombatFx {
   readonly juice: PurchaseJuice;
   readonly hits: UnitHitFlash;
   private cache: TowerFxCache | null = null;
+  private world: World | null = null;
   private offs: (() => void)[] = [];
   private now = 0;
   private impactBudget = 0;
+  private forcedBudget = 0;
   private muzzleBudget = 0;
+  // G7-D3 radar pings: preallocated slots (tower id, next ping ms)
+  private readonly radarId = new Int32Array(FX_TUNING.radarPing.maxTowers).fill(-1);
+  private readonly radarNext = new Float64Array(FX_TUNING.radarPing.maxTowers);
+  private radarCount = 0;
+  /** Radar pings / ore payout FX played since setWorld (tests / debug). */
+  radarPings = 0;
+  orePayouts = 0;
   private readonly rampLast = new Map<number, number>();
   /** Impacts drawn since the world was set (tests / debug), per kind. */
   readonly impactCount: Record<ImpactKind, number> = {
@@ -90,6 +101,10 @@ export class CombatFx {
     this.hits.setWorld(world);
     for (const k of Object.keys(this.impactCount) as ImpactKind[]) this.impactCount[k] = 0;
     this.muzzleCount = 0;
+    this.radarPings = this.orePayouts = 0;
+    this.radarCount = 0;
+    this.world = world;
+    for (const t of world.towerList()) this.trackRadar(t.state.id, t.state.type);
     const ev = world.events;
     this.offs = [
       ev.on('projectileFired', (e) => {
@@ -147,9 +162,24 @@ export class CombatFx {
         this.particles.burst(IMPACT_RECIPES.shatter[1]!, e.x, e.y, 0, 0xdff6ff, 1.2, true);
         this.particles.burst(IMPACT_RECIPES.ring[1]!, e.x, e.y, 0, 0x9ef0ff, 1.2, true);
       }),
-      ev.on('towerPlaced', (e) => this.juice.placed(e.towerId, e.towerType, e.x, e.y)),
+      ev.on('towerPlaced', (e) => {
+        this.juice.placed(e.towerId, e.towerType, e.x, e.y);
+        this.trackRadar(e.towerId, e.towerType); // G7-D3
+      }),
       ev.on('towerUpgraded', (e) => this.juice.upgraded(e.towerId, e.path, e.tier)),
-      ev.on('towerSold', (e) => this.juice.sold(e.towerId)),
+      ev.on('towerSold', (e) => {
+        this.juice.sold(e.towerId);
+        this.untrackRadar(e.towerId); // G7-D3
+      }),
+      // G7-D3: economy payouts (ore extractor) use the payer's FX row
+      ev.on('towerCash', (e) => {
+        if (e.amount <= 0) return;
+        const t = this.world?.getTower(e.towerId);
+        if (!t || t.state.type !== FX_TUNING.economyFx.towerType) return;
+        this.orePayouts++;
+        this.muzzle(e.towerId, e.x, e.y, 0, -1, FX_TUNING.burstMuzzleScale);
+        this.impact(e.towerId, e.x, e.y, 0, 1, false);
+      }),
     ];
   }
 
@@ -161,6 +191,8 @@ export class CombatFx {
   private refillBudgets(): void {
     const B = FX_TUNING.impactBudget;
     this.impactBudget = this.reduced ? B.low : B.high;
+    const F = FX_TUNING.forcedImpactBudget;
+    this.forcedBudget = this.reduced ? F.low : F.high;
     this.muzzleBudget = this.reduced
       ? Math.ceil(FX_TUNING.muzzle.budgetPerFrame / 4)
       : FX_TUNING.muzzle.budgetPerFrame;
@@ -230,6 +262,9 @@ export class CombatFx {
     if (!force) {
       if (this.impactBudget <= 0) return;
       this.impactBudget--;
+    } else {
+      if (this.forcedBudget <= 0) return; // G7-D2: forced impacts are capped per frame too
+      this.forcedBudget--;
     }
     const imp = spec.impact;
     const recipes = IMPACT_RECIPES[imp.kind];
@@ -254,10 +289,50 @@ export class CombatFx {
    */
   lateUpdate(world: World, alpha: number, nowMs: number): void {
     this.now = nowMs;
+    if (this.radarCount > 0) this.pingRadars(nowMs);
     this.particles.update(nowMs);
     this.juice.update(nowMs);
     this.trails.draw(world, alpha, nowMs);
     this.hits.draw(world, alpha, nowMs);
+  }
+
+  /** G7-D3: start tracking a Radar for scan pings (other types are ignored). */
+  private trackRadar(id: number, type: string): void {
+    const R = FX_TUNING.radarPing;
+    if (type !== R.towerType || this.radarCount >= R.maxTowers) return;
+    const k = this.radarCount++;
+    this.radarId[k] = id;
+    // offset per tower (golden-ratio spread), so several radars do not ping in sync
+    this.radarNext[k] = this.now + R.ms * (((id * 0.618034) % 1) * 0.8 + 0.2);
+  }
+
+  private untrackRadar(id: number): void {
+    for (let k = 0; k < this.radarCount; k++) {
+      if (this.radarId[k] !== id) continue;
+      const last = --this.radarCount;
+      this.radarId[k] = this.radarId[last]!;
+      this.radarNext[k] = this.radarNext[last]!;
+      this.radarId[last] = -1;
+      return;
+    }
+  }
+
+  /** G7-D3: due Radars play their row's muzzle (a scan ring) and impact, sized by range. */
+  private pingRadars(nowMs: number): void {
+    const R = FX_TUNING.radarPing;
+    const w = this.world;
+    if (!w) return;
+    for (let k = 0; k < this.radarCount; k++) {
+      if (nowMs < this.radarNext[k]!) continue;
+      this.radarNext[k] = nowMs + R.ms;
+      const t = w.getTower(this.radarId[k]!);
+      if (!t) continue;
+      if ((t.state.tiers[2] ?? 0) > 0) continue; // path C: the jam burst is its pulse
+      const s = Math.min(R.maxScale, Math.max(1, t.loadout.range / R.refRange));
+      this.radarPings++;
+      this.muzzle(t.state.id, t.state.x, t.state.y, 0, -1, FX_TUNING.burstMuzzleScale * s);
+      this.impact(t.state.id, t.state.x, t.state.y, 0, s, false);
+    }
   }
 
   destroy(): void {

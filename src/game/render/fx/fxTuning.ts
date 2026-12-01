@@ -278,6 +278,19 @@ export const FX_TUNING = {
   burstMuzzleScale: 2.2,
   /** Impacts: at most this many per frame (beyond it only forced ones: splash detonations). */
   impactBudget: { high: 24, low: 6 },
+  /**
+   * G7-D2: forced impacts (splash detonations) have their own, larger per-frame budget, so a
+   * screen full of splash towers cannot flood the particle rings in one frame.
+   */
+  forcedImpactBudget: { high: 48, low: 12 },
+  /**
+   * G7-D3 economy and support FX (no sim events of their own):
+   * - ore: every `towerCash` payout plays the Ore row's muzzle (× `burstMuzzleScale`) and impact.
+   * - radar: a render-side scan ping per Radar (paths A / B; path C's jam burst already shows)
+   *   every `radarPingMs`, offset per tower so they do not sync; the muzzle is sized by range.
+   */
+  economyFx: { towerType: 'ore-extractor' },
+  radarPing: { towerType: 'radar', ms: 2600, refRange: 130, maxScale: 1.8, maxTowers: 64 },
   /** Ribbon trails: concurrent ribbons, points kept per ribbon, min px between samples, fade ms. */
   trails: { ribbons: 64, points: 10, minStepPx: 5, fadeMs: 140, alpha: 0.85 },
   /** Particle trails: puff life and how many puffs one trail may drop per frame. */
