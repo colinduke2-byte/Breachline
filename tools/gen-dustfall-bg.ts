@@ -123,12 +123,12 @@ function bbox(p: readonly Pt[]) {
 
 // ---- palette for the repaint (warm, mid-value; sprites stay the brightest things) -----------------
 const C = {
-  sand: '#e6ad66',
-  patch: ['#cb8c4c', '#f7d49b', '#d99c58', '#f8d9a4', '#c4854a', '#ebb878'],
-  dune: '#f4cd8f',
+  sand: '#dfa862',
+  patch: ['#c4854a', '#e2c08a', '#d09352', '#e3c490', '#bd7e45', '#dfb070'],
+  dune: '#e2c086',
   duneShade: '#cf9250',
   rockTop: '#dc9a62',
-  rockTopLight: '#efb883',
+  rockTopLight: '#e2ab78',
   rockSide: '#a65a36',
   rockSideDark: '#6f3a3c', // base darkened, hue shifted toward blue
   tan: '#c49066',
@@ -143,8 +143,8 @@ const C = {
   amber: '#ffb347',
   amberLight: '#ffd98a',
   amberDeep: '#e5791f',
-  bone: '#f4ead2',
-  boneShade: '#cdbd9c',
+  bone: '#e2d6b8',
+  boneShade: '#c0b192',
   lamp: '#ff8a3d',
   orangeBarrel: '#d9743a',
   orangeBarrelDark: '#9a4a3a',
@@ -178,7 +178,7 @@ const onPlateau = (x: number, y: number, r: number): boolean =>
   plateaus.some((p) => inPoly(x, y, scaled(p.poly, 0.74, 0, -p.depth * 0.3)) && r >= 0);
 
 /** Raised block: cast shadow, side faces (right/down faces darker), lit top and rim highlight. */
-function raised(poly: readonly Pt[], depth: number, sw = 4): void {
+function raised(poly: readonly Pt[], depth: number, sw = 4, top = C.rockTop, topLight = C.rockTopLight, side = C.rockSide, sideDark = C.rockSideDark): void {
   const n = poly.length;
   let area = 0;
   for (let i = 0; i < n; i++) {
@@ -197,29 +197,40 @@ function raised(poly: readonly Pt[], depth: number, sw = 4): void {
   });
   for (const e of edges) {
     o.push(
-      `<polygon points="${pts([e.a, e.b, [e.b[0], e.b[1] + depth], [e.a[0], e.a[1] + depth]])}" fill="${e.nx > 0.3 ? C.rockSideDark : C.rockSide}" stroke="${OUT}" stroke-width="${sw - 1}" stroke-linejoin="round"/>`,
+      `<polygon points="${pts([e.a, e.b, [e.b[0], e.b[1] + depth], [e.a[0], e.a[1] + depth]])}" fill="${e.nx > 0.3 ? sideDark : side}" stroke="${OUT}" stroke-width="${sw - 1}" stroke-linejoin="round"/>`,
     );
     if (e.ny > 0.2)
       o.push(
-        `<path d="M${f(e.a[0])} ${f(e.a[1] + depth * 0.5)} L${f(e.b[0])} ${f(e.b[1] + depth * 0.5)}" stroke="${C.rockSideDark}" stroke-width="2.5" opacity="0.55"/>`,
+        `<path d="M${f(e.a[0])} ${f(e.a[1] + depth * 0.5)} L${f(e.b[0])} ${f(e.b[1] + depth * 0.5)}" stroke="${sideDark}" stroke-width="2.5" opacity="0.55"/>`,
       );
   }
   o.push(
-    `<polygon points="${pts(poly)}" fill="${C.rockTop}" stroke="${OUT}" stroke-width="${sw}" stroke-linejoin="round"/>`,
+    `<polygon points="${pts(poly)}" fill="${top}" stroke="${OUT}" stroke-width="${sw}" stroke-linejoin="round"/>`,
   );
-  o.push(`<polygon points="${pts(scaled(poly, 0.9, -3, -3))}" fill="${C.rockTopLight}" opacity="0.3"/>`);
+  o.push(`<polygon points="${pts(scaled(poly, 0.9, -3, -3))}" fill="${topLight}" opacity="0.3"/>`);
   for (const e of edges) {
     const lit = e.nx * -0.7 + e.ny * -0.7;
     const dark = e.nx * 0.7 + e.ny * 0.7;
     if (lit > 0.3)
       o.push(
-        `<path d="M${f(e.a[0] - e.nx * 4)} ${f(e.a[1] - e.ny * 4)} L${f(e.b[0] - e.nx * 4)} ${f(e.b[1] - e.ny * 4)}" stroke="${C.rockTopLight}" stroke-width="3" stroke-linecap="round" opacity="0.9"/>`,
+        `<path d="M${f(e.a[0] - e.nx * 4)} ${f(e.a[1] - e.ny * 4)} L${f(e.b[0] - e.nx * 4)} ${f(e.b[1] - e.ny * 4)}" stroke="${topLight}" stroke-width="3" stroke-linecap="round" opacity="0.9"/>`,
       );
     else if (dark > 0.3)
       o.push(
-        `<path d="M${f(e.a[0] - e.nx * 4)} ${f(e.a[1] - e.ny * 4)} L${f(e.b[0] - e.nx * 4)} ${f(e.b[1] - e.ny * 4)}" stroke="${C.rockSideDark}" stroke-width="3" stroke-linecap="round" opacity="0.4"/>`,
+        `<path d="M${f(e.a[0] - e.nx * 4)} ${f(e.a[1] - e.ny * 4)} L${f(e.b[0] - e.nx * 4)} ${f(e.b[1] - e.ny * 4)}" stroke="${sideDark}" stroke-width="3" stroke-linecap="round" opacity="0.4"/>`,
       );
   }
+}
+
+/** Buildable low terrace (G7-fix F3): flat ground-toned top, thin soft lip, no tall face, no heavy outline. */
+function terrace(poly: readonly Pt[]): void {
+  o.push(
+    `<polygon points="${pts(poly.map(([x, y]) => [x, y + 6] as Pt))}" fill="#b27a48" stroke="#b27a48" stroke-width="3" stroke-linejoin="round" opacity="0.8"/>`,
+  );
+  o.push(
+    `<polygon points="${pts(poly)}" fill="#e0b373" stroke="#c18a52" stroke-width="3" stroke-linejoin="round"/>`,
+  );
+  o.push(`<polygon points="${pts(scaled(poly, 0.9))}" fill="#e3bb7f" opacity="0.55"/>`);
 }
 
 /** Smooth closed blob path (quadratic through midpoints). */
@@ -447,7 +458,7 @@ for (let i = 0; i < 16; i++) {
 
 // ---- raised plateaus with tops dressed with strata, ore glints and rubble -------------------------
 for (const p of plateaus) {
-  raised(p.poly, p.depth);
+  terrace(p.poly);
   const b = bbox(p.poly);
   const inner = scaled(p.poly, 0.88);
   for (let t = 0, k = 0; t < 400 && k < 60; t++) {
@@ -472,7 +483,7 @@ for (const p of plateaus) {
   for (let t = 0; t < 500 && placed < (p.depth >= 18 ? 10 : 6); t++) {
     const x = b.x0 + 20 + rnd() * (b.x1 - b.x0 - 40);
     const y = b.y0 + 14 + rnd() * (b.y1 - b.y0 - 28);
-    if (!onPlateau(x, y, 18)) continue;
+    if (!onPlateau(x, y, 18) || placed >= 0) continue;
     placed++;
     const k = placed % 5;
     topProps.push({
@@ -655,7 +666,7 @@ props.sort((a, b) => a.y - b.y).forEach((q) => o.push(q.s));
 map.blocked.forEach((poly, i) => {
   const isRig = i === map.blocked.length - 1;
   if (!isRig) {
-    raised(poly, 22, 5);
+    raised(poly, 36, 5, '#a8603a', '#c47e4c', '#6a3028', '#45232f');
     const b = bbox(poly);
     const clipId = `mesa${i}`;
     o.push(`<clipPath id="${clipId}"><polygon points="${pts(scaled(poly, 0.92))}"/></clipPath>`);

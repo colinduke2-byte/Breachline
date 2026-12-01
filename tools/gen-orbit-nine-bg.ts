@@ -241,27 +241,15 @@ for (let i = 0; i < 70; i++) {
 
 // ---- raised cargo decks ---------------------------------------------------------------------------
 for (const p of plateaus) {
-  raised(o, p.poly, p.depth);
+  // G7-fix F3: buildable pockets are flat deck markings (tint, dashed edge, one seam), no tall faces
+  o.push(
+    `<polygon points="${pts(p.poly)}" fill="#7f93b8" opacity="0.2" stroke="#9fb2d2" stroke-width="3" stroke-dasharray="14 8" stroke-linejoin="round" stroke-opacity="0.55"/>`,
+  );
   const b = bbox(p.poly);
-  const w = b.x1 - b.x0;
   const h = b.y1 - b.y0;
-  // panel seams across the top, a hazard-striped end cap, a vent and a status light
-  const n = Math.max(1, Math.round(h / 56));
+  const n = Math.max(1, Math.round(h / 90));
   for (let k = 1; k < n; k++)
-    o.push(`<path d="M${f(b.x0 + 6)} ${f(b.y0 + (h * k) / n)} H${f(b.x1 - 6)}" stroke="${OUT}" stroke-width="2.5" opacity="0.45"/>`);
-  o.push(
-    `<rect x="${f(b.x0 + 8)}" y="${f(b.y0 + 6)}" width="${f(w - 16)}" height="9" rx="2" fill="url(#hz)" stroke="${OUT}" stroke-width="2"/>`,
-  );
-  const lx = b.x0 + w * 0.5;
-  const ly = b.y1 - 14;
-  o.push(
-    `<circle cx="${f(b.x0 + 12)}" cy="${f(b.y1 - 12)}" r="3.5" fill="#8fa2c8" stroke="${OUT}" stroke-width="2"/><circle cx="${f(b.x1 - 12)}" cy="${f(b.y1 - 12)}" r="3.5" fill="#8fa2c8" stroke="${OUT}" stroke-width="2"/>`,
-    `<circle cx="${f(lx)}" cy="${f(ly)}" r="5" fill="${C.reactor}" stroke="${OUT}" stroke-width="2.5"/><circle cx="${f(lx - 1.2)}" cy="${f(ly - 1.2)}" r="1.8" fill="#fff"/>`,
-  );
-  if (h > 100)
-    o.push(
-      `<path d="M${f(b.x0 + w * 0.3)} ${f(b.y0 + h * 0.5 - 8)} h${f(w * 0.4)} M${f(b.x0 + w * 0.3)} ${f(b.y0 + h * 0.5)} h${f(w * 0.4)} M${f(b.x0 + w * 0.3)} ${f(b.y0 + h * 0.5 + 8)} h${f(w * 0.4)}" stroke="#2a3552" stroke-width="3.5" stroke-linecap="round"/>`,
-    );
+    o.push(`<path d="M${f(b.x0 + 10)} ${f(b.y0 + (h * k) / n)} H${f(b.x1 - 10)}" stroke="#9fb2d2" stroke-width="2.5" opacity="0.3"/>`);
 }
 
 // ---- path: cool halo, shadow band, worn border, edge studs ------------------------------------------
@@ -340,7 +328,7 @@ map.blocked.forEach((poly, idx) => {
   if (idx === 0) {
     const [cx, cy] = centroid(poly);
     o.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="170" fill="url(#glow)" opacity="0.8"/>`);
-    raised(o, poly, 16, HULLC, 5);
+    raised(o, poly, 26, HULLC, 5);
     o.push(
       `<polygon points="${pts(scaled(poly, 0.86))}" fill="${C.plate}" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`,
       `<polygon points="${pts(scaled(poly, 0.78, -2, -2))}" fill="${C.plateLight}" opacity="0.3"/>`,
@@ -372,7 +360,7 @@ map.blocked.forEach((poly, idx) => {
     return;
   }
   const hex = poly.length > 4;
-  raised(o, poly, 16, HULLC, 5);
+  raised(o, poly, 26, HULLC, 5);
   const inner = scaled(poly, 0.82);
   o.push(
     `<polygon points="${pts(inner)}" fill="${C.plate}" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`,

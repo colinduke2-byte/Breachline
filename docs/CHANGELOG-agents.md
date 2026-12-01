@@ -969,3 +969,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all 19 `pulse-*.svg` (base, base-t2, heads base/a3-a5/b3-b5/c3-c5, mods, projectile) via `tools/p7-01-gen-pulse.mjs` (3-tone clip-path shading, `glow` groups, T5 gold crown + aura). Same names, canvas and pivot.
 - Per the Readability rules: quiet light octagonal pad (4 bolts, 1 inset per side), big cyan-shelled head overhanging the pad, nothing under ~3 px. A = heavy twin cannons + flank guns, B = 3/4/5 barrels + drums, C = mast + dish.
 - Atlas rebuilt; sheet via `tools/p7-01-sheet.ts` -> `docs/screens/p7-01-sheet.png`. No TODOs.
+## G7-fix-maps (sonnet-builder, Wave 7)
+- F3: buildable raised ground is now flat per map (Dustfall sand terraces, Orbit dashed deck markings, Rimeholm packed-snow terraces, Docks flat paving with no piles); only `blocked` polygons keep tall faces (Dustfall mesas deeper and darker, Orbit hulls taller, Rimeholm cliffs darker, Docks container stacks get a cast shadow).
+- F2: ground/snow/dune fills capped at channel 224 (Rimeholm ground now `#9fb0c7` with `#b8c6d8` tops). Bright-pixel share (any channel > 0.9): Dustfall 8.76 to 1.84, Rimeholm 24.73 to 1.41, Orbit 0.54 to 0.53, Docks 2.11 to 2.00, Cinder 3.31 to 3.34 (lava glow only).
+- F6: Docks small-prop density halved, plaza piles removed, prop outlines 2 px, barrels desaturated; Cinder corners lifted (net vignette about 0.2 via a counter-lift in the generator, `gen-common-bg.ts` untouched).
+- Sheets: `docs/screens/p7-4x-<map>-g7fix-sheet.png` (before | after, blockers in red). TODO: the bright-pixel test and the STYLE-v2 wording belong to opus/orchestrator.
