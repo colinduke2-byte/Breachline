@@ -12,6 +12,7 @@
  * To theme a new map, add its id to `AMBIENT_MAP_THEME` (or define a new theme in
  * `AMBIENT_THEMES`). Pure view code: it reads the map geometry once and never touches the sim.
  */
+import { safely } from '../shutdownStep';
 import type Phaser from 'phaser';
 import { effectiveReduceMotion, type SettingsStore } from '@meta/settings'; // P5-58
 import { DEPTHS } from '../config';
@@ -425,9 +426,10 @@ export function installAmbient(
       amb.setReduceMotion(effectiveReduceMotion(st, prefersReducedMotion()));
   });
   scene.events.once('shutdown', () => {
-    scene.events.off('update', onUpdate);
-    off();
-    amb.destroy();
+    // 1.3.1: isolated steps (see Game.shutdown)
+    safely('ambient.update', () => scene.events.off('update', onUpdate));
+    safely('ambient.settings', off);
+    safely('ambient.destroy', () => amb.destroy());
   });
   return amb;
 }
