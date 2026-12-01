@@ -687,13 +687,22 @@ export class GameScene extends Phaser.Scene {
     return effectiveGraphicsLow(this.settings.get().graphics, this.autoGfx?.low ?? false);
   }
 
+  /**
+   * P7-00: Graphics Auto under automation (e2e on software GL, where Auto itself is off) keeps
+   * the full-screen post stack off, like Auto would on a slow device, so the existing e2e suites
+   * keep their speed. An explicit High (the P7-00 e2e, tools/shots-p7.mjs) turns it on.
+   */
+  private automatedAuto(): boolean {
+    return this.autoGfx === null && this.settings.get().graphics === 'auto';
+  }
+
   /** P5-30: push the effective graphics level into every view (idempotent, live). */
   private applyGraphics(): void {
     const low = this.graphicsLow();
     this.effects?.setReducedEffects(low);
     this.towerFx?.setReducedEffects(low);
     this.combatLights?.setReducedEffects(low); // P7-00
-    this.post?.setEnabled(!low); // P7-00: the post stack is High only
+    this.post?.setEnabled(!low && !this.automatedAuto()); // P7-00: the post stack is High only
     this.units.setReducedEffects(low);
     this.projectiles.setReducedEffects(low);
     this.towers.setReducedEffects(low); // P5-54

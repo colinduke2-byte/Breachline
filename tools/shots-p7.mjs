@@ -41,6 +41,12 @@ const GFX = opt('gfx', PERF ? 'high,low' : 'high').split(',');
 const THROTTLES = opt('throttle', '1,4').split(',').map(Number);
 const UNITS = Number(opt('units', PERF ? '400' : '160'));
 const SAMPLE_MS = Number(opt('sample', '6000'));
+/**
+ * Shots only: light flashes live 90-260 ms, but software GL draws ~1 frame/s, so they expire
+ * between frames and never reach a screenshot. `--exposure N` (default 10) stretches light
+ * lifetimes N× in the page, like a long exposure. Perf runs never stretch.
+ */
+const EXPOSURE = Number(opt('exposure', '10'));
 
 /** One of each of the 12 towers on a T5 build (2x4 towers top out at T4); [type, a, b, c, x, y]. */
 const TOWERS = [
@@ -184,6 +190,13 @@ async function shots(browser) {
     await page.waitForTimeout(300);
     await build(page);
     await spawn(page, UNITS);
+    await page.evaluate((k) => {
+      const slots = window.__breachline.scene.getScene('Game').combatLights?.pool?.slots;
+      if (!slots || k === 1) return;
+      const spawn = slots.spawn.bind(slots);
+      slots.spawn = (now, x, y, r, c, life, peak, force) =>
+        spawn(now, x, y, r, c, life * k, peak, force);
+    }, EXPOSURE);
     await page.evaluate(() => window.__breachlineTest.port.startOrFastForward());
     // advance the sim (the box renders slowly), then let FX run on the scene clock
     for (let i = 0; i < 8; i++) {

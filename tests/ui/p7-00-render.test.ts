@@ -340,7 +340,7 @@ describe('P7-00 map grade table', () => {
 
 describe('P7-00 tower style table', () => {
   it('every tower and hero has a STYLE-v2 accent', () => {
-    for (const t of standardContent.towers) expect(TOWER_ACCENT[t.visualKey]).toBeDefined();
+    for (const t of standardContent.towers ?? []) expect(TOWER_ACCENT[t.visualKey]).toBeDefined();
     for (const h of standardContent.heroes ?? []) expect(TOWER_ACCENT[h.visualKey]).toBeDefined();
     expect(towerAccent('tower-pulse')).toBe(0x4fd8ff);
     expect(towerAccent(undefined)).toBe(FALLBACK_ACCENT);

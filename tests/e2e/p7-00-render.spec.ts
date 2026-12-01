@@ -32,10 +32,13 @@ async function boot(page: Page, graphics: 'high' | 'low'): Promise<string[]> {
   return errors;
 }
 
-async function fight(page: Page): Promise<void> {
+/** Places 3 towers, spawns a swarm, runs the fight; returns the layers popped. */
+async function fight(page: Page): Promise<number> {
   await page.evaluate(() => {
     const h = (window as any).__breachlineTest;
     const w = h.world;
+    (window as any).__p7pops = 0;
+    w.events.on('layerPopped', () => ((window as any).__p7pops += 1));
     // the nearest valid spot to each wish (placement checked through the port, like a player)
     for (const [type, wx, wy] of [
       ['pulse-turret', 520, 380],
@@ -70,6 +73,7 @@ async function fight(page: Page): Promise<void> {
     });
     await page.waitForTimeout(200);
   }
+  return page.evaluate(() => (window as any).__p7pops as number);
 }
 
 test('Graphics High: post stack on, combat runs with lights, no page errors', async ({ page }) => {
@@ -80,10 +84,10 @@ test('Graphics High: post stack on, combat runs with lights, no page errors', as
   expect(g0.low).toBe(false);
   // the post stack needs WebGL; every e2e project renders with WebGL
   expect(g0.post).toBe(true);
-  await fight(page);
+  const pops = await fight(page);
   const counts = await page.evaluate(() => (window as any).__breachlineTest.counts());
   expect(counts.towers).toBeGreaterThanOrEqual(2);
-  expect(counts.pops).toBeGreaterThan(0);
+  expect(pops).toBeGreaterThan(0);
   // switch to Low live: the post stack turns off
   await page.evaluate(() => {
     (window as any).__breachline.scene.getScene('Game').settings.set({ graphics: 'low' });
@@ -101,8 +105,7 @@ test('Graphics Low: post stack off, combat runs, no page errors', async ({ page 
   const g0 = await page.evaluate(() => (window as any).__breachlineTest.graphics());
   expect(g0.low).toBe(true);
   expect(g0.post).toBe(false);
-  await fight(page);
-  const counts = await page.evaluate(() => (window as any).__breachlineTest.counts());
-  expect(counts.pops).toBeGreaterThan(0);
+  const pops = await fight(page);
+  expect(pops).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
