@@ -1,11 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <g stroke="#1b2233" stroke-width="2.5" stroke-linejoin="round">
-    <polygon points="32,5 44,12 38,22 28,16" fill="#7ff5e4" fill-opacity="0.7"/>
-    <polygon points="55,20 58,34 48,36 46,24" fill="#7ff5e4" fill-opacity="0.7"/>
-    <polygon points="50,50 38,58 34,48 44,42" fill="#7ff5e4" fill-opacity="0.7"/>
-    <polygon points="14,50 6,38 16,34 22,44" fill="#7ff5e4" fill-opacity="0.7"/>
-    <polygon points="10,22 18,12 24,20 16,28" fill="#7ff5e4" fill-opacity="0.7"/>
-    <circle cx="32" cy="32" r="10" fill="#1fc8b4"/>
-  </g>
-  <path d="M32 2 V8 M32 56 V62 M2 32 H8 M56 32 H62 M10 10 L14 14 M50 50 L54 54 M54 10 L50 14 M10 54 L14 50" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+<polygon points="32,6 52,18 34,28" fill="#7ff5e4" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" opacity="0.85"/><polygon points="54,24 54,44 40,38" fill="#1fc8b4" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" opacity="1"/><polygon points="32,58 12,46 30,38" fill="#7ff5e4" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" opacity="0.85"/><polygon points="10,22 24,30 10,42" fill="#0f8f82" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" opacity="1"/><circle cx="32" cy="32" r="4" fill="#ffd54a" stroke="#141a2b" stroke-width="2"/>
 </svg>
