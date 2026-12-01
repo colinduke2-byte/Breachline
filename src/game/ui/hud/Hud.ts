@@ -102,6 +102,23 @@ import { TickingCounter } from './counters'; // P7-20
 import { motionPrefs } from '../transitions'; // P7-20: Reduce motion
 import { HoldRepeater } from './holdRepeat';
 import { DetailGesture } from './detailGesture'; // G6-D
+import {
+  BUFF_UI,
+  type BuffChipLike,
+  type BuffSelectionLike,
+  CountdownTracker,
+  buffedStatLines,
+  buffsOf,
+  chipKey,
+  chipTooltip,
+} from './buffChips'; // P8-02
+import {
+  type BuffTipTarget,
+  type BuffZoneRect,
+  buildBuffTip,
+  drawCountdownRing,
+  renderBuffZone,
+} from './buffView'; // P8-02
 import { SellGuard } from './sellConfirm';
 import {
   SHOP_CARD_FIT,
@@ -206,6 +223,21 @@ export class Hud {
   private applySpeedFrom = -1;
   private speedPending = false;
   private shownCollectAll = -1;
+  // P8-02 begin: buff chips + tooltip state (chip hover / tap highlights the source on the map)
+  private readonly buffTipC: Container;
+  /** The open tooltip: which chip (or `more` / `stats`), pinned by a tap or a mouse peek. */
+  private buffTip: { key: string; pinned: boolean; towerId: number } | null = null;
+  private buffTipForce = false;
+  private buffTipTexts = new Map<string, Phaser.GameObjects.Text>();
+  /** Screen rects of the chips / stats line of the current panel, for the hover poll. */
+  private buffRects: BuffZoneRect[] = [];
+  private buffTargets = new Map<string, BuffTipTarget>();
+  private buffTimers: { chip: BuffChipLike; cx: number; cy: number }[] = [];
+  private buffRingG: Phaser.GameObjects.Graphics | null = null;
+  private readonly countdowns = new CountdownTracker();
+  private buffSelId = -1;
+  private buffHighlight: number | null = null;
+  // P8-02 end
   // G6-fix-ui begin: upgrade detail popover state
   private readonly detailC: Container;
   /** Live cooldown sweeps of the abilities bar, and the VM version they show. */
@@ -259,6 +291,7 @@ export class Hud {
     this.bossC = mk(0, DEPTH.overlay);
     this.confirmC = mk(0, DEPTH.overlay);
     this.detailC = mk(0, DEPTH.overlay); // G6-fix-ui
+    this.buffTipC = mk(0, DEPTH.overlay + 1); // P8-02
     this.toastsC = mk(0, DEPTH.toast);
     this.resultC = mk(0, DEPTH.result);
     // HUD roots ignore camera scroll, so the boss-hit shake only moves the play area.
@@ -273,6 +306,7 @@ export class Hud {
       this.bossC,
       this.confirmC,
       this.detailC, // G6-fix-ui
+      this.buffTipC, // P8-02
       this.toastsC,
       this.resultC,
     ])
@@ -328,11 +362,13 @@ export class Hud {
       this.toastsC,
       this.confirmC,
       this.detailC, // G6-fix-ui
+      this.buffTipC, // P8-02
     ])
       bakeTree(this.scene, c);
   }
 
   destroy(): void {
+    this.setBuffHighlight(null); // P8-02
     this.splash.destroy(); // P7-54
     this.popups.destroy();
     this.matchEnd?.destroy();
@@ -353,6 +389,7 @@ export class Hud {
       this.toastsC,
       this.confirmC,
       this.detailC, // G6-fix-ui
+      this.buffTipC, // P8-02
       this.resultC,
     ])
       c.destroy();
@@ -393,6 +430,7 @@ export class Hud {
     if ((vm.collectAllTotal ?? 0) !== this.shownCollectAll) this.renderCollectAll(vm);
     if (this.midForce) this.renderMid(vm);
     this.detailTick(vm); // G6-fix-ui
+    this.buffTick(vm); // P8-02
     if (this.trayForce) this.renderAbilities(vm);
     if (vm.version !== this.ringVersion && this.ringG && vm.abilities.length > 0) {
       this.drawAbilityRings(groupAbilities(vm.abilities).slice(0, abilityBarCapacity()));
@@ -665,6 +703,9 @@ export class Hud {
     this.needsBake = true;
     this.midC.removeAll(true);
     this.cardRects = []; // G6-fix-ui
+    this.buffRects = []; // P8-02
+    this.buffTimers = [];
+    this.buffRingG = null;
     if (this.sellFor !== null && vm.selected?.towerId !== this.sellFor) {
       this.sellGuard.clear();
       this.sellFor = null;
@@ -672,6 +713,7 @@ export class Hud {
     if (vm.selected) this.renderTower(vm.selected);
     else this.renderShop(vm);
     this.renderUpgradeDetail(vm); // G6-fix-ui: follows the selection VM (locks, affordability)
+    this.renderBuffTip(vm); // P8-02
   }
 
   private renderShop(vm: Readonly<UiViewModel>): void {
@@ -881,14 +923,19 @@ export class Hud {
     close.addAt(xg, 1);
     c.add(close);
 
-    c.add(
-      s.add
-        .text(PAD + 2, MID_Y + 40, sel.flavor, {
-          ...textStyle(FS_BODY, T.grey, false),
-          wordWrap: { width: INNER_W - 4 },
-        })
-        .setMaxLines(2),
-    );
+    // P8-02: a buffed tower swaps its flavor text for the buff chips + buffed stats line
+    const buffs = buffsOf(sel as BuffSelectionLike);
+    if (buffs.length > 0) this.renderBuffZone(sel, buffs);
+    else {
+      c.add(
+        s.add
+          .text(PAD + 2, MID_Y + 40, sel.flavor, {
+            ...textStyle(FS_BODY, T.grey, false),
+            wordWrap: { width: INNER_W - 4 },
+          })
+          .setMaxLines(2),
+      );
+    }
 
     // Camo / Air / Ground badges, spread evenly across the panel width
     const by = MID_Y + 98;
@@ -1010,6 +1057,140 @@ export class Hud {
       }),
     );
   }
+
+  // P8-02 begin ------------------------------------------------------ buff chips + tooltip
+  /** The P8-01 map hook (`highlightSource`) via the port/scene; a no-op until it exists. */
+  private setBuffHighlight(id: number | null): void {
+    if (this.buffHighlight === id) return;
+    this.buffHighlight = id;
+    (this.port as unknown as { highlightSource?: (id: number | null) => void }).highlightSource?.(
+      id,
+    );
+  }
+
+  /** The chip zone: chips, the buffed stats line and the countdown rings (live Graphics). */
+  private renderBuffZone(sel: SelectedTowerVM, buffs: readonly BuffChipLike[]): void {
+    const U = BUFF_UI;
+    const c = this.midC;
+    const s = this.scene;
+    if (sel.towerId !== this.buffSelId) {
+      this.buffSelId = sel.towerId;
+      this.countdowns.reset();
+    }
+    const lines = buffedStatLines((sel as BuffSelectionLike).stats, buffs);
+    const hooks = {
+      over: (t: BuffTipTarget, p: Phaser.Input.Pointer): void => {
+        if (p.wasTouch || this.buffTip?.pinned) return;
+        this.buffTip = { key: t.key, pinned: false, towerId: sel.towerId };
+        this.buffTipForce = true;
+      },
+      down: (): void => undefined,
+      up: (t: BuffTipTarget): void => {
+        const open = this.buffTip;
+        this.buffTip =
+          open && open.pinned && open.key === t.key
+            ? null
+            : { key: t.key, pinned: true, towerId: sel.towerId };
+        this.buffTipForce = true;
+      },
+    };
+    const res = renderBuffZone(
+      s,
+      c,
+      buffs,
+      lines,
+      { x: PAD, innerW: INNER_W, y: MID_Y + U.chipDy, statsY: MID_Y + U.statsDy },
+      hooks,
+    );
+    this.buffRects = res.rects.map((r) => ({ ...r, x: r.x + PANEL.x, y: r.y + c.y }));
+    this.buffTimers = res.timers;
+    this.buffTargets.clear();
+    // Targets are rebuilt from the VM for the tooltip (keys match renderBuffZone's).
+    for (const b of buffs) {
+      this.buffTargets.set(chipKey(b), { key: chipKey(b), chips: [b], stats: [] });
+    }
+    const shownKeys = new Set(res.rects.map((r) => r.key));
+    const rest = buffs.filter((b) => !shownKeys.has(chipKey(b)));
+    if (shownKeys.has('more'))
+      this.buffTargets.set('more', { key: 'more', chips: rest, stats: [] });
+    if (shownKeys.has('stats'))
+      this.buffTargets.set('stats', { key: 'stats', chips: [], stats: lines });
+    if (this.buffTimers.length > 0) {
+      const g = s.add.graphics();
+      g.setData(NO_BAKE, true);
+      c.add(g);
+      this.buffRingG = g;
+      this.drawBuffRings(buffs);
+    }
+  }
+
+  private drawBuffRings(buffs: readonly BuffChipLike[]): void {
+    const g = this.buffRingG;
+    if (!g || !g.active) return;
+    g.clear();
+    for (const t of this.buffTimers) {
+      const live = buffs.find((b) => chipKey(b) === chipKey(t.chip)) ?? t.chip;
+      drawCountdownRing(g, t.cx, t.cy, this.countdowns.fraction(live));
+    }
+  }
+
+  private closeBuffTip(): void {
+    if (!this.buffTip) return;
+    this.buffTip = null;
+    this.buffTipForce = true;
+  }
+
+  /** Per frame: live countdown rings, the hover poll, and any pending tooltip redraw. */
+  private buffTick(vm: Readonly<UiViewModel>): void {
+    const sel = vm.selected;
+    const buffs = sel ? buffsOf(sel as BuffSelectionLike) : [];
+    if (this.buffTimers.length > 0) this.drawBuffRings(buffs);
+    const tip = this.buffTip;
+    if (tip && !tip.pinned) {
+      const p = this.scene.input.activePointer;
+      const r = this.buffRects.find((q) => q.key === tip.key);
+      const inside = !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+      if (p.wasTouch || !inside) this.closeBuffTip();
+    }
+    if (this.buffTipForce) this.renderBuffTip(vm);
+    else if (this.buffTipTexts.size > 0) {
+      for (const b of buffs) {
+        const t = this.buffTipTexts.get(chipKey(b));
+        if (t?.active && b.remainingSec !== undefined) {
+          const txt = chipTooltip(b).lines[0] ?? '';
+          if (t.text !== txt) t.setText(txt);
+        }
+      }
+    }
+  }
+
+  private renderBuffTip(vm: Readonly<UiViewModel>): void {
+    this.buffTipForce = false;
+    this.needsBake = true;
+    const c = this.buffTipC;
+    c.removeAll(true);
+    this.buffTipTexts.clear();
+    const tip = this.buffTip;
+    const sel = vm.selected;
+    const target = tip ? this.buffTargets.get(tip.key) : undefined;
+    if (!tip || !sel || sel.towerId !== tip.towerId || !target || vm.result) {
+      this.buffTip = null;
+      this.setBuffHighlight(null);
+      return;
+    }
+    // "+N" and the stats line highlight nothing; a chip highlights its tower / hero source.
+    const chip = target.chips.length === 1 ? target.chips[0] : undefined;
+    const onMap = chip && (chip.sourceKind === 'tower' || chip.sourceKind === 'hero');
+    this.setBuffHighlight(onMap && chip ? chip.sourceId : null);
+    const built = buildBuffTip(this.scene, target, 300, () => this.closeBuffTip());
+    const rect = this.buffRects.find((q) => q.key === tip.key);
+    const x = PANEL.x - 10 - 300;
+    const y = Math.max(12, Math.min(rect?.y ?? MID_Y, GAME_HEIGHT - 12 - built.h));
+    built.box.setPosition(x, y);
+    this.buffTipTexts = built.timerText;
+    c.add(built.box);
+  }
+  // P8-02 end
 
   // P5-56 ---------------------------------------------------------- live tower XP widget
   /**
