@@ -374,3 +374,10 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
   - `tests/ui/p7-20-tray.test.ts`: tray size bound 440×80; the hotkeys-with-pager test now expects keys bound to types; the hero slot accent is now the hero's own colour.
   - `tests/ui/g6-ui-corner.test.ts`: tray right edge ≤ 0.36 of the play area (was 1/3; 6 × 64 px slots = 456 px).
   - `tests/e2e/g6-polish-hud-placement.spec.ts`: Q-slot coordinates for the 64 px slot.
+
+## 2026-12-01 · G7-fix-boot (opus-engineer) · requests
+- **Merge order with g7/maps (orchestrator):** the map backgrounds are now pre-rasterised by `npm run atlas` into `assets/thumbs/full/<bgKey>.png` (1280×900, what the game draws) and `assets/thumbs/<bgKey>.png` (448×315 thumbnails). `tests/assets/g7-boot-thumbs.test.ts` hashes the map SVGs, so **after merging any map repaint, run `npm run atlas` and commit `assets/thumbs/`** (same rule as the sprite atlas). Dev (`npm run dev`) still rasterises the SVG itself, so map authors see edits before re-running it.
+- **`src/dev/ViewPreview.ts` (dev owner, optional):** it draws `bg-dustfall-mine` right after `preloadAll`, which no longer loads backgrounds. One-line fix: call `loadBackground(this, 'bg-dustfall-mine', () => …)` from `@game/assets/manifest` and add the image in the callback (or accept the flat fill in that dev scene).
+- **`src/game/scenes/Menu.ts` (menu owner, optional):** "Continue" goes straight to Game, so the resumed map's background loads behind the veil (~0.5-1 s). Calling `loadBackground(this, key, () => undefined)` in Menu.create for `matchSave.config.mapId`'s `backgroundKey` would hide that too.
+- **`vite.config.ts` (PWA owner, optional, -1.1 MB):** WebP would halve the background bytes (980 KB vs 2.1 MB for the seven), but workbox `globPatterns` has no `webp`, so the rasters are palette PNGs. If `webp` is added there, switch `tools/build-atlas.ts` `buildThumbs` to `.webp({ quality: 88 })` and the two globs in `src/game/assets/manifest.ts`.
+- **`tools/artifact/build.ts` (optional):** `checkArtifact` could also assert one `bg-*.png` per map is in the output; today a missing raster only shows as a flat play area.

@@ -7,6 +7,7 @@ import { PROGRESSION, medalEarned } from '@meta/progression';
 import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MapDefSchema, type MapDef } from '@data/schemas';
 import type { Profile } from '@meta/schema';
+import { loadBackground, thumbKey } from '../assets/manifest'; // G7 F8
 import { GAME_WIDTH } from '../layout';
 import { DEFAULT_MATCH_CONFIG, type MatchConfig, type MatchMode } from '../matchContent';
 import {
@@ -86,6 +87,8 @@ export class MapSelectScene extends Phaser.Scene {
   private token = 0;
   /** P3-34: the Challenge list is open. */
   private challengesOpen = false;
+  /** G7 F8: the background key already being prefetched (see `prefetchBackground`). */
+  private prefetched: string | null = null;
   private content: LoadoutContent = defaultLoadoutContent();
   /** P5-53: the page of map cards on show. */
   private page = 0;
@@ -100,6 +103,7 @@ export class MapSelectScene extends Phaser.Scene {
     this.page = pageOfIndex(MAPS.findIndex((m) => m.id === this.cfg.mapId));
     this.challengesOpen = false;
     this.confirm = null;
+    this.prefetched = null; // G7 F8
     sharedAudio().setMusicMode('menu');
     drawMenuBackdrop(this);
     const removeRotate = installRotateOverlay();
@@ -184,7 +188,20 @@ export class MapSelectScene extends Phaser.Scene {
     this.render();
   }
 
+  /**
+   * G7 F8: starts loading the selected map's background while the player is still choosing (and
+   * in the Loadout), so the match usually opens with its art already in memory. Only one
+   * background stays resident (`loadBackground` evicts the others).
+   */
+  private prefetchBackground(): void {
+    const key = MAPS.find((m) => m.id === this.cfg.mapId)?.backgroundKey;
+    if (!key || key === this.prefetched) return;
+    this.prefetched = key;
+    loadBackground(this, key, () => undefined);
+  }
+
   private render(): void {
+    this.prefetchBackground();
     this.ui.removeAll(true);
     const c = this.ui;
     const { card } = L;
@@ -206,13 +223,10 @@ export class MapSelectScene extends Phaser.Scene {
       c.add(g);
       const tx = x + (card.w - card.thumbW) / 2;
       const ty = card.y + 20;
-      if (this.textures.exists(m.backgroundKey)) {
-        c.add(
-          this.add
-            .image(tx, ty, m.backgroundKey)
-            .setOrigin(0)
-            .setDisplaySize(card.thumbW, card.thumbH),
-        );
+      // G7 F8: the pre-rasterised thumbnail (Boot no longer loads the full backgrounds).
+      const thumb = thumbKey(m.backgroundKey);
+      if (this.textures.exists(thumb)) {
+        c.add(this.add.image(tx, ty, thumb).setOrigin(0).setDisplaySize(card.thumbW, card.thumbH));
       } else {
         c.add(this.add.rectangle(tx, ty, card.thumbW, card.thumbH, C.panelDeep).setOrigin(0));
       }

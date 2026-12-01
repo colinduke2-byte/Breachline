@@ -465,9 +465,39 @@ export const manifest: readonly AssetEntry[] = [
 export const SVG_RASTER_SCALE = 2;
 
 /**
- * Entries kept OUT of the atlas: full-screen map backgrounds (2560x1800 at 2x, one per match).
- * They stay single SVG loads.
+ * Entries kept OUT of the atlas: the full-screen map backgrounds. Since G7 F8 Boot does not load
+ * them at all; the Game scene loads the one its map needs (see `loadBackground` in manifest.ts).
  */
 export function inAtlas(m: AssetEntry): boolean {
-  return !m.key.startsWith('bg-');
+  return !isBackground(m);
 }
+
+/** G7 F8: a map background (`bg-*`), loaded per match instead of at boot. */
+export function isBackground(m: Pick<AssetEntry, 'key'>): boolean {
+  return m.key.startsWith('bg-');
+}
+
+/**
+ * G7 F8: raster scale of a map background. The game canvas is a fixed 1600x900 (Scale.FIT
+ * stretches it with CSS, whatever the device pixel ratio), so the 1280x900 play area is exactly
+ * 1280x900 canvas pixels: rasterising the SVG any bigger only costs time and texture memory
+ * (2x was 4x the pixels, 18 MB per background).
+ */
+export const BG_RASTER_SCALE = 1;
+
+/**
+ * G7 F8: pre-rasterised map thumbnails (`npm run atlas` writes `assets/thumbs/<bgKey>.png` and
+ * the full-size `assets/thumbs/full/<bgKey>.png`, plus `thumbs.json` with the input hash that
+ * tests/assets/g7-boot-thumbs.test.ts checks). The size
+ * keeps the 1280:900 background aspect and is about the Map Select card's 420x295 draw size.
+ */
+export const BG_THUMB = { width: 448, height: 315 } as const;
+
+/** Texture key of a background's thumbnail (`thumb-bg-dustfall-mine`). */
+export const thumbKey = (bgKey: string): string => `thumb-${bgKey}`;
+
+/** Repo-relative path of a background's thumbnail PNG. */
+export const thumbPath = (bgKey: string): string => `assets/thumbs/${bgKey}.png`;
+
+/** G7 F8: repo-relative path of a background's pre-rasterised (1280x900) PNG. */
+export const bgRasterPath = (bgKey: string): string => `assets/thumbs/full/${bgKey}.png`;
