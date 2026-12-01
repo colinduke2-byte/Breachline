@@ -4,38 +4,74 @@
  * `preloadAll` loads the packed 2x texture atlas (`assets/atlas/`, built by `npm run atlas`) and
  * then registers every atlas frame as its OWN texture key (`registerAtlasAliases`), so all code
  * keeps using plain keys (`add.image(x, y, 'unit-spark')`, `setTexture(key)`,
- * `textures.exists(key)`) while every sprite shares a few GPU textures and batches. Entries that
- * are not in the atlas (map backgrounds, or new art before `npm run atlas`) load as single SVGs.
+ * `textures.exists(key)`) while every sprite shares a few GPU textures and batches. New art
+ * missing from a stale atlas loads as a single SVG.
+ *
+ * G7 F8: map backgrounds are NOT loaded at boot (seven 200-450 KB SVGs cost ~4.8 s of a 6.1 s
+ * boot). Boot loads their small pre-rasterised thumbnails (`thumbKey`, for Map Select) and the
+ * Game scene loads the one background its map needs with `loadBackground`.
  */
 import type Phaser from 'phaser';
 import atlasJson from '../../../assets/atlas/atlas.json';
-import { inAtlas, manifest, SVG_RASTER_SCALE, type AssetEntry } from './entries';
+import {
+  BG_RASTER_SCALE,
+  BG_THUMB,
+  bgRasterPath,
+  inAtlas,
+  isBackground,
+  manifest,
+  SVG_RASTER_SCALE,
+  thumbKey,
+  thumbPath,
+  type AssetEntry,
+} from './entries';
 
-export { inAtlas, manifest, SVG_RASTER_SCALE, type AssetEntry };
+export {
+  BG_RASTER_SCALE,
+  BG_THUMB,
+  bgRasterPath,
+  inAtlas,
+  isBackground,
+  manifest,
+  SVG_RASTER_SCALE,
+  thumbKey,
+  thumbPath,
+  type AssetEntry,
+};
 
 export const manifestKeys: readonly string[] = manifest.map((m) => m.key);
 
 /**
- * Single-SVG URLs. Production bundles only the map backgrounds (everything else is in the atlas,
- * which tests/assets/atlas.test.ts keeps current); dev and tests can reach every SVG, so new art
- * shows up before `npm run atlas`. The DEV branch is dropped from production builds.
+ * Single-SVG URLs, dev only: dev and tests can reach every SVG, so new art (and an edited map)
+ * shows up before `npm run atlas`. Production bundles no SVG at all (sprites are in the atlas,
+ * map backgrounds are pre-rasterised PNGs, G7 F8). The DEV branch is dropped from production builds.
  */
-const bgUrls = import.meta.glob('../../../assets/svg/maps/*.svg', {
+const devUrls: Record<string, string> = import.meta.env.DEV ? await loadDevUrls() : {};
+
+/**
+ * The dev SVG URLs. A lazy glob behind the DEV check: an eager glob's hoisted `?url` imports made
+ * the production build emit (and precache) every SVG even though the branch was dead (G7 F8).
+ */
+async function loadDevUrls(): Promise<Record<string, string>> {
+  const lazy = import.meta.glob<string>('../../../assets/svg/**/*.svg', {
+    query: '?url',
+    import: 'default',
+  });
+  const out: Record<string, string> = {};
+  await Promise.all(Object.entries(lazy).map(async ([k, f]) => (out[k] = await f())));
+  return out;
+}
+
+/** G7 F8: the pre-rasterised map backgrounds (`npm run atlas`), keyed by repo-relative path. */
+const rasterUrls = import.meta.glob('../../../assets/thumbs/full/*.png', {
   query: '?url',
   import: 'default',
   eager: true,
 }) as Record<string, string>;
-const devUrls: Record<string, string> = import.meta.env.DEV
-  ? (import.meta.glob('../../../assets/svg/**/*.svg', {
-      query: '?url',
-      import: 'default',
-      eager: true,
-    }) as Record<string, string>)
-  : {};
 
 /** Maps a repo-relative asset path to a URL the bundler serves, or null when not bundled. */
 export function assetUrlOrNull(path: string): string | null {
-  const url = bgUrls[`../../../${path}`] ?? devUrls[`../../../${path}`];
+  const url = devUrls[`../../../${path}`];
   return url === undefined ? null : toLoadableUrl(url);
 }
 
@@ -60,6 +96,14 @@ export function toLoadableUrl(url: string): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] as number);
   return `data:${meta || 'text/plain'};base64,${btoa(bin)}`;
+}
+
+/** G7 F8: the single-SVG loads Boot makes: `singleSvgEntries` minus the map backgrounds. Pure. */
+export function bootSvgEntries(
+  entries: readonly AssetEntry[] = manifest,
+  keys: ReadonlySet<string> = atlasKeys(),
+): AssetEntry[] {
+  return singleSvgEntries(entries, keys).filter((m) => !isBackground(m));
 }
 
 /** One atlas page as written by tools/build-atlas.ts (Phaser JSON-hash frames). */
@@ -115,17 +159,37 @@ export function singleSvgEntries(
   return entries.filter((m) => !inAtlas(m) || !keys.has(m.key));
 }
 
+/** G7 F8: the committed map thumbnails (`npm run atlas`), keyed by repo-relative path. */
+const thumbUrls = import.meta.glob('../../../assets/thumbs/*.png', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** URL of a background's thumbnail, or null when `npm run atlas` has not made one yet. */
+export function thumbUrlOrNull(bgKey: string): string | null {
+  const url = thumbUrls[`../../../${thumbPath(bgKey)}`];
+  return url === undefined ? null : toLoadableUrl(url);
+}
+
 /**
- * Queue every asset on the scene's loader (call from `preload`): the atlas pages, then single SVGs
- * for whatever the atlas lacks. Frame aliases are registered on the loader's POST_PROCESS, i.e.
- * before the scene's `create` runs.
+ * Queue every boot asset on the scene's loader (call from `preload`): the atlas pages, single SVGs
+ * for whatever the atlas lacks, and the map thumbnails. Map backgrounds are skipped (G7 F8, see
+ * `loadBackground`). Frame aliases are registered on the loader's POST_PROCESS, i.e. before the
+ * scene's `create` runs.
  */
 export function preloadAll(scene: Phaser.Scene): void {
   atlas.pages.forEach((p, i) => {
     if (scene.textures.exists(atlasPageKey(i))) return;
     scene.load.atlas(atlasPageKey(i), atlasPageUrl(p.image), { frames: p.frames });
   });
-  for (const m of singleSvgEntries()) {
+  for (const m of manifest) {
+    if (!isBackground(m)) continue;
+    const key = thumbKey(m.key);
+    const url = thumbUrlOrNull(m.key);
+    if (url !== null && !scene.textures.exists(key)) scene.load.image(key, url);
+  }
+  for (const m of bootSvgEntries()) {
     if (scene.textures.exists(m.key)) continue;
     const url = assetUrlOrNull(m.path);
     if (url === null) {
@@ -163,5 +227,88 @@ export function registerAtlasAliases(textures: Phaser.Textures.TextureManager): 
       n++;
     }
   });
+  return n;
+}
+
+/**
+ * G7 F8: loads one map background (if needed) on the scene's loader and calls `onReady` once its
+ * texture exists. The SVG is rasterised at `BG_RASTER_SCALE` (1280x900, the play area's size in
+ * canvas pixels) or decoded from its pre-rasterised PNG (`backgroundSource`). Other `bg-*` textures are removed first, so at most one background (4.6 MB)
+ * stays resident. Returns `'ready'` when the texture already exists (`onReady` has run),
+ * `'loading'` when a load was started, or `'missing'` when the key has no bundled SVG (test maps;
+ * `onReady` never runs).
+ *
+ * @example
+ *   // Game.create: draw a veil, then swap the art in when it lands.
+ *   const state = loadBackground(this, map.backgroundKey, () => this.showBackground(key));
+ *   if (state === 'loading') this.showVeil();
+ */
+export function loadBackground(
+  scene: Phaser.Scene,
+  key: string,
+  onReady: () => void,
+): 'ready' | 'loading' | 'missing' {
+  evictBackgrounds(scene.textures, key);
+  if (scene.textures.exists(key)) {
+    onReady();
+    return 'ready';
+  }
+  const src = backgroundSource(key);
+  if (src === null) return 'missing';
+  const onAdd = (added: string): void => {
+    if (added !== key) return;
+    scene.textures.off(TEXTURE_ADD, onAdd);
+    onReady();
+  };
+  scene.textures.on(TEXTURE_ADD, onAdd);
+  scene.events.once(SCENE_SHUTDOWN, () => scene.textures.off(TEXTURE_ADD, onAdd));
+  if (src.kind === 'image') scene.load.image(key, src.url);
+  else scene.load.svg(key, src.url, { width: src.width, height: src.height });
+  scene.load.start();
+  return 'loading';
+}
+
+/**
+ * G7 F8: where a background comes from. Production: the pre-rasterised PNG (a decode, tens of ms).
+ * Dev (`preferSvg`): the SVG itself at `BG_RASTER_SCALE`, so an edited map shows before
+ * `npm run atlas`; the PNG when the SVG is not reachable. Null for a key with neither (test maps).
+ */
+export function backgroundSource(
+  key: string,
+  preferSvg: boolean = import.meta.env.DEV,
+):
+  | { kind: 'image'; url: string }
+  | { kind: 'svg'; url: string; width: number; height: number }
+  | null {
+  const entry = manifest.find((m) => m.key === key && isBackground(m));
+  if (!entry) return null;
+  const svg = preferSvg ? assetUrlOrNull(entry.path) : null;
+  if (svg !== null) {
+    return {
+      kind: 'svg',
+      url: svg,
+      width: entry.width * BG_RASTER_SCALE,
+      height: entry.height * BG_RASTER_SCALE,
+    };
+  }
+  const png = rasterUrls[`../../../${bgRasterPath(key)}`];
+  return png === undefined ? null : { kind: 'image', url: toLoadableUrl(png) };
+}
+
+/** `Phaser.Textures.Events.ADD` / `Phaser.Scenes.Events.SHUTDOWN` as literals (Node-importable). */
+const TEXTURE_ADD = 'addtexture';
+const SCENE_SHUTDOWN = 'shutdown';
+
+/** G7 F8: removes every loaded `bg-*` texture except `keep`. Returns how many were removed. */
+export function evictBackgrounds(
+  textures: { getTextureKeys(): string[]; remove(key: string): unknown },
+  keep: string,
+): number {
+  let n = 0;
+  for (const k of textures.getTextureKeys()) {
+    if (k === keep || !isBackground({ key: k })) continue;
+    textures.remove(k);
+    n++;
+  }
   return n;
 }

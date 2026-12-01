@@ -1018,3 +1018,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - **Low and Reduce motion:** Low has no trails, core-only impacts and no screen flash. Reduce motion has no flashes and no drop bounce, and the banner fades in without a stamp.
 - **Tests:** `tests/ui/p7-50-fx-spec.test.ts`, `tests/ui/p7-50-fx-render.test.ts`, and e2e `tests/e2e/p7-50-fx.spec.ts` (High + Low, desktop + pixel-7). Screens: `docs/screens/p7-50-*.png`.
 - Suggested Sonnet cards (P7-6x): one per tower to fill its `TOWER_FX` row (every T3/T4/T5 on all 3 paths distinct), following FX-SPEC.md.
+## G7-fix-boot (opus-engineer, g7/boot): F8
+- Boot loads no map background: `npm run atlas` now pre-rasterises each `bg-*` SVG (librsvg, mean diff vs Chrome ≤ 2.3/255) to `assets/thumbs/full/<key>.png` (1280×900, the play area's canvas size; was 2560×1800) and a 448×315 thumbnail; `tests/assets/g7-boot-thumbs.test.ts` hashes the SVGs (re-run `npm run atlas` after a map repaint).
+- Map Select cards use the thumbnails and prefetch the picked map's background; `GameScene.lazyBackground` → `loadBackground` (assets/manifest.ts) draws it at once when resident, else behind a "Loading map…" veil that fades out. Only one background stays resident (4.6 MB, was 7 × 18 MB). Dev still rasterises the SVG so map edits show without re-running the atlas.
+- Production no longer emits any SVG (the dev-only eager glob had shipped and precached all 111): precache 156 entries / 6.4 MB → 59 / 6.1 MB with the rasters.
+- Boot-to-menu (Chrome, quiet box) 6.2 s → 1.4 s at 1×, 25.9 s → 3.5 s at 4× (1.2.0: 2.1 s / 6.9 s). Map entry via Map Select 0.25-0.46 s at 1×, 0.54-1.18 s at 4×. New e2e `tests/e2e/g7-boot.spec.ts` (desktop + pixel-7).

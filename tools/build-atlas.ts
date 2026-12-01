@@ -12,13 +12,33 @@
  * tests/assets/atlas.test.ts recomputes it, so a changed or added SVG fails `npm run check` until
  * the atlas is rebuilt. Deterministic: same inputs, same layout.
  *
+ * G7 F8 also pre-rasterises the map backgrounds (`buildThumbs`): every `bg-*` entry is rendered
+ * once at its logical size (1280x900, `BG_RASTER_SCALE`) and written as two palette PNGs:
+ *   assets/thumbs/full/<bgKey>.png   the in-match background (the Game scene loads it on entry)
+ *   assets/thumbs/<bgKey>.png        a `BG_THUMB` (448x315) thumbnail (Boot loads these for Map Select)
+ * plus assets/thumbs/thumbs.json `{ version, width, height, scale, hash }`
+ * (tests/assets/g7-boot-thumbs.test.ts recomputes the hash, so an edited map SVG fails
+ * `npm run check` until this is re-run). Decoding a PNG costs tens of ms where rasterising one of
+ * the 200-450 KB SVGs (blur filters, thousands of nodes) costs 0.5-0.9 s, and 3-4x that on a
+ * phone-class CPU. librsvg renders them, the same renderer the bloom contract test checks.
+ *
  * Run: `npm run atlas` (= `node tools/build-atlas.ts`, Node >= 22.18 strips the types).
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { manifest, inAtlas, SVG_RASTER_SCALE } from '../src/game/assets/entries.ts';
+import {
+  BG_RASTER_SCALE,
+  BG_THUMB,
+  bgRasterPath,
+  inAtlas,
+  isBackground,
+  manifest,
+  SVG_RASTER_SCALE,
+  thumbKey,
+  thumbPath,
+} from '../src/game/assets/entries.ts';
 import { atlasInputHash, packShelves, ATLAS_PAGE, type PackItem } from './atlas-pack.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -102,4 +122,57 @@ async function main(): Promise<void> {
   );
 }
 
-await main();
+/** G7 F8: the Map Select thumbnails (see the header). */
+async function buildThumbs(): Promise<void> {
+  const bgs = manifest.filter(isBackground);
+  const dir = resolve(root, 'assets/thumbs');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(resolve(dir, 'full'), { recursive: true });
+  const svgs = bgs.map((m) => readFileSync(resolve(root, m.path)));
+  let bytes = 0;
+  let fullBytes = 0;
+  await Promise.all(
+    bgs.map(async (m, i) => {
+      // Rasterise at the logical size, then downscale (smoother than a low-density SVG render).
+      const w = m.width * BG_RASTER_SCALE;
+      const h = m.height * BG_RASTER_SCALE;
+      const full = await sharp(svgs[i] as Buffer, { density: 72 * BG_RASTER_SCALE })
+        .resize(w, h, { fit: 'fill' })
+        .png()
+        .toBuffer();
+      // Palette PNG (dithered, quality 95): ~1/4 the bytes of truecolor, no visible banding on the
+      // blurred grounds (checked side by side in G7 F8).
+      const bg = await sharp(full)
+        .png({ palette: true, quality: 95, effort: 10, compressionLevel: 9 })
+        .toBuffer();
+      writeFileSync(resolve(root, bgRasterPath(m.key)), bg);
+      fullBytes += bg.length;
+      const out = await sharp(full)
+        .resize(BG_THUMB.width, BG_THUMB.height, { fit: 'fill', kernel: 'lanczos3' })
+        .png({ palette: true, quality: 90, effort: 10, compressionLevel: 9 })
+        .toBuffer();
+      writeFileSync(resolve(root, thumbPath(m.key)), out);
+      bytes += out.length;
+    }),
+  );
+  const json = { version: 1, ...BG_THUMB, scale: BG_RASTER_SCALE, hash: thumbInputHash(bgs, svgs) };
+  writeFileSync(resolve(dir, 'thumbs.json'), JSON.stringify(json) + '\n');
+  console.log(
+    `maps: ${bgs.length} backgrounds at ${BG_RASTER_SCALE}x (${(fullBytes / 1024).toFixed(0)} KB), ` +
+      `thumbs at ${BG_THUMB.width}x${BG_THUMB.height} (${(bytes / 1024).toFixed(0)} KB)`,
+  );
+}
+
+/** Hash of the map raster inputs (key, thumb size, raster scale, SVG bytes), shared with the test. */
+export function thumbInputHash(
+  bgs: readonly { key: string }[],
+  svgs: readonly Uint8Array[],
+): string {
+  const items = bgs.map((m) => ({ key: thumbKey(m.key), ...BG_THUMB }));
+  return atlasInputHash(items, svgs, BG_RASTER_SCALE);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+  await buildThumbs();
+}
