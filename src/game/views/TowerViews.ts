@@ -27,6 +27,7 @@ import { isReduceMotion } from '../ui/settings/reduceMotion'; // P5-58
 import { SoftShadows } from './SoftShadows'; // P5-58
 import { VIEWS } from './viewsConfig'; // P5-58
 import { RENDER } from '../render/renderConfig'; // P7-00
+import { RangeRing } from './buffs/RangeRing'; // P8-01
 import {
   idleBlend,
   idleMotion,
@@ -94,6 +95,8 @@ const TIER_ART = {
 export class TowerViews {
   private readonly views = new Map<number, TowerSprite>();
   private readonly rangeGfx: Phaser.GameObjects.Graphics;
+  /** P8-01: effective (buffed) range ring + "+N%" tag of the selection. */
+  private readonly ring: RangeRing;
   private frame = 0;
   private dirty = true;
   private rangeKey = '';
@@ -108,6 +111,7 @@ export class TowerViews {
   constructor(private readonly scene: Phaser.Scene) {
     this.shadows = new SoftShadows(scene, VIEWS.shadow.towerDepth, RENDER.shadow.tower); // P7-00
     this.rangeGfx = scene.add.graphics().setDepth(DEPTHS.rangeUnder);
+    this.ring = new RangeRing(scene, DEPTHS.towers + 4); // P8-01
     this.makeGlowTexture();
   }
 
@@ -266,11 +270,21 @@ export class TowerViews {
     for (const v of this.views.values()) this.destroyView(v);
     this.views.clear();
     this.rangeGfx.clear();
+    this.ring.hide(); // P8-01
     this.rangeKey = '';
     this.dirty = true;
   }
 
-  draw(world: World, frameMs: number, selectedId: number | null): void {
+  /**
+   * `selRange` (P8-01): the selection's [base, effective] range from the port
+   * (`SelectedTowerVM.stats.range`); absent = the loadout range, unbuffed.
+   */
+  draw(
+    world: World,
+    frameMs: number,
+    selectedId: number | null,
+    selRange?: readonly [number, number] | null,
+  ): void {
     const list = world.towerList();
     this.frame++;
     const sync = this.dirty || list.length !== this.views.size;
@@ -333,22 +347,45 @@ export class TowerViews {
       }
       this.dirty = false;
     }
-    this.drawRange(world, selectedId);
+    this.drawRange(world, selectedId, selRange ?? null);
   }
 
-  private drawRange(world: World, selectedId: number | null): void {
+  /** P8-01: the effective range drawn last (0 = none); the e2e hook reads it. */
+  ringRadius = 0;
+
+  /** P8-01: "+N%" tag text of the selection ring ('' = unbuffed). */
+  get ringTag(): string {
+    return this.ring.tagText;
+  }
+
+  private drawRange(
+    world: World,
+    selectedId: number | null,
+    selRange: readonly [number, number] | null,
+  ): void {
     const t = selectedId === null ? undefined : world.getTower(selectedId);
-    const key = t ? `${t.state.id}:${t.loadout.range}` : '';
+    // P8-01: the port's [base, effective] range; the loadout range when it has none
+    const base = selRange ? selRange[0] : (t?.loadout.range ?? 0);
+    const eff = selRange ? selRange[1] : base;
+    const key = t ? `${t.state.id}:${base}:${eff}` : '';
     if (key === this.rangeKey) return;
     this.rangeKey = key;
     const g = this.rangeGfx;
     g.clear();
-    if (!t) return;
+    if (!t) {
+      this.ring.hide();
+      this.ringRadius = 0;
+      return;
+    }
     const { x, y } = t.state;
-    g.fillStyle(RANGE_FILL, 0.14);
-    g.fillCircle(x, y, t.loadout.range);
-    g.lineStyle(3, RANGE_FILL, 0.75);
-    g.strokeCircle(x, y, t.loadout.range);
+    this.ring.draw(g, x, y, base, eff, {
+      fill: RANGE_FILL,
+      fillAlpha: 0.14,
+      stroke: RANGE_FILL,
+      strokeAlpha: 0.75,
+      strokeWidth: 3,
+    });
+    this.ringRadius = eff;
     g.lineStyle(4, SELECT_RING, 1);
     g.strokeCircle(x, y, ART / 2 + 2); // P7-00: around the drawn art
   }
@@ -409,6 +446,7 @@ export class TowerViews {
   destroy(): void {
     this.reset();
     this.rangeGfx.destroy();
+    this.ring.destroy(); // P8-01
     this.shadows.destroy(); // P5-58
   }
 }

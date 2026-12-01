@@ -9,6 +9,8 @@ import type { TowerDef } from '@data/schemas';
 import { DEPTHS } from '../config';
 import { ghostRejectText } from '../input/placement'; // G6-polish
 import { RENDER } from '../render/renderConfig'; // P7-00
+import { RangeRing } from './buffs/RangeRing'; // P8-01
+import type { PlacementPreviewVM } from './buffs/contract'; // P8-01
 
 /** P7-00: the ghost art matches the placed tower's render size (footprint/range unchanged). */
 const ART = RENDER.tower.artSize;
@@ -23,9 +25,14 @@ export class GhostView {
   private readonly head: Phaser.GameObjects.Image;
   private readonly label: Phaser.GameObjects.Text;
   private key = '';
+  /** P8-01: effective (buffed) range ring + "+N%" tag. */
+  private readonly ring: RangeRing;
+  /** P8-01: effective range drawn last (0 = no ghost); the e2e hook reads it. */
+  ringRadius = 0;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.gfx = scene.add.graphics().setDepth(DEPTHS.ghost);
+    this.ring = new RangeRing(scene, DEPTHS.ghost + 3);
     const size = ART;
     this.base = scene.add
       .image(0, 0, '__MISSING')
@@ -55,9 +62,13 @@ export class GhostView {
     def: Pick<TowerDef, 'id' | 'base' | 'footprint' | 'visualKey'> | null, // P3-02: towers and heroes
     pos: { x: number; y: number } | null,
     check: CommandResult | null,
+    preview: PlacementPreviewVM | null = null, // P8-01: what this spot's buffs would make it
   ): void {
     const issue = check && !check.ok ? (check.detail ?? check.reason) : '';
-    const key = def && pos ? `${def.id}:${pos.x}:${pos.y}:${check?.ok}:${issue}` : '';
+    // P8-01: the preview's effective range is part of the key
+    const range =
+      preview && def && preview.type === def.id ? preview.effectiveRange : (def?.base.range ?? 0);
+    const key = def && pos ? `${def.id}:${pos.x}:${pos.y}:${check?.ok}:${issue}:${range}` : '';
     if (key === this.key) return;
     this.key = key;
     const g = this.gfx;
@@ -66,14 +77,23 @@ export class GhostView {
     this.base.setVisible(show);
     this.head.setVisible(show);
     this.label.setVisible(false);
-    if (!def || !pos) return;
+    if (!def || !pos) {
+      this.ring.hide(); // P8-01
+      this.ringRadius = 0;
+      return;
+    }
     const ok = check?.ok === true;
     const color = ok ? OK : BAD;
-    const range = def.base.range;
-    g.fillStyle(color, 0.18);
-    g.fillCircle(pos.x, pos.y, range);
-    g.lineStyle(3, color, 0.9);
-    g.strokeCircle(pos.x, pos.y, range);
+    // P8-01: effective range; buffed = buff-tinted ring (red stays red), dashed base ring, tag
+    this.ring.draw(g, pos.x, pos.y, def.base.range, range, {
+      fill: color,
+      fillAlpha: 0.18,
+      stroke: color,
+      strokeAlpha: 0.9,
+      strokeWidth: 3,
+      ...(ok ? {} : { buffedStroke: BAD }),
+    });
+    this.ringRadius = range;
     g.lineStyle(3, color, 1);
     g.strokeCircle(pos.x, pos.y, def.footprint);
     const tex = this.scene.textures;
@@ -98,6 +118,16 @@ export class GhostView {
     }
   }
 
+  /** P8-01: height of the reject label when it shows (the buff icon row goes above it), else 0. */
+  get labelHeight(): number {
+    return this.label.visible ? this.label.height : 0;
+  }
+
+  /** P8-01: "+N%" tag text of the ghost ring ('' = unbuffed). */
+  get ringTag(): string {
+    return this.ring.tagText;
+  }
+
   /** P2-01: reticle for a point-targeted ability (pick-a-point mode). */
   drawAim(pos: { x: number; y: number } | null, radius: number): void {
     const key = pos ? `aim:${pos.x}:${pos.y}:${radius}` : 'aim:';
@@ -108,6 +138,8 @@ export class GhostView {
     this.base.setVisible(false);
     this.head.setVisible(false);
     this.label.setVisible(false);
+    this.ring.hide(); // P8-01
+    this.ringRadius = 0;
     if (!pos) return;
     g.fillStyle(AIM, 0.15);
     g.fillCircle(pos.x, pos.y, radius);
@@ -124,5 +156,6 @@ export class GhostView {
     this.base.destroy();
     this.head.destroy();
     this.label.destroy();
+    this.ring.destroy(); // P8-01
   }
 }

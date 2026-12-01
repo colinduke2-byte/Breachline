@@ -43,6 +43,17 @@ import { installAmbient } from '../views/Ambient'; // P5-57
 import { Effects } from '../views/Effects';
 import { TowerFx } from '../views/TowerFx';
 import { GhostView } from '../views/GhostView';
+// P8-01 begin: map-side buff visuals
+import {
+  BuffOverlay,
+  type BuffOverlayStats,
+  type GhostBuffInput,
+} from '../views/buffs/BuffOverlay';
+import { BUFF_VIZ } from '../views/buffs/buffVizConfig';
+import type { PlacementPreviewVM, SelectedBuffVM } from '../views/buffs/contract';
+import { highlightSource } from '../views/buffs/highlight';
+import { PreviewCache } from '../views/buffs/PreviewCache';
+// P8-01 end
 import { PickupViews } from '../views/PickupViews';
 import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
@@ -125,6 +136,16 @@ export interface GameTestHook {
      */
     webgl: boolean;
   };
+  // P8-01 begin
+  /** Buff visuals drawn last frame: rings (radius + "+N%" tag), ghost icons, links, glows. */
+  buffViz(): BuffOverlayStats & {
+    selectedRing: number;
+    selectedTag: string;
+    ghostRing: number;
+    ghostTag: string;
+    previewQueries: number;
+  };
+  // P8-01 end
 }
 
 /**
@@ -144,6 +165,20 @@ export class GameScene extends Phaser.Scene {
   private pickups!: PickupViews;
   private towers!: TowerViews;
   private ghost!: GhostView;
+  // P8-01 begin
+  private buffViz!: BuffOverlay;
+  private previewCache!: PreviewCache;
+  private readonly ghostBuff: GhostBuffInput = {
+    x: 0,
+    y: 0,
+    type: '',
+    preview: null,
+    touch: false,
+    labelH: 0,
+    // the ✓ / ✕ pair above the ghost: ghostRadius + gap + size (confirmAnchor)
+    confirmClear: CONFIRM_LAYOUT.ghostRadius + CONFIRM_LAYOUT.gap + CONFIRM_LAYOUT.size,
+  };
+  // P8-01 end
   private effects!: Effects;
   private towerFx!: TowerFx;
   // P7-50 begin: FX spec renderer (muzzles, impacts, trails, purchase juice, hit flashes)
@@ -325,6 +360,15 @@ export class GameScene extends Phaser.Scene {
     this.combatLights.setReduceMotion(motionPrefs().reduce);
     this.post = new PostFx(this, this.port.world.content.map.id); // P7-00
     this.ghost = new GhostView(this);
+    // P8-01 begin
+    this.buffViz = new BuffOverlay(this);
+    this.buffViz.setReduceMotion(motionPrefs().reduce);
+    this.previewCache = new PreviewCache((t, x, y) => this.previewPlacement(t, x, y), {
+      movePx: BUFF_VIZ.requeryMovePx,
+      settleMs: BUFF_VIZ.requerySettleMs,
+      refreshMs: BUFF_VIZ.requeryRefreshMs,
+    });
+    // P8-01 end
     this.units.setReduceMotion(motionPrefs().reduce); // P5-58
     // P5-54: tier-art recoil from P5-50 Effects, and the Low-graphics T4 glow
     this.towers.setRecoilSource((id, now) => this.effects.recoilFor(id, now));
@@ -356,7 +400,10 @@ export class GameScene extends Phaser.Scene {
           towerTypeOf: (id) => w.getTower(id)?.state.type,
         });
         for (const off of offTowers) off();
-        const dirty = (): void => this.towers.markDirty();
+        const dirty = (): void => {
+          this.towers.markDirty();
+          this.buffViz.markTowersChanged(); // P8-01
+        };
         offTowers = [
           w.events.on('towerPlaced', dirty),
           w.events.on('towerSold', dirty),
@@ -375,6 +422,11 @@ export class GameScene extends Phaser.Scene {
           // G7-D3 end
         ];
         this.towers.reset();
+        // P8-01 begin
+        this.buffViz.reset();
+        this.previewCache.reset();
+        highlightSource(null);
+        // P8-01 end
         this.units.setWorld(w);
         this.projectiles.setWorld(w);
         this.drones.setWorld(w);
@@ -511,6 +563,16 @@ export class GameScene extends Phaser.Scene {
         lights: this.combatLights.pool.drawn,
         webgl: this.sys.game.renderer.type === Phaser.WEBGL, // G7 CI
       }),
+      // P8-01 begin
+      buffViz: () => ({
+        ...this.buffViz.stats(),
+        selectedRing: this.towers.ringRadius,
+        selectedTag: this.towers.ringTag,
+        ghostRing: this.ghost.ringRadius,
+        ghostTag: this.ghost.ringTag,
+        previewQueries: this.previewCache.queries,
+      }),
+      // P8-01 end
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
 
@@ -573,7 +635,12 @@ export class GameScene extends Phaser.Scene {
     this.hud.update();
     this.tutorial?.update(time, this.tutorialTowers().length); // P4-10
 
-    this.towers.draw(world, delta, this.port.selectedTowerId);
+    // P8-01 begin: the selection's effective range comes from the port (the sim's buff query)
+    const selId = this.port.selectedTowerId;
+    const vmSel: SelectedBuffVM | null = this.port.getViewModel().selected;
+    const sel = vmSel && vmSel.towerId === selId ? vmSel : null;
+    this.towers.draw(world, delta, selId, sel?.stats?.range ?? null);
+    // P8-01 end
     this.units.draw(world, alpha);
     this.projectiles.draw(world, alpha);
     this.drones.draw(world, alpha);
@@ -581,14 +648,39 @@ export class GameScene extends Phaser.Scene {
     this.pickups.draw(world, time);
     const g = this.port.ghost();
     const aim = this.port.aiming; // P2-01: point-ability reticle
+    // P8-01 begin: placement preview (buffs this spot would get / towers it would buff)
+    const placing = aim ? null : this.port.placingDef;
+    let preview: PlacementPreviewVM | null = null;
+    if (placing && g) {
+      preview = this.previewCache.get(placing.id, g.x, g.y, this.buffViz.version, this.time.now);
+    } else this.previewCache.reset();
     if (aim) this.ghost.drawAim(g, aim.radius);
-    else this.ghost.draw(this.port.placingDef, g, g ? this.port.placementResult() : null);
+    else this.ghost.draw(placing, g, g ? this.port.placementResult() : null, preview);
+    let gb: GhostBuffInput | null = null;
+    if (placing && g) {
+      gb = this.ghostBuff;
+      gb.x = g.x;
+      gb.y = g.y;
+      gb.type = placing.id;
+      gb.preview = preview;
+      gb.touch = this.touch;
+      gb.labelH = this.ghost.labelHeight;
+    }
+    this.buffViz.update(world, delta, aim || placing ? null : sel, gb);
+    // P8-01 end
 
     if (this.overlay.visible)
       this.overlay.setExtra(
         `units ${this.units.drawn}  proj ${this.projectiles.drawn}  fx ${this.effects.activePops}  x${world.state.speed}`,
       );
   }
+
+  // P8-01 begin
+  /** The port's read-only placement preview (WAVE8 contract, sim-backed). */
+  private previewPlacement(type: string, x: number, y: number): PlacementPreviewVM | null {
+    return this.port.previewPlacement(type, x, y);
+  }
+  // P8-01 end
 
   /** P4-10: the towers the tutorial teaches with (heroes have no paths or targeting). */
   private tutorialTowers(): ReturnType<World['towerList']> {
@@ -731,6 +823,7 @@ export class GameScene extends Phaser.Scene {
       this.towers.setReducedEffects(this.graphicsLow());
       this.units.setReduceMotion(motionPrefs().reduce);
       this.combatLights.setReduceMotion(motionPrefs().reduce); // P7-00
+      this.buffViz.setReduceMotion(motionPrefs().reduce); // P8-01
     }
   }
 
@@ -808,6 +901,7 @@ export class GameScene extends Phaser.Scene {
     this.units.setReducedEffects(low);
     this.projectiles.setReducedEffects(low);
     this.towers.setReducedEffects(low); // P5-54
+    this.buffViz?.setLow(low); // P8-01
     this.ambient?.setLow(low); // P5-57 (its own settings listener only sees a manual Low)
     setEffectiveLow(low); // G5 F7: motion prefs follow Auto's effective level
   }
@@ -848,6 +942,8 @@ export class GameScene extends Phaser.Scene {
     step('pickups', () => this.pickups.destroy());
     step('towers', () => this.towers.destroy());
     step('ghost', () => this.ghost.destroy());
+    step('buffViz', () => this.buffViz.destroy()); // P8-01
+    step('highlight', () => highlightSource(null)); // P8-01
     step('effects', () => this.effects.destroy());
     step('towerFx', () => this.towerFx.destroy());
     step('combatLights', () => this.combatLights.destroy()); // P7-00
