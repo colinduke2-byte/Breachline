@@ -42,10 +42,13 @@ export const VIEWS = {
     regenMaxPx: 34,
     regenPulseMs: 900,
     regenPulseAmp: 0.18,
-    /** Flying drop shadow: a black copy of the art, offset down-right. */
-    shadowAlpha: 0.3,
-    shadowDx: 7,
-    shadowDy: 12,
+    /**
+     * Flying drop shadow: a black copy of the art, offset down-right (light from the top-left).
+     * P7-00: pushed further out and fainter so air units read as high above the ground.
+     */
+    shadowAlpha: 0.24,
+    shadowDx: 16,
+    shadowDy: 26,
     /** Thruster overlay scale relative to the unit display size. */
     thrusterScale: 1.0,
     /** Status overlays (frozen / burn / stun): scale and alpha. */

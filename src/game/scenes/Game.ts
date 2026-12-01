@@ -44,6 +44,8 @@ import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
 import { bindJuice } from '../views/Juice'; // P5-51
+import { CombatLights } from '../render/CombatLights'; // P7-00
+import { PostFx } from '../render/PostFx'; // P7-00
 import {
   applySettingsToMotion,
   installSceneTransitions,
@@ -93,6 +95,9 @@ export interface GameTestHook {
     autoDrops: number;
     lastP95: number;
     overlays: number;
+    /** P7-00: the post stack (bloom / grade / vignette) is on, and lights drawn last frame. */
+    post: boolean;
+    lights: number;
   };
 }
 
@@ -115,6 +120,9 @@ export class GameScene extends Phaser.Scene {
   private ghost!: GhostView;
   private effects!: Effects;
   private towerFx!: TowerFx;
+  /** P7-00: combat light flashes and the world post stack. */
+  private combatLights!: CombatLights;
+  private post: PostFx | null = null;
   private overlay!: FrameOverlay;
   private audio!: AudioManager;
   private settings!: SettingsStore;
@@ -281,6 +289,9 @@ export class GameScene extends Phaser.Scene {
     const low = this.graphicsLow();
     this.effects = new Effects(this, low);
     this.towerFx = new TowerFx(this, low);
+    this.combatLights = new CombatLights(this, low); // P7-00
+    this.combatLights.setReduceMotion(motionPrefs().reduce);
+    this.post = new PostFx(this, this.port.world.content.map.id); // P7-00
     this.ghost = new GhostView(this);
     this.units.setReduceMotion(motionPrefs().reduce); // P5-58
     // P5-54: tier-art recoil from P5-50 Effects, and the Low-graphics T4 glow
@@ -326,6 +337,7 @@ export class GameScene extends Phaser.Scene {
         this.pickups.setWorld();
         this.effects.setWorld(w);
         this.towerFx.setWorld(w);
+        this.combatLights.setWorld(w); // P7-00
         this.stepper.reset();
         // The auto-start default applies to every new match (also after Restart).
         if (this.settings.get().autoStart) this.port.setAutoStart(true);
@@ -448,6 +460,8 @@ export class GameScene extends Phaser.Scene {
         autoDrops: this.autoGfx?.drops ?? 0,
         lastP95: this.autoGfx?.lastP95 ?? -1,
         overlays: this.units.overlaysDrawn,
+        post: this.post?.active ?? false,
+        lights: this.combatLights.pool.drawn,
       }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
@@ -478,6 +492,7 @@ export class GameScene extends Phaser.Scene {
     if (this.lowTier?.finished) this.lowTier = null;
     this.effects.update(time);
     this.towerFx.update(time);
+    this.combatLights.update(time); // P7-00 (before the ticks: opens this frame's light budget)
 
     // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
     const over = world.isOver && !world.hasPendingCommands;
@@ -663,6 +678,7 @@ export class GameScene extends Phaser.Scene {
       applySettingsToMotion(st);
       this.towers.setReducedEffects(this.graphicsLow());
       this.units.setReduceMotion(motionPrefs().reduce);
+      this.combatLights.setReduceMotion(motionPrefs().reduce); // P7-00
     }
   }
 
@@ -676,6 +692,8 @@ export class GameScene extends Phaser.Scene {
     const low = this.graphicsLow();
     this.effects?.setReducedEffects(low);
     this.towerFx?.setReducedEffects(low);
+    this.combatLights?.setReducedEffects(low); // P7-00
+    this.post?.setEnabled(!low); // P7-00: the post stack is High only
     this.units.setReducedEffects(low);
     this.projectiles.setReducedEffects(low);
     this.towers.setReducedEffects(low); // P5-54
@@ -717,6 +735,9 @@ export class GameScene extends Phaser.Scene {
     this.ghost.destroy();
     this.effects.destroy();
     this.towerFx.destroy();
+    this.combatLights.destroy(); // P7-00
+    this.post?.destroy();
+    this.post = null;
     this.overlay.destroy();
   }
 }

@@ -8,9 +8,10 @@
  * Slots live in fixed rings (the oldest is recycled when full); Text objects are created lazily.
  * Graphics Low skips the second ring and the scorch.
  */
+import { RENDER } from '../render/renderConfig'; // P7-00: tower art size
 import Phaser from 'phaser';
 import type { World } from '@sim/world';
-import { DEPTHS, FEEL } from '../config';
+import { DEPTHS } from '../config';
 import { SUPPORT_FX as S } from './supportFxConfig';
 import { coreSpot, crateFall } from './supportFxMath';
 import { easeOut, lerp } from './fxMath';
@@ -78,7 +79,7 @@ export class SupportFx {
         this.text(
           `LEVEL ${e.level}`,
           t.state.x,
-          t.state.y - FEEL.towerDisplay / 2,
+          t.state.y - RENDER.tower.artSize / 2,
           L.textColor,
           L.textFontPx,
           L.textMs,

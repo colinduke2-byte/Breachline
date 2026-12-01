@@ -26,6 +26,7 @@ import { UnitOverlays, fullTint, liteTint, overlayMask } from './UnitOverlays';
 import { SoftShadows } from './SoftShadows'; // P5-58
 import { UnitFx } from './UnitFx'; // P5-58
 import { VIEWS } from './viewsConfig';
+import { RENDER } from '../render/renderConfig'; // P7-00
 
 const HALF_PI = Math.PI / 2;
 const CAMO_ALPHA = VIEWS.overlay.camoAlpha;
@@ -64,7 +65,7 @@ export class UnitViews {
     this.overlays = new UnitOverlays(scene);
     this.explosions = new BossExplosions(scene);
     this.fx = new UnitFx(scene); // P5-58
-    this.shadows = new SoftShadows(scene, VIEWS.shadow.unitDepth);
+    this.shadows = new SoftShadows(scene, VIEWS.shadow.unitDepth, RENDER.shadow.unit); // P7-00
     this.ensure(POOLS.units); // P5-30: presized, see the header
   }
 

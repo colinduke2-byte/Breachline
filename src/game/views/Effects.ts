@@ -22,6 +22,7 @@
  * (`setReducedEffects` switches it live).
  * Event payloads are pooled by the sim: handlers copy the fields they need immediately.
  */
+import { RENDER } from '../render/renderConfig'; // P7-00: tower art size
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import { DEPTHS, FEEL } from '../config';
@@ -232,7 +233,7 @@ export class Effects {
       }),
       ev.on('towerPlaced', (e) => {
         this.towers.set(e.towerId, this.newInfo(e.x, e.y));
-        this.emitAll(COMBAT_FX.placeDust, e.x, e.y + FEEL.towerDisplay * 0.3, 0, 0, true);
+        this.emitAll(COMBAT_FX.placeDust, e.x, e.y + RENDER.tower.artSize * 0.3, 0, 0, true);
       }),
       ev.on('towerUpgraded', (e) => this.onUpgrade(e.towerId, e.path, e.tier)),
       ev.on('towerSold', (e) => {
@@ -273,11 +274,11 @@ export class Effects {
         if (e.delta <= 0 || e.towerId < 0) return;
         if (!(JUICE.floatReasons as readonly string[]).includes(e.reason)) return;
         const t = this.world?.getTower(e.towerId);
-        if (t) this.spawnFloat(t.state.x, t.state.y - FEEL.towerDisplay / 2, e.delta);
+        if (t) this.spawnFloat(t.state.x, t.state.y - RENDER.tower.artSize / 2, e.delta);
       }),
       // P2-22: economy payouts / collects / withdrawals (positioned by the sim)
       ev.on('towerCash', (e) => {
-        if (e.amount > 0) this.spawnFloat(e.x, e.y - FEEL.towerDisplay / 2, e.amount);
+        if (e.amount > 0) this.spawnFloat(e.x, e.y - RENDER.tower.artSize / 2, e.amount);
       }),
       ev.on('projectileFired', (e) => {
         this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY);

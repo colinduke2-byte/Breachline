@@ -106,10 +106,16 @@ export const POOLS = {
 export const AUTO_GRAPHICS = {
   windowMs: 3000,
   warmupMs: 1500,
-  /** ≈ 30 fps: p95 frame interval above this drops to Low. */
-  dropAboveMs: 34,
-  /** ≈ 50 fps: p95 below this (for `raiseWindows` windows) goes back to High. */
-  raiseBelowMs: 20,
+  /**
+   * P7-00: ≈ 45 fps: p95 frame interval above this drops to Low (was 34 ms ≈ 30 fps before the
+   * P7 post stack; the card's budget is "drop to Low before going under about 45 fps").
+   */
+  dropAboveMs: 22,
+  /**
+   * ≈ 55 fps: p95 below this (for `raiseWindows` windows) goes back to High. Kept above a 60 Hz
+   * frame (16.7 ms) so a 60 Hz device can recover; `maxDrops` caps the flapping.
+   */
+  raiseBelowMs: 18,
   raiseWindows: 3,
   maxDrops: 2,
   clampAboveMs: 250,
