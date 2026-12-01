@@ -893,3 +893,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+
+## P7-42 dustfall-mine repaint (sonnet-builder, Wave 7)
+- `tools/gen-dustfall-bg.ts` rewritten to STYLE-v2: layered sand patches, dune ridges with lit crests, cracked earth, 5 raised sandstone plateaus, both mesas raised with glowing ore seams, 3-tone mining rig, worn path border with cast shadow and gravel spill, clustered props (cacti, ore crystals, carts, crates/barrels, bones, dead trees, lamp posts), glowing hazard-ringed mine mouth, lit base apron and shaded radar dish.
+- Path, blocked polygons and gate keep-out unchanged (checked by overlaying the JSON on the render). Sheet: `docs/screens/p7-4x-dustfall-mine-sheet.png`.
+- Fixed a generator bug: `inPoly` set `inside = true` instead of toggling, which had kept decor out of the whole band left of every blocked polygon. Glow parts use `class="glow"` groups. No TODOs.
