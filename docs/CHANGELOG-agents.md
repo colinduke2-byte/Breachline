@@ -893,3 +893,6 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+
+- P7-41 (sonnet-builder): crystal-caverns map repaint (STYLE-v2). Layered floor, 5 raised rock ledges with crystal/mushroom/stalagmite clusters, faceted 3-tone crystals with glow pools, worn path with cast shadow, detailed cave mouths and core. Geometry untouched (overlay-checked). Owned: tools/gen-crystal-caverns-bg.ts, bg-crystal-caverns.svg, sheet docs/screens/p7-41-crystal-caverns-sheet.png.
+- TODO/bug for Orchestrator: gen-common-bg.ts inPoly sets `inside = true` instead of toggling, so makeClear/distToPoly treat every point level with a polygon as inside it (empty decals near blockers on all maps). This generator uses local correct copies; common not edited.
