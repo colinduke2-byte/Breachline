@@ -893,3 +893,4 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+- P7-30 (units drone, striker, racer, swarmer): redrawn as quad-rotor X, green pincer, yellow needle with tail fins, pink trefoil cluster; 3-tone shading, glow groups, new 2-frame pop shards. Names/canvas/anchors unchanged. Sheet docs/screens/p7-3x-30-sheet.png. No TODOs.
