@@ -1,10 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
-  <g stroke="#1b2233" stroke-width="3" stroke-linejoin="round">
-    <path d="M30 4 H20 L14 11 V29 L20 36 H30 L26 20 Z" fill="#cfe0f0"/>
-    <path d="M36 20 L22 12 L8 8 L5 20 L8 32 L22 28 Z" fill="#f4f8ff"/>
-    <path d="M22 12 L8 8 L12 17 Z" fill="#ff9a3c"/><path d="M22 28 L8 32 L12 23 Z" fill="#ff9a3c"/>
-  </g>
-  <g stroke="#1b2233" stroke-width="2" stroke-linecap="round"><path d="M36 11 H39" stroke="#3fd0f0"/><path d="M36 29 H39" stroke="#3fd0f0"/></g>
-  <g stroke="#1b2233" stroke-width="2.5"><path d="M26 7 H37"/><path d="M26 33 H37"/></g>
-  <circle cx="22" cy="20" r="4.5" fill="#3fd0f0" stroke="#1b2233" stroke-width="2"/>
+<path d="M38 20 L26 8 L8 6 L3 20 L8 34 L26 32 Z" fill="#f4f8ff" stroke="#141a2b" stroke-width="3.2" stroke-linejoin="round"/><path d="M26 8 L8 6 L14 17 Z M26 32 L8 34 L14 23 Z" fill="#5ea8ff" stroke="#141a2b" stroke-width="2.4" stroke-linejoin="round"/><path d="M34 20 L26 14 V26 Z" fill="#141a2b" opacity="0.8"/><path d="M28 3 H38 M28 37 H38" stroke="#141a2b" stroke-width="3.4" stroke-linecap="round"/><path d="M28 3 H38 M28 37 H38" stroke="#ff9a3c" stroke-width="1.6" stroke-linecap="round"/><g id="glow"><circle cx="4" cy="12" r="3.6" fill="#bfe0ff" stroke="#141a2b" stroke-width="2"/><circle cx="4" cy="12" r="1.4400000000000002" fill="#fff"/></g><g id="glow"><circle cx="4" cy="28" r="3.6" fill="#bfe0ff" stroke="#141a2b" stroke-width="2"/><circle cx="4" cy="28" r="1.4400000000000002" fill="#fff"/></g>
 </svg>
