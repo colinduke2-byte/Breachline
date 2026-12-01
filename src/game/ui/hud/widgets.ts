@@ -154,6 +154,31 @@ export function makeIcon(
   return c;
 }
 
+/**
+ * P7-20: a tower's in-game look for shop cards: its base (`visualKey`) with the T0 turret head
+ * (`<visualKey>-head`) on top, facing up like a freshly placed tower. Falls back to `makeIcon`
+ * when the base texture is missing (test ports, heroes' portraits). `size` is the art's edge.
+ */
+export function makeTowerArt(
+  scene: Phaser.Scene,
+  visualKey: string,
+  size: number,
+  dim = false,
+): Phaser.GameObjects.Container {
+  if (!scene.textures.exists(visualKey)) return makeIcon(scene, visualKey, size, dim);
+  const c = scene.add.container(0, 0);
+  const base = scene.add.image(0, 0, visualKey).setDisplaySize(size, size);
+  c.add(base);
+  const headKey = `${visualKey}-head`;
+  if (scene.textures.exists(headKey)) {
+    const head = scene.add.image(0, 0, headKey).setDisplaySize(size, size);
+    head.setRotation(-Math.PI / 2);
+    c.add(head);
+  }
+  if (dim) for (const o of c.list) (o as Phaser.GameObjects.Image).setTint(0x777777);
+  return c;
+}
+
 const DAMAGE_COLORS: Record<DamageTypeVM, number> = {
   kinetic: C.orange,
   blast: C.red,

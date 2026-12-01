@@ -6,7 +6,7 @@
  * Icons are placeholders keyed by `iconKey` (see `makeIcon`): real atlas frames with the same key
  * are picked up automatically when art lands.
  */
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import type { MatchEndSummary } from '../../../meta/progression';
 import { GAME_HEIGHT, PLAY_AREA } from '../../layout';
 import { NO_BAKE, bakeGraphics, bakeTree } from '../bake';
@@ -78,23 +78,36 @@ import {
   T,
 } from './theme';
 import {
-  ABILITY_BAR,
+  ABILITY_TRAY,
   abilityBarCapacity,
-  abilityButtonX,
   abilityHotkey,
   groupAbilities,
+  trayHotkeyTarget,
+  trayLayout,
+  trayPulseAlpha,
   type AbilityGroup,
 } from './abilityBar';
+import { abilityAccent, mixColor } from './accents'; // P7-20
+import { TickingCounter } from './counters'; // P7-20
+import { motionPrefs } from '../transitions'; // P7-20: Reduce motion
 import { HoldRepeater } from './holdRepeat';
 import { DetailGesture } from './detailGesture'; // G6-D
 import { SellGuard } from './sellConfirm';
-import { shopCardMetrics, shopHotkeys, shopPageLayout, shopPageOf } from './shopLayout';
+import {
+  SHOP_CARD_FIT,
+  shopArtSize,
+  shopCardMetrics,
+  shopHotkeys,
+  shopPageLayout,
+  shopPageOf,
+} from './shopLayout';
 import { SpeedMemory, nextSpeed, type SpeedChoice } from './speedMemory';
 import {
   makeBadge,
   makeButton,
   makeDamageTypeIcon,
   makeIcon,
+  makeTowerArt,
   roundedBox,
   textStyle,
 } from './widgets';
@@ -187,6 +200,18 @@ export class Hud {
   /** Live cooldown sweeps of the abilities bar, and the VM version they show. */
   private ringG: Phaser.GameObjects.Graphics | null = null;
   private ringVersion = -1;
+  // P7-20 begin: ability tray paging + ready pulse, animated cash / lives
+  private trayPage = 0;
+  /** A pager tap asked for a tray redraw (done in `update`, never in the input callback). */
+  private trayForce = false;
+  /** Live glow of the ready slots; only its alpha changes per frame (no redraw). */
+  private pulseG: Phaser.GameObjects.Graphics | null = null;
+  private readonly cashCounter = new TickingCounter();
+  private readonly livesCounter = new TickingCounter();
+  private shownCash = NaN;
+  private shownLives = NaN;
+  private livesFlashG: Phaser.GameObjects.Graphics | null = null;
+  // P7-20 end
   /** G6-D: open detail + its tap / hover / touch rules (pure, unit-tested: detailGesture.ts). */
   private readonly gesture = new DetailGesture();
   /** The detail changed in an input callback; redrawn in `update` (never inside the callback). */
@@ -346,9 +371,11 @@ export class Hud {
     if ((vm.collectAllTotal ?? 0) !== this.shownCollectAll) this.renderCollectAll(vm);
     if (this.midForce) this.renderMid(vm);
     this.detailTick(vm); // G6-fix-ui
+    if (this.trayForce) this.renderAbilities(vm);
     if (vm.version !== this.ringVersion && this.ringG && vm.abilities.length > 0) {
       this.drawAbilityRings(groupAbilities(vm.abilities).slice(0, abilityBarCapacity()));
     }
+    this.animTick(); // P7-20
     // Remembered speed: only right after a round starts, press the speed button until it matches.
     // Once matched (or the player takes over) it never fights later speed changes.
     if (vm.phase !== this.lastPhase) {
@@ -475,10 +502,14 @@ export class Hud {
         this.port.collectAll();
         return;
       }
-      const abilityAt = ABILITY_BAR.hotkeys.indexOf(
-        ev.key.toLowerCase() as (typeof ABILITY_BAR.hotkeys)[number],
-      );
-      const ability = abilityAt >= 0 ? groupAbilities(vm.abilities)[abilityAt] : undefined;
+      // P7-20: Q..Y fire the visible tray slots; with a pager, Y turns the page.
+      const groups = groupAbilities(vm.abilities);
+      const target = trayHotkeyTarget(ev.key, groups.length, this.trayPage);
+      if (target === 'page') {
+        this.turnTrayPage(groups.length);
+        return;
+      }
+      const ability = target === null ? undefined : groups[target];
       if (ability) {
         this.useAbility(ability);
         return;
@@ -512,20 +543,34 @@ export class Hud {
   } | null = null;
 
   private renderTop(vm: Readonly<UiViewModel>): void {
-    const cash = formatCash(vm.cash);
-    const lives = `♥ ${formatCount(vm.lives)}`;
+    // P7-20: cash / lives tick toward the VM value (animTick draws the in-between numbers)
+    const now = this.scene.time.now;
+    const reduce = motionPrefs().reduce;
+    this.cashCounter.set(vm.cash, now, reduce);
+    if (this.livesCounter.set(vm.lives, now, reduce) && !reduce) this.livesCounter.flashAtTime(now);
     const round = `Round ${formatRound(vm.round, vm.finalRound)}`;
     const t = this.topTexts;
     if (t && t.cash.active) {
-      if (t.cash.text !== cash) t.cash.setText(cash);
-      if (t.lives.text !== lives) t.lives.setText(lives);
+      this.animTick();
       if (t.round.text !== round) t.round.setText(round);
       return;
     }
+    this.shownCash = this.cashCounter.value(now);
+    this.shownLives = this.livesCounter.value(now);
+    const cash = formatCash(this.shownCash);
+    const lives = `♥ ${formatCount(this.shownLives)}`;
     const c = this.topC;
     c.removeAll(true);
     const s = this.scene;
     const cashT = s.add.text(PAD + 4, 8, cash, textStyle(FS_BIG + 4, T.yellow));
+    // P7-20: leak flash behind the lives (live: only its alpha changes)
+    const flash = s.add.graphics();
+    flash.setData(NO_BAKE, true);
+    flash.fillStyle(C.red, 1);
+    flash.fillRoundedRect(PAD - 2, 54, 150, 36, 10);
+    flash.setAlpha(0);
+    c.add(flash);
+    this.livesFlashG = flash;
     const livesT = s.add.text(PAD + 4, 58, lives, textStyle(FS_BODY + 2, T.red));
     const roundT = s.add
       .text(PANEL.w - PAD - 4, 60, round, textStyle(FS_BODY, T.white))
@@ -617,7 +662,15 @@ export class Hud {
       }
       const wide = hero && cw > CARD_WIDE_MIN;
       const m = shopCardMetrics(ch, hero); // G5 F6: content scales with the card height
-      const icon = makeIcon(s, item.iconKey, m.iconSize, item.locked || !item.affordable);
+      // P7-20: towers show their real base + head, larger; heroes keep their portrait
+      const icon = hero
+        ? makeIcon(s, item.iconKey, m.iconSize, item.locked || !item.affordable)
+        : makeTowerArt(
+            s,
+            item.iconKey,
+            shopArtSize(m.iconSize, ch >= SHOP_CARD_FIT.full),
+            item.locked || !item.affordable,
+          );
       icon.setPosition(wide ? 50 : cw / 2 + (hero ? 0 : 6), wide ? ch / 2 + 8 : m.iconY);
       card.add(icon);
       // Hero: full-width row, icon left, name (wrapped, never clipped) and cost on the right.
@@ -1519,105 +1572,229 @@ export class Hud {
   // ---------------------------------------------------------------- play-area overlays
 
   /**
-   * P5-53 abilities bar: one button per ability type (several towers with the same ability share
-   * a button with a ready-count badge; a tap uses the first ready one). Bottom-left, outside the
-   * play area's centre; hidden when there are no abilities. Point abilities enter aim mode.
+   * P7-20 ability tray (was the P5-53 bar): a slim plate docked bottom-left, one rounded slot per
+   * ability type (several towers with the same ability stack into one slot with a ready-count
+   * badge; a tap fires the first ready one). Each slot shows the ability's icon on its owner's
+   * STYLE-v2 accent. Ready slots pulse (`pulseG`, alpha only; static under Reduce motion); cooling
+   * slots show a radial sweep (`ringG`, redrawn on VM changes). More types than slots: the last
+   * slot is a pager. Static parts are baked; geometry comes from `trayLayout` (placement rejects
+   * the same plate via cornerLayout / hudRectsOnMap).
    */
   private renderAbilities(vm: Readonly<UiViewModel>): void {
+    this.trayForce = false;
     const c = this.abilitiesC;
     c.removeAll(true);
+    this.needsBake = true;
+    this.ringG = null;
+    this.pulseG = null;
     const s = this.scene;
-    const size = ABILITY_BAR.size;
-    // G6-fix-ui: at most the buttons that fit the play area; static parts baked, the cooldown
-    // sweeps in ONE live Graphics redrawn on VM changes (drawAbilityRings), so a cooldown step no
-    // longer rebuilds + re-bakes the whole bar (G6 F5 hot spot with many T5 abilities).
-    const groups = groupAbilities(vm.abilities).slice(0, abilityBarCapacity());
-    const cy0 = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
-    const base = s.add.graphics();
-    groups.forEach((_, i) => {
-      const cx = abilityButtonX(i);
-      base.fillStyle(C.panelFill, 1);
-      base.fillCircle(cx, cy0, size / 2);
-      base.lineStyle(OUTLINE_W, C.ink, 1);
-      base.strokeCircle(cx, cy0, size / 2);
-      base.lineStyle(6, C.panelDeep, 1);
-      base.strokeCircle(cx, cy0, size / 2 - 5);
+    const all = groupAbilities(vm.abilities).slice(0, abilityBarCapacity());
+    const l = trayLayout(all.length, this.trayPage);
+    this.trayPage = l.page;
+    if (!l.tray) return;
+    const groups = all.slice(l.first, l.first + l.slots.length);
+    const size = ABILITY_TRAY.slot;
+    // plate: deep glass with an ink outline and a soft top highlight
+    const plate = s.add.graphics();
+    const p = l.tray;
+    plate.fillStyle(C.ink, 0.35);
+    plate.fillRoundedRect(p.x + 2, p.y + 4, p.w, p.h, 18); // drop shadow
+    plate.fillStyle(C.panelDeep, 0.88);
+    plate.fillRoundedRect(p.x, p.y, p.w, p.h, 18);
+    plate.lineStyle(OUTLINE_W, C.ink, 1);
+    plate.strokeRoundedRect(p.x, p.y, p.w, p.h, 18);
+    plate.lineStyle(2, C.panelFill, 1);
+    plate.strokeRoundedRect(p.x + 3, p.y + 3, p.w - 6, p.h - 6, 15);
+    groups.forEach((a, i) => {
+      const r = l.slots[i]!;
+      const accent = abilityAccent(a.abilityId);
+      plate.fillStyle(mixColor(accent, C.panelDeep, a.ready ? 0.45 : 0.72), 1);
+      plate.fillRoundedRect(r.x, r.y, size, size, 12);
+      plate.fillStyle(C.white, a.ready ? 0.18 : 0.08);
+      plate.fillRoundedRect(r.x + 4, r.y + 4, size - 8, size * 0.3, 8);
+      plate.lineStyle(OUTLINE_W, C.ink, 1);
+      plate.strokeRoundedRect(r.x, r.y, size, size, 12);
+      if (a.ready) {
+        plate.lineStyle(3, accent, 1);
+        plate.strokeRoundedRect(r.x + 3, r.y + 3, size - 6, size - 6, 10);
+      }
     });
-    c.add(base);
+    c.add(plate);
+    // ready glow (live: only its alpha changes per frame)
+    const pulse = s.add.graphics();
+    pulse.setData(NO_BAKE, true);
+    groups.forEach((a, i) => {
+      if (!a.ready) return;
+      const r = l.slots[i]!;
+      const accent = abilityAccent(a.abilityId);
+      pulse.lineStyle(6, accent, 0.55);
+      pulse.strokeRoundedRect(r.x - 3, r.y - 3, size + 6, size + 6, 15);
+      pulse.lineStyle(3, C.white, 0.5);
+      pulse.strokeRoundedRect(r.x - 1, r.y - 1, size + 2, size + 2, 13);
+    });
+    pulse.setAlpha(trayPulseAlpha(this.scene.time.now, motionPrefs().reduce));
+    c.add(pulse);
+    this.pulseG = pulse;
     const rings = s.add.graphics();
     rings.setData(NO_BAKE, true);
     c.add(rings);
     this.ringG = rings;
-    this.drawAbilityRings(groups);
+    this.drawAbilityRings(all);
     groups.forEach((a, i) => {
-      const cx = abilityButtonX(i);
-      const cy = cy0;
-      const icon = makeIcon(s, a.iconKey, 42, !a.ready);
+      const r = l.slots[i]!;
+      const cx = r.x + size / 2;
+      const cy = r.y + size / 2;
+      const icon = makeIcon(s, a.iconKey, ABILITY_TRAY.icon, !a.ready);
       icon.setPosition(cx, cy);
       c.add(icon);
       if (a.needsPoint) {
         c.add(
-          s.add
-            .text(cx + size / 2 - 6, cy - size / 2 + 2, '+', textStyle(FS_BODY, T.yellow))
-            .setOrigin(0.5),
+          s.add.text(r.x + size - 9, r.y + 7, '+', textStyle(FS_BODY - 4, T.yellow)).setOrigin(0.5),
         );
       }
       if (a.total > 1) {
-        // count badge: ready towers (grey when none are ready)
-        const bx = cx + size / 2 - 8;
-        const by = cy + size / 2 - 8;
+        // stack badge: how many of the stacked towers are ready (grey when none)
+        const bx = r.x + size - 6;
+        const by = r.y + size - 6;
         const bg = s.add.graphics();
         bg.fillStyle(a.readyCount > 0 ? C.green : C.panelDeep, 1);
-        bg.fillCircle(bx, by, 14);
+        bg.fillCircle(bx, by, 12);
         bg.lineStyle(OUTLINE_W - 1, C.ink, 1);
-        bg.strokeCircle(bx, by, 14);
+        bg.strokeCircle(bx, by, 12);
         c.add(bg);
         c.add(
-          s.add.text(bx, by, String(a.readyCount), textStyle(FS_BODY - 4, T.white)).setOrigin(0.5),
+          s.add.text(bx, by, String(a.readyCount), textStyle(FS_BODY - 6, T.white)).setOrigin(0.5),
         );
       }
       const hk = abilityHotkey(i);
       if (!this.opts.touch && hk) {
         c.add(
           s.add
-            .text(
-              cx - size / 2 + 6,
-              cy - size / 2 + 2,
-              hk.toUpperCase(),
-              textStyle(FS_BODY - 4, T.grey),
-            )
+            .text(r.x + 9, r.y + 2, hk.toUpperCase(), textStyle(FS_BODY - 8, T.grey))
             .setOrigin(0.5, 0),
         );
       }
       // P4-02: a Zone never renders (an alpha-0.001 shape still costs a draw every frame).
       const hit = s.add.zone(cx, cy, size, size);
-      hit.setInteractive({
-        hitArea: new Phaser.Geom.Circle(size / 2, size / 2, size / 2),
-        hitAreaCallback: Phaser.Geom.Circle.Contains,
-        useHandCursor: true,
-      });
+      hit.setName(`ability-${a.abilityId}`);
+      hit.setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => this.useAbility(a));
       c.add(hit);
     });
+    if (l.pager) this.renderTrayPager(c, l.pager, l.page, l.pages, all.length);
   }
 
-  /** G6-fix-ui: cooldown sweep rings (clockwise from 12 o'clock) into the live `ringG`. */
+  /** P7-20: the tray's pager slot (last slot): next page, with "page/pages" and the Y hotkey. */
+  private renderTrayPager(
+    c: Container,
+    r: { x: number; y: number; w: number; h: number },
+    page: number,
+    pages: number,
+    groups: number,
+  ): void {
+    const s = this.scene;
+    const g = s.add.graphics();
+    g.fillStyle(C.panelFill, 1);
+    g.fillRoundedRect(r.x, r.y, r.w, r.h, 12);
+    g.lineStyle(OUTLINE_W, C.ink, 1);
+    g.strokeRoundedRect(r.x, r.y, r.w, r.h, 12);
+    g.lineStyle(2, C.cyan, 1);
+    g.strokeRoundedRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6, 10);
+    c.add(g);
+    c.add(s.add.text(r.x + r.w / 2, r.y + 20, '▶', textStyle(FS_BODY - 2, T.cyan)).setOrigin(0.5));
+    c.add(
+      s.add
+        .text(
+          r.x + r.w / 2,
+          r.y + r.h - 14,
+          `${page + 1}/${pages}`,
+          textStyle(FS_BODY - 8, T.white),
+        )
+        .setOrigin(0.5),
+    );
+    const hk = abilityHotkey(ABILITY_TRAY.maxSlots - 1);
+    if (!this.opts.touch && hk) {
+      c.add(
+        s.add
+          .text(r.x + 9, r.y + 2, hk.toUpperCase(), textStyle(FS_BODY - 8, T.grey))
+          .setOrigin(0.5, 0),
+      );
+    }
+    const hit = s.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
+    hit.setName('ability-pager');
+    hit.setInteractive({ useHandCursor: true });
+    hit.on('pointerup', () => this.turnTrayPage(groups));
+    c.add(hit);
+  }
+
+  /** P7-20: next tray page (wraps); redrawn in `update`, never inside the input callback. */
+  private turnTrayPage(groups: number): void {
+    const l = trayLayout(groups, this.trayPage);
+    if (l.pages <= 1) return;
+    this.trayPage = (l.page + 1) % l.pages;
+    this.trayForce = true;
+  }
+
+  /**
+   * P7-20: radial cooldown sweeps of the visible tray slots into the live `ringG`: a dark pie over
+   * the part still cooling (clockwise from 12 o'clock) and an accent rim arc for the part done.
+   * `groups` is the FULL group list; only the current page's slots are drawn.
+   */
   private drawAbilityRings(groups: readonly AbilityGroup[]): void {
     const g = this.ringG;
     if (!g || !g.active) return;
     this.ringVersion = this.vm.version;
     g.clear();
-    const size = ABILITY_BAR.size;
-    const cy = GAME_HEIGHT - ABILITY_BAR.margin - size / 2;
-    const r = size / 2 - 5;
-    groups.forEach((a, i) => {
-      const cx = abilityButtonX(i);
-      g.lineStyle(6, a.ready ? C.orange : C.cyan, 1);
-      g.beginPath();
-      const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.001, a.readiness));
-      g.arc(cx, cy, r, -Math.PI / 2, end, false);
-      g.strokePath();
-    });
+    const l = trayLayout(groups.length, this.trayPage);
+    const size = ABILITY_TRAY.slot;
+    const rad = size / 2 - 4;
+    const top = -Math.PI / 2;
+    for (let i = 0; i < l.slots.length; i++) {
+      const a = groups[l.first + i];
+      if (!a || a.ready) continue;
+      const r = l.slots[i]!;
+      const cx = r.x + size / 2;
+      const cy = r.y + size / 2;
+      const done = Math.min(1, Math.max(0, a.readiness));
+      const end = top + Math.PI * 2 * done;
+      g.fillStyle(C.ink, 0.5);
+      g.slice(cx, cy, rad, end, top + Math.PI * 2, false);
+      g.fillPath();
+      if (done > 0.001) {
+        g.lineStyle(4, abilityAccent(a.abilityId), 1);
+        g.beginPath();
+        g.arc(cx, cy, rad, top, end, false);
+        g.strokePath();
+      }
+    }
+  }
+
+  /**
+   * P7-20: per-frame animation with no allocation unless a shown number changes: the ready pulse
+   * alpha and the ticking cash / lives (with the leak flash).
+   */
+  private animTick(): void {
+    const now = this.scene.time.now;
+    const reduce = motionPrefs().reduce;
+    const pg = this.pulseG;
+    if (pg && pg.active) pg.setAlpha(trayPulseAlpha(now, reduce));
+    const t = this.topTexts;
+    if (!t || !t.cash.active) return;
+    const cash = this.cashCounter.value(now);
+    if (cash !== this.shownCash) {
+      this.shownCash = cash;
+      t.cash.setText(formatCash(cash));
+    }
+    const lives = this.livesCounter.value(now);
+    if (lives !== this.shownLives) {
+      this.shownLives = lives;
+      t.lives.setText(`♥ ${formatCount(lives)}`);
+    }
+    const f = this.livesFlashG;
+    if (f && f.active) {
+      const alpha = this.livesCounter.flash(now);
+      if (f.alpha !== alpha) f.setAlpha(alpha);
+    }
   }
 
   // ---------------------------------------------------------------- Support Drops (P3-33)
