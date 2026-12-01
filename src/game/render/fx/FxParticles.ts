@@ -3,6 +3,9 @@
  * (`glow` = ADD blend on top, `debris` = normal blend under it), struct-of-arrays state, every
  * Image created up front (adding display objects mid-match re-sorts the display list). When a
  * ring is full the oldest particle is recycled; a per-frame budget caps the spammy sources.
+ * G7-D2: only the rings of the current quality are created: a match that starts on Graphics
+ * Low makes the Low-sized rings (48 + 16 Images, not 320 + 128); a switch to High grows them
+ * once (one display-list re-sort), and a switch back keeps them, unused.
  *
  *   const p = new FxParticles(scene, low);
  *   p.begin(nowMs);                                   // once per frame, before emitting
@@ -89,6 +92,7 @@ export class FxParticles {
   private readonly glow: Layer;
   private readonly debris: Layer;
   private sheet: string | null;
+  private readonly depthOf = new Map<Layer, number>();
   private now = 0;
   private budget = 0;
   private seed = 1;
@@ -102,18 +106,30 @@ export class FxParticles {
     this.debris = new Layer(P.debris.high, reduced ? P.debris.low : P.debris.high);
     this.sheet = ensureFx7Sheet(scene);
     if (!this.sheet) return;
-    const mk = (layer: Layer, depth: number, add: boolean): void => {
-      for (let i = 0; i < layer.size; i++) {
-        const im = scene.add
-          .image(-200, -200, this.sheet!, 'glow')
-          .setDepth(depth)
-          .setVisible(false);
-        if (add) im.setBlendMode(BLEND_ADD);
-        layer.imgs.push(im);
-      }
-    };
-    mk(this.debris, DEPTHS.effects + P.debrisDepth, false);
-    mk(this.glow, DEPTHS.effects + P.glowDepth, true);
+    this.depthOf.set(this.debris, DEPTHS.effects + P.debrisDepth);
+    this.depthOf.set(this.glow, DEPTHS.effects + P.glowDepth);
+    this.grow(this.debris);
+    this.grow(this.glow);
+  }
+
+  /** G7-D2: create the Images of `layer` up to its current cap (never shrinks). */
+  private grow(layer: Layer): void {
+    if (!this.sheet) return;
+    const depth = this.depthOf.get(layer) ?? DEPTHS.effects;
+    const add = layer === this.glow;
+    for (let i = layer.imgs.length; i < layer.cap; i++) {
+      const im = this.scene.add
+        .image(-200, -200, this.sheet, 'glow')
+        .setDepth(depth)
+        .setVisible(false);
+      if (add) im.setBlendMode(BLEND_ADD);
+      layer.imgs.push(im);
+    }
+  }
+
+  /** Images created so far, both layers (tests / perf). */
+  get created(): number {
+    return this.glow.imgs.length + this.debris.imgs.length;
   }
 
   /** False in headless doubles (no canvas): every call is then a no-op. */
@@ -137,6 +153,7 @@ export class FxParticles {
       layer.cap = reduced ? spec.low : spec.high;
       layer.next = 0;
       for (let i = layer.cap; i < layer.size; i++) layer.kill(i);
+      this.grow(layer); // G7-D2: High after a Low start creates the rest once
     }
   }
 

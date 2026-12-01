@@ -225,3 +225,28 @@ describe('G7-D2 forced impact budget', () => {
     }
   });
 });
+
+describe('G7-D2 Low creates only Low-sized pools', () => {
+  it('a Low start makes the small rings and no ribbon segments; High grows them once', () => {
+    const P = FX_TUNING.particles;
+    const T = FX_TUNING.trails;
+    const lo = setup(true);
+    expect(lo.fx.particles.created).toBe(P.glow.low + P.debris.low);
+    expect(lo.fx.trails.created).toBe(0);
+    const loHits = lo.fx.hits.created;
+    const loImages = lo.objs.length;
+    lo.fx.setReducedEffects(false);
+    expect(lo.fx.particles.created).toBe(P.glow.high + P.debris.high);
+    expect(lo.fx.trails.created).toBe(T.ribbons * (T.points - 1));
+    expect(lo.fx.hits.created).toBeGreaterThan(loHits);
+    const hiImages = lo.objs.length;
+    lo.fx.setReducedEffects(true);
+    lo.fx.setReducedEffects(false);
+    expect(lo.objs.length).toBe(hiImages); // grown once, never re-created
+    const hi = setup(false);
+    expect(hi.objs.length).toBe(hiImages);
+    expect(loImages).toBeLessThan(hiImages / 5);
+    lo.fx.destroy();
+    hi.fx.destroy();
+  });
+});

@@ -412,4 +412,15 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - Requester: G7-D1-sonnet
 - Request: in `src/game/views/boss/BossEntrance.ts` (not mine): (1) fill the card with `C.fillAlpha` instead of the literal `0.96` (line ~376); (2) draw each card on ONE line (icon + name, HP dropped or appended) and, with more than `card.max` (3) boss types, show a "+N" chip instead of silently ignoring the rest (cards currently stop at `C.max`); (3) when the HUD round splash shows BOSS ROUND (`roundHasBoss`) in the same second, start the banner `E.afterSplashDelayMs` (600) later. The config numbers (banner 520x64 at y 170, darken 0.22, total 2 s, 3 cards of 300x44, `fillAlpha`, `afterSplashDelayMs`) are already in `bossFxConfig.ts`.
 - Why: D5 asks for a smaller entrance that does not cover the map or stack on the round splash; these three parts cannot be done with numbers alone.
+- Status: done (G7-D1-opus, `g7/d1-opus`): `C.fillAlpha`, one-line cards with a "+N" chip, and the hold. The hold needed one more number, `entrance.splashWindowMs` (1000), added to bossFxConfig.ts.
+
+### G7-D1-opus follow-ups (docs and tests outside the card's paths)
+- Date: 2026-12-01
+- Requester: G7-D1-opus
+- Request:
+  - **docs/art/FX-SPEC.md** (owner: Opus / Orchestrator): (1) under `impact`, "every splash or on-impact detonation (never dropped)" is now "(own per-frame budget, `FX_TUNING.forcedImpactBudget`, 48 High / 12 Low)"; (2) add a "Photosensitivity" rule: any effect that flashes the whole play area must call `screenFlashGate.request(now)` (src/game/render/fx/screenFlash.ts, one ≥ 1 s gap shared by every source) and skip its flash when denied; unit hit flashes stay under 3 Hz per unit (`JUICE7.hit`, `PHOTO_SAFETY`), and bosses get a rim, never a silhouette; (3) Ore Extractor rows now play on every payout (`towerCash`) and Radar rows on a render-side scan ping (paths A/B, every `FX_TUNING.radarPing.ms`).
+  - **src/game/render/fx/towerFx.ts** (Sonnet, comments only): the radar and ore-extractor row comments still say A/B "draw nothing in combat"; they now play (see above).
+  - **tests/ui/p7-54-ui.test.ts** + **src/game/ui/hud/fx/model.ts**: `roundBossName` (standard set only) is unused by the game since D4 and marked `@deprecated`; delete it together with the test case "boss rounds come from the round data" (tests/game/g7-d1-round-boss.test.ts covers the replacement).
+  - **tools/shots-p7.mjs** (optional): print `updateMs` (frame overlay) and the Game scene's display-object count in `--perf` rows; docs/perf/p7-7b.md used a throwaway copy that did this.
+- Why: G7 delta 1 D1, D2, D3, D4 changed behaviour those files describe or test.
 - Status: open

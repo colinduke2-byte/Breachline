@@ -6,7 +6,8 @@
  *
  * Pooled: a fixed set of trail records (ring of points each) and every ribbon segment Image
  * created up front. A projectile that dies leaves its ribbon to fade over `fadeMs`. When every
- * record is busy, new projectiles simply have no ribbon. Graphics Low: no trails at all.
+ * record is busy, new projectiles simply have no ribbon. Graphics Low: no trails at all, and
+ * (G7-D2) no segment Images either: they are created the first time a trail draws on High.
  *
  *   const trails = new ProjectileTrails(scene, particles, low);
  *   trails.setWorld(world);
@@ -58,20 +59,27 @@ export class ProjectileTrails {
   /** Scratch recipe for puffs (mutated per puff, never allocated per frame). */
   private readonly puff = recipe({ frame: 'smoke', additive: false });
 
+  private readonly sheet: string | null;
+
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     private readonly particles: FxParticles,
     private reduced: boolean,
   ) {
     this.px = new Float32Array(this.R * this.P);
     this.py = new Float32Array(this.R * this.P);
-    const sheet = ensureFx7Sheet(scene);
-    if (!sheet) return;
+    this.sheet = ensureFx7Sheet(scene);
+    if (!reduced) this.ensureSegs();
+  }
+
+  /** G7-D2: create every ribbon segment Image once, on the first High use. */
+  private ensureSegs(): void {
+    if (!this.sheet || this.segs.length > 0) return;
     const n = this.R * (this.P - 1);
     for (let i = 0; i < n; i++) {
       this.segs.push(
-        scene.add
-          .image(-200, -200, sheet, 'ribbon')
+        this.scene.add
+          .image(-200, -200, this.sheet, 'ribbon')
           .setOrigin(0, 0.5)
           .setBlendMode(BLEND_ADD)
           .setDepth(DEPTHS.projectiles - 0.5)
@@ -80,9 +88,15 @@ export class ProjectileTrails {
     }
   }
 
+  /** Segment Images created so far (tests / perf). */
+  get created(): number {
+    return this.segs.length;
+  }
+
   setReducedEffects(reduced: boolean): void {
     this.reduced = reduced;
     if (reduced) this.clear();
+    else this.ensureSegs();
   }
 
   setWorld(world: World): void {

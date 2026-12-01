@@ -59,16 +59,7 @@ export class UnitHitFlash {
   ) {
     const H = JUICE7.hit;
     this.until = new Float64Array(H.pool);
-    for (let i = 0; i < H.pool; i++) {
-      this.imgs.push(
-        scene.add
-          .image(-200, -200, '__MISSING')
-          .setDepth(DEPTHS.units + 1.5)
-          .setTint(0xffffff)
-          .setTintMode(TINT_FILL)
-          .setVisible(false),
-      );
-    }
+    this.growPool(); // G7-D2: a Low start creates only the Low-sized pool
     const R = H.rim;
     this.rimStart = new Float64Array(R.pool).fill(-Infinity);
     for (let i = 0; i < R.pool; i++) {
@@ -85,6 +76,28 @@ export class UnitHitFlash {
 
   setReducedEffects(reduced: boolean): void {
     this.reduced = reduced;
+    this.growPool();
+  }
+
+  /** G7-D2: silhouette Images for the current quality (a third on Low); grows, never shrinks. */
+  private growPool(): void {
+    const H = JUICE7.hit;
+    const want = this.reduced ? Math.ceil(H.pool / 3) : H.pool;
+    for (let i = this.imgs.length; i < want; i++) {
+      this.imgs.push(
+        this.scene.add
+          .image(-200, -200, '__MISSING')
+          .setDepth(DEPTHS.units + 1.5)
+          .setTint(0xffffff)
+          .setTintMode(TINT_FILL)
+          .setVisible(false),
+      );
+    }
+  }
+
+  /** Images created so far (tests / perf). */
+  get created(): number {
+    return this.imgs.length + this.rims.length;
   }
 
   setWorld(world: World): void {

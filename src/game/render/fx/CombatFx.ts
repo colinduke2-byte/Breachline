@@ -34,6 +34,7 @@ import { ProjectileTrails } from './ProjectileTrails';
 import { PurchaseJuice } from './PurchaseJuice';
 import { fxForWorld, type TowerFxCache } from './resolveFx';
 import { UnitHitFlash } from './UnitHitFlash';
+import { screenFlashGate } from './screenFlash';
 
 /** Minimum ms between two ramp-beam impacts of one tower. */
 const RAMP_IMPACT_MS = 110;
@@ -54,6 +55,8 @@ export class CombatFx {
   private readonly radarId = new Int32Array(FX_TUNING.radarPing.maxTowers).fill(-1);
   private readonly radarNext = new Float64Array(FX_TUNING.radarPing.maxTowers);
   private radarCount = 0;
+  /** G7-D1: the shared full-screen flash gate (tests / e2e read its counters). */
+  readonly screenFlashes = screenFlashGate;
   /** Radar pings / ore payout FX played since setWorld (tests / debug). */
   radarPings = 0;
   orePayouts = 0;

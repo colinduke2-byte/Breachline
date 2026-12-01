@@ -1045,3 +1045,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - D5: boss entrance shrunk via `bossFxConfig.ts` only: banner 520x64 at y 170, darken 0.22, slide+hold+out = 2 s, cards 300x44 (max 3, hold 1.4 s), new `card.fillAlpha` 0.7 and `afterSplashDelayMs` 600.
 - TODO(request) in docs/requests.md: BossEntrance must use `fillAlpha`, draw one-line cards with a "+N" chip, and delay the banner after the BOSS ROUND splash (code, not numbers; unwired for now).
 - D6: Pulse B ribbons trimmed 80/120/160 -> 56/72/90; new `tests/ui/g7-d1-fx-budget.test.ts` derives shots/s for every legal tier combo and checks ribbon limits (<=90 px, >4/s <=90, >=10/s <=40, length x rate <= 650). Not done: per-tower pool slot reservation (opus). p7-52 darken assertion now uses `darkenAlpha`.
+
+## G7-D1-opus (D1, D2, D3, D4, D7, D5 wiring)
+- D1 photosensitivity: hit flash throttle 400 ms (< 3 Hz per unit), alpha scaled by size, bosses get a rim not a silhouette, regrow/heal is not a hit; one shared >= 1 s gate (`render/fx/screenFlash.ts`) for the boss finale, T5 moment and ability flashes.
+- D2: a Low start builds only Low-sized FX pools (983 fewer display objects), forced impacts have a per-frame budget; `docs/perf/p7-7b.md`: 7B is flat against 7A in frame time, +<=1 ms JS on High; iPhone numbers still open (Colin).
+- D3: Ore payouts and Radar scan pings play their FX rows; `towerCash` floats a HUD cash pop-up (Effects' old float off). D4: `UiViewModel.roundHasBoss` from the active round set. D7: squash slots preallocated. D5 wiring: one-line translucent boss cards, "+N", entrance waits for the round splash.
+- Tests: tests/{ui,game}/g7-d1-*.test.ts (photosensitivity, economy-fx + Low pools, round-boss, boss-entrance, squash), tests/e2e/g7-d1-fx.spec.ts. Requests: FX-SPEC wording, towerFx comments, delete `roundBossName`.
