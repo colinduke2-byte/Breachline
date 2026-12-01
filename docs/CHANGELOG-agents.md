@@ -925,3 +925,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 
 - P7-41 (sonnet-builder): crystal-caverns map repaint (STYLE-v2). Layered floor, 5 raised rock ledges with crystal/mushroom/stalagmite clusters, faceted 3-tone crystals with glow pools, worn path with cast shadow, detailed cave mouths and core. Geometry untouched (overlay-checked). Owned: tools/gen-crystal-caverns-bg.ts, bg-crystal-caverns.svg, sheet docs/screens/p7-41-crystal-caverns-sheet.png.
 - TODO/bug for Orchestrator: gen-common-bg.ts inPoly sets `inside = true` instead of toggling, so makeClear/distToPoly treat every point level with a polygon as inside it (empty decals near blockers on all maps). This generator uses local correct copies; common not edited.
+
+## P7-42 dustfall-mine repaint (sonnet-builder, Wave 7)
+- `tools/gen-dustfall-bg.ts` rewritten to STYLE-v2: layered sand patches, dune ridges with lit crests, cracked earth, 5 raised sandstone plateaus, both mesas raised with glowing ore seams, 3-tone mining rig, worn path border with cast shadow and gravel spill, clustered props (cacti, ore crystals, carts, crates/barrels, bones, dead trees, lamp posts), glowing hazard-ringed mine mouth, lit base apron and shaded radar dish.
+- Path, blocked polygons and gate keep-out unchanged (checked by overlaying the JSON on the render). Sheet: `docs/screens/p7-4x-dustfall-mine-sheet.png`.
+- Fixed a generator bug: `inPoly` set `inside = true` instead of toggling, which had kept decor out of the whole band left of every blocked polygon. Glow parts use `class="glow"` groups. No TODOs.
