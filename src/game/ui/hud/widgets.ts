@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { bakeGraphics } from '../bake';
 import type { DamageTypeVM } from '../port';
-import { C, FONT, FS_BODY, OUTLINE_W, T } from './theme';
+import { C, FONT, FS_BODY, GLASS, OUTLINE_W, T } from './theme';
 
 export type Obj = Phaser.GameObjects.GameObject;
 
@@ -38,6 +38,38 @@ export function roundedBox(
   g.fillRoundedRect(x, y, w, h, radius);
   g.lineStyle(OUTLINE_W, stroke, 1);
   g.strokeRoundedRect(x, y, w, h, radius);
+}
+
+/**
+ * P7-54: a glass plate: drop shadow, fill, ink outline, inner border and a soft top highlight
+ * (GLASS tokens). Drawn into `g` (baked with the rest of the section, no per-frame cost).
+ * `accent` swaps the inner border for a path / tower colour.
+ */
+export function glassPlate(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: number,
+  radius = 12,
+  accent?: number,
+  alpha = 1,
+): void {
+  g.fillStyle(C.ink, GLASS.shadowAlpha);
+  g.fillRoundedRect(x + 1, y + GLASS.shadowDy, w, h, radius);
+  roundedBox(g, x, y, w, h, fill, radius, C.ink, alpha);
+  const i = GLASS.innerInset;
+  g.lineStyle(2, accent ?? GLASS.inner, accent === undefined ? GLASS.innerAlpha : 1);
+  g.strokeRoundedRect(x + i - 1, y + i - 1, w - 2 * i + 2, h - 2 * i + 2, Math.max(2, radius - 3));
+  const hh = Math.min(GLASS.highlightMaxH, h * GLASS.highlightFrac);
+  const r = Math.max(2, radius - 3);
+  g.fillStyle(C.white, GLASS.highlightAlpha);
+  g.fillRoundedRect(x + 4, y + 4, w - 8, hh, { tl: r, tr: r, bl: 3, br: 3 });
+  g.fillStyle(C.white, GLASS.highlightAlpha);
+  g.fillRoundedRect(x + 4, y + 4, w - 8, hh * 0.5, { tl: r, tr: r, bl: 2, br: 2 });
+  g.fillStyle(C.white, GLASS.rimAlpha);
+  g.fillRoundedRect(x + radius, y + 3, w - radius * 2, 2, 1);
 }
 
 export interface ButtonOpts {

@@ -374,3 +374,7 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
   - `tests/ui/p7-20-tray.test.ts`: tray size bound 440×80; the hotkeys-with-pager test now expects keys bound to types; the hero slot accent is now the hero's own colour.
   - `tests/ui/g6-ui-corner.test.ts`: tray right edge ≤ 0.36 of the play area (was 1/3; 6 × 64 px slots = 456 px).
   - `tests/e2e/g6-polish-hud-placement.spec.ts`: Q-slot coordinates for the 64 px slot.
+
+## 2026-12-01 · P7-54 (sonnet-builder) · requests
+- **Cash pop-ups from the extractor itself (Game.ts / simPort owner).** `Hud.cashPopup(screenX, screenY, amount)` exists (pooled, 12 slots, reduce-motion safe) and the Hud already fires it from its own Collect, Collect all and `C` hotkey. To also float "+$" from the ore extractor's world position on a collect, Game.ts needs to call `hud.cashPopup(sx, sy, amount)` on the collect event (world to screen through the main camera). Also useful: `SelectedTowerVM` has no world x/y. TODO left: none in the HUD, wiring only.
+- **Boss-round flag in the VM.** The round splash reads boss rounds from `standardContent.roundSets[0]` (`roundBossName`). Boss Rush / Graveyard Shift use other round sets, so their boss rounds only get the boss splash when `vm.boss` is already set at round start. A `UiViewModel.roundHasBoss?: { name: string } | null` from simPort would make it exact.

@@ -990,3 +990,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - F2: ground/snow/dune fills capped at channel 224 (Rimeholm ground now `#9fb0c7` with `#b8c6d8` tops). Bright-pixel share (any channel > 0.9): Dustfall 8.76 to 1.84, Rimeholm 24.73 to 1.41, Orbit 0.54 to 0.53, Docks 2.11 to 2.00, Cinder 3.31 to 3.34 (lava glow only).
 - F6: Docks small-prop density halved, plaza piles removed, prop outlines 2 px, barrels desaturated; Cinder corners lifted (net vignette about 0.2 via a counter-lift in the generator, `gen-common-bg.ts` untouched).
 - Sheets: `docs/screens/p7-4x-<map>-g7fix-sheet.png` (before | after, blockers in red). TODO: the bright-pixel test and the STYLE-v2 wording belong to opus/orchestrator.
+
+## P7-54 (sonnet-builder, Wave 7B): BTD6-clear UI
+- Upgrade cards: next-tier art chip (base + head + mods from the tier-art key convention, `nextTierArt`), coloured path stripe, 5 pips with owned / next / XP-lock / locked / closed states (lock icons), greyed card with a "PATH LOCKED" / "CAPPED AT T2" bar for crosspath locks; buy button 116 px, rows stay 44 px.
+- Glass panels (`glassPlate`, `GLASS` tokens in theme.ts) on the top / bottom plates, the shop cards and path cards; round-start splash ("ROUND n" 0.8 s, "BOSS ROUND" red 1.3 s with the boss name, no slam under reduceMotion) and pooled cash pop-ups (`fx/`), pure models in `fx/model.ts`. Tests: `tests/ui/p7-54-ui.test.ts`, `tests/e2e/p7-54-shots.spec.ts`.
+- TODO (docs/requests.md): Game.ts wiring for extractor-position pop-ups (`Hud.cashPopup`), and a `roundHasBoss` VM field for Boss Rush sets.

@@ -9,6 +9,8 @@
  * pips + buy button (44 px tall: a full touch target), the tier name and one stat delta line,
  * no description.
  */
+import { standardContent } from '@data/standard';
+import { towerBaseKey, tierHeadArtKey, tierModArtKey, MOD_MAX_TIER } from '../../input/placement';
 import type { UpgradeSlotVM } from '../port';
 import { lockReasonText } from './format';
 import { C } from './theme';
@@ -109,3 +111,131 @@ export const slotPipCount = (slot: UpgradeSlotVM): number =>
 export const TWO_LINE_NAME_MIN_H = 190;
 export const pathNameLines = (h: number, compact: boolean): 1 | 2 =>
   compact || h < TWO_LINE_NAME_MIN_H ? 1 : 2;
+
+// P7-54 begin: BTD6-style cards (tier art preview, 5 pips with lock states, path-locked bar)
+
+/** Card art box edge (the top row is 44 px tall, so the art chip fills it exactly). */
+export const CARD_ART = 44;
+/** Left stripe of a card in the path colour. */
+export const CARD_STRIPE_W = 6;
+/** Buy / lock button width on the top row (was 156; the art chip + pips need the room). */
+export const CARD_BTN_W = 116;
+
+export type PipState = 'owned' | 'next' | 'locked' | 'xp' | 'closed';
+
+/**
+ * One state per pip: `owned` (bought, filled), `next` (the tier the button buys, open),
+ * `xp` (the next tier waits for tower XP: lock icon), `locked` (other lock or still ahead),
+ * `closed` (the path is locked by the crosspath rule, whole row greyed).
+ */
+export function tierPipStates(slot: UpgradeSlotVM): PipState[] {
+  const total = slotPipCount(slot);
+  const out: PipState[] = [];
+  const next = slot.next;
+  const closed = slot.crosspath === 'closed' || next?.lockReason === 'pathCapped';
+  for (let i = 0; i < total; i++) {
+    if (i < slot.owned) out.push('owned');
+    else if (!next) out.push('locked');
+    else if (i === slot.owned) {
+      if (next.lockReason === 'pathCapped') out.push('closed');
+      else if (next.lockReason === 'needsXp' || next.lock === 'xp') out.push('xp');
+      else if (next.lockReason === 'locked') out.push('locked');
+      else out.push('next');
+    } else out.push(closed ? 'closed' : 'locked');
+  }
+  return out;
+}
+
+/** "PATH LOCKED" / "CAPPED AT T2" bar text of a crosspath-locked card (null = no bar). */
+export function pathBarText(slot: UpgradeSlotVM): string | null {
+  const next = slot.next;
+  if (!next || next.lockReason !== 'pathCapped') return null;
+  return slot.crosspath === 'closed' ? 'PATH LOCKED' : 'CAPPED AT T2';
+}
+
+/** Is the card's body greyed (crosspath lock, nothing can be bought)? */
+export const cardGreyed = (slot: UpgradeSlotVM): boolean => pathBarText(slot) !== null;
+
+/** Rect of the art chip, the pips and the button on the top row (card-local x, 8 px margins). */
+export function topRowLayout(
+  cardW: number,
+  pipCount: number,
+): {
+  art: number;
+  pipXs: number[];
+  pipSize: number;
+  btnX: number;
+  btnW: number;
+} {
+  const btnW = CARD_BTN_W;
+  const btnX = cardW - btnW - 8;
+  const art = CARD_STRIPE_W + 4;
+  const pipsLeft = art + CARD_ART + 8;
+  const pipSize = pipCount >= 5 ? 16 : 18;
+  const room = btnX - 6 - pipsLeft - pipSize;
+  const step = Math.min(pipSize + 6, Math.floor(room / Math.max(1, pipCount - 1)));
+  const pipXs: number[] = [];
+  for (let i = 0; i < pipCount; i++) pipXs.push(pipsLeft + pipSize / 2 + i * step);
+  return { art, pipXs, pipSize, btnX, btnW };
+}
+
+type TierDef = { visualKey?: string };
+type PathDef = { tiers: readonly TierDef[] };
+type TowerDefLite = { id: string; visualKey: string; paths: readonly PathDef[] };
+const towerByDef = new Map<string, TowerDefLite>();
+
+function towerDef(defId: string): TowerDefLite | undefined {
+  if (towerByDef.size === 0) {
+    for (const t of (standardContent.towers ?? []) as unknown as readonly TowerDefLite[]) {
+      towerByDef.set(t.id, t);
+    }
+  }
+  return towerByDef.get(defId);
+}
+
+export interface TierArt {
+  base: string;
+  head: string;
+  /** T1/T2 overlay keys, drawn above the head. */
+  mods: string[];
+}
+
+/**
+ * Texture keys that preview tier `tier` (1-based) of `path` on the tower `defId`: the plated or
+ * plain base, the tier's head (T3+: its declared `visualKey`, else `<vk>-<a|b|c><tier>`; T1/T2:
+ * the plain head) and the T1/T2 mod overlays. Missing textures are dropped (`exists` =
+ * `scene.textures.exists`). Null for towers without data (heroes, test ports).
+ */
+export function nextTierArt(
+  defId: string,
+  path: number,
+  tier: number,
+  exists: (key: string) => boolean,
+): TierArt | null {
+  const def = towerDef(defId);
+  if (!def || !exists(def.visualKey)) return null;
+  const vk = def.visualKey;
+  const tiers = [0, 0, 0];
+  tiers[path] = tier;
+  const baseWanted = towerBaseKey(vk, tiers);
+  const base = exists(baseWanted) ? baseWanted : vk;
+  let head = `${vk}-head`;
+  if (tier > MOD_MAX_TIER) {
+    const declared = def.paths[path]?.tiers[tier - 1]?.visualKey;
+    for (const k of [declared, tierHeadArtKey(vk, path, tier)]) {
+      if (k && exists(k)) {
+        head = k;
+        break;
+      }
+    }
+  }
+  const mods: string[] = [];
+  if (tier <= MOD_MAX_TIER) {
+    for (let n = 1; n <= tier; n++) {
+      const k = tierModArtKey(vk, path, n);
+      if (exists(k)) mods.push(k);
+    }
+  }
+  return { base, head: exists(head) ? head : `${vk}-head`, mods };
+}
+// P7-54 end
