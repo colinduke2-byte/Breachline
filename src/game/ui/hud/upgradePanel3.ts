@@ -112,7 +112,7 @@ export const TWO_LINE_NAME_MIN_H = 190;
 export const pathNameLines = (h: number, compact: boolean): 1 | 2 =>
   compact || h < TWO_LINE_NAME_MIN_H ? 1 : 2;
 
-// P7-54 begin: BTD6-style cards (tier art preview, 5 pips with lock states, path-locked bar)
+// P7-54 begin: tier-art cards (tier art preview, 5 pips with lock states, path-locked bar)
 
 /** Card art box edge (the top row is 44 px tall, so the art chip fills it exactly). */
 export const CARD_ART = 44;

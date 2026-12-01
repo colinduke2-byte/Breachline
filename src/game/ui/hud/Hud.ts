@@ -41,6 +41,7 @@ import {
   type PipState,
 } from './upgradePanel3';
 // P7-54: round splash, cash pop-ups, glass plates
+import { bossBarsBottom } from '../../views/boss/BossBars'; // P7-54
 import { CashPopups } from './fx/cashPopups';
 import { RoundSplash, roundBossName } from './fx/roundSplash';
 import { towerPanelFlags, towerPanelRects } from './towerPanelLayout'; // G5 F1
@@ -233,6 +234,7 @@ export class Hud {
   private readonly splash: RoundSplash;
   private readonly popups: CashPopups;
   private splashPhase: string | null = null;
+  private shownBossBottom = 0;
   // P7-54 end
 
   constructor(
@@ -2097,6 +2099,12 @@ export class Hud {
       this.bannerShownAt = now;
       this.bannerForce = true;
     }
+    // P7-54: the boss bars grow / shrink; keep the banner and toasts below them
+    const bb = bossBarsBottom();
+    if (bb !== this.shownBossBottom) {
+      this.shownBossBottom = bb;
+      this.bannerForce = true;
+    }
     const big = ch !== null && bannerExpanded(now, this.bannerShownAt, BANNER_MS);
     if (big !== this.bannerBig || this.bannerForce) {
       this.bannerBig = big;
@@ -2117,7 +2125,7 @@ export class Hud {
       const w = 640;
       const h = 96;
       const x = PLAY_AREA.w / 2 - w / 2;
-      const y = vm.boss ? 62 : 14;
+      const y = Math.max(vm.boss ? 62 : 14, bossBarsBottom() + 8); // P7-54
       const g = s.add.graphics();
       roundedBox(g, x, y, w, h, C.panelFill, 18, C.orange);
       g.lineStyle(2, C.yellow, 1);
@@ -2146,7 +2154,7 @@ export class Hud {
       const h = 46;
       const w = Math.ceil(label.width) + 70;
       const x = 12;
-      const y = 12;
+      const y = Math.max(12, bossBarsBottom() + 8); // P7-54: below the boss bars
       const g = s.add.graphics();
       roundedBox(g, x, y, w, h, C.panelFill, h / 2, C.orange);
       c.add(g);
@@ -2164,41 +2172,10 @@ export class Hud {
     }
   }
 
+  /** P7-54: a no-op now; P7-52's stacked boss HP bars (views/boss/BossBars) draw the boss bar. */
   private renderBoss(vm: Readonly<UiViewModel>): void {
-    const c = this.bossC;
-    c.removeAll(true);
-    const b = vm.boss;
-    if (!b) return;
-    const w = 520;
-    const h = 40;
-    const x = PLAY_AREA.w / 2 - w / 2;
-    const y = 14;
-    const g = this.scene.add.graphics();
-    roundedBox(g, x, y, w, h, C.panelDeep, 12);
-    const frac = Math.min(1, Math.max(0, b.hp / Math.max(1, b.maxHp)));
-    if (frac > 0) {
-      g.fillStyle(C.red, 1);
-      g.fillRoundedRect(x + 4, y + 4, Math.max(14, (w - 8) * frac), h - 8, 8);
-    }
-    // P2-22: one divider per boss generation (fractions of the total HP).
-    g.lineStyle(3, C.ink, 1);
-    for (const seg of b.segments ?? []) {
-      const sx = x + 4 + (w - 8) * seg;
-      g.lineBetween(sx, y + 4, sx, y + h - 4);
-    }
-    g.lineStyle(OUTLINE_W, C.ink, 1);
-    g.strokeRoundedRect(x, y, w, h, 12);
-    c.add(g);
-    c.add(
-      this.scene.add
-        .text(
-          x + w / 2,
-          y + h / 2,
-          `${b.name}  ${Math.ceil(frac * 100)}%`,
-          textStyle(FS_BODY, T.white),
-        )
-        .setOrigin(0.5),
-    );
+    void vm;
+    this.bossC.removeAll(true);
   }
 
   private renderToasts(vm: Readonly<UiViewModel>): void {
@@ -2210,7 +2187,7 @@ export class Hud {
       const w = Math.max(160, txt.width + 40);
       const h = 48;
       const x = PLAY_AREA.w / 2 - w / 2;
-      const y = 70 + (this.bannerBig ? 100 : 0) + i * (h + 8);
+      const y = Math.max(70, bossBarsBottom() + 8) + (this.bannerBig ? 100 : 0) + i * (h + 8); // P7-54
       const g = s.add.graphics();
       roundedBox(
         g,

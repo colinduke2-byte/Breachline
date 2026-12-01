@@ -1,5 +1,5 @@
 /**
- * P7-54: BTD6-clear UI. Tier art keys for the upgrade cards, pip states, the path-locked bar,
+ * P7-54: clear UI. Tier art keys for the upgrade cards, pip states, the path-locked bar,
  * the top-row layout, the round splash timing / boss rounds and the cash pop-up timing.
  */
 import { describe, expect, it } from 'vitest';
