@@ -13,7 +13,7 @@ import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
 import { AUTO_GRAPHICS, DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
-import { assetUrlOrNull, manifest, SVG_RASTER_SCALE } from '../assets/manifest'; // G7 F8
+import { loadBackground } from '../assets/manifest'; // G7 F8
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
 import { AutoGraphics, effectiveGraphicsLow, type AutoGraphicsSession } from '../loop/autoGraphics'; // P5-30
 import { defaultHintStorage, loadAutoSession, saveAutoSession } from '../loop/autoGraphicsHint'; // G7 F1
@@ -77,6 +77,9 @@ export interface GameSceneData {
   /** Resume the saved match (`MetaService.matchSave`). */
   resume?: boolean;
 }
+
+/** G7 F8: the map-loading veil fades out over this long once the background is ready. */
+const BG_VEIL = { fadeMs: 180 } as const;
 
 /** Test/debug hook on `window.__breachlineTest` (e2e drives and inspects the game through it). */
 export interface GameTestHook {
@@ -176,6 +179,12 @@ export class GameScene extends Phaser.Scene {
   init(data?: GameSceneData): void {
     this.matchConfig = data?.config ?? null;
     this.resume = data?.resume === true;
+    // G7 F8: start fetching the background now, so it overlaps create() (`lazyBackground` picks
+    // the same load up). Resume and deep links resolve their map in create().
+    const bgKey = standardContent.maps?.find(
+      (m) => m.id === this.matchConfig?.mapId,
+    )?.backgroundKey;
+    if (bgKey) loadBackground(this, bgKey, () => undefined);
   }
 
   create(): void {
@@ -272,21 +281,13 @@ export class GameScene extends Phaser.Scene {
       playSound: (s) => void this.audio.play(s),
     });
 
-    // Background: the map's art (fallback: flat play-area fill).
+    // Background: the map's art, loaded per match (G7 F8); flat play-area fill until it lands.
     const bgKey = this.port.world.content.map.backgroundKey;
-    if (bgKey && this.textures.exists(bgKey)) {
-      this.add
-        .image(PLAY_AREA.x, PLAY_AREA.y, bgKey)
-        .setOrigin(0)
-        .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
-        .setDepth(DEPTHS.background);
-    } else {
-      const fill = this.add
-        .rectangle(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
-        .setOrigin(0)
-        .setDepth(DEPTHS.background);
-      if (bgKey) this.lazyBackground(bgKey, fill); // G7 F8
-    }
+    const fill = this.add
+      .rectangle(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
+      .setOrigin(0)
+      .setDepth(DEPTHS.background);
+    if (bgKey) this.lazyBackground(bgKey, fill);
 
     this.towers = new TowerViews(this);
     this.units = new UnitViews(this);
@@ -701,29 +702,52 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * G7 F8: a map background Boot did not rasterise (lazy per-map loading, see docs/requests.md)
-   * is loaded here and swapped in over the flat fill when ready. No-op when the SVG is not
-   * bundled (test maps). Same size as the Boot path (`SVG_RASTER_SCALE`).
+   * G7 F8: Boot no longer rasterises the map backgrounds; this loads the match's one
+   * (`loadBackground`, 1280x900) and swaps it in over the flat fill. While it loads, a veil with a
+   * "Loading map" label covers the play area (above every world layer, below the HUD's own
+   * depths) and swallows pointer presses, then fades out, so the art never pops in under the
+   * player. A key with no bundled SVG (test maps) keeps the flat fill.
    */
   private lazyBackground(key: string, fill: Phaser.GameObjects.Rectangle): void {
-    const entry = manifest.find((m) => m.key === key);
-    const url = entry ? assetUrlOrNull(entry.path) : null;
-    if (!entry || url === null) return;
-    const done = (): void => {
-      if (!this.sys.isActive() || !this.textures.exists(key) || !fill.active) return;
+    let veil: Phaser.GameObjects.Container | null = null;
+    const show = (): void => {
+      // `fill` dies with the scene; no isActive() check: during create() the scene is not yet
+      // RUNNING and the 'ready' path calls this synchronously.
+      if (!fill.active || !this.textures.exists(key)) return;
       this.add
         .image(PLAY_AREA.x, PLAY_AREA.y, key)
         .setOrigin(0)
         .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
         .setDepth(DEPTHS.background);
       fill.destroy();
+      const v = veil;
+      if (!v) return;
+      this.tweens.add({
+        targets: v,
+        alpha: 0,
+        duration: BG_VEIL.fadeMs,
+        onComplete: () => v.destroy(),
+      });
     };
-    this.load.svg(key, url, {
-      width: entry.width * SVG_RASTER_SCALE,
-      height: entry.height * SVG_RASTER_SCALE,
-    });
-    this.load.once(Phaser.Loader.Events.COMPLETE, done);
-    this.load.start();
+    const state = loadBackground(this, key, show);
+    if (state !== 'loading') return;
+    const rect = this.add
+      .rectangle(0, 0, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
+      .setOrigin(0)
+      .setInteractive(); // swallows presses on the world while it loads
+    const label = this.add
+      .text(PLAY_AREA.w / 2, PLAY_AREA.h / 2, 'Loading map…', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '36px',
+        fontStyle: 'bold',
+        color: COLORS.text,
+      })
+      .setOrigin(0.5)
+      .setAlpha(0.7);
+    veil = this.add
+      .container(PLAY_AREA.x, PLAY_AREA.y, [rect, label])
+      .setName('bg-veil')
+      .setDepth(DEPTHS.ghost + 1);
   }
 
   /** P5-30: whether the views run Graphics Low (chosen, or Auto has dropped). */
