@@ -1032,3 +1032,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Rewrote the gravity-well, radar, drone-bay and ore-extractor rows in `towerFx.ts` (base plus a1-c5 patches; every T3-T5 on all 3 paths distinct, T5 gold trim and lights >= 1.4). Gravity: ring pulses grow per tier (gold at Collapse Core), lens path = burst muzzle and splash, tide path = blue droplets. Drone: denser thin ribbons (muzzle <= 1, ribbon <= 40), ordnance = smoke/flame and orange blasts, recon = mint rings. Ore: blast charges and drill bolts on Blast Mining.
 - Tests: `tests/ui/p7-6x-62-support-fx.test.ts` (9 distinct looks, gold T5, drone caps).
 - TODO / requests (docs/requests.md): radar scan and auras and ore collect/payout emit no towerFx event, so radar paths A/B and ore paths A/B draw nothing in combat (rows ready). Screenshots under software GL did not capture the short pulses; look not visually verified.
+
+## P7-61 (Sonnet): attack FX rows for scatter-node, missile-battery, arc-coil, inferno
+- `towerFx.ts`: base kept, patches for every T3/T4/T5 on all 3 paths (36 distinct looks) of the 4 towers; gold trim and lights >= 1.5 on each T5. Scatter uses no ribbons (pellet spray); missile/inferno use smoke/flame particle trails; arc-coil varies beam width/jitter/edge colour and ring muzzles for the Tesla path.
+- Tests: `tests/ui/p7-6x-61-fx.test.ts` (9 distinct T3-T5 looks, T5 gold + lights, caps). Shots: /tmp/p7-61-shots/sheet61_<tower>.png. No TODOs, no requests filed.
