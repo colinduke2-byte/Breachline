@@ -969,3 +969,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all 19 `pulse-*.svg` (base, base-t2, heads base/a3-a5/b3-b5/c3-c5, mods, projectile) via `tools/p7-01-gen-pulse.mjs` (3-tone clip-path shading, `glow` groups, T5 gold crown + aura). Same names, canvas and pivot.
 - Per the Readability rules: quiet light octagonal pad (4 bolts, 1 inset per side), big cyan-shelled head overhanging the pad, nothing under ~3 px. A = heavy twin cannons + flank guns, B = 3/4/5 barrels + drums, C = mast + dish.
 - Atlas rebuilt; sheet via `tools/p7-01-sheet.ts` -> `docs/screens/p7-01-sheet.png`. No TODOs.
+
+## G7-fix-art (Sonnet, g7/art)
+- F5 Gravity: per-path colours and shapes. A = one fat indigo ring that grows per tier; B = cyan crossing rings (3/4/5) with orbs; C = pink ripples plus 2/4/8 dishes. B/C mods recoloured. T5 keeps gold.
+- F5 Sniper: pad shrunk to an octagon of apothem 34 (T2 plates pulled inside); rails thickened and run out to x=92, lime slits at least 6 px. Arc: pad rebuilt light (`#c9d3ea`/`#9aa6c4`/`#c3cde3`), head coil rings now violet.
+- F10: Prism is a seven-wedge rainbow heptagon again (spectrum pop shards); Hybrid a split void/ice ball with zebra stripes and horns; Mender a round green body with white/red cross, eye and two orb antennae. Mender pop frames still the old cross shards (TODO optional).
+- Heads were edited by generator scripts in /tmp; SVGs are the source of truth. Sheets: /tmp/g7art/{g2,s1,a2,u1}.png.
