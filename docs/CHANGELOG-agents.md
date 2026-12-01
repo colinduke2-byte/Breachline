@@ -1028,3 +1028,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Production no longer emits any SVG (the dev-only eager glob had shipped and precached all 111): precache 156 entries / 6.4 MB → 59 / 6.1 MB with the rasters.
 - Boot-to-menu (Chrome, quiet box) 6.2 s → 1.4 s at 1×, 25.9 s → 3.5 s at 4× (1.2.0: 2.1 s / 6.9 s). Map entry via Map Select 0.25-0.46 s at 1×, 0.54-1.18 s at 4×. New e2e `tests/e2e/g7-boot.spec.ts` (desktop + pixel-7).
 - Orchestrator follow-ups done: `renderBoss` is a no-op (P7-52's bars draw it); the challenge banner / pill and toasts sit below `bossBarsBottom()` and re-layout when it changes. Note for merge: RoundJuice's round banner (views/RoundJuice.ts, P7-52) duplicates the Hud splash and should be removed.
+
+## P7-61 (Sonnet): attack FX rows for scatter-node, missile-battery, arc-coil, inferno
+- `towerFx.ts`: base kept, patches for every T3/T4/T5 on all 3 paths (36 distinct looks) of the 4 towers; gold trim and lights >= 1.5 on each T5. Scatter uses no ribbons (pellet spray); missile/inferno use smoke/flame particle trails; arc-coil varies beam width/jitter/edge colour and ring muzzles for the Tesla path.
+- Tests: `tests/ui/p7-6x-61-fx.test.ts` (9 distinct T3-T5 looks, T5 gold + lights, caps). Shots: /tmp/p7-61-shots/sheet61_<tower>.png. No TODOs, no requests filed.
