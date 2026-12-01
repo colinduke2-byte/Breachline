@@ -2,13 +2,20 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { isReduceMotion } from '../ui/settings/reduceMotion'; // P5-58
 import { C, FONT, T } from '../ui/hud/theme';
+import { motionPrefs } from '../ui/transitions';
+import { addMenuDiorama } from './MenuDiorama'; // P7-21
 
 /**
  * Shared bright cartoon sci-fi backdrop for the menu scenes (P2-23): a sky gradient, stars, two
  * planets and a ridge silhouette, all drawn with Graphics (no art dependencies). Static: one
  * draw call set, depth 0.
  */
-export function drawMenuBackdrop(scene: Phaser.Scene): void {
+export function drawMenuBackdrop(scene: Phaser.Scene, opts: { live?: boolean } = {}): void {
+  // P7-21: the main menu passes `live`: a drifting starfield, planets and a firing diorama
+  // (src/game/scenes/MenuDiorama.ts). Reduce motion or Graphics Low keeps the static picture
+  // (planets, stars) plus the diorama's towers standing still, with no units.
+  const live = opts.live === true && typeof scene.make?.graphics === 'function';
+  const animated = live && !isReduceMotion() && !motionPrefs().low;
   const g = scene.add.graphics().setDepth(0);
   const bands = 24;
   for (let i = 0; i < bands; i++) {
@@ -30,10 +37,15 @@ export function drawMenuBackdrop(scene: Phaser.Scene): void {
   };
   for (let i = 0; i < 90; i++) {
     g.fillStyle(0xffffff, 0.35 + rnd() * 0.55);
-    g.fillCircle(rnd() * GAME_WIDTH, rnd() * GAME_HEIGHT * 0.75, 1 + rnd() * 2.2);
+    const sx = rnd() * GAME_WIDTH;
+    const sy = rnd() * GAME_HEIGHT * 0.75;
+    const sr = 1 + rnd() * 2.2;
+    if (!animated) g.fillCircle(sx, sy, sr); // animated: the parallax layers draw the stars
   }
-  planet(g, 1470, 170, 95, 0xff9a3c, 0xc4651a);
-  planet(g, 230, 330, 64, 0x4fd6ff, 0x1d8fb8);
+  if (!animated) {
+    planet(g, 1470, 170, 95, 0xff9a3c, 0xc4651a);
+    planet(g, 230, 330, 64, 0x4fd6ff, 0x1d8fb8);
+  }
   g.fillStyle(0x10203f, 1);
   g.beginPath();
   g.moveTo(0, GAME_HEIGHT);
@@ -42,6 +54,10 @@ export function drawMenuBackdrop(scene: Phaser.Scene): void {
   g.lineTo(GAME_WIDTH, GAME_HEIGHT);
   g.closePath();
   g.fillPath();
+  if (live) {
+    addMenuDiorama(scene, animated); // P7-21
+    return;
+  }
   animateBackdrop(scene); // P5-57
 }
 
@@ -147,4 +163,36 @@ export function titleStyle(size: number): Phaser.Types.GameObjects.Text.TextStyl
     stroke: T.ink,
     strokeThickness: Math.round(size / 7),
   };
+}
+
+/**
+ * P7-21: a glint sweep over the title: white copies of each letter flash left to right every few
+ * seconds (no mask needed). Skipped under Reduce motion or Graphics Low.
+ */
+export function addTitleGlint(scene: Phaser.Scene, title: Phaser.GameObjects.Text): void {
+  if (isReduceMotion() || motionPrefs().low) return;
+  const str = title.text;
+  const left = title.x - title.width / 2;
+  const style = { ...titleStyle(150), color: T.white };
+  const probe = scene.add.text(0, 0, '', style).setVisible(false);
+  const n = str.length;
+  for (let i = 0; i < n; i++) {
+    probe.setText(str.slice(0, i));
+    const px = i === 0 ? 0 : probe.width; // prefix width (kerned)
+    const letter = scene.add
+      .text(left + px, title.y, str.charAt(i), style)
+      .setOrigin(0, 0.5)
+      .setDepth(title.depth + 0.1)
+      .setAlpha(0);
+    scene.tweens.add({
+      targets: letter,
+      alpha: 0.95,
+      duration: 120,
+      yoyo: true,
+      delay: 1200 + i * 75,
+      repeat: -1,
+      repeatDelay: 3600,
+    });
+  }
+  probe.destroy();
 }
