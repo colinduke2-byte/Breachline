@@ -12,7 +12,7 @@ import { installRotateOverlay } from '../ui/rotateOverlay';
 import { startScene } from './lazy';
 import { openCreditsPanel } from './Credits';
 import { claimAndShowCrate } from '../ui/daily/crate'; // P5-58
-import { drawMenuBackdrop, titleStyle } from './MenuBackdrop';
+import { addTitleGlint, drawMenuBackdrop, titleStyle } from './MenuBackdrop';
 import { installSceneTransitions } from '../ui/transitions'; // P5-51
 
 /** P4-11: the storage warning's font size (small, bottom, centred). */
@@ -40,16 +40,17 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     installSceneTransitions(this); // P5-51
     startMenuMusic();
-    drawMenuBackdrop(this);
+    drawMenuBackdrop(this, { live: true }); // P7-21
     const removeRotate = installRotateOverlay();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeRotate);
-    this.add
+    const title = this.add
       .text(GAME_WIDTH / 2, 190, 'BREACHLINE', {
         ...titleStyle(150),
         color: T.yellow,
       })
       .setOrigin(0.5)
       .setDepth(5);
+    addTitleGlint(this, title); // P7-21
     this.add
       .text(GAME_WIDTH / 2, 300, 'Hold the line. Pop the swarm.', textStyle(FS_BIG, T.cyan))
       .setOrigin(0.5)
