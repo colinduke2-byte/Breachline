@@ -916,3 +916,9 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew dreadnought (teal battleship: twin forward barrels, engine nacelles, prow cap), titan (red fortress walker: pincer claws, spike crown, 3 engine blocks, pauldrons), hive-queen (amber abdomen with glowing egg sacs, gold crown, mandibles) and burrower (tracked drill rig); all with 3-tone shading, glow groups and the same file names, canvases and facing.
 - Dmg frames (bosses) are cumulative cracks with enlarged glowing exposed internals; pop frames are flash discs plus 3-tone outlined shards (4 for bosses, 2 for burrower). Burrower has no dmg frames (not a boss).
 - Generator is not committed (/tmp/g33/gen.mjs); sheet at docs/screens/p7-3x-33-sheet.png. No TODOs.
+
+## P7-40 cinder-rift map repaint (sonnet-builder, Wave 7)
+- `tools/gen-cinder-rift-bg.ts` rewritten, `assets/svg/maps/bg-cinder-rift.svg` regenerated: 3-tone warm basalt ground with fine texture, 10 raised basalt ridges (lit top, shadowed side, glowing fissure), lava pools with lit obsidian rim, glow spill, crust plates and bubbles, worn path border with heat halo and cast shadow, jagged glowing spawn rifts, forge-core glow.
+- Props clustered in 5 kinds (slag boulders, obsidian shards, fumaroles, cog/anvil debris, glowing cracks) plus small fillers in the narrow lane corridors; no empty patch over ~200 px.
+- Geometry unchanged (map JSON untouched; path/pad/blocker overlay checked in `docs/screens/p7-4x-cinder-rift-sheet.png`). Only `tsc` run.
+- Note: `inPoly` in gen-common-bg.ts never toggles (`inside = true`), wrong for concave tests; I used a local fixed copy. TODO for whoever owns gen-common-bg.
