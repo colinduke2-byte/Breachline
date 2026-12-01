@@ -17,8 +17,11 @@ import { MOD_CAMO, MOD_FLYING, MOD_FORTIFIED, MOD_REGEN } from '@sim/masks';
 import type { World } from '@sim/world';
 import { DEPTHS, GRAPHICS_LOW, POOLS } from '../config';
 import { STATUS_BIT, VIEWS } from './viewsConfig';
+import { UNIT_FX } from './unitFxConfig'; // P7-53
 
 const O = VIEWS.overlay;
+const A = UNIT_FX.anim;
+const TAU = Math.PI * 2;
 type Img = Phaser.GameObjects.Image;
 
 /** Overlay kinds (index into the per-kind pools). */
@@ -118,6 +121,8 @@ export class UnitOverlays {
   private fxOk: boolean[] = [];
   /** P5-30 Graphics Low: only the boss damage stage is drawn (`LITE_MASK`). */
   private reduced = false;
+  /** P7-53: Reduce motion = overlays hold still (no spin, shimmer, flicker or pulse). */
+  private still = false;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -135,6 +140,10 @@ export class UnitOverlays {
       for (let k = 0; k < KINDS; k++) if (drop & (1 << k)) this.pools[k]![i]?.setVisible(false);
       this.shown[i] = had & LITE_MASK;
     }
+  }
+
+  setReduceMotion(on: boolean): void {
+    this.still = on;
   }
 
   setWorld(world: World): void {
@@ -205,9 +214,10 @@ export class UnitOverlays {
         sz = size * 0.9;
       } else if (k === K_REGEN) {
         sz = Math.min(O.regenMaxPx, Math.max(O.regenMinPx, size * O.regenSizeFrac));
-        const pulse = this.reduced
-          ? 1
-          : 1 + O.regenPulseAmp * Math.sin((nowMs / O.regenPulseMs) * Math.PI * 2);
+        const pulse =
+          this.reduced || this.still
+            ? 1
+            : 1 + O.regenPulseAmp * Math.sin((nowMs / O.regenPulseMs + i * 0.37) * TAU);
         sz *= pulse;
         px += size * 0.36;
         py -= size * 0.36;
@@ -218,14 +228,41 @@ export class UnitOverlays {
       } else if (k === K_VULN) {
         sz = size * O.vulnerableScale;
       }
+      // P7-53: pooled animation, all from the scene clock and the slot index (no allocation)
+      let szY = sz;
+      let rot = angle;
+      let alpha = -1;
+      if (k === K_CAMO) {
+        rot = this.still ? 0 : ((nowMs / A.camoSpinMs + i * 0.13) % 1) * TAU;
+        alpha = this.still
+          ? 1
+          : 1 -
+            A.camoShimmerAmp * (0.5 + 0.5 * Math.sin((nowMs / A.camoShimmerMs + i * 0.21) * TAU));
+      } else if (k === K_FROZEN) {
+        rot = 0; // light stays top-left
+        if (!this.still)
+          sz = szY =
+            sz * (1 + A.frozenGlintAmp * Math.sin((nowMs / A.frozenGlintMs + i * 0.17) * TAU));
+      } else if (k === K_BURN) {
+        rot = 0; // flames rise
+        if (!this.still) {
+          const f = Math.sin((nowMs / A.burnFlickerMs + i * 0.43) * TAU);
+          szY = sz * (1 + A.burnFlickerAmp * f);
+          sz *= 1 - A.burnFlickerAmp * 0.4 * f;
+          py -= size * A.burnRiseFrac * (0.5 + 0.5 * f);
+        }
+      } else if (k === K_STUN) {
+        rot = this.still ? 0 : ((nowMs / A.stunSpinMs + i * 0.29) % 1) * TAU;
+      }
       s.setPosition(px, py);
-      s.setDisplaySize(sz, sz);
+      s.setDisplaySize(sz, szY);
+      if (alpha >= 0) s.setAlpha(alpha);
       // P4-02: setDepth always queues a sort of the whole display list; only call it on change.
       if (s.depth !== depth) s.setDepth(depth);
-      if (k === K_REGEN) {
+      if (k === K_REGEN || k === K_FROZEN || k === K_BURN) {
         s.setRotation(0);
-      } else if (k === K_SHADOW) {
-        s.setRotation(angle).setFlipY(flip);
+      } else if (k === K_CAMO || k === K_STUN) {
+        s.setRotation(rot);
       } else {
         s.setRotation(angle).setFlipY(flip);
       }
