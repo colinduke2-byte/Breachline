@@ -64,3 +64,28 @@ Make the work in docs/requests.md "F8, lazy per-map backgrounds" happen:
 5. The artifact build (`npm run build:artifact`) must still pass its checks: relative URLs, no service worker, lazy chunks.
 
 `npm run check` and `npm run build` green; e2e: map select, enter a match, the bg is present (on desktop and pixel-7). Changelog. Commit.
+
+## G7-D1 fixes (see docs/reviews/G7.md "Delta 1 + Wave 7B")
+### G7-D1-opus (branch `g7/d1-opus`, PW_PORT 5495)
+**Owns:** `src/game/render/**`, `src/game/views/**`, `src/game/scenes/Game.ts` (fenced), `src/game/ui/hud/**`, `src/game/ui/simPort*` (view model only, additive), `tests/**/g7-d1-*`, `docs/perf/**`
+- **D1 (photosensitivity, top priority):**
+  - Hit flash: throttle ≥ 350 ms per unit, alpha scaled down by unit size, and no full silhouette flash on bosses (use a rim/edge tint instead).
+  - Fix the type-change-as-hit bug.
+  - Add a shared ≥ 1 s minimum gap between any full-screen flashes (boss finale, T5 moment, others).
+  - A test asserting any unit's flash rate stays < 3 Hz and full-screen flashes are ≥ 1 s apart.
+- **D2:**
+  - On Low, don't create the 7B pools (or create them lazily) so Low pays nothing.
+  - Make forced splash impacts respect a budget.
+  - Measure High/Low before (main) and after (wave/7) in the stress scene with `tools/shots-p7.mjs --perf`, and write `docs/perf/p7-7b.md`.
+- **D3:**
+  - Ore: use the existing `towerCash` event for the ore FX row and for `hud.cashPopup` at the extractor's position.
+  - Radar: a render-side periodic ping per radar tower using its FX row.
+- **D4:** an additive `roundHasBoss` on the view model from simPort (it reads the active round set). The HUD splash uses it.
+- **D7:** remove the per-spawn Map allocation in `UnitFx.squashAt` (preallocated slots).
+
+`npm run check` and `npm run build` green, plus e2e for D1/D3. Changelog. Commit.
+
+### G7-D1-sonnet (branch `g7/d1-sonnet`)
+**Owns:** `src/game/views/boss/bossFxConfig.ts` (numbers only), `src/game/render/fx/towerFx.ts` (numbers only), `tests/ui/g7-d1-fx-budget.test.ts`
+- **D5:** smaller boss entrance. Banner at most 520×64 and placed at y ≈ 170 (below the boss bars, above the play-area centre). Cards compact (1 line each, max 3 plus "+N"). Darken ≤ 25%, total ≤ 2 s. If the HUD round splash shows BOSS ROUND in the same second, delay the entrance banner by 0.6 s (a config value; the opus card wires it if code is needed, otherwise just document it).
+- **D6:** a table-wide test that ribbon `length × fire-rate` stays under a budget (derive fire rate from tower data; cap the length at 90 px for towers firing > 4/s), and trim Pulse B accordingly.
