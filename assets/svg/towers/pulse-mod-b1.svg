@@ -1,7 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
-  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="58" y="43" width="32" height="10" rx="3" fill="#a9b6c6"/>
-    <rect x="86" y="39" width="8" height="18" rx="3" fill="#ffd93a"/>
-  </g>
-  <path d="M62 46 H82" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+<clipPath id="c128"><rect x="52" y="42" width="34" height="12" rx="3" /></clipPath><rect x="52" y="42" width="34" height="12" rx="3" fill="#60769b"/><g clip-path="url(#c128)"><rect x="52" y="42" width="34" height="12" rx="3" fill="#9bb0cb" transform="translate(-2.5 -2.5)"/><rect x="52" y="42" width="34" height="12" rx="3" fill="none" stroke="#cddaec" stroke-width="2" transform="translate(2.5 2.5)"/></g><rect x="52" y="42" width="34" height="12" rx="3" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/><clipPath id="c129"><rect x="82" y="38" width="11" height="20" rx="3" /></clipPath><rect x="82" y="38" width="11" height="20" rx="3" fill="#25658d"/><g clip-path="url(#c129)"><rect x="82" y="38" width="11" height="20" rx="3" fill="#3a9ac0" transform="translate(-2.5 -2.5)"/><rect x="82" y="38" width="11" height="20" rx="3" fill="none" stroke="#7ac6e2" stroke-width="2" transform="translate(2.5 2.5)"/></g><rect x="82" y="38" width="11" height="20" rx="3" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/><g id="glow"><rect x="58" y="46" width="22" height="4" rx="2" fill="#4fd8ff"/><circle cx="89" cy="48" r="5.7" fill="#4fd8ff" opacity="0.28"/><circle cx="89" cy="48" r="3" fill="#4fd8ff"/><circle cx="88.4" cy="47.4" r="1.35" fill="#ffffff"/></g>
 </svg>
