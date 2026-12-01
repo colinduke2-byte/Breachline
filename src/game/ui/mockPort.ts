@@ -398,6 +398,10 @@ export function createMockUiPort(): MockUiPort {
           { path: 1, nextTier: 0, owned: 0, maxTier: 0, lock: null, crosspath: null, next: null },
         ],
         hero: heroVM(t.hero),
+        // P8-00: the mock has no buffs
+        buffs: [],
+        stats: { range: [160, 160], rateMul: 1, camo: true },
+        recipients: [],
       };
     }
     return {
@@ -421,6 +425,10 @@ export function createMockUiPort(): MockUiPort {
       towerXp: t.pops, // P6-00: the mock's fake tower XP
       // P5-56: the mock's XP bar (its tower XP is the tower's own pops; no type pool)
       xpBar: towerXpBar(pulse, t.pops, t.pops),
+      // P8-00: the mock has no buffs
+      buffs: [],
+      stats: { range: [pulse.base.range, pulse.base.range], rateMul: 1, camo: false },
+      recipients: [],
     };
   }
 
@@ -534,6 +542,16 @@ export function createMockUiPort(): MockUiPort {
       return () => listeners.delete(l);
     },
     pendingPlacementValid: valid,
+    // P8-00: no buffs in the mock; the ring shows the base range
+    previewPlacement: (type, x, y) => ({
+      type,
+      x,
+      y,
+      baseRange: pulse.base.range,
+      effectiveRange: pulse.base.range,
+      buffs: [],
+      recipients: [],
+    }),
     beginPlacement(defId) {
       const item = shop().find((s) => s.defId === defId);
       if (!item || item.locked) {

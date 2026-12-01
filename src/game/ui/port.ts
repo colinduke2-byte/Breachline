@@ -147,7 +147,64 @@ export interface SelectedTowerVM {
    */
   xpBar?: TowerXpVM;
   // end P5-56
+  // P8-00 (Wave 8 buff visibility)
+  /** Buffs applying now, one chip per (source, stat); losers of a stackKey contest are left out. */
+  buffs: BuffChipVM[];
+  /** Base → effective (buffed) stats. */
+  stats: BuffedStatsVM;
+  /** Towers this tower's auras buff now (draw link lines); empty for non-support towers. */
+  recipients: { id: number; x: number; y: number }[];
+  // end P8-00
 }
+
+// P8-00 ── Wave 8 buff visibility (docs/tasks/WAVE8.md "Shared contract") ─────────────────────
+export type BuffStat = 'range' | 'rate' | 'damage' | 'pierce' | 'camo';
+export interface BuffChipVM {
+  stat: BuffStat;
+  /** "+40% range", "+15% attack speed", "+1 damage", "+20% damage", "+2 pierce", "Camo detection". */
+  label: string;
+  /** Tower / hero id; -1 for research and Support Drops. */
+  sourceId: number;
+  sourceKind: 'tower' | 'hero' | 'research' | 'ability' | 'drop';
+  /** "Radar Array", "Research", "Overclock (ability)", the drop's name. */
+  sourceName: string;
+  /**
+   * P8-00 (additive): the specific origin for tooltips: the research node's name, the source
+   * tower's top owned upgrade ("Satellite Uplink"), the ability's tower name. Absent if none.
+   */
+  sourceDetail?: string;
+  /** Set when the source is on the map (tower, hero, ability of a live tower). */
+  sourceX?: number;
+  sourceY?: number;
+  /** Seconds left for timed buffs (abilities, drops). */
+  remainingSec?: number;
+  /** Accent of the source (render/accents.ts); research gold, drops orange. */
+  color: number;
+}
+export interface BuffedStatsVM {
+  /** [base, effective] px. */
+  range: [number, number];
+  /** Attack speed factor (1 = unbuffed; 1.25 = 25% faster). */
+  rateMul: number;
+  /** [base, effective] damage of the main attack; absent when the tower deals no damage. */
+  damage?: [number, number];
+  /** [base, effective] pierce of the main projectile; absent when it has none. */
+  pierce?: [number, number];
+  /** Sees camo (own detection or a buff). */
+  camo: boolean;
+}
+export interface PlacementPreviewVM {
+  type: string;
+  x: number;
+  y: number;
+  baseRange: number;
+  effectiveRange: number;
+  /** What this tower WOULD get here (research + auras; never timed ability buffs). */
+  buffs: BuffChipVM[];
+  /** Towers this one WOULD buff (support ghosts); only where its buff would actually apply. */
+  recipients: { id: number; x: number; y: number; chips: BuffChipVM[] }[];
+}
+// end P8-00
 
 // P5-56
 /** Live tower-XP bar of the selected tower's type (`SelectedTowerVM.xpBar`). Raw numbers. */
@@ -360,6 +417,12 @@ export interface UiPort extends UiActions {
   subscribe(listener: (vm: Readonly<UiViewModel>) => void): () => void;
   /** True if the pending touch placement ghost is valid (drives the ✓ button state). */
   pendingPlacementValid(): boolean;
+  /**
+   * P8-00: what a tower (or hero) of `type` placed at (x, y) now would get and give. Pure and
+   * cheap (re-query when the ghost moves a few px or the tower set changes). Null for an unknown
+   * type. Doesn't check legality (`pendingPlacementValid` does).
+   */
+  previewPlacement(type: string, x: number, y: number): PlacementPreviewVM | null;
 }
 
 // P5-56 ── live tower XP helpers (pure; tests/ui/p5-56-*) ──────────────────────────────────
