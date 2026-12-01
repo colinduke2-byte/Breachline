@@ -7,9 +7,10 @@
  * and a full-screen Image of that texture, carrying the Phaser 4 filters, is drawn right on top.
  * The HUD is drawn after it. Screen-space (`scrollFactor 0`), so camera shake still works.
  *
- * - Bloom: threshold + blur, added back (`Phaser.Actions.AddEffectBloom`). STYLE-v2 keeps all
- *   non-glow art below 85% brightness, so the threshold only catches glow parts, the light pool
- *   and bright additive FX; the outlined cartoon art is not blurred.
+ * - Bloom: threshold + blur, added back (`Phaser.Actions.AddEffectBloom`). The threshold is per
+ *   channel (`bloomThresholdFor(mapId)`, G7 F2); non-glow art and map grounds keep every channel
+ *   at or below it, so it only catches glow parts, the light pool and bright additive FX; the
+ *   outlined cartoon art is not blurred.
  * - Grade: `ColorMatrix` from `gradeMatrix(gradeFor(mapId))` (render/mapStyle.ts).
  * - Vignette: centred on the play area (`RENDER.post.vignette`, per-map strength override).
  *
@@ -23,7 +24,7 @@
  */
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
-import { gradeFor, gradeMatrix, vignetteFor } from './mapStyle';
+import { bloomThresholdFor, gradeFor, gradeMatrix, vignetteFor } from './mapStyle';
 import { RENDER } from './renderConfig';
 
 const P = RENDER.post;
@@ -53,7 +54,7 @@ export class PostFx {
     im.enableFilters();
     const f = im.filters!.internal;
     Phaser.Actions.AddEffectBloom(im, {
-      threshold: P.bloom.threshold,
+      threshold: bloomThresholdFor(mapId, P.bloom.threshold),
       blurRadius: P.bloom.blurRadius,
       blurSteps: P.bloom.blurSteps,
       blurQuality: P.bloom.blurQuality,

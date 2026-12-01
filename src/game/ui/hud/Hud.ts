@@ -502,13 +502,9 @@ export class Hud {
         this.port.collectAll();
         return;
       }
-      // P7-20: Q..Y fire the visible tray slots; with a pager, Y turns the page.
+      // G7 F7: Q..Y fire ability types in group order, whatever page the tray shows.
       const groups = groupAbilities(vm.abilities);
       const target = trayHotkeyTarget(ev.key, groups.length, this.trayPage);
-      if (target === 'page') {
-        this.turnTrayPage(groups.length);
-        return;
-      }
       const ability = target === null ? undefined : groups[target];
       if (ability) {
         this.useAbility(ability);
@@ -1666,7 +1662,7 @@ export class Hud {
           s.add.text(bx, by, String(a.readyCount), textStyle(FS_BODY - 6, T.white)).setOrigin(0.5),
         );
       }
-      const hk = abilityHotkey(i);
+      const hk = abilityHotkey(l.first + i); // G7 F7: the key of the type, not the slot
       if (!this.opts.touch && hk) {
         c.add(
           s.add
@@ -1684,7 +1680,7 @@ export class Hud {
     if (l.pager) this.renderTrayPager(c, l.pager, l.page, l.pages, all.length);
   }
 
-  /** P7-20: the tray's pager slot (last slot): next page, with "page/pages" and the Y hotkey. */
+  /** P7-20: the tray's pager slot (last slot): next page, with "page/pages". */
   private renderTrayPager(
     c: Container,
     r: { x: number; y: number; w: number; h: number },
@@ -1712,14 +1708,7 @@ export class Hud {
         )
         .setOrigin(0.5),
     );
-    const hk = abilityHotkey(ABILITY_TRAY.maxSlots - 1);
-    if (!this.opts.touch && hk) {
-      c.add(
-        s.add
-          .text(r.x + 9, r.y + 2, hk.toUpperCase(), textStyle(FS_BODY - 8, T.grey))
-          .setOrigin(0.5, 0),
-      );
-    }
+    // G7 F7: no pager hotkey (Q..Y are bound to ability types)
     const hit = s.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
     hit.setName('ability-pager');
     hit.setInteractive({ useHandCursor: true });

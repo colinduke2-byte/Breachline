@@ -969,3 +969,13 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all 19 `pulse-*.svg` (base, base-t2, heads base/a3-a5/b3-b5/c3-c5, mods, projectile) via `tools/p7-01-gen-pulse.mjs` (3-tone clip-path shading, `glow` groups, T5 gold crown + aura). Same names, canvas and pivot.
 - Per the Readability rules: quiet light octagonal pad (4 bolts, 1 inset per side), big cyan-shelled head overhanging the pad, nothing under ~3 px. A = heavy twin cannons + flank guns, B = 3/4/5 barrels + drums, C = mast + dish.
 - Atlas rebuilt; sheet via `tools/p7-01-sheet.ts` -> `docs/screens/p7-01-sheet.png`. No TODOs.
+## G7-fix-opus (opus-engineer, 2026-11-30)
+- F1 Graphics Auto:
+  - The verdict persists across launches as a device hint (`loop/autoGraphicsHint.ts`: versioned, re-probes after 14 days).
+  - Auto measures from the build phase.
+  - No re-raise within the match that dropped.
+  - A steady 30 fps cap (p95-p50 ≤ 4 ms, p50 30-36 ms) is probed on Low once and kept on High when Low is equally capped.
+  - Tests: `tests/ui/g7-auto-graphics.test.ts` and `tests/e2e/g7-auto-graphics.spec.ts` (the build-phase drop is saved and the reload starts on Low).
+- F2 bloom: the per-channel threshold is now 0.93, with a per-map `bloomThreshold`, and `tests/ui/g7-bloom-contract.test.ts` checks the rasterised bgs (≤ 3 %; Rimeholm is pending its repaint). F6: per-map vignettes keep every pad zone ≤ 35 % dark (Cinder 0.3→0.22, Crystal 0.3→0.18, Orbit 0.3→0.22, Docks 0.18).
+- F7: tray slots 56→64 px; Q-Y are bound to ability types across pages. F10: one accent table (`render/accents.ts`); the HUD and views both read it, and heroes use their own colour. F4: `tools/shots-p7.mjs --menu --matchend won|lost|both`.
+- F8: measured 540-850 ms per bg raster (3.5-4.5× 1.2.0) and 6.1 s boot-to-menu (25.7 s at 4×). Game has a lazy-bg fallback; the Boot/MapSelect side is filed in docs/requests.md.

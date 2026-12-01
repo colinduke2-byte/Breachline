@@ -60,8 +60,8 @@ test('no tower under the abilities bar', async ({ page }, info) => {
   const r = await page.evaluate(() => {
     const h = (window as any).__breachlineTest;
     const before = h.world.towerList().length;
-    // P7-20: the Q slot of the ability tray (plate margin 16 + pad 8, slot 56, bottom-left)
-    const q = { x: 24, y: 900 - 16 - 8 - 56, w: 56, h: 56 };
+    // P7-20 / G7 F7: the Q slot of the ability tray (plate margin 16 + pad 8, slot 64, bottom-left)
+    const q = { x: 24, y: 900 - 16 - 8 - 64, w: 64, h: 64 };
     const tryAt = (x: number, y: number) => {
       h.port.beginPlacement('pulse-turret');
       h.port.setGhost(x, y);

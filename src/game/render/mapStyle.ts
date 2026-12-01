@@ -19,9 +19,20 @@ export interface MapGrade {
 
 export interface MapStyle {
   grade?: MapGrade;
-  /** Overrides `RENDER.post.vignette.strength` for this map. */
+  /**
+   * Overrides `RENDER.post.vignette.strength` for this map. G7 F6: keep every pad zone centre at
+   * most `VIGNETTE_PAD_MAX` dark (`vignetteDarkness`; tests/ui/g7-bloom-contract.test.ts).
+   */
   vignette?: number;
+  /**
+   * G7 F2: overrides `RENDER.post.bloom.threshold` (per channel, 0..1) for this map. Prefer
+   * capping the background's fills; raise this only for a map whose ground must stay pale.
+   */
+  bloomThreshold?: number;
 }
+
+/** G7 F6: the most a pad zone's centre may be darkened by the vignette (0..1). */
+export const VIGNETTE_PAD_MAX = 0.35;
 
 export const NEUTRAL_GRADE: Readonly<Required<MapGrade>> = {
   saturation: 0,
@@ -37,19 +48,20 @@ export const MAP_STYLE: Readonly<Record<string, MapStyle>> = {
   },
   'tidewater-docks': {
     grade: { saturation: 0.08, contrast: 0.08, tint: 0xe6f2ff, tintAmount: 0.4 },
+    vignette: 0.18, // G7 F6: the default 0.22 left the right pad 41% dark
   },
   'cinder-rift': {
     grade: { saturation: 0.1, contrast: 0.05, brightness: 0.02, tint: 0xfff0e0, tintAmount: 0.4 },
-    vignette: 0.3,
+    vignette: 0.22, // G7 F6: was 0.3, which hid the left landing pad (43% dark)
   },
   'crystal-caverns': {
     grade: { saturation: 0.1, contrast: 0.08, tint: 0xf2ecff, tintAmount: 0.35 },
-    vignette: 0.3,
+    vignette: 0.18, // G7 F6: was 0.3 (pads 55% dark)
   },
   'rimeholm-colony': {
     grade: { saturation: 0.04, contrast: 0.06, tint: 0xeef6ff, tintAmount: 0.4 },
   },
-  'orbit-nine': { grade: { saturation: 0.06, contrast: 0.08 }, vignette: 0.3 },
+  'orbit-nine': { grade: { saturation: 0.06, contrast: 0.08 }, vignette: 0.22 }, // G7 F6: was 0.3
   'dustfall-mine': {
     grade: { saturation: 0.06, contrast: 0.06, tint: 0xfff4e4, tintAmount: 0.35 },
   },
@@ -64,6 +76,27 @@ export function gradeFor(mapId: string): Required<MapGrade> {
 /** Vignette strength for `mapId` (`fallback` = RENDER.post.vignette.strength). Pure. */
 export function vignetteFor(mapId: string, fallback: number): number {
   return MAP_STYLE[mapId]?.vignette ?? fallback;
+}
+
+/** G7 F2: per-channel bloom threshold for `mapId` (`fallback` = RENDER.post.bloom.threshold). */
+export function bloomThresholdFor(mapId: string, fallback: number): number {
+  return MAP_STYLE[mapId]?.bloomThreshold ?? fallback;
+}
+
+/**
+ * G7 F6: how much Phaser's vignette filter darkens the pixel at normalised canvas coords (u, v)
+ * (0 = untouched, 1 = black), mirroring `FilterVignette.frag`: inside `radius` of (x, y) it mixes
+ * toward black by `sin(d / radius * 3.14 * strength)`, outside it is fully black. Pure.
+ */
+export function vignetteDarkness(
+  u: number,
+  v: number,
+  vig: { x: number; y: number; radius: number },
+  strength: number,
+): number {
+  const d = Math.hypot(u - vig.x, v - vig.y);
+  if (d > vig.radius) return 1;
+  return Math.sin((d / vig.radius) * 3.14 * strength);
 }
 
 /** Rec. 709 luma weights (saturation pivots on luminance). */

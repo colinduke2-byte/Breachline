@@ -11,6 +11,13 @@
  *     [--suffix before] [--out docs/screens] [--gfx high|low]
  *   → docs/screens/p7-<map>[-<suffix>]-{empty,fight}.png
  *
+ * G7 F4 menu / match-end shots (High unless --gfx; desktop 1600x900 and pixel-7 landscape):
+ *   PW_CHANNEL=chrome node tools/shots-p7.mjs --menu [--matchend won|lost|both]
+ *     [--viewports desktop,pixel7] [--suffix after] [--out docs/screens] [--gfx high]
+ *   → docs/screens/p7-menu[-<suffix>]-<gfx>-<viewport>.png
+ *     docs/screens/p7-matchend-<won|lost>[-<suffix>]-<gfx>-<viewport>.png
+ *   `--matchend` alone (without --menu) shoots only the match-end panel(s).
+ *
  * Perf (the P7-00 stress scene: 12 towers on their T5 builds, ~400 live units, speed 1):
  *   PW_CHANNEL=chrome node tools/shots-p7.mjs --perf [--throttle 1,4] [--mobile] [--gfx high,low]
  *   → prints one JSON line per (gfx, throttle): fps, p50/p95 frame interval, avg/p95 cpu ms.
@@ -36,6 +43,19 @@ const SUFFIX = opt('suffix', '');
 const MAPS = opt('maps', 'verdant-hollow,tidewater-docks,cinder-rift').split(',');
 const PORT = Number(process.env.PW_PORT ?? 5470);
 const PERF = flag('perf');
+const MENU = flag('menu');
+const MATCHEND = opt('matchend', flag('matchend') ? 'both' : '');
+const VIEWPORTS = opt('viewports', 'desktop,pixel7').split(',');
+/** G7 F4: named viewports for the menu / match-end shots. */
+const VIEWPORT_DEFS = {
+  desktop: { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 },
+  pixel7: {
+    viewport: { width: 915, height: 412 },
+    deviceScaleFactor: 2.625,
+    isMobile: true,
+    hasTouch: true,
+  },
+};
 const MOBILE = flag('mobile');
 const GFX = opt('gfx', PERF ? 'high,low' : 'high').split(',');
 const THROTTLES = opt('throttle', '1,4').split(',').map(Number);
@@ -227,6 +247,55 @@ async function shots(browser) {
   }
 }
 
+/** Sets the graphics level before the page's scripts run (same as `boot`). */
+async function setGfx(page, gfx) {
+  await page.addInitScript((g) => {
+    try {
+      const k = 'breachline.settings.v1';
+      const s = JSON.parse(localStorage.getItem(k) ?? '{}');
+      s.graphics = g;
+      s.settingsVersion = 2;
+      localStorage.setItem(k, JSON.stringify(s));
+    } catch {
+      /* private mode */
+    }
+  }, gfx);
+}
+
+/** G7 F4: the live menu diorama and the victory / defeat panels, per viewport and gfx level. */
+async function uiShots(browser) {
+  const tag = SUFFIX ? `-${SUFFIX}` : '';
+  const ends = MATCHEND === 'both' ? ['won', 'lost'] : MATCHEND ? [MATCHEND] : [];
+  for (const vp of VIEWPORTS) {
+    const def = VIEWPORT_DEFS[vp];
+    if (!def) throw new Error(`unknown viewport ${vp} (desktop, pixel7)`);
+    for (const gfx of GFX) {
+      const jobs = [];
+      if (MENU) jobs.push({ name: `p7-menu${tag}-${gfx}-${vp}`, url: '/', settle: 3000 });
+      for (const end of ends) {
+        jobs.push({
+          name: `p7-matchend-${end}${tag}-${gfx}-${vp}`,
+          url: `/?scene=hud-preview&state=${end}&summary=${end === 'won' ? 'win' : 'loss'}&touch=${def.hasTouch ? 1 : 0}`,
+          settle: 5000,
+        });
+      }
+      for (const job of jobs) {
+        const ctx = await browser.newContext(def);
+        const page = await ctx.newPage();
+        const errs = [];
+        page.on('pageerror', (e) => errs.push(e.message));
+        await setGfx(page, gfx);
+        await page.goto(`http://127.0.0.1:${PORT}${job.url}`);
+        await page.waitForSelector('#game canvas', { timeout: 60000 });
+        await page.waitForTimeout(job.settle);
+        await page.screenshot({ path: join(OUT, `${job.name}.png`) });
+        console.log(job.name, 'errors:', errs.slice(0, 5));
+        await ctx.close();
+      }
+    }
+  }
+}
+
 async function perf(browser) {
   const viewport = MOBILE ? { width: 844, height: 390 } : { width: 1600, height: 900 };
   for (const gfx of GFX) {
@@ -309,6 +378,7 @@ const browser = await chromium.launch({
 });
 try {
   if (PERF) await perf(browser);
+  else if (MENU || MATCHEND) await uiShots(browser);
   else await shots(browser);
 } finally {
   await browser.close();

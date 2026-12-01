@@ -13,11 +13,16 @@ export const RENDER = {
     depth: 999,
     textureKey: '__p7-world-post',
     /**
-     * Threshold bloom. STYLE-v2 keeps every non-glow colour below 85% brightness, so only glow
-     * parts, light flashes and bright additive FX pass the threshold (the outlined art stays
-     * sharp). Blur radius in px per step, steps = blur passes, amount = additive strength.
+     * Threshold bloom. Phaser's threshold works PER CHANNEL (`clamp((c - t) / (1 - t))`), so the
+     * contract (G7 F2) is on the brightest channel: non-glow art keeps every channel at or below
+     * `threshold` (0.93 = 237/255; the light pad `#c9d3ea` peaks at 0.918), glow parts use the
+     * STYLE-v2 accents, which all have a channel at 1.0. Map backgrounds are checked by
+     * tests/ui/g7-bloom-contract.test.ts (at most 3% of pixels over). A map can raise it with
+     * `MAP_STYLE[id].bloomThreshold`. A luma threshold was rejected: it would stop the magenta,
+     * indigo, blue and orange accents (luma 0.3-0.5) from blooming at all.
+     * Blur radius in px per step, steps = blur passes, amount = additive strength.
      */
-    bloom: { threshold: 0.9, blurRadius: 2.5, blurSteps: 2, blurQuality: 0, amount: 0.75 },
+    bloom: { threshold: 0.93, blurRadius: 2.5, blurSteps: 2, blurQuality: 0, amount: 0.75 },
     /** Vignette centred on the play area (normalised to the full 1600 × 900 canvas). */
     vignette: { x: 0.4, y: 0.5, radius: 0.7, strength: 0.22 },
   },

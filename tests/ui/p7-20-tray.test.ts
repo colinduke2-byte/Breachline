@@ -64,8 +64,9 @@ describe('ability tray geometry', () => {
     expect(t.y + t.h).toBeLessThanOrEqual(GAME_HEIGHT);
     expect(t.h).toBe(TRAY_H);
     // the P5-53 bar was 72 px buttons, up to 14 across (~1180 px) at 96 px tall
-    expect(t.w).toBeLessThan(420);
-    expect(t.h).toBeLessThanOrEqual(72);
+    // G7 F7: 64 px slots (was 56): 440 x 80, still far under the old bar
+    expect(t.w).toBeLessThanOrEqual(440);
+    expect(t.h).toBeLessThanOrEqual(80);
     expect(t.x + t.w).toBeLessThan(PLAY_AREA.x + PLAY_AREA.w);
   });
 
@@ -103,11 +104,13 @@ describe('ability stacking and hotkeys', () => {
     expect(trayHotkeyTarget('x', 6, 0)).toBeNull();
   });
 
-  it('with a pager, Y turns the page and Q..T fire the page shown', () => {
-    expect(trayHotkeyTarget('y', 9, 0)).toBe('page');
-    expect(trayHotkeyTarget('q', 9, 1)).toBe(5);
-    expect(trayHotkeyTarget('w', 9, 1)).toBe(6);
-    expect(trayHotkeyTarget('t', 9, 1)).toBe(null); // page 2 shows 4 of 9
+  it('G7 F7: with a pager, Q..Y still fire ability TYPES 0..5 on every page', () => {
+    for (const page of [0, 1, 2]) {
+      expect(trayHotkeyTarget('y', 9, page)).toBe(5);
+      expect(trayHotkeyTarget('q', 9, page)).toBe(0);
+      expect(trayHotkeyTarget('w', 9, page)).toBe(1);
+      expect(trayHotkeyTarget('t', 9, page)).toBe(4);
+    }
   });
 
   it('the ready pulse breathes between its bounds, and holds under Reduce motion', () => {
@@ -162,7 +165,9 @@ describe('accents (STYLE-v2 table)', () => {
     }
     expect(abilityAccent('storm')).toBe(TOWER_ACCENTS['pulse-turret']);
     expect(abilityAccent('cold-snap')).toBe(TOWER_ACCENTS['cryo-emitter']);
-    expect(abilityAccent('airstrike')).toBe(HERO_ACCENT);
+    // G7 F10: a hero's slot uses the hero's own accent (one table with the views)
+    expect(abilityAccent('airstrike')).toBe(TOWER_ACCENTS['commander-rook']);
+    expect(HERO_ACCENT).toBe(0xffd54a);
     expect(abilityAccent('no-such-ability')).toBe(DEFAULT_ACCENT);
   });
 

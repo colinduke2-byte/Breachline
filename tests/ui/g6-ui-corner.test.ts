@@ -82,7 +82,8 @@ describe('ability tray width (P7-20)', () => {
   it('any number of ability types fits a compact plate well left of the side panel', () => {
     for (const n of [1, 6, 7, 14, abilityBarCapacity()]) {
       const t = cornerLayout(n, false, 0).tray!;
-      expect(t.x + t.w).toBeLessThanOrEqual(PLAY_AREA.x + PLAY_AREA.w / 3);
+      // G7 F7: 64 px slots make 6 slots 456 px wide (was 1/3 of the play area with 56 px)
+      expect(t.x + t.w).toBeLessThanOrEqual(PLAY_AREA.x + PLAY_AREA.w * 0.36);
     }
   });
 });

@@ -3,31 +3,23 @@
  * `visualKey`. Presentation only. 7B builders add rows here when a tower gets new art or FX; a
  * tower without a row gets `DEFAULT_IDLE` and `FALLBACK_ACCENT`.
  *
- * Accents follow docs/art/STYLE-v2.md ("Accent colors (glow parts)").
+ * Accents follow docs/art/STYLE-v2.md ("Accent colors (glow parts)"); G7 F10: the table itself
+ * is render/accents.ts (shared with the HUD).
  */
+import { accentForVisualKey, accentsByVisualKey } from './accents';
+
 export const FALLBACK_ACCENT = 0xffd54a;
 
-/** Glow / light accent by base `visualKey` (towers and heroes). */
-export const TOWER_ACCENT: Readonly<Record<string, number>> = {
-  'tower-pulse': 0x4fd8ff,
-  'tower-laser': 0xff4f8b,
-  'tower-cryo': 0x9ef0ff,
-  'tower-sniper': 0xc8ff4f,
-  'tower-scatter': 0xffd54a,
-  'tower-drone': 0x5ea8ff,
-  'tower-missile': 0xff7a3d,
-  'tower-arc': 0xb98cff,
-  'tower-inferno': 0xffb02e,
-  'tower-gravity': 0x7d5cff,
-  'tower-radar': 0x5effc2,
-  'tower-ore': 0xffcf6b,
-  'hero-rook': 0x6fd0ff,
-  'hero-vega': 0xff9a5c,
-  'hero-juno': 0x8dff8a,
-};
+/**
+ * Glow / light accent by base `visualKey` (towers and heroes). G7 F10: derived from the one
+ * table in render/accents.ts (keyed by def id); do not add colours here.
+ */
+export const TOWER_ACCENT: Readonly<Record<string, number>> = Object.freeze(
+  Object.fromEntries(accentsByVisualKey()),
+);
 
 export function towerAccent(visualKey: string | undefined): number {
-  return (visualKey !== undefined ? TOWER_ACCENT[visualKey] : undefined) ?? FALLBACK_ACCENT;
+  return (visualKey !== undefined ? accentForVisualKey(visualKey) : undefined) ?? FALLBACK_ACCENT;
 }
 
 /**

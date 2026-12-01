@@ -95,13 +95,15 @@ export const POOLS = {
 } as const;
 
 /**
- * P5-30 Graphics: Auto (the default). During a round, the p95 frame interval of each `windowMs`
- * window is checked: above `dropAboveMs` the game switches to Low (with a toast); after
- * `raiseWindows` windows in a row below `raiseBelowMs` it goes back to High. After `maxDrops`
- * drops it stays Low for the rest of the page load (no flapping). Frames longer than
- * `clampAboveMs` count as that long (a lone hitch stays out of the p95; a device slow on every
- * frame still drops). The first `warmupMs` after a start or a switch are not measured. Off under
- * automation (`navigator.webdriver`) unless `?autogfx=1`.
+ * P5-30 Graphics: Auto (the default); G7 F1 rules in src/game/loop/autoGraphics.ts. While the
+ * match runs unpaused (build phase included), the p95 frame interval of each `windowMs` window is
+ * checked: above `dropAboveMs` the game switches to Low (with a toast), unless the window is a
+ * steady capped rate (`cap*`, e.g. iOS Low Power Mode's 30 fps), which is probed first. After
+ * `raiseWindows` windows in a row below `raiseBelowMs` it goes back to High, but never in the
+ * match it dropped in, and never after `maxDrops` drops. The verdict persists across launches
+ * (`loop/autoGraphicsHint.ts`). Frames longer than `clampAboveMs` count as that long. The first
+ * `warmupMs` after a start or a switch are not measured. Off under automation
+ * (`navigator.webdriver`) unless `?autogfx=1`.
  */
 export const AUTO_GRAPHICS = {
   windowMs: 3000,
@@ -119,6 +121,13 @@ export const AUTO_GRAPHICS = {
   raiseWindows: 3,
   maxDrops: 2,
   clampAboveMs: 250,
+  /**
+   * G7 F1 steady cap: p95 - p50 at most this and p50 in `capP50MinMs..capP50MaxMs` (a 30 fps rAF
+   * cap is 33.3 ms) is a cap, not a struggle: probe Low once before dropping for it.
+   */
+  capJitterMs: 4,
+  capP50MinMs: 30,
+  capP50MaxMs: 36,
   toast: 'Graphics: Auto switched to Low',
 } as const;
 

@@ -13,8 +13,10 @@ import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
 import { AUTO_GRAPHICS, DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
+import { assetUrlOrNull, manifest, SVG_RASTER_SCALE } from '../assets/manifest'; // G7 F8
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
 import { AutoGraphics, effectiveGraphicsLow, type AutoGraphicsSession } from '../loop/autoGraphics'; // P5-30
+import { defaultHintStorage, loadAutoSession, saveAutoSession } from '../loop/autoGraphicsHint'; // G7 F1
 import { LowTierDetector } from '../loop/lowTier';
 import { FixedStepper } from '../loop/stepper';
 import {
@@ -58,8 +60,15 @@ const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDispl
 
 /** P4-02: the Graphics: Low suggestion is shown at most once per page load. */
 let lowTierSuggested = false;
-/** P5-30: Graphics Auto's decision, kept across matches for the page load. */
-const autoGfxSession: AutoGraphicsSession = { low: false, drops: 0 };
+/**
+ * P5-30: Graphics Auto's decision, kept across matches; G7 F1: loaded once per page load from the
+ * device hint (so a phone that needed Low starts on Low) and saved on every drop / raise.
+ */
+let autoGfxSession: AutoGraphicsSession | null = null;
+function autoSession(): AutoGraphicsSession {
+  autoGfxSession ??= loadAutoSession(defaultHintStorage(), Date.now());
+  return autoGfxSession;
+}
 
 /** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
 export interface GameSceneData {
@@ -94,6 +103,9 @@ export interface GameTestHook {
     autoActive: boolean;
     autoDrops: number;
     lastP95: number;
+    /** G7 F1: p50 of Auto's last window and whether a steady-cap probe runs. */
+    lastP50: number;
+    probing: boolean;
     overlays: number;
     /** P7-00: the post stack (bloom / grade / vignette) is on, and lights drawn last frame. */
     post: boolean;
@@ -268,10 +280,11 @@ export class GameScene extends Phaser.Scene {
         .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
         .setDepth(DEPTHS.background);
     } else {
-      this.add
+      const fill = this.add
         .rectangle(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
         .setOrigin(0)
         .setDepth(DEPTHS.background);
+      if (bgKey) this.lazyBackground(bgKey, fill); // G7 F8
     }
 
     this.towers = new TowerViews(this);
@@ -284,7 +297,7 @@ export class GameScene extends Phaser.Scene {
     // P5-30: Auto runs unless automated (e2e is software GL); `?autogfx=1` forces it on.
     this.autoGfx =
       !navigator.webdriver || params.get('autogfx') === '1'
-        ? new AutoGraphics(AUTO_GRAPHICS, autoGfxSession)
+        ? new AutoGraphics(AUTO_GRAPHICS, autoSession())
         : null;
     const low = this.graphicsLow();
     this.effects = new Effects(this, low);
@@ -459,6 +472,8 @@ export class GameScene extends Phaser.Scene {
         autoActive: this.autoGfx !== null,
         autoDrops: this.autoGfx?.drops ?? 0,
         lastP95: this.autoGfx?.lastP95 ?? -1,
+        lastP50: this.autoGfx?.lastP50 ?? -1, // G7 F1
+        probing: this.autoGfx?.probing ?? false, // G7 F1
         overlays: this.units.overlaysDrawn,
         post: this.post?.active ?? false,
         lights: this.combatLights.pool.drawn,
@@ -497,14 +512,14 @@ export class GameScene extends Phaser.Scene {
     // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
     const over = world.isOver && !world.hasPendingCommands;
     const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || over;
-    // P5-30: Graphics Auto measures running rounds only (build phase and pauses are light).
-    if (this.autoGfx && !paused && world.state.phase === 'round') {
-      if (this.settings.get().graphics === 'auto') {
-        const sw = this.autoGfx.feed(rawDelta);
-        if (sw) {
-          this.applyGraphics();
-          if (sw === 'low') this.port.toast(AUTO_GRAPHICS.toast);
-        }
+    // P5-30 / G7 F1: Graphics Auto measures every unpaused frame, build phase included (the post
+    // stack's cost is fill-bound, so a slow phone shows it before the first unit spawns).
+    if (this.autoGfx && !paused && this.settings.get().graphics === 'auto') {
+      const sw = this.autoGfx.feed(rawDelta);
+      if (sw) {
+        this.applyGraphics();
+        if (sw === 'low') this.port.toast(AUTO_GRAPHICS.toast);
+        if (sw !== 'probe') saveAutoSession(defaultHintStorage(), autoSession(), Date.now());
       }
     }
     if (!paused) {
@@ -680,6 +695,32 @@ export class GameScene extends Phaser.Scene {
       this.units.setReduceMotion(motionPrefs().reduce);
       this.combatLights.setReduceMotion(motionPrefs().reduce); // P7-00
     }
+  }
+
+  /**
+   * G7 F8: a map background Boot did not rasterise (lazy per-map loading, see docs/requests.md)
+   * is loaded here and swapped in over the flat fill when ready. No-op when the SVG is not
+   * bundled (test maps). Same size as the Boot path (`SVG_RASTER_SCALE`).
+   */
+  private lazyBackground(key: string, fill: Phaser.GameObjects.Rectangle): void {
+    const entry = manifest.find((m) => m.key === key);
+    const url = entry ? assetUrlOrNull(entry.path) : null;
+    if (!entry || url === null) return;
+    const done = (): void => {
+      if (!this.sys.isActive() || !this.textures.exists(key) || !fill.active) return;
+      this.add
+        .image(PLAY_AREA.x, PLAY_AREA.y, key)
+        .setOrigin(0)
+        .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
+        .setDepth(DEPTHS.background);
+      fill.destroy();
+    };
+    this.load.svg(key, url, {
+      width: entry.width * SVG_RASTER_SCALE,
+      height: entry.height * SVG_RASTER_SCALE,
+    });
+    this.load.once(Phaser.Loader.Events.COMPLETE, done);
+    this.load.start();
   }
 
   /** P5-30: whether the views run Graphics Low (chosen, or Auto has dropped). */

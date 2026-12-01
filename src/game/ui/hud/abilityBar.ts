@@ -1,16 +1,18 @@
 /**
  * P5-53: grouping for the one-tap abilities bar. P7-20: the bar is now a slim TRAY docked
  * bottom-left (`trayLayout`): at most `ABILITY_TRAY.maxSlots` slots; with more ability types the
- * last slot becomes a pager that scrolls the tray a page at a time. Pure (no Phaser), unit-tested
- * in tests/ui (p5-53-hud, g6-ui-corner, p7-20-tray).
+ * last slot becomes a pager that scrolls the tray a page at a time. G7 F7: 64 px slots (about
+ * 28 pt on a height-limited iPhone landscape canvas) and hotkeys bound to ability TYPES (group
+ * order), not to visible slots: paging only changes what is shown. Pure (no Phaser), unit-tested
+ * in tests/ui (p5-53-hud, g6-ui-corner, p7-20-tray, g7-tray).
  */
 import { GAME_HEIGHT } from '../../layout';
 import type { AbilityVM } from '../port';
 
 /** Tray tuning (presentation). Every slot is >= 44 px (MIN_TOUCH_TARGET). */
 export const ABILITY_TRAY = {
-  /** Slot edge (rounded square). */
-  slot: 56,
+  /** Slot edge (rounded square). G7 F7: was 56 (≈ 24 pt on an iPhone 13 in landscape). */
+  slot: 64,
   gap: 8,
   /** Tray plate padding around the slots. */
   pad: 8,
@@ -19,12 +21,16 @@ export const ABILITY_TRAY = {
   /** Slots in one tray (ability slots, or ability slots + the pager when paging). */
   maxSlots: 6,
   /** Icon edge inside a slot. */
-  icon: 38,
+  icon: 44,
   /** Ready pulse: period (ms) and alpha range of the glow (static at `max` under Reduce motion). */
   pulseMs: 1100,
   pulseMin: 0.25,
   pulseMax: 0.9,
-  /** Hotkeys by visible slot (P, Tab, Space, digits and `,` `.` are taken elsewhere). */
+  /**
+   * G7 F7: hotkeys by ability GROUP index (first-seen order), whatever page is shown: Q always
+   * fires the first ability type, Y the sixth. The pager has no key (P, Tab, Space, C, digits and
+   * `,` `.` are taken elsewhere); a type past the sixth is reached by tapping.
+   */
   hotkeys: ['q', 'w', 'e', 'r', 't', 'y'],
 } as const;
 
@@ -88,7 +94,7 @@ export function groupAbilities(list: readonly AbilityVM[]): AbilityGroup[] {
   return out;
 }
 
-/** Hotkey (lower-case) of the visible tray slot at `index`, if one is free. */
+/** Hotkey (lower-case) of ability group `index` (G7 F7: by type, not by visible slot). */
 export function abilityHotkey(index: number): string | undefined {
   return ABILITY_TRAY.hotkeys[index];
 }
@@ -162,19 +168,15 @@ export function trayLayout(groups: number, page = 0): TrayLayout {
 }
 
 /**
- * What a tray hotkey does: the group index it fires, `'page'` for the pager key, or null.
- * `key` is matched case-insensitively against ABILITY_TRAY.hotkeys by visible slot.
+ * What a tray hotkey does: the ability group index it fires, or null. G7 F7: keys are bound to
+ * ability types in group order, so the page shown does not matter (`page` is kept for callers).
+ * Matched case-insensitively against ABILITY_TRAY.hotkeys.
  */
-export function trayHotkeyTarget(
-  key: string,
-  groups: number,
-  page: number,
-): number | 'page' | null {
+export function trayHotkeyTarget(key: string, groups: number, page = 0): number | null {
+  void page;
   const at = (ABILITY_TRAY.hotkeys as readonly string[]).indexOf(key.toLowerCase());
   if (at < 0) return null;
-  const l = trayLayout(groups, page);
-  if (l.pager && at === ABILITY_TRAY.maxSlots - 1) return 'page';
-  return at < l.slots.length ? l.first + at : null;
+  return at < groups ? at : null;
 }
 
 /** Ready-pulse glow alpha at `ms` (static max under Reduce motion). Pure, allocation-free. */
