@@ -965,3 +965,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Towers draw at 80 px (`RENDER.tower.artSize`; footprint, range, picking and the HUD rule stay at 64). They get directional soft shadows, an idle sweep or breathe hook, and STYLE-v2 T4 glow colours. Air shadows now sit further out to show altitude.
 - High = everything on. Low = the post stack off, lights only on explosions and bursts, shadows off. Reduce motion halves the light peaks and stops the idle motion. Auto now drops at p95 > 22 ms (≈ 45 fps). Under automation Auto keeps the post stack off.
 - Tests: `tests/ui/p7-00-render.test.ts` (22) and `tests/e2e/p7-00-render.spec.ts` (High/Low, live switch; desktop + Pixel 7). Perf is in `docs/perf/p7-00.md`: software GL only, High about 2.2× the 1.2.0 frame there, Low cheaper than 1.2.0 High. Shots: `tools/shots-p7.mjs` → `docs/screens/p7-<map>[-before]-{empty,fight}.png`.
+## P7-01 Pulse Turret art (sonnet-builder, Wave 7)
+- Redrew all 19 `pulse-*.svg` (base, base-t2, heads base/a3-a5/b3-b5/c3-c5, mods, projectile) via `tools/p7-01-gen-pulse.mjs` (3-tone clip-path shading, `glow` groups, T5 gold crown + aura). Same names, canvas and pivot.
+- Per the Readability rules: quiet light octagonal pad (4 bolts, 1 inset per side), big cyan-shelled head overhanging the pad, nothing under ~3 px. A = heavy twin cannons + flank guns, B = 3/4/5 barrels + drums, C = mast + dish.
+- Atlas rebuilt; sheet via `tools/p7-01-sheet.ts` -> `docs/screens/p7-01-sheet.png`. No TODOs.
