@@ -878,3 +878,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all 23 `assets/svg/towers/arc-*.svg` (base, base-t2, 15 heads/mods, field, projectile, 3 ability icons), same names/canvases; atlas rebuilt. Sheet: `docs/screens/p7-1x-arc-sheet.png` (old above, new below).
 - Light octagon pad (4 bolts, one socket), heads are the hero: bold violet coil bands in `<g id="glow">`, steel/plate 3-tone shading. A = more prongs/rings, T5 gold spike crown; B = radial nodes then dish (indigo), T5 gold-trimmed dish; C = pylon ring 4/6/8, T5 gold ring. Nothing under 3 px.
 - Aura ring is baked into the T5 heads (base file is shared across tiers). `npx tsc` was started but not awaited (art-only change). No TODOs.
+## P7-02 (sonnet-builder, p7/02): Laser Lance art v2
+- Redrew all 19 `assets/svg/towers/laser-*.svg` (base, base-t2, head-base, heads a3-c5, mods a1-c2, beam) to STYLE-v2: tripod ring on a round pad, long lance with lens crystal, 3-tone shading, bolts/vents/cables, magenta `#ff4f8b` glow groups; T5 heads get a gold crown/halo, gold trim and a baked aura ring. Beam has a white core, magenta edge and a `glow` group, tile-safe at 64 px.
+- Base-t2 is now a full base (it replaces the base in game; the old file was only a dashed overlay). Sheet: `docs/screens/p7-02-sheet.png` (old row vs new row). Atlas rebuilt.
+- TODO/known: `tests/assets/p2-13-towers.test.ts` palette test fails for v2 colors (see `docs/requests.md`); needs the Orchestrator to widen the palette at merge.
