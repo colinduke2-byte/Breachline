@@ -5,9 +5,6 @@ import { expect, test, type Page } from '@playwright/test';
  * "x range" aura) and a Pulse Turret in range of it are placed in a Sandbox match, the Pulse is
  * selected: the panel must show a "+N% range" chip, the source name in its tooltip and a green
  * "Range a → b" stats line. The panel must still fit (no overlap with the badge row).
- *
- * Until P8-00's sim queries are on the branch the VM has no `buffs`; then the spec wraps the
- * port's selection builder to add the same fields the real sim produces (marked INJECTED).
  * Screenshots go to the test output dir (test-results/), never docs/screens.
  *
  * Run: `PW_CHANNEL=chrome PW_PORT=5602 npx playwright test tests/e2e/p8-02-buff-chips.spec.ts
@@ -53,44 +50,25 @@ test('buffed Pulse shows chips, tooltip and green stats', async ({ page }, info)
     h.port.upgrade(radar, 1); // B1 Signal: x range aura
     h.world.tick();
   }, radar);
-  const injected = await page.evaluate((pulse) => {
+  await page.evaluate((pulse) => {
     const h = (window as any).__breachlineTest;
+    for (let i = 0; i < 5; i++) h.world.tick();
     h.port.selectTower(pulse);
-    if (h.port.getViewModel().selected?.buffs !== undefined) return false;
-    // INJECTED (P8-00 not merged yet): same fields the sim adapter will produce
-    const orig = h.port.selected.bind(h.port);
-    h.port.selected = () => {
-      const s = orig();
-      if (!s) return s;
-      return {
-        ...s,
-        buffs: [
-          {
-            stat: 'range',
-            label: '+40% range',
-            sourceId: 1,
-            sourceKind: 'tower',
-            sourceName: 'Radar Array',
-            color: 0x4fd6ff,
-          },
-        ],
-        stats: { range: [180, 252], rateMul: 1, camo: false },
-        recipients: [],
-      };
-    };
-    h.port.selectTower(null);
-    h.port.selectTower(pulse);
-    return true;
   }, pulse);
-  void injected;
   await expect
     .poll(() =>
-      page.evaluate(() => (window as any).__breachlineTest.port.getViewModel().selected?.buffs?.length ?? 0),
+      page.evaluate(
+        () => (window as any).__breachlineTest.port.getViewModel().selected?.buffs?.length ?? 0,
+      ),
     )
     .toBeGreaterThan(0);
   const vm = await page.evaluate(() => {
     const s = (window as any).__breachlineTest.port.getViewModel().selected;
-    return { label: s.buffs[0].label as string, name: s.buffs[0].sourceName as string, stats: s.stats };
+    return {
+      label: s.buffs[0].label as string,
+      name: s.buffs[0].sourceName as string,
+      stats: s.stats,
+    };
   });
   expect(vm.label).toMatch(/range/i);
   expect(vm.name).toContain('Radar');

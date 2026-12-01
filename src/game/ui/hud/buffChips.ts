@@ -15,6 +15,8 @@ export interface BuffChipLike {
   sourceId: number;
   sourceKind: 'tower' | 'hero' | 'research' | 'ability' | 'drop';
   sourceName: string;
+  /** Source tower's top tier name or research node names ("Signal Boost"). */
+  sourceDetail?: string;
   sourceX?: number;
   sourceY?: number;
   remainingSec?: number;
@@ -73,7 +75,7 @@ export function chipText(c: Readonly<Pick<BuffChipLike, 'label'>>): string {
 export function chipTooltip(c: Readonly<BuffChipLike>): { title: string; lines: string[] } {
   const lines: string[] = [];
   if (c.remainingSec !== undefined) lines.push(`${formatSeconds(c.remainingSec)} left`);
-  return { title: `From ${c.sourceName}`, lines };
+  return { title: `From ${c.sourceName}${c.sourceDetail ? ` (${c.sourceDetail})` : ''}`, lines };
 }
 
 export function formatSeconds(sec: number): string {

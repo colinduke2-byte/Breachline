@@ -31,6 +31,9 @@ describe('chip text and tooltip', () => {
   it('names the source and shows the countdown of timed buffs', () => {
     expect(chipTooltip(chip()).title).toBe('From Radar Array');
     expect(chipTooltip(chip()).lines).toEqual([]);
+    expect(chipTooltip(chip({ sourceDetail: 'Signal Boost' })).title).toBe(
+      'From Radar Array (Signal Boost)',
+    );
     const t = chipTooltip(
       chip({ sourceKind: 'ability', sourceName: 'Overclock (ability)', remainingSec: 4.2 }),
     );
