@@ -18,36 +18,8 @@ import { C } from './theme';
 /** Accent per path: A cyan, B orange, C violet. */
 export const PATH_ACCENTS: readonly number[] = [C.cyan, C.orange, 0xc77dff];
 
-/** Height of the card's top row (pips + buy button); ≥ 44 (MIN_TOUCH_TARGET). */
-export const CARD_TOP_H = 44;
-
-export interface PathCardRect {
-  path: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** 3 paths: name + one delta line, no description. */
-  compact: boolean;
-}
-
-/** Stacked card boxes for `n` paths between `top` and `bottom` (gap between cards). */
-export function pathCardRects(
-  n: number,
-  x: number,
-  top: number,
-  bottom: number,
-  w: number,
-  gap: number,
-): PathCardRect[] {
-  const count = Math.max(1, n);
-  const h = Math.floor((bottom - top - gap * (count - 1)) / count);
-  const out: PathCardRect[] = [];
-  for (let i = 0; i < count; i++) {
-    out.push({ path: i, x, y: top + i * (h + gap), w, h, compact: count >= 3 });
-  }
-  return out;
-}
+import { CARD_TOP_H, type PathCardRect } from './upgradePanelGeometry';
+export { CARD_TOP_H, pathCardRects, type PathCardRect } from './upgradePanelGeometry';
 
 /**
  * Pip centres (x offsets from the card's left edge) and radius for `count` tiers, kept left of
