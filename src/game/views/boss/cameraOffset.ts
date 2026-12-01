@@ -29,7 +29,8 @@ export class CameraOffset {
   }
 
   /** Write the offset (dx, dy) if the camera is still ours. Returns false when it yielded. */
-  apply(cam: ScrollCamera, dx: number, dy: number): boolean {
+  apply(cam: ScrollCamera | undefined, dx: number, dy: number): boolean {
+    if (!cam) return false; // 1.3.1: the camera is gone during scene shutdown
     if (this.yielded) return false;
     if (cam.scrollX !== this.x || cam.scrollY !== this.y) {
       if (!this.active && cam.scrollX === 0 && cam.scrollY === 0) {
@@ -46,7 +47,8 @@ export class CameraOffset {
   }
 
   /** End the effect: reset the scroll to 0 if it is still ours, and forget any yield. */
-  release(cam: ScrollCamera): void {
+  release(cam: ScrollCamera | undefined): void {
+    if (!cam) return; // 1.3.1: the camera is gone during scene shutdown
     if (this.active && !this.yielded && cam.scrollX === this.x && cam.scrollY === this.y) {
       cam.scrollX = 0;
       cam.scrollY = 0;

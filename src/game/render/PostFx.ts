@@ -82,13 +82,17 @@ export class PostFx {
     if (!this.capture || !this.image) return;
     if (on === this.enabled) return;
     this.enabled = on;
-    this.scene.cameras.main.setForceComposite(on);
+    this.scene.cameras?.main?.setForceComposite(on);
     this.capture.setVisible(on);
     this.image.setVisible(on);
   }
 
   destroy(): void {
-    if (this.enabled) this.scene.cameras.main.setForceComposite(false);
+    // 1.3.1 hotfix: on scene SHUTDOWN Phaser has already torn down the camera manager, so
+    // `cameras.main` is undefined here; throwing aborted Game.shutdown and left a blank screen
+    // on the way back to the menu (Graphics High only).
+    if (this.enabled) this.scene.cameras?.main?.setForceComposite(false);
+    this.enabled = false;
     this.image?.destroy();
     this.capture?.destroy();
     this.image = null;

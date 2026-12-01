@@ -1,3 +1,4 @@
+import { safely } from '../shutdownStep';
 import Phaser from 'phaser';
 import { standardContent } from '@data/standard';
 import { DT } from '@sim/constants';
@@ -827,28 +828,32 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shutdown(): void {
-    this.audio.setBossLayer(false); // P5-58 (P5-52)
-    this.session?.detach(); // P3-01
+    // 1.3.1: every step is isolated, so one throwing destroy() can never abort the rest of the
+    // shutdown (and with it the scene manager's queue: the Menu would never start). Errors are
+    // logged, not swallowed, so e2e specs (which fail on console errors) still catch them.
+    const step = safely;
+    step('audio', () => this.audio.setBossLayer(false)); // P5-58 (P5-52)
+    step('session', () => this.session?.detach()); // P3-01
     this.session = null;
-    for (const fn of this.cleanup) fn();
+    for (const fn of this.cleanup) step('cleanup', fn);
     this.cleanup = [];
-    this.scene.stop('Sandbox');
-    this.tutorial?.destroy(); // P4-10
+    step('sandbox', () => this.scene.stop('Sandbox'));
+    step('tutorial', () => this.tutorial?.destroy()); // P4-10
     this.tutorial = null;
-    this.hud.destroy();
-    this.settingsPanel.destroy();
-    this.units.destroy();
-    this.projectiles.destroy();
-    this.drones.destroy();
-    this.pickups.destroy();
-    this.towers.destroy();
-    this.ghost.destroy();
-    this.effects.destroy();
-    this.towerFx.destroy();
-    this.combatLights.destroy(); // P7-00
-    this.combatFx.destroy(); // P7-50
-    this.post?.destroy();
+    step('hud', () => this.hud.destroy());
+    step('settingsPanel', () => this.settingsPanel.destroy());
+    step('units', () => this.units.destroy());
+    step('projectiles', () => this.projectiles.destroy());
+    step('drones', () => this.drones.destroy());
+    step('pickups', () => this.pickups.destroy());
+    step('towers', () => this.towers.destroy());
+    step('ghost', () => this.ghost.destroy());
+    step('effects', () => this.effects.destroy());
+    step('towerFx', () => this.towerFx.destroy());
+    step('combatLights', () => this.combatLights.destroy()); // P7-00
+    step('combatFx', () => this.combatFx.destroy()); // P7-50
+    step('post', () => this.post?.destroy());
     this.post = null;
-    this.overlay.destroy();
+    step('overlay', () => this.overlay.destroy());
   }
 }
