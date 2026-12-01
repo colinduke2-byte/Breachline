@@ -228,26 +228,21 @@ for (let i = 0; i < 90; i++) {
 
 // ---- raised paving aprons: shadowed side, lit top, seams, hazard edge ------------------------------
 function apron(a: { x0: number; y0: number; x1: number; y1: number }): void {
+  // G7-fix F3: buildable paving is FLAT: thin lip, ground-toned top, no shadow, no heavy outline
   const w = a.x1 - a.x0;
   const h = a.y1 - a.y0;
   o.push(
-    `<rect x="${a.x0 + 8}" y="${a.y0 + 14}" width="${w}" height="${h}" rx="12" fill="#0b1226" opacity="0.3" filter="url(#soft2)"/>`,
+    `<rect x="${a.x0}" y="${a.y0 + 5}" width="${w}" height="${h}" rx="12" fill="${C.slabSide}" opacity="0.7"/>`,
   );
   o.push(
-    `<rect x="${a.x0 + 4}" y="${a.y0 + 8}" width="${w}" height="${h}" rx="12" fill="${C.slabSide}" stroke="${OUT}" stroke-width="3"/>`,
-  );
-  o.push(
-    `<rect x="${a.x0}" y="${a.y0}" width="${w}" height="${h}" rx="12" fill="${C.slab}" stroke="${OUT}" stroke-width="3"/>`,
-  );
-  o.push(
-    `<path d="M${a.x0 + 10} ${a.y0 + 4} H${a.x1 - 10} M${a.x0 + 4} ${a.y0 + 10} V${a.y1 - 10}" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.55"/>`,
+    `<rect x="${a.x0}" y="${a.y0}" width="${w}" height="${h}" rx="12" fill="${C.slab}" stroke="#968d76" stroke-width="2.5"/>`,
   );
   let seams = '';
   for (let x = a.x0 + 34; x < a.x1 - 10; x += 34) seams += `M${x} ${a.y0 + 6} V${a.y1 - 6} `;
   for (let y = a.y0 + 34; y < a.y1 - 10; y += 34) seams += `M${a.x0 + 6} ${y} H${a.x1 - 6} `;
-  o.push(`<path d="${seams}" stroke="${C.slabSide}" stroke-width="2" opacity="0.5"/>`);
+  o.push(`<path d="${seams}" stroke="${C.slabSide}" stroke-width="2" opacity="0.35"/>`);
   o.push(
-    `<rect x="${a.x0 + 8}" y="${a.y0 + 8}" width="${w - 16}" height="${h - 16}" rx="8" fill="none" stroke="#f2c53a" stroke-width="3" stroke-dasharray="14 10" opacity="0.7"/>`,
+    `<rect x="${a.x0 + 8}" y="${a.y0 + 8}" width="${w - 16}" height="${h - 16}" rx="8" fill="none" stroke="#d8b84a" stroke-width="3" stroke-dasharray="14 10" opacity="0.4"/>`,
   );
 }
 for (const a of aprons) apron(a);
@@ -399,25 +394,31 @@ for (let i = 0; i + 1 < lane.points.length; i++) {
 }
 
 // ---- props, clustered ------------------------------------------------------------------------------
+/** Mix a colour 45% toward warm grey so props sit below the towers in saturation. */
+function mute(hex: string): string {
+  const g = [0xa8, 0x9c, 0x84];
+  const c = [1, 3, 5].map((i, k) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55 + g[k]! * 0.45));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 function crate(x: number, y: number, s = 1): void {
   const w = 22 * s;
   ao(o, x, y + w / 2, 10 * s, 0.9);
-  o.push(`<rect x="${f(x - w / 2 + 3)}" y="${f(y - w / 2 + 4)}" width="${f(w)}" height="${f(w)}" rx="3" fill="#6a4a30" stroke="${OUT}" stroke-width="3"/>`);
-  o.push(`<rect x="${f(x - w / 2)}" y="${f(y - w / 2)}" width="${f(w)}" height="${f(w)}" rx="3" fill="#c28a52" stroke="${OUT}" stroke-width="3"/>`);
-  o.push(`<path d="M${f(x - w / 2 + 3)} ${f(y - w / 2 + 3)} L${f(x + w / 2 - 3)} ${f(y + w / 2 - 3)} M${f(x + w / 2 - 3)} ${f(y - w / 2 + 3)} L${f(x - w / 2 + 3)} ${f(y + w / 2 - 3)}" stroke="#7c5434" stroke-width="3"/>`);
-  o.push(`<path d="M${f(x - w / 2 + 3)} ${f(y - w / 2 + 2)} H${f(x + w / 2 - 3)}" stroke="#f0cf9a" stroke-width="3" stroke-linecap="round"/>`);
+  o.push(`<rect x="${f(x - w / 2 + 3)}" y="${f(y - w / 2 + 4)}" width="${f(w)}" height="${f(w)}" rx="3" fill="#6a4a30" stroke="${OUT}" stroke-width="2"/>`);
+  o.push(`<rect x="${f(x - w / 2)}" y="${f(y - w / 2)}" width="${f(w)}" height="${f(w)}" rx="3" fill="#c28a52" stroke="${OUT}" stroke-width="2"/>`);
+  o.push(`<path d="M${f(x - w / 2 + 3)} ${f(y - w / 2 + 3)} L${f(x + w / 2 - 3)} ${f(y + w / 2 - 3)} M${f(x + w / 2 - 3)} ${f(y - w / 2 + 3)} L${f(x - w / 2 + 3)} ${f(y + w / 2 - 3)}" stroke="#7c5434" stroke-width="2"/>`);
+  o.push(`<path d="M${f(x - w / 2 + 3)} ${f(y - w / 2 + 2)} H${f(x + w / 2 - 3)}" stroke="#f0cf9a" stroke-width="2" stroke-linecap="round"/>`);
 }
 function barrel(x: number, y: number, col: string): void {
   ao(o, x, y + 6, 9, 0.9);
   o.push(`<ellipse cx="${f(x + 3)}" cy="${f(y + 4)}" rx="10" ry="12" fill="#0b1226" opacity="0.25"/>`);
-  o.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="10" ry="12" fill="${col}" stroke="${OUT}" stroke-width="3"/>`);
+  o.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="10" ry="12" fill="${col}" stroke="${OUT}" stroke-width="2"/>`);
   o.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="7" ry="9" fill="none" stroke="${OUT}" stroke-width="2" opacity="0.5"/>`);
   o.push(`<ellipse cx="${f(x - 3)}" cy="${f(y - 4)}" rx="3" ry="4" fill="#fff" opacity="0.45"/>`);
 }
 function bollard(x: number, y: number): void {
   ao(o, x, y + 4, 8, 0.9);
   o.push(`<circle cx="${f(x + 2)}" cy="${f(y + 3)}" r="8" fill="#0b1226" opacity="0.28"/>`);
-  o.push(`<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="#5c6a7c" stroke="${OUT}" stroke-width="3"/>`);
+  o.push(`<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="#5c6a7c" stroke="${OUT}" stroke-width="2"/>`);
   o.push(`<circle cx="${f(x)}" cy="${f(y)}" r="4" fill="${C.steelLight}" stroke="${OUT}" stroke-width="2"/>`);
 }
 function rope(x: number, y: number): void {
@@ -427,31 +428,31 @@ function rope(x: number, y: number): void {
 function tuft(x: number, y: number): void {
   o.push(`<ellipse cx="${f(x)}" cy="${f(y + 4)}" rx="12" ry="4" fill="#0b1226" opacity="0.14"/>`);
   for (const [dx, dy, c] of [[-7, -10, C.grass], [0, -15, C.grassLight], [7, -10, C.grass], [-3, -7, C.grassLight]] as const)
-    o.push(`<path d="M${f(x + dx * 0.4)} ${f(y + 3)} Q${f(x + dx * 0.4)} ${f(y + dy * 0.5)} ${f(x + dx)} ${f(y + dy)}" fill="none" stroke="${OUT}" stroke-width="6" stroke-linecap="round"/><path d="M${f(x + dx * 0.4)} ${f(y + 3)} Q${f(x + dx * 0.4)} ${f(y + dy * 0.5)} ${f(x + dx)} ${f(y + dy)}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`);
+    o.push(`<path d="M${f(x + dx * 0.4)} ${f(y + 3)} Q${f(x + dx * 0.4)} ${f(y + dy * 0.5)} ${f(x + dx)} ${f(y + dy)}" fill="none" stroke="${OUT}" stroke-width="6" stroke-linecap="round"/><path d="M${f(x + dx * 0.4)} ${f(y + 3)} Q${f(x + dx * 0.4)} ${f(y + dy * 0.5)} ${f(x + dx)} ${f(y + dy)}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`);
 }
 function net(x: number, y: number): void {
   const w = 34 + rnd() * 14;
   o.push(`<ellipse cx="${f(x + 3)}" cy="${f(y + 4)}" rx="${f(w / 2)}" ry="${f(w / 3)}" fill="#0b1226" opacity="0.2"/>`);
-  o.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(w / 2)}" ry="${f(w / 3)}" fill="#7fb7a0" stroke="${OUT}" stroke-width="3"/>`);
+  o.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(w / 2)}" ry="${f(w / 3)}" fill="#7fb7a0" stroke="${OUT}" stroke-width="2"/>`);
   o.push(`<path d="M${f(x - w / 3)} ${f(y - 5)} L${f(x + w / 4)} ${f(y + 7)} M${f(x - w / 6)} ${f(y - 8)} L${f(x + w / 3)} ${f(y + 3)} M${f(x - w / 3)} ${f(y + 4)} L${f(x + w / 6)} ${f(y - 8)}" stroke="${OUT}" stroke-width="2" opacity="0.6"/>`);
   o.push(`<circle cx="${f(x - w / 3)}" cy="${f(y + 2)}" r="3.5" fill="#e0524f" stroke="${OUT}" stroke-width="2"/><circle cx="${f(x + w / 4)}" cy="${f(y - 3)}" r="3.5" fill="#f2b632" stroke="${OUT}" stroke-width="2"/>`);
 }
 function pallet(x: number, y: number): void {
   ao(o, x, y + 6, 14, 0.9);
-  o.push(`<rect x="${f(x - 13)}" y="${f(y - 10)}" width="30" height="24" rx="3" fill="#6a4a30" stroke="${OUT}" stroke-width="3"/>`);
-  o.push(`<rect x="${f(x - 16)}" y="${f(y - 13)}" width="30" height="24" rx="3" fill="#d6a56a" stroke="${OUT}" stroke-width="3"/>`);
+  o.push(`<rect x="${f(x - 13)}" y="${f(y - 10)}" width="30" height="24" rx="3" fill="#6a4a30" stroke="${OUT}" stroke-width="2"/>`);
+  o.push(`<rect x="${f(x - 16)}" y="${f(y - 13)}" width="30" height="24" rx="3" fill="#d6a56a" stroke="${OUT}" stroke-width="2"/>`);
   o.push(`<path d="M${f(x - 16)} ${f(y - 5)} H${f(x + 14)} M${f(x - 16)} ${f(y + 3)} H${f(x + 14)}" stroke="#8a5e34" stroke-width="2.5"/>`);
-  o.push(`<rect x="${f(x - 10)}" y="${f(y - 20)}" width="18" height="12" rx="2" fill="#f4f4f0" stroke="${OUT}" stroke-width="3"/>`);
+  o.push(`<rect x="${f(x - 10)}" y="${f(y - 20)}" width="18" height="12" rx="2" fill="#f4f4f0" stroke="${OUT}" stroke-width="2"/>`);
 }
 function cone(x: number, y: number): void {
   ao(o, x, y + 4, 7, 0.8);
-  o.push(`<path d="M${f(x - 8)} ${f(y + 6)} L${f(x - 2)} ${f(y - 9)} H${f(x + 2)} L${f(x + 8)} ${f(y + 6)}Z" fill="#ff8a3d" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`);
-  o.push(`<path d="M${f(x - 4.5)} ${f(y - 1)} H${f(x + 4.5)}" stroke="#fff" stroke-width="3"/>`);
+  o.push(`<path d="M${f(x - 8)} ${f(y + 6)} L${f(x - 2)} ${f(y - 9)} H${f(x + 2)} L${f(x + 8)} ${f(y + 6)}Z" fill="#ff8a3d" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/>`);
+  o.push(`<path d="M${f(x - 4.5)} ${f(y - 1)} H${f(x + 4.5)}" stroke="#fff" stroke-width="2"/>`);
 }
 function dinghy(x: number, y: number, col: string): void {
   o.push(`<ellipse cx="${f(x + 4)}" cy="${f(y + 8)}" rx="36" ry="13" fill="#0b1226" opacity="0.28" filter="url(#soft2)"/>`);
   const hull = `M${f(x + 38)} ${f(y)} Q${f(x + 18)} ${f(y - 18)} ${f(x - 36)} ${f(y - 15)} L${f(x - 36)} ${f(y + 15)} Q${f(x + 18)} ${f(y + 18)} ${f(x + 38)} ${f(y)}Z`;
-  o.push(`<path d="${hull}" fill="${col}" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`);
+  o.push(`<path d="${hull}" fill="${col}" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/>`);
   o.push(`<path d="M${f(x + 32)} ${f(y + 1)} Q${f(x + 16)} ${f(y + 14)} ${f(x - 34)} ${f(y + 12)} L${f(x - 34)} ${f(y + 2)} Q${f(x + 14)} ${f(y + 3)} ${f(x + 32)} ${f(y + 1)}Z" fill="#000" opacity="0.2"/>`);
   o.push(`<path d="M${f(x + 28)} ${f(y)} Q${f(x + 14)} ${f(y - 11)} ${f(x - 30)} ${f(y - 10)} L${f(x - 30)} ${f(y + 10)} Q${f(x + 14)} ${f(y + 11)} ${f(x + 28)} ${f(y)}Z" fill="#d9c08a" stroke="${OUT}" stroke-width="2.5"/>`);
   o.push(`<path d="M${f(x - 12)} ${f(y - 10)} V${f(y + 10)} M${f(x + 6)} ${f(y - 10)} V${f(y + 10)}" stroke="#8a5e34" stroke-width="3.5"/>`);
@@ -459,15 +460,15 @@ function dinghy(x: number, y: number, col: string): void {
 function forklift(x: number, y: number): void {
   ao(o, x, y + 10, 18, 1);
   o.push(`<rect x="${f(x - 14)}" y="${f(y - 11)}" width="30" height="24" rx="4" fill="#0b1226" opacity="0.28"/>`);
-  o.push(`<rect x="${f(x - 17)}" y="${f(y - 14)}" width="30" height="24" rx="4" fill="#f2b632" stroke="${OUT}" stroke-width="3"/>`);
+  o.push(`<rect x="${f(x - 17)}" y="${f(y - 14)}" width="30" height="24" rx="4" fill="#f2b632" stroke="${OUT}" stroke-width="2"/>`);
   o.push(`<rect x="${f(x - 17)}" y="${f(y + 3)}" width="30" height="7" rx="3" fill="#b07d27" opacity="0.7"/>`);
   o.push(`<rect x="${f(x - 9)}" y="${f(y - 9)}" width="14" height="14" rx="3" fill="#5ea8ff" stroke="${OUT}" stroke-width="2.5"/>`);
-  o.push(`<path d="M${f(x + 13)} ${f(y - 10)} H${f(x + 31)} M${f(x + 13)} ${f(y + 5)} H${f(x + 31)}" stroke="${OUT}" stroke-width="6" stroke-linecap="round"/><path d="M${f(x + 13)} ${f(y - 10)} H${f(x + 31)} M${f(x + 13)} ${f(y + 5)} H${f(x + 31)}" stroke="${C.steelLight}" stroke-width="3" stroke-linecap="round"/>`);
+  o.push(`<path d="M${f(x + 13)} ${f(y - 10)} H${f(x + 31)} M${f(x + 13)} ${f(y + 5)} H${f(x + 31)}" stroke="${OUT}" stroke-width="6" stroke-linecap="round"/><path d="M${f(x + 13)} ${f(y - 10)} H${f(x + 31)} M${f(x + 13)} ${f(y + 5)} H${f(x + 31)}" stroke="${C.steelLight}" stroke-width="2" stroke-linecap="round"/>`);
 }
 const kinds = ['crate', 'barrel', 'rope', 'bollard', 'tuft', 'pallet', 'cone', 'tuft', 'crate', 'barrel'] as const;
 let propCount = 0;
 function cluster(cx: number, cy: number, r: number, n: number, only?: readonly string[]): void {
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < Math.ceil(n / 2); i++) {
     const a = rnd() * Math.PI * 2;
     const d = Math.sqrt(rnd()) * r;
     const x = cx + Math.cos(a) * d;
@@ -477,7 +478,7 @@ function cluster(cx: number, cy: number, r: number, n: number, only?: readonly s
     if (!clear(x, y, rad)) continue;
     propCount++;
     if (k === 'crate') crate(x, y, 0.9 + rnd() * 0.4);
-    else if (k === 'barrel') barrel(x, y, C.containers[Math.floor(rnd() * 4)]!);
+    else if (k === 'barrel') barrel(x, y, mute(C.containers[Math.floor(rnd() * 4)]!));
     else if (k === 'rope') rope(x, y);
     else if (k === 'bollard') bollard(x, y);
     else if (k === 'tuft') tuft(x, y);
@@ -490,19 +491,7 @@ function cluster(cx: number, cy: number, r: number, n: number, only?: readonly s
 for (const [x, y, c] of [[250, 520, '#e0524f'], [210, 770, '#3f8fd8'], [1180, 470, '#f2b632']] as const)
   if (clear(x, y, 42)) dinghy(x, y, c);
 if (clear(752, 610, 36)) forklift(752, 610);
-// piles on the two raised plazas (drawn on top of the slabs, so they bypass `clear`)
-for (const [x, y] of [[200, 480], [226, 482], [213, 458], [292, 530], [264, 534]] as const) crate(x, y, 1.05);
-barrel(284, 480, C.containers[0]!);
-barrel(300, 488, C.containers[2]!);
-barrel(250, 534, C.containers[3]!);
-pallet(210, 530);
-cone(312, 548);
-forklift(716, 214);
-pallet(780, 200);
-for (const [x, y] of [[682, 176], [706, 172], [694, 196]] as const) crate(x, y, 1.0);
-barrel(762, 176, C.containers[1]!);
-barrel(776, 228, C.containers[0]!);
-cone(670, 238);
+// G7-fix F6: no crate/barrel piles on the buildable plazas; props stay at edges and near water
 // grass and rock tufts hug the sand away from the walls
 for (const [cx, cy, r, n] of [
   [250, 200, 70, 11], [300, 160, 40, 6], [250, 620, 70, 10], [190, 650, 50, 8],
@@ -514,7 +503,7 @@ for (const [cx, cy, r, n] of [
 ] as const)
   cluster(cx, cy, r, n);
 // edge reeds and tufts scattered to avoid any empty patch
-for (let i = 0; i < 46; i++) {
+for (let i = 0; i < 23; i++) {
   const x = rnd() * W;
   const y = rnd() * H;
   if (clear(x, y, 14)) {
@@ -522,13 +511,13 @@ for (let i = 0; i < 46; i++) {
     propCount++;
   }
 }
-for (let i = 0; i < 22; i++) {
+for (let i = 0; i < 8; i++) {
   const x = rnd() * W;
   const y = rnd() * H;
   if (clear(x, y, 14)) {
     if (i % 3 === 0) crate(x, y);
     else if (i % 3 === 1) bollard(x, y);
-    else barrel(x, y, C.containers[i % 4]!);
+    else barrel(x, y, mute(C.containers[i % 4]!));
     propCount++;
   }
 }
@@ -592,6 +581,7 @@ map.blocked.slice(WATER_COUNT).forEach((poly, n) => {
     return;
   }
   // container stack: pallet plate, then four boxes with shadow side, lit top rim and ribs
+  o.push(`<polygon points="${pts(scaled(poly, 1.06, 8, 16))}" fill="#0b1226" opacity="0.38" filter="url(#soft2)"/>`);
   o.push(`<polygon points="${pts(poly)}" fill="${C.concreteSide}" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`);
   const cw = (b.x1 - b.x0) / 2;
   const chh = (b.y1 - b.y0) / 2;

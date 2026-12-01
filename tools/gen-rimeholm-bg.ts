@@ -56,15 +56,15 @@ const pal = loadPalette();
 const OUT = pal.outline;
 const { w: W, h: H } = map.size;
 const C = {
-  ice: '#b4d4ea',
-  iceLight: '#eef8ff',
-  iceDark: '#a3c8e2',
+  ice: '#9fb0c7',
+  iceLight: '#d1d9e0',
+  iceDark: '#a1c6e0',
   iceDeep: '#8ab4d4',
   path: '#8fb0cd',
-  pathLight: '#b3cde2',
+  pathLight: '#b1cbe0',
   pathBorder: '#2f4a68',
   ridge: '#5d86ad',
-  ridgeLight: '#a9d0ec',
+  ridgeLight: '#a0c5e0',
   ridgeDark: '#3b5f84',
   crystal: '#8fe0ff',
   crystalLight: '#c8f3ff',
@@ -96,7 +96,7 @@ interface Plateau {
   poly: Pt[];
   depth: number;
 }
-const PL = { top: '#d4eaf8', topLight: '#ffffff', side: '#6f9bc0', sideDark: '#46698f' };
+const PL = { top: '#bfd3e0', topLight: '#e0e0e0', side: '#6f9bc0', sideDark: '#46698f' };
 const plateaus: Plateau[] = [
   { poly: [[340, 284], [520, 280], [548, 318], [520, 352], [350, 354], [322, 318]], depth: 16 },
   { poly: [[640, 284], [840, 280], [868, 318], [840, 352], [650, 354], [622, 318]], depth: 16 },
@@ -117,6 +117,17 @@ const clear = (x: number, y: number, r: number): boolean =>
   x < W - 60 && offPlateau(x, y, r) && clearBase(x, y, r);
 const onPlateau = (x: number, y: number, r: number): boolean =>
   plateaus.some((p) => inPoly(x, y, scaled(p.poly, 0.8, 0, -p.depth * 0.3))) && clearBase(x, y, r);
+
+/** Buildable packed-snow terrace (G7-fix F3): flat, ground-toned, thin lip, no tall face. */
+function terrace(o: string[], poly: readonly Pt[]): void {
+  o.push(
+    `<polygon points="${pts(poly.map(([x, y]) => [x, y + 5] as Pt))}" fill="#7d93b0" stroke="#7d93b0" stroke-width="3" stroke-linejoin="round" opacity="0.8"/>`,
+  );
+  o.push(
+    `<polygon points="${pts(poly)}" fill="#abbdd2" stroke="#8aa0bc" stroke-width="3" stroke-linejoin="round"/>`,
+  );
+  o.push(`<polygon points="${pts(scaled(poly, 0.9))}" fill="#b4c4d8" opacity="0.55"/>`);
+}
 
 function raised(o: string[], poly: readonly Pt[], depth: number, sw = 4): void {
   const c = PL;
@@ -155,7 +166,7 @@ function raised(o: string[], poly: readonly Pt[], depth: number, sw = 4): void {
     const dark = e.nx * 0.7 + e.ny * 0.7;
     if (lit > 0.3)
       o.push(
-        `<path d="M${f(e.a[0] - e.nx * 4)} ${f(e.a[1] - e.ny * 4)} L${f(e.b[0] - e.nx * 4)} ${f(e.b[1] - e.ny * 4)}" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.95"/>`,
+        `<path d="M${f(e.a[0] - e.nx * 4)} ${f(e.a[1] - e.ny * 4)} L${f(e.b[0] - e.nx * 4)} ${f(e.b[1] - e.ny * 4)}" stroke="#e0e0e0" stroke-width="3" stroke-linecap="round" opacity="0.95"/>`,
       );
     else if (dark > 0.3)
       o.push(
@@ -186,7 +197,7 @@ const o: string[] = [svgOpen(map)];
 o.push(`<defs>
   ${FX_DEFS}
   <filter id="soft2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="22"/></filter>
-  <radialGradient id="aurora" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.3"/><stop offset="1" stop-color="#7fb3d8" stop-opacity="0.22"/></radialGradient>
+  <radialGradient id="aurora" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#b8c6d8" stop-opacity="0.3"/><stop offset="1" stop-color="#7fb3d8" stop-opacity="0.22"/></radialGradient>
   <radialGradient id="lampglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a0" stop-opacity="0.9"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
   <radialGradient id="spill" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffb870" stop-opacity="0.55"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
   <radialGradient id="cglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#8fe0ff" stop-opacity="0.55"/><stop offset="1" stop-color="#8fe0ff" stop-opacity="0"/></radialGradient>
@@ -194,7 +205,7 @@ o.push(`<defs>
 o.push(`<rect width="${W}" height="${H}" fill="${C.ice}"/>`);
 
 // ---- ground layer 1: big soft tonal patches (snow, blue ice, deep ice) ------------------------
-const tones = ['#dcf0fb', '#8fb9d8', '#c6e2f3', '#7aa8cc', '#eef8ff', '#a3c8e2'];
+const tones = ['#b0c2d6', '#8aa3c0', '#a8bbd2', '#7f98b8', '#b8c6d8', '#9fb0c7'];
 o.push('<g filter="url(#soft2)">');
 for (let i = 0; i < 36; i++) {
   o.push(
@@ -205,7 +216,7 @@ o.push('</g>');
 // layer 2: crisper mid-size patches (wind-packed drifts and glazed ice)
 for (let i = 0; i < 50; i++) {
   o.push(
-    `<path d="${blob(rnd() * W, rnd() * H, 40 + rnd() * 70, 25 + rnd() * 45)}" fill="${i % 2 ? '#8ab4d4' : '#ffffff'}" opacity="${f(0.16 + rnd() * 0.14)}"/>`,
+    `<path d="${blob(rnd() * W, rnd() * H, 40 + rnd() * 70, 25 + rnd() * 45)}" fill="${i % 2 ? '#7f98b8' : '#b8c6d8'}" opacity="${f(0.16 + rnd() * 0.14)}"/>`,
   );
 }
 o.push(`<rect width="${W}" height="${H}" fill="url(#aurora)"/>`);
@@ -215,7 +226,7 @@ for (let i = 0; i < 420; i++) {
   const x = rnd() * W;
   const y = rnd() * H;
   o.push(
-    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(2.2 + rnd() * 1.4)}" fill="${rnd() > 0.5 ? '#7aa6c8' : '#ffffff'}" opacity="${f(0.3 + rnd() * 0.3)}"/>`,
+    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(2.2 + rnd() * 1.4)}" fill="${rnd() > 0.5 ? '#7aa6c8' : '#e0e0e0'}" opacity="${f(0.3 + rnd() * 0.3)}"/>`,
   );
 }
 for (let i = 0; i < 46; i++) {
@@ -247,7 +258,7 @@ o.push(`<circle cx="${W - 70}" cy="450" r="240" fill="url(#spill)"/>`);
 
 // ---- raised ice shelves ----------------------------------------------------------------------
 for (const p of plateaus) {
-  raised(o, p.poly, p.depth);
+  terrace(o, p.poly);
   const b = bbox(p.poly);
   const inner = scaled(p.poly, 0.88);
   for (let t = 0, k = 0; t < 400 && k < 36; t++) {
@@ -256,7 +267,7 @@ for (const p of plateaus) {
     if (!inPoly(x, y, inner)) continue;
     k++;
     o.push(
-      `<circle cx="${f(x)}" cy="${f(y)}" r="${f(2.2 + rnd() * 1.3)}" fill="${k % 2 ? '#b7d6ea' : '#ffffff'}" opacity="0.8"/>`,
+      `<circle cx="${f(x)}" cy="${f(y)}" r="${f(2.2 + rnd() * 1.3)}" fill="${k % 2 ? '#8aa0bc' : '#b8c6d8'}" opacity="0.8"/>`,
     );
   }
   // one frost crack on each shelf top
@@ -275,7 +286,7 @@ for (const l of lanes) {
   const d = `M${l.points.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L')}`;
   const st = (w: number, col: string, op: number, extra = ''): string =>
     `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" opacity="${op}" ${extra}/>`;
-  o.push(st(2 * hw + 52, '#ffffff', 0.35, 'filter="url(#soft)"'));
+  o.push(st(2 * hw + 52, '#e0e0e0', 0.35, 'filter="url(#soft)"'));
   o.push(st(2 * hw + 16 + 16, '#4f7599', 0.5));
   o.push(st(2 * hw + 16 + 12, '#0b1f38', 0.22, 'transform="translate(3 6)" filter="url(#soft)"'));
 }
@@ -288,8 +299,8 @@ for (const l of lanes) {
   });
   laneEdge(o, l, rnd, {
     kind: 'bank',
-    stone: '#eef8ff',
-    stoneLight: '#ffffff',
+    stone: '#d1d9e0',
+    stoneLight: '#e0e0e0',
     outline: C.pathBorder,
     rut: C.pathBorder,
     accent: '#8fe0ff',
@@ -308,7 +319,7 @@ for (const l of lanes) {
       const x = a[0] + ux * s - uy * side * off;
       const y = a[1] + uy * s + ux * side * off;
       o.push(
-        `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(4 + rnd() * 3)}" ry="3.5" fill="#dcf0fb" stroke="${C.pathBorder}" stroke-width="2"/><ellipse cx="${f(x - 1.5)}" cy="${f(y - 1.2)}" rx="2" ry="1.4" fill="#ffffff"/>`,
+        `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(4 + rnd() * 3)}" ry="3.5" fill="#c4d6e0" stroke="${C.pathBorder}" stroke-width="2"/><ellipse cx="${f(x - 1.5)}" cy="${f(y - 1.2)}" rx="2" ry="1.4" fill="#e0e0e0"/>`,
       );
     }
     // dust dabs (packed snow) on the surface
@@ -317,7 +328,7 @@ for (const l of lanes) {
       const x = a[0] + ux * s - uy * off;
       const y = a[1] + uy * s + ux * off;
       o.push(
-        `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(3 + rnd() * 3)}" ry="2.6" fill="#e6f4fc" opacity="0.7"/>`,
+        `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(3 + rnd() * 3)}" ry="2.6" fill="#ccd8e0" opacity="0.7"/>`,
       );
     }
   }
@@ -365,10 +376,10 @@ map.blocked.forEach((poly, n) => {
     `<polygon points="${pts(scaled(poly, 0.9, -2, -4))}" fill="${C.ridgeLight}" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`,
   );
   o.push(
-    `<polygon points="${pts(scaled(poly, 0.74, -3, -7))}" fill="#e6f7ff" stroke="${C.ridgeDark}" stroke-width="3" stroke-linejoin="round"/>`,
+    `<polygon points="${pts(scaled(poly, 0.74, -3, -7))}" fill="#8fb0cf" stroke="${C.ridgeDark}" stroke-width="3" stroke-linejoin="round"/>`,
   );
   o.push(
-    `<polygon points="${pts(scaled(poly, 0.6, -4, -9))}" fill="#ffffff" opacity="0.7"/>`,
+    `<polygon points="${pts(scaled(poly, 0.6, -4, -9))}" fill="#a8c4dc" opacity="0.6"/>`,
   );
   const b = bbox(poly);
   const wide = b.x1 - b.x0 > 150;
@@ -379,9 +390,9 @@ map.blocked.forEach((poly, n) => {
     const hh = 32 + (k % 3) * 10;
     o.push(
       `<ellipse cx="${f(px + 6)}" cy="${f(py + 16)}" rx="20" ry="7" fill="#0b1f38" opacity="0.28"/>`,
-      `<polygon points="${pts([[px - 13, py + 14], [px, py - hh], [px + 13, py + 14]])}" fill="#e6f7ff" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`,
-      `<path d="M${f(px)} ${f(py - hh)} L${f(px + 13)} ${f(py + 14)} L${f(px + 2)} ${f(py + 14)} Z" fill="#9fcbe6"/>`,
-      `<path d="M${f(px - 8)} ${f(py + 6)} L${f(px - 1)} ${f(py - hh + 8)}" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>`,
+      `<polygon points="${pts([[px - 13, py + 14], [px, py - hh], [px + 13, py + 14]])}" fill="#cad8e0" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`,
+      `<path d="M${f(px)} ${f(py - hh)} L${f(px + 13)} ${f(py + 14)} L${f(px + 2)} ${f(py + 14)} Z" fill="#9ac5e0"/>`,
+      `<path d="M${f(px - 8)} ${f(py + 6)} L${f(px - 1)} ${f(py - hh + 8)}" stroke="#e0e0e0" stroke-width="3" stroke-linecap="round"/>`,
     );
   }
   // frost cracks on the cliff top
@@ -454,7 +465,7 @@ const boulder = (x: number, y: number, r: number): Draw => (a) => {
   a.push(
     `<polygon points="${pts([[x - r, y + r * 0.4], [x - r * 0.4, y - r * 0.7], [x + r * 0.6, y - r * 0.5], [x + r, y + r * 0.3], [x + r * 0.2, y + r * 0.8]])}" fill="${C.ridge}" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`,
     `<path d="M${f(x + r * 0.2)} ${f(y + r * 0.8)} L${f(x + r)} ${f(y + r * 0.3)}" stroke="${C.ridgeDark}" stroke-width="3" opacity="0.7"/>`,
-    `<path d="M${f(x - r * 0.8)} ${f(y - r * 0.05)} L${f(x - r * 0.4)} ${f(y - r * 0.7)} L${f(x + r * 0.6)} ${f(y - r * 0.5)} L${f(x + r * 0.8)} ${f(y - r * 0.05)} Q${f(x)} ${f(y - r * 0.35)} ${f(x - r * 0.8)} ${f(y - r * 0.05)} Z" fill="#ffffff"/>`,
+    `<path d="M${f(x - r * 0.8)} ${f(y - r * 0.05)} L${f(x - r * 0.4)} ${f(y - r * 0.7)} L${f(x + r * 0.6)} ${f(y - r * 0.5)} L${f(x + r * 0.8)} ${f(y - r * 0.05)} Q${f(x)} ${f(y - r * 0.35)} ${f(x - r * 0.8)} ${f(y - r * 0.05)} Z" fill="#e0e0e0"/>`,
   );
 };
 const pine = (x: number, y: number, s: number): Draw => (a) => {
@@ -468,7 +479,7 @@ const pine = (x: number, y: number, s: number): Draw => (a) => {
     a.push(
       `<polygon points="${pts([[x - ww, yy], [x, yy - 15 * s], [x + ww, yy]])}" fill="${C.pine}" stroke="${OUT}" stroke-width="2.5" stroke-linejoin="round"/>`,
       `<polygon points="${pts([[x + ww * 0.1, yy - 12 * s], [x + ww, yy], [x + ww * 0.3, yy]])}" fill="${C.pineDark}"/>`,
-      `<path d="M${f(x - ww * 0.55)} ${f(yy - 5 * s)} L${f(x)} ${f(yy - 15 * s)} L${f(x + ww * 0.55)} ${f(yy - 5 * s)} Q${f(x)} ${f(yy - 9 * s)} ${f(x - ww * 0.55)} ${f(yy - 5 * s)} Z" fill="#ffffff"/>`,
+      `<path d="M${f(x - ww * 0.55)} ${f(yy - 5 * s)} L${f(x)} ${f(yy - 15 * s)} L${f(x + ww * 0.55)} ${f(yy - 5 * s)} Q${f(x)} ${f(yy - 9 * s)} ${f(x - ww * 0.55)} ${f(yy - 5 * s)} Z" fill="#e0e0e0"/>`,
     );
   }
 };
@@ -483,7 +494,7 @@ const crystals = (x: number, y: number, s: number): Draw => (a) => {
 const drift = (x: number, y: number, r: number): Draw => (a) => {
   a.push(
     `<ellipse cx="${f(x + r * 0.15)}" cy="${f(y + r * 0.3)}" rx="${f(r * 1.2)}" ry="${f(r * 0.5)}" fill="#8ab4d4" opacity="0.5"/>`,
-    `<path d="M${f(x - r)} ${f(y + r * 0.3)} Q${f(x - r * 0.4)} ${f(y - r * 0.7)} ${f(x + r * 0.2)} ${f(y - r * 0.3)} Q${f(x + r * 0.7)} ${f(y - r * 0.6)} ${f(x + r)} ${f(y + r * 0.3)} Z" fill="#ffffff" stroke="#8ab4d4" stroke-width="2.5" stroke-linejoin="round"/>`,
+    `<path d="M${f(x - r)} ${f(y + r * 0.3)} Q${f(x - r * 0.4)} ${f(y - r * 0.7)} ${f(x + r * 0.2)} ${f(y - r * 0.3)} Q${f(x + r * 0.7)} ${f(y - r * 0.6)} ${f(x + r)} ${f(y + r * 0.3)} Z" fill="#e0e0e0" stroke="#8ab4d4" stroke-width="2.5" stroke-linejoin="round"/>`,
   );
 };
 const crate = (x: number, y: number, s: number): Draw => (a) => {
@@ -493,7 +504,7 @@ const crate = (x: number, y: number, s: number): Draw => (a) => {
     `<rect x="${f(x - s)}" y="${f(y - s * 0.8)}" width="${f(s * 2)}" height="${f(s * 0.45)}" rx="2" fill="#b6c0d0"/>`,
     `<path d="M${f(x - s + 3)} ${f(y - s * 0.8 + 3)} L${f(x + s - 3)} ${f(y + s * 0.8 - 3)} M${f(x + s - 3)} ${f(y - s * 0.8 + 3)} L${f(x - s + 3)} ${f(y + s * 0.8 - 3)}" stroke="#4a5568" stroke-width="2.5" stroke-linecap="round"/>`,
     `<path d="M${f(x + s * 0.2)} ${f(y + s * 0.8)} L${f(x + s)} ${f(y + s * 0.8)} L${f(x + s)} ${f(y - s * 0.2)}" fill="none" stroke="#4a5568" stroke-width="2.5" opacity="0.6"/>`,
-    `<path d="M${f(x - s * 0.9)} ${f(y - s * 0.95)} Q${f(x)} ${f(y - s * 1.35)} ${f(x + s * 0.9)} ${f(y - s * 0.95)} Z" fill="#ffffff" stroke="#8ab4d4" stroke-width="2"/>`,
+    `<path d="M${f(x - s * 0.9)} ${f(y - s * 0.95)} Q${f(x)} ${f(y - s * 1.35)} ${f(x + s * 0.9)} ${f(y - s * 0.95)} Z" fill="#e0e0e0" stroke="#8ab4d4" stroke-width="2"/>`,
   );
 };
 const beacon = (x: number, y: number, h: number): Draw => (a) => {
@@ -611,7 +622,7 @@ for (const p of plateaus) {
   for (let t = 0, k = 0; t < 200 && k < 2; t++) {
     const x = b.x0 + rnd() * (b.x1 - b.x0);
     const y = b.y0 + rnd() * (b.y1 - b.y0);
-    if (!onPlateau(x, y, 16) || near(x, y, 60)) continue;
+    if (!onPlateau(x, y, 16) || near(x, y, 60) || k >= 0) continue;
     k++;
     if (k === 1) q(x, y, crystals(x, y - 2, 0.8));
     else q(x, y, boulder(x, y, 8 + rnd() * 4));

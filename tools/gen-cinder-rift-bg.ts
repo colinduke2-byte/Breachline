@@ -634,6 +634,11 @@ o.push(`<circle cx="${W - 70}" cy="${exitY}" r="150" fill="url(#glow)" opacity="
 drawExitGate(o, pal, W, { exitsY: [exitY], housingFill: C.hull, ringFill: C.ember, halfH: 62 });
 
 grade(o, W, H, '#ff8a3c', '#2a1020');
+// G7-fix F6: counter-lift the corners so the grade vignette (0.26) nets about 0.2 and the pad and corners stay legible
+o.push(
+  `<defs><radialGradient id="vigLift" cx="50%" cy="50%" r="75%"><stop offset="0.6" stop-color="#9a6a5e" stop-opacity="0"/><stop offset="1" stop-color="#9a6a5e" stop-opacity="0.1"/></radialGradient></defs>`,
+  `<rect width="${W}" height="${H}" fill="url(#vigLift)"/>`,
+);
 drawGateKeepOut(o, map.gate); // invisible: placement keep-out over the exit gate
 writeSvg(o, 'assets/svg/maps/bg-cinder-rift.svg');
 void H;
