@@ -874,3 +874,7 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Tests: `tests/game/p7-21-diorama-config.test.ts`, `tests/e2e/p7-21-menu-matchend.spec.ts` (High/Low/Reduce boot, won/lost on desktop + pixel-7). No TODOs.
 - P7-12 Rail Sniper (sonnet-builder): redrew all 19 sniper-* SVGs (octagon pad base + t2 armour wedges, heads base/A3-A5/B3-B5/C3-C5, mods a1-c2, lime rail slug) to STYLE-v2: 3-tone shading, bolts/vents/hazard lip, lime glow groups, gold T5 crowns plus aura rings. Mods a1/a2 re-themed (jacket, thermal scope). Sheet: docs/screens/p7-1x-sniper-sheet.png. No TODOs.
 - P7-12 revision: readability pass. Smaller light octagon pad (barrel overhangs), 4 bolts, no race/vents; bolder heads with larger lime slit and lens, tiers by barrel count/mass/fins/dish, gold T5 crowns.
+## P7-10 Arc Coil art (sonnet-builder, Wave 7)
+- Redrew all 23 `assets/svg/towers/arc-*.svg` (base, base-t2, 15 heads/mods, field, projectile, 3 ability icons), same names/canvases; atlas rebuilt. Sheet: `docs/screens/p7-1x-arc-sheet.png` (old above, new below).
+- Light octagon pad (4 bolts, one socket), heads are the hero: bold violet coil bands in `<g id="glow">`, steel/plate 3-tone shading. A = more prongs/rings, T5 gold spike crown; B = radial nodes then dish (indigo), T5 gold-trimmed dish; C = pylon ring 4/6/8, T5 gold ring. Nothing under 3 px.
+- Aura ring is baked into the T5 heads (base file is shared across tiers). `npx tsc` was started but not awaited (art-only change). No TODOs.
