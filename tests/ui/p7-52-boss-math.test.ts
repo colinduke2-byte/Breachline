@@ -50,7 +50,7 @@ describe('P7-52 entrance timeline', () => {
     expect(darkenAlpha(E.darkenMs)).toBe(0);
     expect(darkenAlpha(-1)).toBe(0);
     const f = newEntranceFrame();
-    expect(entranceFrame(150, false, false, f).darkenAlpha).toBeGreaterThan(0.3);
+    expect(entranceFrame(150, false, false, f).darkenAlpha).toBeGreaterThan(E.darkenAlpha * 0.7);
     expect(entranceFrame(150, false, true, f).darkenAlpha).toBe(0);
     expect(entranceFrame(150, true, false, f).darkenAlpha).toBe(0);
   });

@@ -406,3 +406,10 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **`tests/ui/p7-50-fx-spec.test.ts` (edited, FYI for merge):** its "walks the tier down" case hard-coded the starter cryo row (a3 and a5 only; a4 uses a3). P7-60 patches every T3-T5 so that no longer holds; the case now checks the walk on whatever gaps remain across the whole table plus cryo T1 -> base. If P7-61/62 touch that test too, keep this generic version.
 - **Muzzle size is not per-path for burst towers (optional, FxSpec owner):** cryo's pulse muzzle is drawn at 2.2x `scale`, so `scale` 1.6 is already ~105 px; a `muzzle.ring` style or a separate `pulse` size would let T5 cryo stack a gold ring plus an ice burst. Worked around with one sprite and a gold colour.
 - **Beam kinds share one `width` (optional):** the rail-sniper chain and the laser ramp beam cannot thicken the sub-beams (the laser's wide scatter beam, the sniper's ricochet legs) separately from the main one. Worked around with colour, jitter and impact kinds.
+
+### G7-D5 boss entrance: code wiring for the compact cards and the splash delay
+- Date: 2026-12-01
+- Requester: G7-D1-sonnet
+- Request: in `src/game/views/boss/BossEntrance.ts` (not mine): (1) fill the card with `C.fillAlpha` instead of the literal `0.96` (line ~376); (2) draw each card on ONE line (icon + name, HP dropped or appended) and, with more than `card.max` (3) boss types, show a "+N" chip instead of silently ignoring the rest (cards currently stop at `C.max`); (3) when the HUD round splash shows BOSS ROUND (`roundHasBoss`) in the same second, start the banner `E.afterSplashDelayMs` (600) later. The config numbers (banner 520x64 at y 170, darken 0.22, total 2 s, 3 cards of 300x44, `fillAlpha`, `afterSplashDelayMs`) are already in `bossFxConfig.ts`.
+- Why: D5 asks for a smaller entrance that does not cover the map or stack on the round splash; these three parts cannot be done with numbers alone.
+- Status: open

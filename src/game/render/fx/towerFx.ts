@@ -89,7 +89,7 @@ const RAW: TowerFxTable = {
         projectile: {
           scale: 1.3,
           sprites: { 'proj-pulse': 'fx:spark' },
-          trail: { kind: 'ribbon', color: 0x9ff0ff, length: 80, width: 3 },
+          trail: { kind: 'ribbon', color: 0x9ff0ff, length: 56, width: 3 },
         },
         impact: { kind: 'shatter', color: 0xbff6ff, size: 1 },
       },
@@ -98,7 +98,7 @@ const RAW: TowerFxTable = {
         projectile: {
           scale: 1.5,
           sprites: { 'proj-pulse': 'fx:spark' },
-          trail: { kind: 'ribbon', color: 0xffffff, length: 120, width: 4 },
+          trail: { kind: 'ribbon', color: 0xffffff, length: 72, width: 4 },
         },
         impact: { kind: 'shatter', color: 0xffffff, size: 1.2 },
         lights: { intensity: 1.2 },
@@ -109,7 +109,7 @@ const RAW: TowerFxTable = {
           scale: 1.8,
           tint: 0xfff0b0,
           sprites: { 'proj-pulse': 'fx:spark' },
-          trail: { kind: 'ribbon', color: GOLD, length: 160, width: 6 },
+          trail: { kind: 'ribbon', color: GOLD, length: 90, width: 6 },
         },
         impact: { kind: 'shock', color: GOLD, size: 1.3 },
         lights: { intensity: 1.5 },

@@ -9,13 +9,22 @@
 export const BOSS_FX = {
   /** Entrance: banner + siren edge + darken + camera nudge + name cards. */
   entrance: {
-    /** The banner sits mid-screen, clear of the boss bars and the round banner. */
-    bannerY: 300,
-    bannerW: 640,
-    bannerH: 78,
+    /**
+     * G7-D5: the banner sits just under the stacked boss bars (4 rows end at y 153) and above the
+     * play-area centre, so the lanes stay visible. Whole entrance (slide in + hold + out) <= 2 s.
+     */
+    bannerY: 170,
+    bannerW: 520,
+    bannerH: 64,
+    /**
+     * G7-D5: delay before the banner when the HUD round splash shows BOSS ROUND in the same
+     * second, so a boss round does not get two banners at once. Needs wiring in BossEntrance
+     * (see docs/requests.md, G7-D1-sonnet); unused until then.
+     */
+    afterSplashDelayMs: 600,
     /** Slide in from the left (ease-out-back), hold, slide out to the right. */
     slideInMs: 320,
-    holdMs: 2000,
+    holdMs: 1380,
     slideOutMs: 300,
     /** Siren: the banner fill alternates every `sirenMs`. */
     sirenMs: 380,
@@ -24,14 +33,14 @@ export const BOSS_FX = {
     stripe: 0xffd84a,
     ink: 0x0b1020,
     textColor: '#ffe27a',
-    fontPx: 36,
+    fontPx: 28,
     /** Screen-edge siren pulses (red vignette) over the first `edgeMs`. */
     edgeMs: 1800,
     edgePulses: 3,
     edgeAlpha: 0.5,
     /** "Darken" (black over the play area, under the HUD): ramps in, holds, ramps out. */
     darkenMs: 400,
-    darkenAlpha: 0.42,
+    darkenAlpha: 0.22,
     /** Camera nudge toward the spawn point: out and back. */
     nudgePx: 14,
     nudgeMs: 1000,
@@ -42,23 +51,25 @@ export const BOSS_FX = {
     reticleColor: 0xff5a5a,
     /** Name cards (icon, name, HP) stacked under the banner; one per boss TYPE per round. */
     card: {
-      w: 340,
-      h: 60,
-      gap: 8,
+      w: 300,
+      h: 44,
+      gap: 6,
       /** Gap between the banner and the first card. */
       top: 14,
-      max: 4,
-      slideMs: 260,
+      max: 3,
+      slideMs: 220,
       /** Cards stay this long after the LAST card was added, then fade over `fadeMs`. */
-      holdMs: 2600,
-      fadeMs: 300,
-      iconPx: 46,
+      holdMs: 1400,
+      fadeMs: 280,
+      iconPx: 32,
       fill: 0x1a1426,
+      /** G7-D5: translucent card fill. BossEntrance still hardcodes 0.96; see docs/requests.md. */
+      fillAlpha: 0.7,
       edge: 0xff5d5d,
       nameColor: '#ffffff',
       hpColor: '#ffd0d0',
-      namePx: 24,
-      hpPx: 18,
+      namePx: 18,
+      hpPx: 13,
     },
     /** Depths: darken under the HUD panels (1000), banner and cards over the HUD overlay. */
     darkenDepth: 900,
