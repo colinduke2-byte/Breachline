@@ -5,7 +5,7 @@
  *   the oldest debris is recycled (so a mass pop never allocates).
  * - leak flash: on `unitLeaked`, a red pulse at the exit of the lane the unit leaked from
  *   (`lane` / `x`, `y` on the event; each exit pulses on its own timer).
- * - screen shake: only on `bossDamaged` and boss death, rate-limited. It scrolls the main camera
+ * - screen shake: only on `bossDamaged` (hit), rate-limited (P7-52 owns the boss-death shake). It scrolls the main camera
  *   by a decaying wobble; the HUD roots use scroll factor 0 so the side panel never moves.
  * - floating "+$N" (P2-14): from `cashChanged` of economy-type reasons at the earning tower, and
  *   from a boss dying (its summed pop cash). Lazily created pool of Text objects.
@@ -17,6 +17,11 @@
  *   a directional muzzle streak, tower recoil (read via `recoilFor`), upgrade flash + tier pips,
  *   sell poof, placement dust, fortified clank and camo shimmer. All slots are created up
  *   front, a per-frame spawn budget caps the spammy sources, and Low keeps essentials only.
+ *
+ * P7-50: once the FX spec renderer runs (`setSpecFx(true)`, render/fx/CombatFx.ts), it draws the
+ * muzzle flash, the hit sparks, the placement dust, the sell poof and the upgrade flash from the
+ * per-tower spec, so those are skipped here. Recoil, pops, puffs, clank, camo shimmer, the upgrade
+ * ring and tier pips, floats, leaks and shake stay here.
  *
  * `reducedEffects` (Graphics: Low) quarters the debris pool and disables shake
  * (`setReducedEffects` switches it live).
@@ -140,6 +145,8 @@ export class Effects {
   private fortified = new Set<number>();
   private camo = new Set<number>();
   private readonly recoilOut: Offset = { x: 0, y: 0 };
+  /** P7-50: CombatFx draws muzzles, hit sparks, place / sell / upgrade flashes (see header). */
+  private specFx = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -184,6 +191,11 @@ export class Effects {
       (this.pops[i] as Phaser.GameObjects.Image).setVisible(false);
     }
     if (reduced) this.stopShake();
+  }
+
+  /** P7-50: hand the muzzle / hit / purchase flashes over to the FX spec renderer (CombatFx). */
+  setSpecFx(on: boolean): void {
+    this.specFx = on;
   }
 
   /** Subscribe to a (new) world's events and resolve its pop textures. */
@@ -233,13 +245,14 @@ export class Effects {
       }),
       ev.on('towerPlaced', (e) => {
         this.towers.set(e.towerId, this.newInfo(e.x, e.y));
-        this.emitAll(COMBAT_FX.placeDust, e.x, e.y + RENDER.tower.artSize * 0.3, 0, 0, true);
+        if (!this.specFx)
+          this.emitAll(COMBAT_FX.placeDust, e.x, e.y + RENDER.tower.artSize * 0.3, 0, 0, true);
       }),
       ev.on('towerUpgraded', (e) => this.onUpgrade(e.towerId, e.path, e.tier)),
       ev.on('towerSold', (e) => {
         const info = this.towers.get(e.towerId);
         if (!info) return;
-        this.emit(COMBAT_FX.sellPoof, info.x, info.y, 0, 0, 0xffffff, true);
+        if (!this.specFx) this.emit(COMBAT_FX.sellPoof, info.x, info.y, 0, 0, 0xffffff, true);
         this.towers.delete(e.towerId);
       }),
       ev.on('layerPopped', (e) => {
@@ -265,7 +278,7 @@ export class Effects {
         if (e.unitId !== this.bossId) return;
         if (e.reason === 'destroyed') {
           if (this.bossCash > 0) this.spawnFloat(this.bossX, this.bossY, this.bossCash);
-          this.shake(JUICE.bossDeathShakeMs, JUICE.bossDeathShakeIntensity, 0);
+          // P7-50 (P7-52): the boss-death shake is P7-52's (views/boss); only the hit shake is here
         }
         this.bossId = -1;
         this.bossCash = 0;
@@ -281,7 +294,7 @@ export class Effects {
         if (e.amount > 0) this.spawnFloat(e.x, e.y - RENDER.tower.artSize / 2, e.amount);
       }),
       ev.on('projectileFired', (e) => {
-        this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY);
+        if (!this.specFx) this.spawnMuzzle(e.x, e.y, e.dirX, e.dirY);
         this.onFire(e.towerId, e.x, e.y, e.dirX, e.dirY);
       }),
     ];
@@ -476,7 +489,7 @@ export class Effects {
 
   private onPopFx(unitId: number, unitType: string, towerId: number, x: number, y: number): void {
     const info = this.towers.get(towerId);
-    if (info) {
+    if (info && !this.specFx) {
       const type = DAMAGE_TYPES[this.dmgOf(towerId, info)] as DamageType;
       this.emitAll(COMBAT_FX.hit[type], x, y, 0, 0, false);
     }
@@ -494,6 +507,7 @@ export class Effects {
       info.kickX = dirX;
       info.kickY = dirY;
     }
+    if (this.specFx) return;
     const tint = COMBAT_FX.muzzleTint[DAMAGE_TYPES[this.dmgOf(towerId, info)] as DamageType];
     const f = COMBAT_FX.muzzleStreakForwardPx;
     this.emit(COMBAT_FX.muzzleStreak, x + dirX * f, y + dirY * f, dirX, dirY, tint, false);
@@ -505,7 +519,7 @@ export class Effects {
     info.dmg = -1;
     const U = COMBAT_FX.upgrade;
     const tint = U.pipColors[path] ?? 0xffffff;
-    this.emit(U.flash, info.x, info.y, 0, 0, tint, true);
+    if (!this.specFx) this.emit(U.flash, info.x, info.y, 0, 0, tint, true);
     this.emit(U.ring, info.x, info.y, 0, 0, tint, true);
     const n = Math.max(1, Math.min(4, tier));
     const left = info.x - ((n - 1) * U.pipSpacingPx) / 2;

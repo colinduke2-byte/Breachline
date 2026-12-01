@@ -49,6 +49,9 @@ import { bindJuice } from '../views/Juice'; // P5-51
 import { bossSlowMo } from '../views/boss/slowMo'; // P7-52
 import { CombatLights } from '../render/CombatLights'; // P7-00
 import { PostFx } from '../render/PostFx'; // P7-00
+// P7-50 begin
+import { CombatFx } from '../render/fx/CombatFx';
+// P7-50 end
 import {
   applySettingsToMotion,
   installSceneTransitions,
@@ -133,6 +136,9 @@ export class GameScene extends Phaser.Scene {
   private ghost!: GhostView;
   private effects!: Effects;
   private towerFx!: TowerFx;
+  // P7-50 begin: FX spec renderer (muzzles, impacts, trails, purchase juice, hit flashes)
+  private combatFx!: CombatFx;
+  // P7-50 end
   /** P7-00: combat light flashes and the world post stack. */
   private combatLights!: CombatLights;
   private post: PostFx | null = null;
@@ -304,6 +310,10 @@ export class GameScene extends Phaser.Scene {
     this.effects = new Effects(this, low);
     this.towerFx = new TowerFx(this, low);
     this.combatLights = new CombatLights(this, low); // P7-00
+    // P7-50 begin
+    this.combatFx = new CombatFx(this, low);
+    this.effects.setSpecFx(true);
+    // P7-50 end
     this.combatLights.setReduceMotion(motionPrefs().reduce);
     this.post = new PostFx(this, this.port.world.content.map.id); // P7-00
     this.ghost = new GhostView(this);
@@ -352,6 +362,7 @@ export class GameScene extends Phaser.Scene {
         this.effects.setWorld(w);
         this.towerFx.setWorld(w);
         this.combatLights.setWorld(w); // P7-00
+        this.combatFx.setWorld(w); // P7-50
         this.stepper.reset();
         // The auto-start default applies to every new match (also after Restart).
         if (this.settings.get().autoStart) this.port.setAutoStart(true);
@@ -509,6 +520,7 @@ export class GameScene extends Phaser.Scene {
     this.effects.update(time);
     this.towerFx.update(time);
     this.combatLights.update(time); // P7-00 (before the ticks: opens this frame's light budget)
+    this.combatFx.update(time); // P7-50 (before the ticks: opens this frame's FX budgets)
 
     // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
     const over = world.isOver && !world.hasPendingCommands;
@@ -544,6 +556,7 @@ export class GameScene extends Phaser.Scene {
     this.units.draw(world, alpha);
     this.projectiles.draw(world, alpha);
     this.drones.draw(world, alpha);
+    this.combatFx.lateUpdate(world, alpha, time); // P7-50 (after the draws: trails, hit flashes)
     this.pickups.draw(world, time);
     const g = this.port.ghost();
     const aim = this.port.aiming; // P2-01: point-ability reticle
@@ -746,6 +759,7 @@ export class GameScene extends Phaser.Scene {
     this.effects?.setReducedEffects(low);
     this.towerFx?.setReducedEffects(low);
     this.combatLights?.setReducedEffects(low); // P7-00
+    this.combatFx?.setReducedEffects(low); // P7-50
     this.post?.setEnabled(!low && !this.automatedAuto()); // P7-00: the post stack is High only
     this.units.setReducedEffects(low);
     this.projectiles.setReducedEffects(low);
@@ -789,6 +803,7 @@ export class GameScene extends Phaser.Scene {
     this.effects.destroy();
     this.towerFx.destroy();
     this.combatLights.destroy(); // P7-00
+    this.combatFx.destroy(); // P7-50
     this.post?.destroy();
     this.post = null;
     this.overlay.destroy();

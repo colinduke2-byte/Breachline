@@ -382,3 +382,10 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
 - **P7-54 round splash vs RoundJuice:** P7-54 adds a "ROUND N" stamp; `views/RoundJuice.ts` (P5-51) already shows a "ROUND N" banner at y 200. Orchestrator: at merge keep only one of them (suggest the P7-54 stamp). Removing the RoundJuice "ROUND N" banner is a small follow-up in my owned file; the "Round cleared" banner and the leak feedback stay.
 - **Bug fixed in passing (FYI):** the P5-51 death sequence never ran: it waited for `layerPopped.childType === ''` on a boss, but every boss has children, so that never happens. P7-52 explodes every boss layer and decides the finale as "no boss-type unit left after the tick".
 - **Edited outside the owned paths:** `src/game/scenes/Game.ts` (one fenced line: the stepper gets `delta * bossSlowMo.scale(this.time.now)` for the 150 ms finale slow-mo, plus its import).
+
+## 2026-12-01 · P7-50 (opus-engineer) · requests
+- **TowerViews owner (optional, cleaner drop-in):** the placement drop / upgrade flash / sell shrink draw an overlay copy of the tower art (render/fx/PurchaseJuice.ts; the drop never scales below 1, so it always covers the real sprite). A `setScaleSource((id, now) => number)` hook in TowerViews, like `setRecoilSource`, would let the real sprites bounce instead.
+- **UnitViews / P7-53 (optional):** `UnitHitFlash` draws its own white silhouette from an HP diff. UnitFx's armour chips (TODO(P7-50) in UnitFx.ts) could share it: `combatFx.hits.hitsLastFrame` exists; a per-unit "hit this frame" query can be added on request.
+- **Manifest owner:** FX cards that want real SVG sprites (instead of `fx:<frame>`) need manifest entries and an atlas rebuild. FX-SPEC.md tells them to ask here.
+- **Reference examples:** the FX primitives carry usage examples in their doc comments and in docs/art/FX-SPEC.md, not in `src/data/examples/` (src/data is not owned and the spec is not sim data).
+- **Edited outside the owned paths (deliberate):** `tests/game/p5-30-perf.test.ts`: the ProjectileViews stub world gains `tower`, `events` and `getTower`, because the spec look is keyed by the firing tower.

@@ -324,8 +324,14 @@ describe('ProjectileViews (P5-30)', () => {
       prevY: new Float64Array(n),
       dirX: new Float64Array(n).fill(1),
       dirY: new Float64Array(n),
+      tower: new Int32Array(n).fill(-1), // P7-50: the spec look is keyed by the firing tower
     };
-    const world = { projectiles: p, projectileVisualKeys: ['proj-pulse'] } as never;
+    const world = {
+      projectiles: p,
+      projectileVisualKeys: ['proj-pulse'],
+      events: { on: () => () => {} }, // P7-50: ProjectileViews listens for upgrades
+      getTower: () => undefined,
+    } as never;
     v.setWorld(world);
     v.draw(world, 1);
     expect(v.drawn).toBe(n);

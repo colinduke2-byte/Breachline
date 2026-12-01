@@ -9,6 +9,9 @@
  *   burst / pull / cone (kept on Low).
  * - `layerPopped` → `pop` in the popped layer's colour.
  *
+ * P7-50: every tower light is scaled by its FX spec `lights.intensity` (render/fx/towerFx.ts,
+ * resolved per tier; 0 = no lights from that tower), passed to `flash` as the radius scale.
+ *
  * 7B per-tower FX add sources the same way: subscribe in `setWorld`, call
  * `this.lights.flash(x, y, color, kind)`. Event payloads are pooled by the sim: read the fields
  * inside the handler, never keep the object.
@@ -22,6 +25,7 @@ import type Phaser from 'phaser';
 import type { World } from '@sim/world';
 import { LightPool } from './LightPool';
 import { towerAccent } from './towerStyle';
+import { fxForWorld, type TowerFxCache } from './fx/resolveFx'; // P7-50
 
 /** '#rrggbb' → 0xrrggbb (white on a parse failure). */
 function hexColor(s: string): number {
@@ -33,6 +37,7 @@ export class CombatLights {
   readonly pool: LightPool;
   private offs: (() => void)[] = [];
   private world: World | null = null;
+  private fx: TowerFxCache | null = null; // P7-50
   /** tower id → accent (filled lazily per world; ids are never reused within a world). */
   private readonly accentOf = new Map<number, number>();
   /** unit type id → layer colour. */
@@ -54,6 +59,7 @@ export class CombatLights {
   setWorld(world: World): void {
     for (const off of this.offs) off();
     this.world = world;
+    this.fx = fxForWorld(world); // P7-50
     this.accentOf.clear();
     this.layerColor.clear();
     for (const u of world.content.units) this.layerColor.set(u.def.id, hexColor(u.def.layerColor));
@@ -62,21 +68,31 @@ export class CombatLights {
     const L = this.pool;
     this.offs = [
       ev.on('projectileFired', (e) => {
-        L.flash(e.x, e.y, this.accent(e.towerId), 'muzzle');
+        const k = this.intensity(e.towerId); // P7-50
+        if (k > 0) L.flash(e.x, e.y, this.accent(e.towerId), 'muzzle', k);
       }),
       ev.on('projectileImpact', (e) => {
         const big = e.expired || e.visual.includes('missile') || e.visual.includes('mortar');
-        L.flash(e.x, e.y, this.accent(e.towerId), big ? 'explosion' : 'impact', 1, big);
+        const k = this.intensity(e.towerId); // P7-50
+        if (k > 0) L.flash(e.x, e.y, this.accent(e.towerId), big ? 'explosion' : 'impact', k, big);
       }),
       ev.on('towerFx', (e) => {
         const c = this.accent(e.towerId);
-        if (e.fx === 'chain' || e.fx === 'beam' || e.fx === 'ramp') L.flash(e.x1, e.y1, c, 'beam');
-        else L.flash(e.x0, e.y0, c, 'burst');
+        const k = this.intensity(e.towerId); // P7-50
+        if (k <= 0) return;
+        if (e.fx === 'chain' || e.fx === 'beam' || e.fx === 'ramp')
+          L.flash(e.x1, e.y1, c, 'beam', k);
+        else L.flash(e.x0, e.y0, c, 'burst', k);
       }),
       ev.on('layerPopped', (e) => {
         L.flash(e.x, e.y, this.layerColor.get(e.unitType) ?? 0xffffff, 'pop');
       }),
     ];
+  }
+
+  /** P7-50: the tower's spec light intensity (1 before a world is set). */
+  private intensity(id: number): number {
+    return this.fx ? this.fx.forTower(id).lights.intensity : 1;
   }
 
   /** Accent colour of tower `id` (heroes too); cached per world. */
