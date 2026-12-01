@@ -26,6 +26,7 @@ import { UnitOverlays, fullTint, liteTint, overlayMask } from './UnitOverlays';
 import { SoftShadows } from './SoftShadows'; // P5-58
 import { UnitFx } from './UnitFx'; // P5-58
 import { VIEWS } from './viewsConfig';
+import { RENDER } from '../render/renderConfig'; // P7-00
 
 const HALF_PI = Math.PI / 2;
 const CAMO_ALPHA = VIEWS.overlay.camoAlpha;
@@ -58,13 +59,16 @@ export class UnitViews {
   private drawX = new Float64Array(64);
   private drawY = new Float64Array(64);
   private drawSize = new Float64Array(64);
+  private drawAngle = new Float64Array(64); // P7-53: travel angle (speed trails)
+  private squashed = new Uint8Array(64); // P7-53: slot currently carries a squash scale
+  private reduceMotion = false;
   // end P5-58
 
   constructor(private readonly scene: Phaser.Scene) {
     this.overlays = new UnitOverlays(scene);
     this.explosions = new BossExplosions(scene);
     this.fx = new UnitFx(scene); // P5-58
-    this.shadows = new SoftShadows(scene, VIEWS.shadow.unitDepth);
+    this.shadows = new SoftShadows(scene, VIEWS.shadow.unitDepth, RENDER.shadow.unit); // P7-00
     this.ensure(POOLS.units); // P5-30: presized, see the header
   }
 
@@ -96,7 +100,9 @@ export class UnitViews {
 
   /** P5-58: Reduce motion (shield-break flash and heal pulse fade in place). */
   setReduceMotion(on: boolean): void {
+    this.reduceMotion = on;
     this.fx.setReduceMotion(on);
+    this.overlays.setReduceMotion(on); // P7-53
   }
 
   /** Number of visible overlay sprites (perf harness / tests). */
@@ -115,6 +121,7 @@ export class UnitViews {
     const n = u.count;
     const now = this.scene.time.now;
     this.ensure(n);
+    const squashing = this.fx.squashing; // P7-53
     this.shadows.begin(); // P5-58
     for (let i = 0; i < n; i++) {
       const s = this.sprites[i] as Phaser.GameObjects.Image;
@@ -164,11 +171,24 @@ export class UnitViews {
       const cy = py + dy * alpha;
       s.setPosition(cx, cy);
       if (!s.visible) s.setVisible(true);
+      // P7-53: spawn / pop squash-and-stretch along the travel axis (volume kept)
+      const base = (this.sizes[type] ?? 32) * (mods & MOD_FLYING ? FLYING_SCALE : 1);
+      if (squashing || this.squashed[i]) {
+        const w = squashing && !this.lite && !this.reduceMotion ? this.fx.squash(id, now) : 0;
+        if (w !== 0) {
+          s.setDisplaySize(base * (1 + w), base / (1 + w));
+          this.squashed[i] = 1;
+        } else if (this.squashed[i]) {
+          s.setDisplaySize(base, base);
+          this.squashed[i] = 0;
+        }
+      }
+      this.drawAngle[i] = a;
       // P5-58: slot geometry for UnitFx; ground units get a soft shadow (flying ones have theirs)
       this.drawX[i] = cx;
       this.drawY[i] = cy;
-      this.drawSize[i] = s.displayWidth;
-      if (!(mods & MOD_FLYING)) this.shadows.place(cx, cy, s.displayWidth);
+      this.drawSize[i] = base;
+      if (!(mods & MOD_FLYING)) this.shadows.place(cx, cy, base);
       const stage = this.bossType[type]
         ? this.overlays.stageFor(type, (u.hp[i] as number) / Math.max(1, u.maxHp[i] as number))
         : -1;
@@ -182,7 +202,7 @@ export class UnitViews {
         cy,
         a,
         a > HALF_PI || a < -HALF_PI,
-        s.displayWidth,
+        base,
         s.depth,
         this.keys[type] ?? '__MISSING',
         now,
@@ -196,7 +216,7 @@ export class UnitViews {
     this.visible = n;
     this.explosions.update(now);
     this.shadows.end(); // P5-58
-    this.fx.draw(world, this.drawX, this.drawY, this.drawSize, n, now);
+    this.fx.draw(world, this.drawX, this.drawY, this.drawSize, n, now, this.drawAngle);
   }
 
   destroy(): void {
@@ -222,6 +242,8 @@ export class UnitViews {
       this.drawX = growF64(this.drawX, cap, 0); // P5-58
       this.drawY = growF64(this.drawY, cap, 0);
       this.drawSize = growF64(this.drawSize, cap, 0);
+      this.drawAngle = growF64(this.drawAngle, cap, 0); // P7-53
+      this.squashed = growU8(this.squashed, cap);
     }
     // P5-30: grow in chunks (each add queues a depth sort of the whole display list).
     const want = Math.max(n, this.sprites.length + POOLS.growChunk);
@@ -235,6 +257,12 @@ export class UnitViews {
 
 function growI32(a: Int32Array, cap: number, fill: number): Int32Array<ArrayBuffer> {
   const b = new Int32Array(cap).fill(fill);
+  b.set(a);
+  return b;
+}
+
+function growU8(a: Uint8Array, cap: number): Uint8Array<ArrayBuffer> {
+  const b = new Uint8Array(cap);
   b.set(a);
   return b;
 }

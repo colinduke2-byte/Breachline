@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
-  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="50" y="42" width="38" height="12" rx="3" fill="#cfe0f0"/>
-    <rect x="82" y="40" width="8" height="16" rx="2" fill="#ff9a3c"/>
-    <circle cx="48" cy="48" r="19" fill="#f4f8ff"/>
-  </g>  <path d="M34.5 41.25 A15 15 0 0 1 48 33" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>  <circle cx="48" cy="48" r="11" fill="none" stroke="#ff9a3c" stroke-width="3.5"/>  <circle cx="48" cy="48" r="5" fill="#ff9a3c" stroke="#1b2233" stroke-width="2.5"/>
-  <path d="M59.2 59.2 A16 16 0 0 1 36.8 59.2 A12.8 8 0 0 0 59.2 59.2 Z" fill="#1b2233" opacity="0.22"/>
-  <circle cx="39.45" cy="38.5" r="2.2" fill="#ffffff" opacity="0.9"/>
+  <rect x="4" y="39" width="28" height="18" rx="5" fill="#8a2d58"/><rect x="4" y="39" width="28" height="18" rx="5" fill="#cf437a" transform="translate(4 39) scale(0.89 0.83) translate(-4 -39)"/><path d="M6.4 49.8 V44.4 Q6.4 41.4 9.9 41.4 H25" fill="none" stroke="#e88ab0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="39" width="28" height="18" rx="5" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="24" y="41" width="62" height="14" rx="4" fill="#3a4568"/><rect x="24" y="41" width="62" height="14" rx="4" fill="#5f6f98" transform="translate(24 41) scale(0.95 0.78) translate(-24 -41)"/><path d="M26.4 49.4 V45.8 Q26.4 43.4 29.2 43.4 H70.5" fill="none" stroke="#93a4c8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="24" y="41" width="62" height="14" rx="4" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="60" y="39" width="6" height="18" rx="2" fill="#8a2d58"/><rect x="60" y="39" width="6" height="18" rx="2" fill="#cf437a" transform="translate(60 39) scale(0.67 0.89) translate(-60 -39)"/><rect x="60" y="39" width="6" height="18" rx="2" fill="none" stroke="#141a2b" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="46" y="39" width="6" height="18" rx="2" fill="#8a2d58"/><rect x="46" y="39" width="6" height="18" rx="2" fill="#cf437a" transform="translate(46 39) scale(0.67 0.89) translate(-46 -39)"/><rect x="46" y="39" width="6" height="18" rx="2" fill="none" stroke="#141a2b" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="48" cy="48" r="14" fill="#3a4568"/><circle cx="48" cy="48" r="14" fill="#5f6f98" transform="translate(34 34) scale(0.88 0.88) translate(-34 -34)"/><path d="M36.8 45 A11.6 11.6 0 0 1 51 36.8" fill="none" stroke="#93a4c8" stroke-width="1.5" stroke-linecap="round"/><circle cx="48" cy="48" r="14" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/><circle cx="48" cy="48" r="7" fill="#3e4a6e" stroke="#141a2b" stroke-width="2.5"/>
+  <g id="glow"><polygon points="78,48 86.1,36 96,48 86.1,60" fill="#ff4f8b" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/><polygon points="83.4,48 87,42 92.4,48 87,54" fill="#ffffff"/></g>
+  <g id="glow"><polygon points="53.2,51 48,54 42.8,51 42.8,45 48,42 53.2,45" fill="#ff4f8b" stroke="#141a2b" stroke-width="2" stroke-linejoin="round"/><circle cx="48" cy="48" r="2.52" fill="#ffffff"/></g>
 </svg>

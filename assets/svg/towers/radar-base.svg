@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
-  <g stroke="#1b2233" stroke-width="4" stroke-linejoin="round"><path d="M84.4 69.0 L48.0 90.0 L11.6 69.0 L11.6 27.0 L48.0 6.0 L84.4 27.0 Z" fill="#f4f8ff"/><path d="M76.6 64.5 L48.0 81.0 L19.4 64.5 L19.4 31.5 L48.0 15.0 L76.6 31.5 Z" fill="#d7e6f5"/></g>
-  <path d="M70.5 61.0 L48.0 74.0 L25.5 61.0 L25.5 35.0 L48.0 22.0 L70.5 35.0 Z" fill="none" stroke="#52e6a0" stroke-width="3" stroke-dasharray="7 5"/>
-  <g fill="#2a3550" stroke="#1b2233" stroke-width="2"><circle cx="48" cy="9" r="3.5"/><circle cx="48" cy="87" r="3.5"/></g>
-  <circle cx="48" cy="48" r="14" fill="#2a3550" stroke="#1b2233" stroke-width="4"/>
-  <path d="M24 28 L46 15 M16 44 V36" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.8" fill="none"/>
+<polygon points="31.85,9.00 64.15,9.00 87.00,31.85 87.00,64.15 64.15,87.00 31.85,87.00 9.00,64.15 9.00,31.85" fill="#9aa6c4" stroke="#141a2b" stroke-width="4" stroke-linejoin="round"/>
+<polygon points="34.75,16.00 61.25,16.00 80.00,34.75 80.00,61.25 61.25,80.00 34.75,80.00 16.00,61.25 16.00,34.75" fill="#c9d3ea" stroke="#141a2b" stroke-width="3" stroke-linejoin="round"/>
+<path d="M24 32 L32 24 H44" fill="none" stroke="#eef2fb" stroke-width="3" stroke-linecap="round"/>
+<path d="M64 72 L72 64 V54" fill="none" stroke="#9aa6c4" stroke-width="3" stroke-linecap="round"/>
+<g fill="#aab6d4" stroke="#141a2b" stroke-width="2"><rect x="40" y="20" width="16" height="6" rx="2"/><rect x="40" y="70" width="16" height="6" rx="2"/><rect x="20" y="40" width="6" height="16" rx="2"/><rect x="70" y="40" width="6" height="16" rx="2"/></g><circle cx="26" cy="26" r="2.6" fill="#aab6c8" stroke="#141a2b" stroke-width="1.6"/><circle cx="70" cy="26" r="2.6" fill="#aab6c8" stroke="#141a2b" stroke-width="1.6"/><circle cx="26" cy="70" r="2.6" fill="#aab6c8" stroke="#141a2b" stroke-width="1.6"/><circle cx="70" cy="70" r="2.6" fill="#aab6c8" stroke="#141a2b" stroke-width="1.6"/>
 </svg>

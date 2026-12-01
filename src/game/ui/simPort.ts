@@ -630,6 +630,7 @@ export class SimUiPort implements UiPort {
     this.bossBelow = bossBelowTable(w.content.units);
     this.bossMax = 0;
     this.bossRoot = -1;
+    this.roundBossOf = -1; // G7-D4
     const markHard = (): void => {
       this.hard = true;
       this.ghostResult = null;
@@ -707,6 +708,30 @@ export class SimUiPort implements UiPort {
     return k;
   }
 
+  // G7-D4: per-round cache, so the VM keeps one object per round (no allocation per build)
+  private roundBossOf = -1;
+  private roundBossVal: { name: string } | null | undefined = undefined;
+
+  /** G7-D4: the boss of `round` in the active round set (undefined = not authored). */
+  private roundBoss(round: number): { name: string } | null | undefined {
+    if (round === this.roundBossOf) return this.roundBossVal;
+    const c = this.w.content;
+    const def = round >= 1 ? c.rounds[round - 1] : undefined;
+    let val: { name: string } | null | undefined = def ? null : undefined;
+    if (def)
+      for (const g of def.groups) {
+        const idx = c.unitIndex.get(g.unit);
+        const u = idx === undefined ? undefined : c.units[idx];
+        if (u?.def.boss) {
+          val = { name: u.def.name };
+          break;
+        }
+      }
+    this.roundBossOf = round;
+    this.roundBossVal = val;
+    return val;
+  }
+
   private bossHpKey(): number {
     const u = this.w.units;
     let hp = 0;
@@ -751,6 +776,7 @@ export class SimUiPort implements UiPort {
       selected: this.selected(),
       abilities: this.abilities(),
       collectAllTotal: (this.shownCollectAll = this.collectAllTotal()), // P5-53
+      roundHasBoss: this.roundBoss(round), // G7-D4
       boss: this.boss(),
       toasts: this.toasts.map(({ id, text, kind }) => ({ id, text, kind })),
       result:

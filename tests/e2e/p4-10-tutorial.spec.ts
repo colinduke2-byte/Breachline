@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { towerPanelRects } from '../../src/game/ui/hud/towerPanelLayout';
-import { pathCardRects } from '../../src/game/ui/hud/upgradePanel3';
+import { pathCardRects } from '../../src/game/ui/hud/upgradePanelGeometry';
 import { rectCentre, settingsButtonRects } from '../../src/game/ui/settings/settingsConfig';
 import { shotDir } from './shotDir';
 import { tickFor } from './simDrive';

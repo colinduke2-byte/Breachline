@@ -11,6 +11,12 @@
  *
  * Towers change rarely: sprites are created on place, rebuilt on upgrade, destroyed on sell
  * (event-driven `dirty` flag), and otherwise only rotated each frame (no allocation in draw).
+ *
+ * P7-00: art is drawn at `RENDER.tower.artSize` (80 px, ~25% over the 64 px footprint-era size;
+ * render only, picking / footprint / range keep `FEEL.towerDisplay` and the sim), with a soft
+ * down-right drop shadow, STYLE-v2 accents (`towerAccent`) for the T4 glow, and an idle motion
+ * hook (`idleStyleFor`: head sweep or breathing scale after `RENDER.tower.idleAfterMs` without a
+ * turn; off on Graphics Low / Reduce motion).
  */
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
@@ -20,6 +26,17 @@ import { heroHeadKey } from './supportFxMath';
 import { isReduceMotion } from '../ui/settings/reduceMotion'; // P5-58
 import { SoftShadows } from './SoftShadows'; // P5-58
 import { VIEWS } from './viewsConfig'; // P5-58
+import { RENDER } from '../render/renderConfig'; // P7-00
+import {
+  idleBlend,
+  idleMotion,
+  idleStyleFor,
+  towerAccent,
+  type IdleStyle,
+} from '../render/towerStyle'; // P7-00
+
+/** P7-00: tower art render size (see the header). */
+const ART = RENDER.tower.artSize;
 
 interface TowerSprite {
   id: number;
@@ -44,6 +61,13 @@ interface TowerSprite {
   seen: number;
   /** P5-58: idle head spin in rad/s (0 = the head follows the aim). */
   spin: number;
+  // P7-00 idle motion
+  idle: IdleStyle;
+  /** Last sim aim angle seen, and the view clock (s) when it last changed. */
+  aim: number;
+  turnedAt: number;
+  /** Head scale from the breathing idle (1 = none); the pop multiplies on top. */
+  breathe: number;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -59,15 +83,7 @@ const TIER_ART = {
   glowAlpha: 0.45,
   glowPulseAlpha: 0.25,
   glowPulseRate: 3,
-  fallbackAccent: 0xffd84a,
-  /** Accent per tower `visualKey` (new towers append). */
-  accent: {
-    'tower-pulse': 0x3fd0f0,
-    'tower-scatter': 0xff9a3c,
-    'tower-sniper': 0xffd93a,
-    'tower-missile': 0xff5a4a,
-    'tower-cryo': 0x58d6ff,
-  } as Readonly<Record<string, number>>,
+  // P7-00: accents moved to render/towerStyle.ts (TOWER_ACCENT, STYLE-v2 colours)
   /**
    * P5-58 (P5-11 request): towers whose head never aims (no target) turn slowly instead, in
    * rad/s, by base `visualKey`. Static on Graphics Low / Reduce motion.
@@ -90,7 +106,7 @@ export class TowerViews {
   private readonly shadows: SoftShadows;
 
   constructor(private readonly scene: Phaser.Scene) {
-    this.shadows = new SoftShadows(scene, VIEWS.shadow.towerDepth);
+    this.shadows = new SoftShadows(scene, VIEWS.shadow.towerDepth, RENDER.shadow.tower); // P7-00
     this.rangeGfx = scene.add.graphics().setDepth(DEPTHS.rangeUnder);
     this.makeGlowTexture();
   }
@@ -138,7 +154,7 @@ export class TowerViews {
   ): void {
     const def = world.content.towers.get(type)?.def;
     if (!def) return;
-    const size = FEEL.towerDisplay;
+    const size = ART; // P7-00
     const exists = (k: string): boolean => this.scene.textures.exists(k);
     const layers = resolveTowerLayers(def.visualKey, def.paths, tiers, exists);
     v.base.setTexture(this.tex(layers.base));
@@ -157,7 +173,7 @@ export class TowerViews {
     }
     const t4 = tiers.some((t) => t >= 4); // P6-00: any path at T4+
     if (t4 && !v.glow && exists(TIER_ART.glowKey)) {
-      v.glowColor = TIER_ART.accent[def.visualKey] ?? TIER_ART.fallbackAccent;
+      v.glowColor = towerAccent(def.visualKey); // P7-00
       v.glow = this.scene.add
         .image(v.head.x, v.head.y, TIER_ART.glowKey)
         .setTint(v.glowColor)
@@ -177,11 +193,47 @@ export class TowerViews {
     if (v.pop < 0) return;
     v.pop += frameMs;
     const k = v.pop >= TIER_ART.popMs ? 0 : Math.sin((Math.PI * v.pop) / TIER_ART.popMs);
-    const size = FEEL.towerDisplay * (1 + TIER_ART.popScale * k);
+    const size = ART * (1 + TIER_ART.popScale * k); // P7-00
     v.base.setDisplaySize(size, size);
+    const head = size * v.breathe;
+    v.head.setDisplaySize(head, head);
+    for (let i = 0; i < v.mods.length; i++) v.mods[i]!.setDisplaySize(head, head);
+    if (v.pop >= TIER_ART.popMs) v.pop = -1;
+  }
+
+  /**
+   * P7-00 idle motion: returns the sweep offset (rad) to add to the aim and updates the breathing
+   * scale of the head (and mods). Allocation-free; 0 / unscaled when motion is off.
+   */
+  private stepIdle(v: TowerSprite, target: number, id: number): number {
+    const d = Math.abs(target - v.aim);
+    if (d > 1e-3) {
+      v.aim = target;
+      v.turnedAt = this.glowClock;
+    }
+    if (this.staticGlow || v.idle.kind === 'none') {
+      if (v.breathe !== 1) this.setBreathe(v, 1);
+      return 0;
+    }
+    const blend = idleBlend(
+      (this.glowClock - v.turnedAt) * 1000,
+      RENDER.tower.idleAfterMs,
+      RENDER.tower.idleBlendMs,
+    );
+    const m = idleMotion(v.idle, this.glowClock, id, blend);
+    if (v.idle.kind === 'breathe') {
+      this.setBreathe(v, 1 + m);
+      return 0;
+    }
+    return m;
+  }
+
+  private setBreathe(v: TowerSprite, k: number): void {
+    v.breathe = k;
+    if (v.pop >= 0) return; // the pop applies it
+    const size = ART * k;
     v.head.setDisplaySize(size, size);
     for (let i = 0; i < v.mods.length; i++) v.mods[i]!.setDisplaySize(size, size);
-    if (v.pop >= TIER_ART.popMs) v.pop = -1;
   }
 
   /** Kick the head and mods along the aim vector (base and glow stay put); allocation-free. */
@@ -238,7 +290,7 @@ export class TowerViews {
           const hd = world.content.heroes.get(st.type);
           if (hd) {
             v.head.setTexture(this.tex(heroHeadKey(hd.visualKey, v.level), `${hd.visualKey}-head`));
-            v.head.setDisplaySize(FEEL.towerDisplay, FEEL.towerDisplay);
+            v.head.setDisplaySize(ART, ART); // P7-00
           }
         }
       } else if (
@@ -254,13 +306,15 @@ export class TowerViews {
       }
       this.stepPop(v, frameMs);
       this.stepGlow(v);
-      this.shadows.place(st.x, st.y, FEEL.towerDisplay); // P5-58
+      this.shadows.place(st.x, st.y, ART); // P5-58, P7-00: art-sized, down-right
       if (v.spin !== 0) {
         // P5-58: idle spin (Radar), static on Low / Reduce motion
         if (!this.staticGlow) v.angle = (v.angle + (v.spin * frameMs) / 1000) % TWO_PI;
       } else {
         // Tween toward the sim facing. (0, -1) before the first shot = pointing up.
-        const target = Math.atan2(st.aimY, st.aimX);
+        // P7-00: plus the idle sweep once the head has been still for a while.
+        const aim = Math.atan2(st.aimY, st.aimX);
+        const target = aim + this.stepIdle(v, aim, st.id);
         let d = target - v.angle;
         d -= Math.round(d / TWO_PI) * TWO_PI;
         v.angle += d > maxTurn ? maxTurn : d < -maxTurn ? -maxTurn : d;
@@ -296,7 +350,7 @@ export class TowerViews {
     g.lineStyle(3, RANGE_FILL, 0.75);
     g.strokeCircle(x, y, t.loadout.range);
     g.lineStyle(4, SELECT_RING, 1);
-    g.strokeCircle(x, y, FEEL.towerDisplay / 2 + 2);
+    g.strokeCircle(x, y, ART / 2 + 2); // P7-00: around the drawn art
   }
 
   private create(
@@ -316,7 +370,7 @@ export class TowerViews {
           `${def.visualKey}-head`,
         )
       : '__MISSING';
-    const size = FEEL.towerDisplay;
+    const size = ART; // P7-00
     const base = this.scene.add.image(x, y, baseKey).setDisplaySize(size, size);
     base.setDepth(DEPTHS.towers);
     const head = this.scene.add.image(x, y, headKey).setDisplaySize(size, size);
@@ -327,7 +381,7 @@ export class TowerViews {
       head,
       mods: [],
       glow: null,
-      glowColor: TIER_ART.fallbackAccent,
+      glowColor: towerAccent(undefined),
       ready: level > 0, // heroes never run the tier sync
       pop: -1,
       tierA: 0,
@@ -337,6 +391,10 @@ export class TowerViews {
       angle: -Math.PI / 2,
       seen: 0,
       spin: (def && TIER_ART.idleSpin[def.visualKey]) ?? 0, // P5-58
+      idle: idleStyleFor(def?.visualKey), // P7-00
+      aim: -Math.PI / 2,
+      turnedAt: this.glowClock,
+      breathe: 1,
     };
     head.setRotation(v.angle);
     this.views.set(id, v);

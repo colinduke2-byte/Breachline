@@ -119,7 +119,8 @@ export class RoundJuice {
       .setColor(milestone ? R.milestoneColor : R.textColor)
       .setFontSize(milestone ? R.milestoneFontPx : R.fontPx);
     t.ms = milestone ? R.milestoneMs : R.bannerMs;
-    t.start = this.now;
+    // P7-54: the HUD round splash (ui/hud/fx/roundSplash.ts) is the single "ROUND N" banner now;
+    // this text stays hidden (t.start untouched) and only the milestone ring flourish plays.
     if (milestone && !motionPrefs().reduce) this.ringStart = this.now;
   }
 
@@ -131,8 +132,14 @@ export class RoundJuice {
   }
 
   private onLeak(lives: number): void {
-    this.vigStart = this.now;
-    this.vigLives = Math.max(1, lives);
+    // G7 N1 (photosensitivity): a pulse already running is not restarted, so a stream of leaks
+    // reads as one held red edge instead of strobing; it just takes the larger loss.
+    if (this.vigStart === -Infinity) {
+      this.vigStart = this.now;
+      this.vigLives = Math.max(1, lives);
+    } else {
+      this.vigLives = Math.max(this.vigLives, lives);
+    }
     this.lostStart = this.now;
     this.lost.setText(`-${Math.max(1, lives)}`);
   }

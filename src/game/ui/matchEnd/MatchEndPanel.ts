@@ -12,6 +12,7 @@ import { C, FONT, FS_BIG, FS_BODY, FS_TITLE, OUTLINE_W, T } from '../hud/theme';
 import { makeBadge, makeButton, makeIcon, roundedBox, textStyle } from '../hud/widgets';
 import { JUICE } from '../../views/juiceConfig';
 import { addPressSpring, countUpInto } from '../transitions';
+import { MatchEndFx } from './MatchEndFx'; // P7-21
 import {
   locate,
   MATCH_END_LAYOUT,
@@ -49,6 +50,7 @@ export class MatchEndPanel {
   /** Everything but the dim layer: scaled as one when the content is too tall (planMatchEnd). */
   private body: Container | null = null;
   private plan!: MatchEndPlan;
+  private fx: MatchEndFx | null = null; // P7-21
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -59,6 +61,8 @@ export class MatchEndPanel {
   }
 
   destroy(): void {
+    this.fx?.destroy();
+    this.fx = null;
     this.tween?.stop();
     this.tween = null;
     for (const c of this.counts) c?.stop();
@@ -97,6 +101,9 @@ export class MatchEndPanel {
     const dim = s.add.rectangle(cx, GAME_HEIGHT / 2, PLAY_AREA.w, GAME_HEIGHT, 0x05070d, 0.74);
     dim.setInteractive(); // swallows clicks on the play area
     this.add(dim);
+    // P7-21: confetti / edge pulse sit between the dim layer and the panel body
+    this.fx = new MatchEndFx(s, o.won, o.instant === true);
+    this.fx.addBackdrop(this.parent);
 
     const buttonCount = o.won && o.canContinueFreeplay ? 3 : 2;
     const plan = planMatchEnd(rows, buttonCount, cx);
@@ -120,6 +127,7 @@ export class MatchEndPanel {
     this.add(g);
 
     y += L.pad;
+    this.fx.addTitleDecor(body, cx, y + 48); // P7-21
     this.add(
       s.add
         .text(cx, y + 48, o.won ? 'VICTORY!' : 'DEFEAT', {

@@ -20,7 +20,7 @@ describe('HUD rects on the map', () => {
   it('match cornerLayout, plus the boss bar only while a boss is up', () => {
     const l = cornerLayout(3, true, 2);
     const rects = hudRectsOnMap({ abilities: 3, collect: true, drops: 2, boss: false });
-    expect(rects).toEqual([...l.abilities, ...l.drops, l.collect]);
+    expect(rects).toEqual([l.tray, ...l.drops, l.collect]); // P7-20: the tray plate, whole
     expect(hudRectsOnMap({ abilities: 0, collect: false, drops: 0, boss: false })).toEqual([]);
     expect(hudRectsOnMap({ abilities: 0, collect: false, drops: 0, boss: true })).toEqual([
       BOSS_BAR_RECT,
@@ -37,8 +37,8 @@ describe('HUD rects on the map', () => {
     expect(circleOverlapsRect(80, 80, 28, r)).toBe(false); // dist 28.28
   });
 
-  it('a tower art circle next to the Q button counts as under it', () => {
-    const q = cornerLayout(1, false, 0).abilities[0]!;
+  it('a tower art circle next to the tray counts as under it', () => {
+    const q = cornerLayout(1, false, 0).tray!; // P7-20: the plate around the Q slot
     const radius = FEEL.towerDisplay / 2;
     const rects = hudRectsOnMap({ abilities: 1, collect: false, drops: 0, boss: false });
     expect(overlapsHud(q.x + q.w / 2, q.y + q.h / 2, radius, rects)).toBe(true);

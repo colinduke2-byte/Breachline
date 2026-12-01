@@ -11,10 +11,13 @@ import { sharedMeta, sharedMetaIfReady } from '@meta/service';
 import { MatchSession } from '@meta/session';
 import { worldInputsFor, type MetaWorldInputs } from '@meta/worldInputs';
 import { AUTO_GRAPHICS, DEPTHS, FEEL, LOW_TIER, MATCH } from '../config';
+import { RENDER } from '../render/renderConfig'; // G7-D3: tower art size (cash pop-up)
 import { FrameOverlay, type FrameStats } from '../debug/FrameOverlay';
 import { confirmAnchor, ghostFromPointer, pickTower, type Point } from '../input/placement';
+import { loadBackground } from '../assets/manifest'; // G7 F8
 import { COLORS, GAME_HEIGHT, PLAY_AREA } from '../layout';
 import { AutoGraphics, effectiveGraphicsLow, type AutoGraphicsSession } from '../loop/autoGraphics'; // P5-30
+import { defaultHintStorage, loadAutoSession, saveAutoSession } from '../loop/autoGraphicsHint'; // G7 F1
 import { LowTierDetector } from '../loop/lowTier';
 import { FixedStepper } from '../loop/stepper';
 import {
@@ -44,6 +47,12 @@ import { ProjectileViews } from '../views/ProjectileViews';
 import { TowerViews } from '../views/TowerViews';
 import { UnitViews } from '../views/UnitViews';
 import { bindJuice } from '../views/Juice'; // P5-51
+import { bossSlowMo } from '../views/boss/slowMo'; // P7-52
+import { CombatLights } from '../render/CombatLights'; // P7-00
+import { PostFx } from '../render/PostFx'; // P7-00
+// P7-50 begin
+import { CombatFx } from '../render/fx/CombatFx';
+// P7-50 end
 import {
   applySettingsToMotion,
   installSceneTransitions,
@@ -56,8 +65,15 @@ const CONFIRM_LAYOUT = { dy: 44, size: 56, gap: 12, ghostRadius: FEEL.towerDispl
 
 /** P4-02: the Graphics: Low suggestion is shown at most once per page load. */
 let lowTierSuggested = false;
-/** P5-30: Graphics Auto's decision, kept across matches for the page load. */
-const autoGfxSession: AutoGraphicsSession = { low: false, drops: 0 };
+/**
+ * P5-30: Graphics Auto's decision, kept across matches; G7 F1: loaded once per page load from the
+ * device hint (so a phone that needed Low starts on Low) and saved on every drop / raise.
+ */
+let autoGfxSession: AutoGraphicsSession | null = null;
+function autoSession(): AutoGraphicsSession {
+  autoGfxSession ??= loadAutoSession(defaultHintStorage(), Date.now());
+  return autoGfxSession;
+}
 
 /** Scene data from the menus (P2-23) and the Menu's "Continue" (P3-01). */
 export interface GameSceneData {
@@ -65,6 +81,9 @@ export interface GameSceneData {
   /** Resume the saved match (`MetaService.matchSave`). */
   resume?: boolean;
 }
+
+/** G7 F8: the map-loading veil fades out over this long once the background is ready. */
+const BG_VEIL = { fadeMs: 180 } as const;
 
 /** Test/debug hook on `window.__breachlineTest` (e2e drives and inspects the game through it). */
 export interface GameTestHook {
@@ -92,7 +111,18 @@ export interface GameTestHook {
     autoActive: boolean;
     autoDrops: number;
     lastP95: number;
+    /** G7 F1: p50 of Auto's last window and whether a steady-cap probe runs. */
+    lastP50: number;
+    probing: boolean;
     overlays: number;
+    /** P7-00: the post stack (bloom / grade / vignette) is on, and lights drawn last frame. */
+    post: boolean;
+    lights: number;
+    /**
+     * G7 CI: the game runs on WebGL. False = Phaser's Canvas fallback (e.g. Firefox on a Linux box
+     * with no GPU blocks software WebGL): the post stack is inert there, everything else runs.
+     */
+    webgl: boolean;
   };
 }
 
@@ -115,6 +145,12 @@ export class GameScene extends Phaser.Scene {
   private ghost!: GhostView;
   private effects!: Effects;
   private towerFx!: TowerFx;
+  // P7-50 begin: FX spec renderer (muzzles, impacts, trails, purchase juice, hit flashes)
+  private combatFx!: CombatFx;
+  // P7-50 end
+  /** P7-00: combat light flashes and the world post stack. */
+  private combatLights!: CombatLights;
+  private post: PostFx | null = null;
   private overlay!: FrameOverlay;
   private audio!: AudioManager;
   private settings!: SettingsStore;
@@ -155,6 +191,12 @@ export class GameScene extends Phaser.Scene {
   init(data?: GameSceneData): void {
     this.matchConfig = data?.config ?? null;
     this.resume = data?.resume === true;
+    // G7 F8: start fetching the background now, so it overlaps create() (`lazyBackground` picks
+    // the same load up). Resume and deep links resolve their map in create().
+    const bgKey = standardContent.maps?.find(
+      (m) => m.id === this.matchConfig?.mapId,
+    )?.backgroundKey;
+    if (bgKey) loadBackground(this, bgKey, () => undefined);
   }
 
   create(): void {
@@ -251,20 +293,13 @@ export class GameScene extends Phaser.Scene {
       playSound: (s) => void this.audio.play(s),
     });
 
-    // Background: the map's art (fallback: flat play-area fill).
+    // Background: the map's art, loaded per match (G7 F8); flat play-area fill until it lands.
     const bgKey = this.port.world.content.map.backgroundKey;
-    if (bgKey && this.textures.exists(bgKey)) {
-      this.add
-        .image(PLAY_AREA.x, PLAY_AREA.y, bgKey)
-        .setOrigin(0)
-        .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
-        .setDepth(DEPTHS.background);
-    } else {
-      this.add
-        .rectangle(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
-        .setOrigin(0)
-        .setDepth(DEPTHS.background);
-    }
+    const fill = this.add
+      .rectangle(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
+      .setOrigin(0)
+      .setDepth(DEPTHS.background);
+    if (bgKey) this.lazyBackground(bgKey, fill);
 
     this.towers = new TowerViews(this);
     this.units = new UnitViews(this);
@@ -276,11 +311,18 @@ export class GameScene extends Phaser.Scene {
     // P5-30: Auto runs unless automated (e2e is software GL); `?autogfx=1` forces it on.
     this.autoGfx =
       !navigator.webdriver || params.get('autogfx') === '1'
-        ? new AutoGraphics(AUTO_GRAPHICS, autoGfxSession)
+        ? new AutoGraphics(AUTO_GRAPHICS, autoSession())
         : null;
     const low = this.graphicsLow();
     this.effects = new Effects(this, low);
     this.towerFx = new TowerFx(this, low);
+    this.combatLights = new CombatLights(this, low); // P7-00
+    // P7-50 begin
+    this.combatFx = new CombatFx(this, low);
+    this.effects.setSpecFx(true);
+    // P7-50 end
+    this.combatLights.setReduceMotion(motionPrefs().reduce);
+    this.post = new PostFx(this, this.port.world.content.map.id); // P7-00
     this.ghost = new GhostView(this);
     this.units.setReduceMotion(motionPrefs().reduce); // P5-58
     // P5-54: tier-art recoil from P5-50 Effects, and the Low-graphics T4 glow
@@ -318,6 +360,18 @@ export class GameScene extends Phaser.Scene {
           w.events.on('towerPlaced', dirty),
           w.events.on('towerSold', dirty),
           w.events.on('towerUpgraded', dirty),
+          // G7-D3 begin: economy payouts float a HUD cash pop-up over the paying tower (screen
+          // space through the main camera's scroll; Effects no longer floats its own)
+          w.events.on('towerCash', (e) => {
+            if (e.amount <= 0 || !this.hud) return;
+            const cam = this.cameras.main;
+            this.hud.cashPopup(
+              e.x - cam.scrollX,
+              e.y - cam.scrollY - RENDER.tower.artSize / 2,
+              e.amount,
+            );
+          }),
+          // G7-D3 end
         ];
         this.towers.reset();
         this.units.setWorld(w);
@@ -326,6 +380,8 @@ export class GameScene extends Phaser.Scene {
         this.pickups.setWorld();
         this.effects.setWorld(w);
         this.towerFx.setWorld(w);
+        this.combatLights.setWorld(w); // P7-00
+        this.combatFx.setWorld(w); // P7-50
         this.stepper.reset();
         // The auto-start default applies to every new match (also after Restart).
         if (this.settings.get().autoStart) this.port.setAutoStart(true);
@@ -447,7 +503,12 @@ export class GameScene extends Phaser.Scene {
         autoActive: this.autoGfx !== null,
         autoDrops: this.autoGfx?.drops ?? 0,
         lastP95: this.autoGfx?.lastP95 ?? -1,
+        lastP50: this.autoGfx?.lastP50 ?? -1, // G7 F1
+        probing: this.autoGfx?.probing ?? false, // G7 F1
         overlays: this.units.overlaysDrawn,
+        post: this.post?.active ?? false,
+        lights: this.combatLights.pool.drawn,
+        webgl: this.sys.game.renderer.type === Phaser.WEBGL, // G7 CI
       }),
     };
     (window as unknown as { __breachlineTest?: GameTestHook }).__breachlineTest = hook;
@@ -478,22 +539,26 @@ export class GameScene extends Phaser.Scene {
     if (this.lowTier?.finished) this.lowTier = null;
     this.effects.update(time);
     this.towerFx.update(time);
+    this.combatLights.update(time); // P7-00 (before the ticks: opens this frame's light budget)
+    this.combatFx.update(time); // P7-50 (before the ticks: opens this frame's FX budgets)
 
     // Hotfix 1.0.1: an ended match still steps when a command is queued (Continue → Freeplay).
     const over = world.isOver && !world.hasPendingCommands;
     const paused = this.userPaused || this.hiddenPaused || this.portraitPaused || over;
-    // P5-30: Graphics Auto measures running rounds only (build phase and pauses are light).
-    if (this.autoGfx && !paused && world.state.phase === 'round') {
-      if (this.settings.get().graphics === 'auto') {
-        const sw = this.autoGfx.feed(rawDelta);
-        if (sw) {
-          this.applyGraphics();
-          if (sw === 'low') this.port.toast(AUTO_GRAPHICS.toast);
-        }
+    // P5-30 / G7 F1: Graphics Auto measures every unpaused frame, build phase included (the post
+    // stack's cost is fill-bound, so a slow phone shows it before the first unit spawns).
+    if (this.autoGfx && !paused && this.settings.get().graphics === 'auto') {
+      const sw = this.autoGfx.feed(rawDelta);
+      if (sw) {
+        this.applyGraphics();
+        if (sw === 'low') this.port.toast(AUTO_GRAPHICS.toast);
+        if (sw !== 'probe') saveAutoSession(defaultHintStorage(), autoSession(), Date.now());
       }
     }
     if (!paused) {
-      const n = this.stepper.advance(delta, world.state.speed);
+      // P7-52 begin: visual slow-mo on a boss's final kill (paces the stepper; sim untouched)
+      const n = this.stepper.advance(delta * bossSlowMo.scale(this.time.now), world.state.speed);
+      // P7-52 end
       if (n > 0) {
         const t0 = performance.now();
         for (let i = 0; i < n && (i === 0 || !world.isOver); i++) world.tick();
@@ -511,6 +576,7 @@ export class GameScene extends Phaser.Scene {
     this.units.draw(world, alpha);
     this.projectiles.draw(world, alpha);
     this.drones.draw(world, alpha);
+    this.combatFx.lateUpdate(world, alpha, time); // P7-50 (after the draws: trails, hit flashes)
     this.pickups.draw(world, time);
     const g = this.port.ghost();
     const aim = this.port.aiming; // P2-01: point-ability reticle
@@ -663,7 +729,57 @@ export class GameScene extends Phaser.Scene {
       applySettingsToMotion(st);
       this.towers.setReducedEffects(this.graphicsLow());
       this.units.setReduceMotion(motionPrefs().reduce);
+      this.combatLights.setReduceMotion(motionPrefs().reduce); // P7-00
     }
+  }
+
+  /**
+   * G7 F8: Boot no longer rasterises the map backgrounds; this loads the match's one
+   * (`loadBackground`, 1280x900) and swaps it in over the flat fill. While it loads, a veil with a
+   * "Loading map" label covers the play area (above every world layer, below the HUD's own
+   * depths) and swallows pointer presses, then fades out, so the art never pops in under the
+   * player. A key with no bundled SVG (test maps) keeps the flat fill.
+   */
+  private lazyBackground(key: string, fill: Phaser.GameObjects.Rectangle): void {
+    let veil: Phaser.GameObjects.Container | null = null;
+    const show = (): void => {
+      // `fill` dies with the scene; no isActive() check: during create() the scene is not yet
+      // RUNNING and the 'ready' path calls this synchronously.
+      if (!fill.active || !this.textures.exists(key)) return;
+      this.add
+        .image(PLAY_AREA.x, PLAY_AREA.y, key)
+        .setOrigin(0)
+        .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
+        .setDepth(DEPTHS.background);
+      fill.destroy();
+      const v = veil;
+      if (!v) return;
+      this.tweens.add({
+        targets: v,
+        alpha: 0,
+        duration: BG_VEIL.fadeMs,
+        onComplete: () => v.destroy(),
+      });
+    };
+    const state = loadBackground(this, key, show);
+    if (state !== 'loading') return;
+    const rect = this.add
+      .rectangle(0, 0, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)
+      .setOrigin(0)
+      .setInteractive(); // swallows presses on the world while it loads
+    const label = this.add
+      .text(PLAY_AREA.w / 2, PLAY_AREA.h / 2, 'Loading map…', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '36px',
+        fontStyle: 'bold',
+        color: COLORS.text,
+      })
+      .setOrigin(0.5)
+      .setAlpha(0.7);
+    veil = this.add
+      .container(PLAY_AREA.x, PLAY_AREA.y, [rect, label])
+      .setName('bg-veil')
+      .setDepth(DEPTHS.ghost + 1);
   }
 
   /** P5-30: whether the views run Graphics Low (chosen, or Auto has dropped). */
@@ -671,11 +787,23 @@ export class GameScene extends Phaser.Scene {
     return effectiveGraphicsLow(this.settings.get().graphics, this.autoGfx?.low ?? false);
   }
 
+  /**
+   * P7-00: Graphics Auto under automation (e2e on software GL, where Auto itself is off) keeps
+   * the full-screen post stack off, like Auto would on a slow device, so the existing e2e suites
+   * keep their speed. An explicit High (the P7-00 e2e, tools/shots-p7.mjs) turns it on.
+   */
+  private automatedAuto(): boolean {
+    return this.autoGfx === null && this.settings.get().graphics === 'auto';
+  }
+
   /** P5-30: push the effective graphics level into every view (idempotent, live). */
   private applyGraphics(): void {
     const low = this.graphicsLow();
     this.effects?.setReducedEffects(low);
     this.towerFx?.setReducedEffects(low);
+    this.combatLights?.setReducedEffects(low); // P7-00
+    this.combatFx?.setReducedEffects(low); // P7-50
+    this.post?.setEnabled(!low && !this.automatedAuto()); // P7-00: the post stack is High only
     this.units.setReducedEffects(low);
     this.projectiles.setReducedEffects(low);
     this.towers.setReducedEffects(low); // P5-54
@@ -717,6 +845,10 @@ export class GameScene extends Phaser.Scene {
     this.ghost.destroy();
     this.effects.destroy();
     this.towerFx.destroy();
+    this.combatLights.destroy(); // P7-00
+    this.combatFx.destroy(); // P7-50
+    this.post?.destroy();
+    this.post = null;
     this.overlay.destroy();
   }
 }

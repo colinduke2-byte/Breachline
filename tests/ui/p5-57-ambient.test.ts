@@ -6,6 +6,7 @@ import {
   AMBIENT_MAP_THEME,
   AMBIENT_THEMES,
   Ambient,
+  LOW_MAX_SPRITES,
   MAX_SPRITES,
   REDUCED_MOTION,
   layerCounts,
@@ -89,23 +90,22 @@ describe('P5-57 ambient layer', () => {
     expect(wrap(-5, 0, 100)).toBe(95);
     expect(wrap(205, 0, 100)).toBe(5);
   });
-  it('is off on Graphics Low and reduced under Reduce motion', () => {
+  it('keeps one cheap layer on Graphics Low and freezes under Reduce motion', () => {
     const f = fakeScene();
     const a = new Ambient(f.scene, map, { low: false, reduceMotion: false });
     a.update(1000);
     const full = a.activeCount;
     expect(full).toBe(a.spriteCount);
-    expect(f.imgs.every((i) => i.visible)).toBe(true);
     a.setReduceMotion(true);
     a.update(2000);
     expect(a.activeCount).toBeLessThan(full);
     expect(a.activeCount).toBeGreaterThanOrEqual(Math.floor(full * REDUCED_MOTION.keep));
+    // P7-51: Low keeps the single lowKeep layer (a few sprites), the rest is hidden
+    a.setReduceMotion(false);
     a.setLow(true);
-    expect(a.activeCount).toBe(0);
-    expect(f.imgs.every((i) => !i.visible)).toBe(true);
-    const before = f.imgs.map((i) => i.x);
-    a.update(5000);
-    expect(f.imgs.map((i) => i.x)).toEqual(before);
+    expect(a.activeCount).toBeGreaterThan(0);
+    expect(a.activeCount).toBeLessThanOrEqual(LOW_MAX_SPRITES);
+    expect(a.activeCount).toBeLessThan(full);
   });
   it('motion is deterministic in the clock and keeps drift particles on the map', () => {
     const run = (): number[] => {
@@ -123,16 +123,15 @@ describe('P5-57 art', () => {
   const units = manifest.filter(
     (m) => /^unit-[a-z]+$/.test(m.key) && m.path.startsWith('assets/svg/units/'),
   );
-  it('covers the 14 base units, each refreshed with shade, rim and brow and the same frame size', () => {
+  // P7 (Wave 7): every base unit was redrawn to STYLE-v2 (docs/art/STYLE-v2.md), which replaces
+  // the P5-57 refresh markers: dark outline, a glow group, and the same frame size.
+  it('covers the base units, each redrawn to STYLE-v2 (outline, glow group) with the same frame size', () => {
     expect(units.length).toBeGreaterThanOrEqual(14);
-    const refreshed = units.filter((u) =>
-      readFileSync(resolve(root, u.path), 'utf8').includes('P5-57 begin'),
-    );
-    expect(refreshed.length).toBe(14);
-    for (const u of refreshed) {
+    for (const u of units) {
       const svg = readFileSync(resolve(root, u.path), 'utf8');
-      expect(svg).toContain(`viewBox="0 0 ${u.width} ${u.height}"`);
-      expect(svg).toContain('clip-path=');
+      expect(svg, u.path).toContain(`viewBox="0 0 ${u.width} ${u.height}"`);
+      expect(svg, u.path).toContain('#141a2b');
+      expect(svg, u.path).toMatch(/id="glow"|class="glow"/);
     }
   });
   it('the UI icon set shares the shade and gloss finish', () => {

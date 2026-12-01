@@ -111,22 +111,28 @@ describe('AutoGraphics (P5-30)', () => {
   });
 
   it('hysteresis: needs raiseWindows good windows to go back, and a middling p95 holds Low', () => {
-    const a = new AutoGraphics(OPTS);
-    expect(feed(a, 40, 5000)).toEqual(['low']);
+    // G7 F1: never raised in the match it dropped in, so the raise happens in the next match.
+    const session = { low: false, drops: 0 };
+    expect(feed(new AutoGraphics(OPTS, session), 40, 5000)).toEqual(['low']);
+    const a = new AutoGraphics(OPTS, session);
     // 25 ms is under the drop line but over the raise line: stays Low.
     expect(feed(a, 25, 20_000)).toEqual([]);
     expect(a.low).toBe(true);
-    // warm-up + 2 good windows
-    const back = feed(a, 16, OPTS.warmupMs + 2 * OPTS.windowMs + 500);
+    // 2 good windows (after the open, mixed window closes)
+    a.resetWindow();
+    const back = feed(a, 16, 2 * OPTS.windowMs + 500);
     expect(back).toEqual(['high']);
     expect(a.low).toBe(false);
   });
 
   it('stays Low for good after maxDrops drops (no flapping)', () => {
-    const a = new AutoGraphics(OPTS);
-    expect(feed(a, 40, 5000)).toEqual(['low']);
-    expect(feed(a, 16, 10_000)).toEqual(['high']);
-    expect(feed(a, 40, 5000)).toEqual(['low']);
+    // G7 F1: each drop happens in its own match (no raise in the match that dropped).
+    const session = { low: false, drops: 0 };
+    expect(feed(new AutoGraphics(OPTS, session), 40, 5000)).toEqual(['low']);
+    const b = new AutoGraphics(OPTS, session);
+    expect(feed(b, 16, 10_000)).toEqual(['high']);
+    expect(feed(b, 40, 5000)).toEqual(['low']);
+    const a = new AutoGraphics(OPTS, session);
     expect(feed(a, 16, 60_000)).toEqual([]);
     expect(a.low).toBe(true);
     expect(a.drops).toBe(2);
@@ -318,8 +324,14 @@ describe('ProjectileViews (P5-30)', () => {
       prevY: new Float64Array(n),
       dirX: new Float64Array(n).fill(1),
       dirY: new Float64Array(n),
+      tower: new Int32Array(n).fill(-1), // P7-50: the spec look is keyed by the firing tower
     };
-    const world = { projectiles: p, projectileVisualKeys: ['proj-pulse'] } as never;
+    const world = {
+      projectiles: p,
+      projectileVisualKeys: ['proj-pulse'],
+      events: { on: () => () => {} }, // P7-50: ProjectileViews listens for upgrades
+      getTower: () => undefined,
+    } as never;
     v.setWorld(world);
     v.draw(world, 1);
     expect(v.drawn).toBe(n);

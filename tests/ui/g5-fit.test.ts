@@ -186,8 +186,8 @@ describe('G5 F10/F11: names and content', () => {
   it('crystal-caverns is in the daily pool', () => {
     expect(DAILY_POOL.maps).toContain('crystal-caverns');
   });
-  it('package.json is 1.2.0 (G6-D release bump)', () => {
-    expect(JSON.parse(readFileSync('package.json', 'utf8')).version).toBe('1.2.0');
+  it('package.json is 1.3.0 (G7 release bump)', () => {
+    expect(JSON.parse(readFileSync('package.json', 'utf8')).version).toBe('1.3.0');
   });
   it('no source file names the inspiring franchise', () => {
     const bad = /\bBTD\d?\b|bloons|ninja kiwi/i;

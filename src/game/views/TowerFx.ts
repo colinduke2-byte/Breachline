@@ -8,8 +8,13 @@
  * Event payloads are pooled by the sim, so handlers copy what they keep. Timing uses the scene
  * clock handed to `update`, like Effects. Graphics Low (`reducedEffects`): fewer lightning
  * segments, no glow passes, no screen flash, half-strength frost.
+ *
+ * P7-50: chains, tracers, beams, ramps and burst rings take their colours, width and zig-zag
+ * from the tower's FX spec (`beam` block of render/fx/towerFx.ts, resolved per tier); chains get
+ * an edge-glow pass on High. Spec-less towers use DEFAULT_FX, the pre-7B look.
  */
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { BLEND_ADD } from '../render/fx/phaserConsts';
 import type { World } from '@sim/world';
 import { DEPTHS } from '../config';
 import { PLAY_AREA } from '../layout';
@@ -26,6 +31,9 @@ import {
 import { HazardViews } from './HazardViews';
 import { motionPrefs } from '../ui/transitions'; // P5-58
 import { SupportFx } from './SupportFx';
+import { fxForWorld, type TowerFxCache } from '../render/fx/resolveFx'; // P7-50
+import { lighten } from '../render/fx/fxCurves'; // P7-50
+import { screenFlashGate } from '../render/fx/screenFlash';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -72,7 +80,7 @@ class ImagePool {
     let s = this.items[this.used];
     if (!s) {
       s = this.scene.add.image(-100, -100, this.key).setDepth(this.depth);
-      if (this.additive) s.setBlendMode(Phaser.BlendModes.ADD);
+      if (this.additive) s.setBlendMode(BLEND_ADD);
       if (this.lineOrigin) s.setOrigin(0, 0.5);
       else if (!Number.isNaN(this.originX)) s.setOrigin(this.originX, 0.5); // P5-58
       this.items.push(s);
@@ -107,6 +115,11 @@ export class TowerFx {
   private readonly uid = new Int32Array(this.n);
   private readonly seed = new Float64Array(this.n);
   private readonly color = new Int32Array(this.n);
+  // P7-50: FX spec beam look per slot (edge glow colour, width ×, zig-zag px)
+  private readonly edge = new Int32Array(this.n);
+  private readonly wmul = new Float32Array(this.n).fill(1);
+  private readonly jit = new Float32Array(this.n);
+  private fx: TowerFxCache | null = null;
   private next = 0;
   private now = 0;
   private seedCounter = 1;
@@ -180,9 +193,11 @@ export class TowerFx {
     for (const off of this.offs) off();
     this.kind.fill(K_NONE);
     this.world = world;
+    this.fx = fxForWorld(world); // P7-50
     this.tracerOf.clear();
     this.implodeOf.clear(); // P5-58
     this.flashStart = this.frostStart = -Infinity;
+    screenFlashGate.reset(); // G7-D1
     this.hazards.setWorld(world);
     this.support.setWorld(world);
     const ev = world.events;
@@ -416,6 +431,14 @@ export class TowerFx {
     this.uid[i] = -1;
     this.color[i] = color;
     this.seed[i] = this.seedCounter++;
+    // P7-50: spec beam look (core replaces the colour of beam kinds; burst rings use the edge)
+    const b = tid >= 0 && this.fx ? this.fx.forTower(tid).beam : null;
+    this.edge[i] = b ? b.edge : color;
+    this.wmul[i] = b ? b.width : 1;
+    this.jit[i] = b ? b.jitter : C.chain.jagPx;
+    if (b && (k === K_CHAIN || k === K_TRACER || k === K_BEAM || k === K_RAMP))
+      this.color[i] = b.core;
+    else if (b && k === K_BURST) this.color[i] = lighten(b.edge, 0.55);
     return i;
   }
 
@@ -451,7 +474,8 @@ export class TowerFx {
         this.add(K_RING, p.ms, x, y, x, y, p.radius, -1, p.color, 0);
         break;
       case 'flash':
-        if (this.reducedEffects) break;
+        // G7-D1: full-screen flashes share one ≥ 1 s gap (render/fx/screenFlash.ts)
+        if (this.reducedEffects || !screenFlashGate.request(this.now)) break;
         this.flashStart = this.now;
         this.flashMs = p.ms;
         this.flashColor = p.color;
@@ -502,35 +526,36 @@ export class TowerFx {
           this.drawChain(i, t, nowMs - s0, x0, y0, x1, y1, col);
           break;
         case K_BEAM: {
-          const w = Math.max(C.beam.minThickness, v * C.beam.widthScale) * (1 - 0.5 * t);
-          this.seg(this.streaks, x0, y0, x1, y1, w, 1 - t * t, col);
+          const w =
+            Math.max(C.beam.minThickness, v * C.beam.widthScale) * (1 - 0.5 * t) * this.wmul[i]!;
           if (!this.reducedEffects)
             this.seg(
-              this.streaks,
+              this.beamGlow,
               x0,
               y0,
               x1,
               y1,
               w * C.beam.glowScale,
               C.beam.glowAlpha * (1 - t),
-              col,
+              this.edge[i]!, // P7-50
             );
+          this.seg(this.streaks, x0, y0, x1, y1, w, 1 - t * t, col);
           break;
         }
         case K_TRACER: {
-          const w = C.tracer.thickness * (1 - 0.5 * t);
-          this.seg(this.streaks, x0, y0, x1, y1, w, 1 - t * t, col);
+          const w = C.tracer.thickness * (1 - 0.5 * t) * this.wmul[i]!;
           if (!this.reducedEffects)
             this.seg(
-              this.streaks,
+              this.beamGlow,
               x0,
               y0,
               x1,
               y1,
               w * C.tracer.glowScale,
               C.tracer.glowAlpha * (1 - t),
-              col,
+              this.edge[i]!, // P7-50
             );
+          this.seg(this.streaks, x0, y0, x1, y1, w, 1 - t * t, col);
           break;
         }
         case K_BURST:
@@ -543,7 +568,7 @@ export class TowerFx {
           this.drawRing(x0, y0, v, motionPrefs().reduce ? 1 : 0.4, t, C.unlockRing.alpha, col);
           break;
         case K_RAMP: {
-          const th = rampThickness(v, C.ramp.thicknessMin, C.ramp.thicknessMax);
+          const th = rampThickness(v, C.ramp.thicknessMin, C.ramp.thicknessMax) * this.wmul[i]!;
           this.seg(this.beams, x0, y0, x1, y1, th, 1 - t, col);
           if (!this.reducedEffects) {
             const a = lerp(C.ramp.glowAlphaMin, C.ramp.glowAlphaMax, Math.min(1, Math.max(0, v)));
@@ -555,7 +580,7 @@ export class TowerFx {
               y1,
               th * C.ramp.glowScale,
               a * (1 - t),
-              C.ramp.glowColor,
+              this.edge[i]!, // P7-50 (spec edge; DEFAULT keeps C.ramp.glowColor's role)
             );
           }
           break;
@@ -636,14 +661,18 @@ export class TowerFx {
     const nx = -dy / len;
     const ny = dx / len;
     const seed = (this.seed[i] as number) * 17 + Math.floor(elapsed / C.chain.flickerMs);
+    const jag = this.jit[i]!; // P7-50: spec zig-zag
+    const th = C.chain.thickness * (1 - 0.4 * t) * this.wmul[i]!;
+    const glow = !this.reducedEffects; // P7-50: edge glow pass on High
     let px = x0;
     let py = y0;
     for (let j = 1; j <= n; j++) {
       const f = j / n;
-      const off = jagOffset(seed, j, n, C.chain.jagPx);
+      const off = jagOffset(seed, j, n, jag);
       const qx = x0 + dx * f + nx * off;
       const qy = y0 + dy * f + ny * off;
-      this.seg(this.arcs, px, py, qx, qy, C.chain.thickness * (1 - 0.4 * t), 1 - t * t, col);
+      if (glow) this.seg(this.beamGlow, px, py, qx, qy, th * 2.2, 0.35 * (1 - t), this.edge[i]!);
+      this.seg(this.arcs, px, py, qx, qy, th, 1 - t * t, col);
       px = qx;
       py = qy;
     }

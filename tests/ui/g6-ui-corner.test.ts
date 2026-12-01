@@ -13,7 +13,7 @@ import { CORNER, cornerLayout, rectsOverlap, type Rect } from '@game/ui/hud/corn
 import { GAME_HEIGHT, MIN_TOUCH_TARGET, PLAY_AREA } from '@game/layout';
 
 const all = (l: ReturnType<typeof cornerLayout>): Rect[] => [
-  ...l.abilities,
+  ...(l.tray ? [l.tray] : []), // P7-20: the plate holds the slots
   ...(l.collect ? [l.collect] : []),
   ...l.drops,
 ];
@@ -40,8 +40,8 @@ describe('bottom-left corner stack', () => {
         ).toBe(false);
       }
     }
-    // rows stack bottom-up: abilities, Collect all, drops
-    expect(l.collect!.y + l.collect!.h).toBeLessThanOrEqual(l.abilities[0]!.y - CORNER.rowGap);
+    // rows stack bottom-up: the ability tray (P7-20: its plate), Collect all, drops
+    expect(l.collect!.y + l.collect!.h).toBeLessThanOrEqual(l.tray!.y - CORNER.rowGap);
     expect(l.drops[0]!.y + l.drops[0]!.h).toBeLessThanOrEqual(l.collect!.y - CORNER.rowGap);
   });
 
@@ -78,13 +78,12 @@ describe('abilities bar signature (G6 F5 hot spot)', () => {
   });
 });
 
-describe('abilities bar capacity', () => {
-  it('shows only the buttons that fit left of the side panel (at least the 6 hotkeyed)', () => {
-    const n = abilityBarCapacity();
-    expect(n).toBeGreaterThanOrEqual(ABILITY_BAR.hotkeys.length);
-    const last = cornerLayout(n, false, 0).abilities.at(-1)!;
-    expect(last.x + last.w).toBeLessThanOrEqual(PLAY_AREA.x + PLAY_AREA.w);
-    const over = cornerLayout(n + 1, false, 0).abilities.at(-1)!;
-    expect(over.x + over.w + ABILITY_BAR.margin).toBeGreaterThan(PLAY_AREA.x + PLAY_AREA.w);
+describe('ability tray width (P7-20)', () => {
+  it('any number of ability types fits a compact plate well left of the side panel', () => {
+    for (const n of [1, 6, 7, 14, abilityBarCapacity()]) {
+      const t = cornerLayout(n, false, 0).tray!;
+      // G7 F7: 64 px slots make 6 slots 456 px wide (was 1/3 of the play area with 56 px)
+      expect(t.x + t.w).toBeLessThanOrEqual(PLAY_AREA.x + PLAY_AREA.w * 0.36);
+    }
   });
 });

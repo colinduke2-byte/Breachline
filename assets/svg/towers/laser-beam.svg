@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 16" width="64" height="16">
-  <rect x="0" y="1" width="64" height="14" fill="#ff9a3c" fill-opacity="0.35"/>
-  <rect x="0" y="4" width="64" height="8" fill="#ff9a3c"/>
-  <rect x="0" y="6.5" width="64" height="3" fill="#ffffff"/>
-  <path d="M0 4 H64 M0 12 H64" stroke="#1b2233" stroke-width="1.5"/>
+  <g id="glow">
+    <rect x="0" y="0.5" width="64" height="15" fill="#ff4f8b" fill-opacity="0.28"/>
+    <rect x="0" y="2.5" width="64" height="11" fill="#ff4f8b" fill-opacity="0.5"/>
+    <rect x="0" y="4" width="64" height="8" fill="#ff4f8b"/>
+    <rect x="0" y="5.6" width="64" height="4.8" fill="#ffc2da"/>
+    <rect x="0" y="6.8" width="64" height="2.4" fill="#ffffff"/>
+    <path d="M5 8 L11 8" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><path d="M21 8 L27 8" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><path d="M37 8 L43 8" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/><path d="M53 8 L59 8" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/>
+  </g>
+  <path d="M0 3.9 H64 M0 12.1 H64" stroke="#a82f62" stroke-width="1.2"/>
 </svg>
