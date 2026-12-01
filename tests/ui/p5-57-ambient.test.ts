@@ -123,16 +123,15 @@ describe('P5-57 art', () => {
   const units = manifest.filter(
     (m) => /^unit-[a-z]+$/.test(m.key) && m.path.startsWith('assets/svg/units/'),
   );
-  it('covers the 14 base units, each refreshed with shade, rim and brow and the same frame size', () => {
+  // P7 (Wave 7): every base unit was redrawn to STYLE-v2 (docs/art/STYLE-v2.md), which replaces
+  // the P5-57 refresh markers: dark outline, a glow group, and the same frame size.
+  it('covers the base units, each redrawn to STYLE-v2 (outline, glow group) with the same frame size', () => {
     expect(units.length).toBeGreaterThanOrEqual(14);
-    const refreshed = units.filter((u) =>
-      readFileSync(resolve(root, u.path), 'utf8').includes('P5-57 begin'),
-    );
-    expect(refreshed.length).toBe(14);
-    for (const u of refreshed) {
+    for (const u of units) {
       const svg = readFileSync(resolve(root, u.path), 'utf8');
-      expect(svg).toContain(`viewBox="0 0 ${u.width} ${u.height}"`);
-      expect(svg).toContain('clip-path=');
+      expect(svg, u.path).toContain(`viewBox="0 0 ${u.width} ${u.height}"`);
+      expect(svg, u.path).toContain('#141a2b');
+      expect(svg, u.path).toMatch(/id="glow"|class="glow"/);
     }
   });
   it('the UI icon set shares the shade and gloss finish', () => {

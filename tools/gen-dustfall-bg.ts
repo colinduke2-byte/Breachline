@@ -19,7 +19,6 @@ import {
   FX_DEFS,
   grade,
   laneEdge,
-  softPolyShadow,
   splitGate,
 } from './gen-common-bg.ts';
 
