@@ -957,3 +957,11 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Repainted bg-tidewater-docks via tools/gen-tidewater-docks-bg.ts per STYLE-v2: soft 3-tone sand with wet tide lines, concrete quay walls with recessed water, moored boats and buoys, raised paving aprons (lit top, shadowed side) under crane, stacks and gate, 3D containers and gantry crane with hanging box, clustered cargo props, glowing cargo hatch and core glow.
 - Geometry unchanged (path, pads, blockers, gate keep-out overlay-checked). Uses a local correct point-in-polygon, since common `inPoly` never toggles and made `makeClear` reject whole bands of the map (other generators using `makeClear` or `distToPoly` are affected).
 - Sheet: docs/screens/p7-4x-tidewater-docks-sheet.png. No TODOs.
+**P7-00 (opus-engineer, p7/00): lighting, post and grounding pipeline.**
+- New `src/game/render/` holds:
+  - `PostFx`: a CaptureFrame under the HUD and a full-screen image running threshold bloom → per-map ColorMatrix grade → vignette over the world only, with the HUD left crisp.
+  - `mapStyle` (grade table and `gradeMatrix`) and `towerStyle` (STYLE-v2 accents and idle motion).
+  - `LightPool` / `lightSlots` / `CombatLights`: 96 pre-made additive lights with oldest-recycle and a 24-per-frame budget, colour-keyed per tower or unit layer, fed by muzzle, impact, explosion, beam, burst and pop events.
+- Towers draw at 80 px (`RENDER.tower.artSize`; footprint, range, picking and the HUD rule stay at 64). They get directional soft shadows, an idle sweep or breathe hook, and STYLE-v2 T4 glow colours. Air shadows now sit further out to show altitude.
+- High = everything on. Low = the post stack off, lights only on explosions and bursts, shadows off. Reduce motion halves the light peaks and stops the idle motion. Auto now drops at p95 > 22 ms (≈ 45 fps). Under automation Auto keeps the post stack off.
+- Tests: `tests/ui/p7-00-render.test.ts` (22) and `tests/e2e/p7-00-render.spec.ts` (High/Low, live switch; desktop + Pixel 7). Perf is in `docs/perf/p7-00.md`: software GL only, High about 2.2× the 1.2.0 frame there, Low cheaper than 1.2.0 High. Shots: `tools/shots-p7.mjs` → `docs/screens/p7-<map>[-before]-{empty,fight}.png`.

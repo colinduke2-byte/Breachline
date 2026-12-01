@@ -6,7 +6,7 @@
  *
  * Usage (see UnitViews / TowerViews):
  *   shadows.begin();
- *   for each drawn thing: shadows.place(i, x, y, footprint);
+ *   for each drawn thing: shadows.place(x, y, footprint);
  *   shadows.end();
  */
 import type Phaser from 'phaser';
@@ -14,6 +14,28 @@ import { POOLS } from '../config';
 import { VIEWS } from './viewsConfig';
 
 const S = VIEWS.shadow;
+
+/**
+ * P7-00: how a shadow sits under its owner. The light comes from the top-left (STYLE-v2), so
+ * shadows fall down-right by (dx, dy). Width = footprint × widthScale, height = width × squash.
+ * Presets: `RENDER.shadow.tower` / `.unit` (render/renderConfig.ts).
+ */
+export interface ShadowStyle {
+  dx: number;
+  dy: number;
+  widthScale: number;
+  squash: number;
+  alpha: number;
+}
+
+/** The pre-P7 look (centred, VIEWS.shadow), the default when no style is given. */
+export const LEGACY_SHADOW: ShadowStyle = {
+  dx: 0,
+  dy: S.dy,
+  widthScale: S.widthScale,
+  squash: S.squash,
+  alpha: S.alpha,
+};
 
 /** Bake the blob texture once (no-op without a canvas, e.g. in unit tests). */
 export function ensureShadowTexture(scene: Phaser.Scene): boolean {
@@ -44,6 +66,7 @@ export class SoftShadows {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly depth: number,
+    private readonly style: ShadowStyle = LEGACY_SHADOW, // P7-00
   ) {
     this.ok = ensureShadowTexture(scene);
   }
@@ -59,7 +82,7 @@ export class SoftShadows {
     this.used = 0;
   }
 
-  /** Shadow `i` this frame, under a thing `footprint` px wide centred at (x, y). */
+  /** The next shadow this frame, under a thing `footprint` px wide centred at (x, y). */
   place(x: number, y: number, footprint: number): void {
     if (!this.ok || !this.enabled) return;
     if (this.used >= this.items.length) {
@@ -69,15 +92,16 @@ export class SoftShadows {
           this.scene.add
             .image(-100, -100, S.key)
             .setDepth(this.depth)
-            .setAlpha(S.alpha)
+            .setAlpha(this.style.alpha)
             .setVisible(false),
         );
     }
     const s = this.items[this.used] as Phaser.GameObjects.Image;
     this.used++;
-    const w = footprint * S.widthScale;
-    s.setPosition(x, y + S.dy);
-    if (s.displayWidth !== w) s.setDisplaySize(w, w * S.squash);
+    const st = this.style;
+    const w = footprint * st.widthScale;
+    s.setPosition(x + st.dx, y + st.dy);
+    if (s.displayWidth !== w) s.setDisplaySize(w, w * st.squash);
     if (!s.visible) s.setVisible(true);
   }
 

@@ -6,8 +6,12 @@
 import type Phaser from 'phaser';
 import type { CommandResult } from '@sim/commands';
 import type { TowerDef } from '@data/schemas';
-import { DEPTHS, FEEL } from '../config';
+import { DEPTHS } from '../config';
 import { ghostRejectText } from '../input/placement'; // G6-polish
+import { RENDER } from '../render/renderConfig'; // P7-00
+
+/** P7-00: the ghost art matches the placed tower's render size (footprint/range unchanged). */
+const ART = RENDER.tower.artSize;
 
 const OK = 0x3ddc84;
 const BAD = 0xff5d5d;
@@ -22,7 +26,7 @@ export class GhostView {
 
   constructor(private readonly scene: Phaser.Scene) {
     this.gfx = scene.add.graphics().setDepth(DEPTHS.ghost);
-    const size = FEEL.towerDisplay;
+    const size = ART;
     this.base = scene.add
       .image(0, 0, '__MISSING')
       .setDepth(DEPTHS.ghost + 1)
@@ -73,7 +77,7 @@ export class GhostView {
     g.lineStyle(3, color, 1);
     g.strokeCircle(pos.x, pos.y, def.footprint);
     const tex = this.scene.textures;
-    const size = FEEL.towerDisplay;
+    const size = ART;
     if (this.base.texture.key !== def.visualKey && tex.exists(def.visualKey)) {
       this.base.setTexture(def.visualKey).setDisplaySize(size, size);
     }
@@ -89,7 +93,7 @@ export class GhostView {
     if (check && !check.ok) {
       this.label
         .setText(ghostRejectText(check) ?? '') // G6-polish: HUD overlap text
-        .setPosition(pos.x, pos.y - FEEL.towerDisplay / 2 - 6)
+        .setPosition(pos.x, pos.y - ART / 2 - 6)
         .setVisible(true);
     }
   }
