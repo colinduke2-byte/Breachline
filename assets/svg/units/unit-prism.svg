@@ -1,23 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <g stroke="#1b2233" stroke-width="3.5" stroke-linejoin="round">
-    <polygon points="32,3 53,14 61,34 47,58 22,58 5,40 8,15" fill="#ffffff"/>
-  </g>
-  <g stroke="#1b2233" stroke-width="2" stroke-linejoin="round">
-    <polygon points="32,3 53,14 36,30" fill="#ff6fb5"/>
-    <polygon points="53,14 61,34 36,30" fill="#f5c518"/>
-    <polygon points="61,34 47,58 36,30" fill="#38b34a"/>
-    <polygon points="47,58 22,58 36,30" fill="#3fd0f0"/>
-    <polygon points="22,58 5,40 36,30" fill="#2f7de1"/>
-    <polygon points="5,40 8,15 36,30" fill="#c97bff"/>
-    <polygon points="8,15 32,3 36,30" fill="#e8413c"/>
-  </g>
-  <polygon points="32,3 53,14 36,30" fill="#ffffff" opacity="0.35"/>
-  <g stroke="#1b2233" stroke-width="3"><circle cx="38" cy="31" r="7.5" fill="#fff"/></g>
-  <circle cx="40" cy="31" r="3.8" fill="#1b2233"/><circle cx="41.3" cy="29.2" r="1.3" fill="#fff"/>
-  <!-- P5-57 begin -->
-  <defs><mask id="p57s-prism" maskUnits="userSpaceOnUse" x="-20" y="-20" width="104" height="104"><rect x="-20" y="-20" width="104" height="104" fill="#fff"/><path d="M32 3 L53 14 L61 34 L47 58 L22 58 L5 40 L8 15 Z" fill="#000" transform="translate(-4 -4)"/></mask>
-  <clipPath id="p57c-prism"><path d="M32 3 L53 14 L61 34 L47 58 L22 58 L5 40 L8 15 Z" /></clipPath></defs>
-  <g clip-path="url(#p57c-prism)"><path d="M32 3 L53 14 L61 34 L47 58 L22 58 L5 40 L8 15 Z" fill="none" stroke="#ffffff" stroke-width="2.6" opacity="0.55" transform="translate(1.6 1.6)"/></g>
-  <path d="M30.1 22.8 L45.1 19.8" fill="none" stroke="#1b2233" stroke-width="2.6" stroke-linecap="round"/>
-  <!-- P5-57 end -->
+<polygon points="8,18 8,46 26,60 60,32 26,4" fill="#b57cf0" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="8,18 26,4 26,32 8,32" fill="#ff8fc0"/><polygon points="26,4 60,32 26,32" fill="#ffd54a"/>
+<polygon points="8,32 26,32 26,60 8,46" fill="#5ea8ff"/><polygon points="26,32 60,32 26,60" fill="#8f5fd0"/>
+<polygon points="8,18 8,46 26,60 60,32 26,4" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M26 4 V60 M8 32 H60" fill="none" stroke="#141a2b" stroke-width="2" stroke-linecap="round"/>
+<path d="M8 18 L26 32 L8 46" fill="none" stroke="#141a2b" stroke-width="2" stroke-linejoin="round"/>
+<g id="glow"><polygon points="26,22 36,32 26,42 16,32" fill="#f1dcff" stroke="#141a2b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="26" cy="32" r="3.2" fill="#fff"/>
+<circle cx="44" cy="32" r="3" fill="#ffd54a" stroke="#141a2b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="16" cy="12" r="2.6" fill="#fff"/></g>
 </svg>

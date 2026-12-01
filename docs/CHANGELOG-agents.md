@@ -893,3 +893,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Redrew all radar-* SVGs: light octagon pad (base, full base-t2), big tilted dish overhanging the pad with mint feed horn/ring.
 - A = bigger dish + reticle, B = satellite dish multiples, C = antenna masts; T5 heads carry gold trim, crown and baked mint/gold aura ring.
 - Sheet: docs/screens/p7-1x-radar-sheet.png. No TODOs. Palette test p2-13 ignored per brief.
+
+## P7-31 units void, cryo, hybrid, prism (Sonnet)
+- Redrew unit-void (forward-opening crescent plus violet orb), unit-cryo (spiked ice crystal), unit-hybrid (peanut: dark lobe + ice lobe + violet belt), unit-prism (kite gem with rainbow facets), each with 2 pop frames of 4-5 outlined shards. All face right, 64x64 as before.
+- Colors kept (void dark violet, cryo pale ice, hybrid split of both, prism rainbow). Glow parts in `<g id="glow">`. Atlas rebuilt; sheet at docs/screens/p7-3x-31-sheet.png.
+- TODO: none. The old void/cryo/hybrid/prism had no dmg frames, so none were added.

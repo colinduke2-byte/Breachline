@@ -1,28 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <g stroke="#1b2233" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M24 26 C14 28 10 22 2 24" fill="none" stroke-width="6"/>
-    <path d="M22 32 C14 32 10 34 3 32" fill="none" stroke-width="6"/>
-    <path d="M24 38 C14 36 10 42 2 40" fill="none" stroke-width="6"/>
-  </g>
-  <g stroke="#9fe6ff" stroke-width="3" fill="none" stroke-linecap="round">
-    <path d="M24 26 C14 28 10 22 2 24"/><path d="M22 32 C14 32 10 34 3 32"/><path d="M24 38 C14 36 10 42 2 40"/>
-  </g>
-  <g stroke="#1b2233" stroke-width="3.5" stroke-linejoin="round">
-    <path d="M22 12 C42 4 60 20 60 32 C60 44 42 60 22 52 C28 44 28 20 22 12 Z" fill="#eef3f8"/>
-  </g>
-  <path d="M30 14 C40 12 50 18 54 26" fill="none" stroke="#bfeaff" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M34 38 L40 46 M44 36 L50 42" stroke="#58d6ff" stroke-width="3" stroke-linecap="round"/>
-  <path d="M30 22 L34 30 L28 34" fill="none" stroke="#58d6ff" stroke-width="2.5" stroke-linejoin="round"/>
-  <g stroke="#1b2233" stroke-width="3" stroke-linejoin="round">
-    <circle cx="46" cy="32" r="7" fill="#ffffff"/>
-    <circle cx="48.5" cy="32" r="3.6" fill="#1a8fb0"/>
-  </g>
-  <circle cx="50" cy="29.6" r="1.26" fill="#ffffff"/>
-  <!-- P5-57 begin -->
-  <defs><mask id="p57s-cryo" maskUnits="userSpaceOnUse" x="-20" y="-20" width="104" height="104"><rect x="-20" y="-20" width="104" height="104" fill="#fff"/><path d="M22 12 C42 4 60 20 60 32 C60 44 42 60 22 52 C28 44 28 20 22 12 Z" fill="#000" transform="translate(-4 -4)"/></mask>
-  <clipPath id="p57c-cryo"><path d="M22 12 C42 4 60 20 60 32 C60 44 42 60 22 52 C28 44 28 20 22 12 Z" /></clipPath></defs>
-  <path d="M22 12 C42 4 60 20 60 32 C60 44 42 60 22 52 C28 44 28 20 22 12 Z" fill="#7fb4cf" opacity="0.5" mask="url(#p57s-cryo)"/>
-  <g clip-path="url(#p57c-cryo)"><path d="M22 12 C42 4 60 20 60 32 C60 44 42 60 22 52 C28 44 28 20 22 12 Z" fill="none" stroke="#ffffff" stroke-width="2.6" opacity="0.55" transform="translate(1.6 1.6)"/></g>
-  <path d="M38.6 24.6 L52.6 24.6" fill="none" stroke="#1b2233" stroke-width="2.6" stroke-linecap="round"/>
-  <!-- P5-57 end -->
+<polygon points="26,22 20,3 42,20" fill="#bfe6f7" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><polygon points="26,42 20,61 42,44" fill="#8fc0dc" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><polygon points="12,26 2,16 6,30" fill="#bfe6f7" stroke="#141a2b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><polygon points="12,38 2,48 6,34" fill="#8fc0dc" stroke="#141a2b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="62,32 44,18 16,22 4,32 16,42 44,46" fill="#e6f4fb" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="44,18 62,32 44,46 16,42 4,32 16,22" fill="none"/>
+<polygon points="16,42 44,46 62,32 36,34" fill="#a9cfe6"/>
+<polygon points="16,22 44,18 40,28 12,30" fill="#ffffff" opacity="0.9"/>
+<polygon points="62,32 44,18 16,22 4,32 16,42 44,46" fill="none" stroke="#141a2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M16 22 L36 34 L16 42 M36 34 L44 18 M36 34 L44 46" fill="none" stroke="#7fb4d2" stroke-width="2" stroke-linecap="round"/>
+<g id="glow"><polygon points="36,24 46,32 36,40 28,32" fill="#9ef0ff" stroke="#141a2b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="36" cy="32" r="3" fill="#fff"/></g>
 </svg>
