@@ -133,7 +133,6 @@ export class SimUiPort implements UiPort {
   private shownXp = 0;
   // P8-00: a key of the selected tower's applied buffs (whole seconds of timed ones) as shown
   private shownBuffKey = 0;
-  private readonly buffScratch: BuffBreakdownEntry[] = [];
   // P5-53: total waiting in all collectable towers as last shown, and when it was last measured.
   private shownCollectAll = 0;
   private lastCollectAllCheck = -1e9;
@@ -337,12 +336,12 @@ export class SimUiPort implements UiPort {
     return placementPreview(this.w, type, x, y);
   }
 
-  /** P8-00: cheap change key of a tower's applied buffs (sources, kinds, whole seconds left). */
+  /**
+   * P8-00 / G8 F5: change key of a tower's applied buffs (sources, kinds, buff content, whole
+   * seconds left): `World.buffKeyOf`, allocation-free, so it can run every frame.
+   */
   private buffKey(towerId: number): number {
-    const es = this.w.buffBreakdown(towerId, this.buffScratch);
-    let k = es.length;
-    for (const e of es) k = (k * 31 + e.sourceId * 7 + Math.ceil(e.remaining) + 1) | 0;
-    return k;
+    return this.w.buffKeyOf(towerId);
   }
 
   /** P8-00: the selection panel's buff fields. */

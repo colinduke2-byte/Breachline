@@ -53,6 +53,22 @@ export const BUFF_VIZ = {
     innerWidth: 3,
     innerAlpha: 0.9,
   },
+  /**
+   * G8 F6: neutral "in range" outline (a support tower with no aura yet: a T0 Radar ghost or a
+   * placed one), deliberately unlike the solid "would buff" glow: thin, dashed, white, faint.
+   */
+  inRange: {
+    color: 0xffffff,
+    alpha: 0.85,
+    width: 3,
+    pad: 5,
+    dash: 9,
+    gap: 7,
+    /** Dark under-stroke so the dashes read on sand / snow maps; off on Low. */
+    shadow: 0x141a2b,
+    shadowAlpha: 0.35,
+    shadowExtra: 3,
+  },
   highlight: {
     pad: 7,
     width: 4,

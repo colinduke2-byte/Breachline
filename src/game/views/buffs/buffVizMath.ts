@@ -199,6 +199,44 @@ export function collectMapSources(chips: readonly BuffChipVM[], out: MapSource[]
   return n;
 }
 
+/** A tower position for `collectInRange` (a slice of the sim's tower view). */
+export interface PlacedTower {
+  readonly state: { readonly id: number; readonly x: number; readonly y: number };
+}
+
+/**
+ * G8 F6: fills `out` (reused) with the positions of `towers` whose centre is within `r` of
+ * (x, y), centre to centre (the sim's `range` selector rule), skipping id `skipId`. Returns the
+ * count. Used for the neutral "in range" outline of a support tower that has no aura yet: it
+ * shows WHICH towers its range covers, never buffs (those come only from the sim's queries).
+ */
+export function collectInRange(
+  towers: readonly PlacedTower[],
+  x: number,
+  y: number,
+  r: number,
+  skipId: number,
+  out: { x: number; y: number }[],
+): number {
+  let n = 0;
+  if (!(r > 0)) return 0;
+  const r2 = r * r;
+  for (let i = 0; i < towers.length; i++) {
+    const s = towers[i]!.state;
+    if (s.id === skipId) continue;
+    const dx = s.x - x;
+    const dy = s.y - y;
+    if (dx * dx + dy * dy > r2) continue;
+    const e = out[n];
+    if (e) {
+      e.x = s.x;
+      e.y = s.y;
+    } else out.push({ x: s.x, y: s.y });
+    n++;
+  }
+  return n;
+}
+
 /** Highlight pulse at time `t` (s): `k` in 0..1 (1 = steady when `reduce`). */
 export function pulse01(t: number, rate: number, reduce: boolean): number {
   if (reduce) return 1;

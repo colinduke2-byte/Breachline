@@ -7,6 +7,11 @@
  *   (research / drops: icon only);
  * - support ghost: the towers it WOULD buff get an outline glow and a link line;
  * - selected support tower: the towers it buffs NOW get the glow and lines;
+ * - G8 F1: selected buffed tower: the same icon row as the ghost (above the tower) and link
+ *   lines plus a source glow to each on-map source of its applied buffs (`sel.buffs`);
+ * - G8 F6: a support tower with no aura yet (a T0 Radar ghost, or a placed one; category
+ *   `support` and an aura on some path): the towers inside its range get a faint dashed white
+ *   "in range" outline, never the "would buff" glow, and no chips (nothing is faked);
  * - `highlightSource(id)` (./highlight.ts, called by the HUD chips): that source's outline pulses.
  *
  * Everything is preallocated (3 Graphics, `icons.max` images, one label); the static layer is
@@ -25,7 +30,9 @@ import { RENDER } from '../../render/renderConfig';
 import { BUFF_VIZ } from './buffVizConfig';
 import { ensureBuffIcons, buffIconKey } from './BuffIcons';
 import {
+  collectInRange,
   collectMapSources,
+  forEachArcDash,
   forEachLineDash,
   iconRowCenter,
   iconRowWidth,
@@ -35,7 +42,15 @@ import {
   type MapSource,
 } from './buffVizMath';
 import { highlightedSource } from './highlight';
-import type { PlacementPreviewVM, SelectedBuffVM } from './contract';
+import type { BuffChipVM, PlacementPreviewVM, SelectedBuffVM } from './contract';
+import type { TowerLoadout } from '@data/schemas';
+
+/** True when a loadout has an aura behavior (null / undefined: false). */
+function hasAura(l: TowerLoadout | null | undefined): boolean {
+  if (!l) return false;
+  for (let i = 0; i < l.behaviors.length; i++) if (l.behaviors[i]!.kind === 'aura') return true;
+  return false;
+}
 
 const ART_R = RENDER.tower.artSize / 2;
 const FALLBACK_ACCENT = 0xffffff;
@@ -60,7 +75,18 @@ export interface BuffOverlayStats {
   extra: number;
   links: number;
   glows: number;
+  /** G8 F6: neutral "in range" outlines drawn. */
+  inRange: number;
   highlight: number | null;
+}
+
+/** Where an icon row goes: above a ghost / selected tower (below on touch ghosts). */
+interface IconAnchor {
+  x: number;
+  y: number;
+  touch: boolean;
+  labelH: number;
+  confirmClear: number;
 }
 
 export class BuffOverlay {
@@ -71,6 +97,10 @@ export class BuffOverlay {
   private readonly icons: Phaser.GameObjects.Image[] = [];
   private readonly extra: Phaser.GameObjects.Text;
   private readonly sources: MapSource[] = [];
+  private readonly near: { x: number; y: number }[] = [];
+  private readonly selAnchor: IconAnchor = { x: 0, y: 0, touch: false, labelH: 0, confirmClear: 0 };
+  /** G8 F6: type id → "support tower that gains an aura on some path" (content is fixed). */
+  private readonly supportAura = new Map<string, boolean>();
   private key = 0;
   private clock = 0;
   private low = false;
@@ -81,6 +111,7 @@ export class BuffOverlay {
     extra: 0,
     links: 0,
     glows: 0,
+    inRange: 0,
     highlight: null,
   };
 
@@ -161,7 +192,7 @@ export class BuffOverlay {
     if (key === this.key) return;
     this.key = key;
     this.clear();
-    if (ghost) this.drawGhost(ghost);
+    if (ghost) this.drawGhost(world, ghost);
     else if (sel) this.drawSelected(world, sel);
   }
 
@@ -183,6 +214,7 @@ export class BuffOverlay {
           h = mixKey(h, c.sourceY ?? -1);
         }
         for (let i = 0; i < p.recipients.length; i++) h = mixKey(h, p.recipients[i]!.id);
+        h = mixKey(h, p.effectiveRange);
       }
       return h | 1; // never 0 (0 = "redraw")
     }
@@ -191,6 +223,17 @@ export class BuffOverlay {
       h = mixKey(h, sel.towerId);
       const rs = sel.recipients;
       if (rs) for (let i = 0; i < rs.length; i++) h = mixKey(h, rs[i]!.id);
+      // G8 F1: its own buffs (icons, sources) and range (F6 outlines)
+      const bs = sel.buffs;
+      if (bs)
+        for (let i = 0; i < bs.length; i++) {
+          const c = bs[i]!;
+          h = mixKey(h, c.sourceId);
+          h = mixKey(h, c.stat.length + c.color);
+          h = mixKey(h, c.sourceX ?? -1);
+          h = mixKey(h, c.sourceY ?? -1);
+        }
+      h = mixKey(h, sel.stats?.range[1] ?? -1);
       const t = world.getTower(sel.towerId);
       if (t) {
         h = mixKey(h, t.state.x);
@@ -210,18 +253,13 @@ export class BuffOverlay {
     this.last.extra = 0;
     this.last.links = 0;
     this.last.glows = 0;
+    this.last.inRange = 0;
   }
 
-  private drawGhost(gh: GhostBuffInput): void {
+  private drawGhost(world: World, gh: GhostBuffInput): void {
     const p = gh.preview;
     if (!p) return;
-    // links to the sources whose buffs this spot would get
-    const n = collectMapSources(p.buffs, this.sources);
-    for (let i = 0; i < n; i++) {
-      const s = this.sources[i]!;
-      this.link(gh.x, gh.y, s.x, s.y, s.color);
-      this.glow(s.x, s.y, s.color, true);
-    }
+    this.drawSourceLinks(gh.x, gh.y, p.buffs);
     // a support ghost: the towers it would buff
     if (p.recipients.length > 0) {
       const accent = accentForDef(p.type) ?? FALLBACK_ACCENT;
@@ -230,27 +268,43 @@ export class BuffOverlay {
         this.link(gh.x, gh.y, r.x, r.y, accent);
         this.glow(r.x, r.y, accent, false);
       }
+    } else if (
+      this.isSupportAura(world, p.type) &&
+      !hasAura(world.content.towers.get(p.type)?.loadouts[0])
+    ) {
+      // G8 F6: a T0 support ghost with no aura yet: which towers its range covers
+      this.drawInRange(world, gh.x, gh.y, p.effectiveRange, -1);
     }
-    this.drawIcons(gh);
+    this.drawIcons(p.buffs, gh);
   }
 
-  private drawIcons(gh: GhostBuffInput): void {
-    const chips = gh.preview!.buffs;
+  /** Link lines and source glows to the on-map sources of `chips` (ghost and selection). */
+  private drawSourceLinks(x: number, y: number, chips: readonly BuffChipVM[]): void {
+    const n = collectMapSources(chips, this.sources);
+    for (let i = 0; i < n; i++) {
+      const s = this.sources[i]!;
+      if (s.x === x && s.y === y) continue; // its own self aura (includeSelf): no line to itself
+      this.link(x, y, s.x, s.y, s.color);
+      this.glow(s.x, s.y, s.color, true);
+    }
+  }
+
+  private drawIcons(chips: readonly BuffChipVM[], at: IconAnchor): void {
     const c = BUFF_VIZ.icons;
     const { shown, extra } = iconSlots(chips.length, c.max);
     if (shown === 0) return;
     if (extra > 0) this.extra.setText(`+${extra}`);
     const extraW = extra > 0 ? this.extra.width : 0;
     const w = iconRowWidth(shown, extra, c.size, c.gap, extraW);
-    const ctr = iconRowCenter(gh, {
-      touch: gh.touch,
-      labelH: gh.labelH,
+    const ctr = iconRowCenter(at, {
+      touch: at.touch,
+      labelH: at.labelH,
       artR: ART_R,
       rowW: w,
       size: c.size,
       margin: c.margin,
       area: PLAY_AREA,
-      confirmClear: gh.confirmClear,
+      confirmClear: at.confirmClear,
     });
     const left = ctr.x - w / 2;
     this.plate.fillStyle(c.plateColor, c.plateAlpha);
@@ -277,17 +331,78 @@ export class BuffOverlay {
   }
 
   private drawSelected(world: World, sel: SelectedBuffVM): void {
-    const rs = sel.recipients;
-    if (!rs || rs.length === 0) return;
     const t = world.getTower(sel.towerId);
     if (!t) return;
-    const accent = accentForDef(sel.defId) ?? FALLBACK_ACCENT;
-    for (let i = 0; i < rs.length; i++) {
-      const r = rs[i]!;
-      this.link(t.state.x, t.state.y, r.x, r.y, accent);
-      this.glow(r.x, r.y, accent, false);
+    const x = t.state.x;
+    const y = t.state.y;
+    const rs = sel.recipients;
+    if (rs && rs.length > 0) {
+      const accent = accentForDef(sel.defId) ?? FALLBACK_ACCENT;
+      for (let i = 0; i < rs.length; i++) {
+        const r = rs[i]!;
+        this.link(x, y, r.x, r.y, accent);
+        this.glow(r.x, r.y, accent, false);
+      }
+    } else if (this.isSupportAura(world, sel.defId) && !hasAura(t.loadout)) {
+      // G8 F6: a placed support tower with no aura yet
+      this.drawInRange(world, x, y, sel.stats?.range[1] ?? t.loadout.range, sel.towerId);
+    }
+    // G8 F1: the selection's own buffs, as the ghost shows them (above the tower: the panel
+    // owns the bottom of the screen and no ✓ / ✕ pair sits over a placed tower)
+    const bs = sel.buffs;
+    if (bs && bs.length > 0) {
+      this.drawSourceLinks(x, y, bs);
+      const a = this.selAnchor;
+      a.x = x;
+      a.y = y;
+      this.drawIcons(bs, a);
     }
   }
+
+  /** G8 F6: true for a `support` tower type that gains an aura on some path (cached). */
+  private isSupportAura(world: World, type: string): boolean {
+    let v = this.supportAura.get(type);
+    if (v === undefined) {
+      const c = world.content.towers.get(type);
+      v = !!c && c.def.category === 'support' && c.loadouts.some((l) => hasAura(l));
+      this.supportAura.set(type, v);
+    }
+    return v;
+  }
+
+  /** G8 F6: faint dashed outlines on the towers within `r` of (x, y) (`skipId` = itself). */
+  private drawInRange(world: World, x: number, y: number, r: number, skipId: number): void {
+    const n = collectInRange(world.towerList(), x, y, r, skipId, this.near);
+    if (n === 0) return;
+    const c = BUFF_VIZ.inRange;
+    const g = this.glows;
+    for (let i = 0; i < n; i++) {
+      const p = this.near[i]!;
+      this.arcX = p.x;
+      this.arcY = p.y;
+      this.arcR = ART_R + c.pad;
+      if (this.low) {
+        g.lineStyle(c.width, c.color, c.alpha);
+        g.strokeCircle(p.x, p.y, this.arcR);
+        continue;
+      }
+      g.lineStyle(c.width + c.shadowExtra, c.shadow, c.shadowAlpha);
+      forEachArcDash(this.arcR, c.dash, c.gap, this.arc);
+      g.lineStyle(c.width, c.color, c.alpha);
+      forEachArcDash(this.arcR, c.dash, c.gap, this.arc);
+    }
+    this.last.inRange = n;
+  }
+
+  private arcX = 0;
+  private arcY = 0;
+  private arcR = 0;
+  /** One arc dash of `drawInRange` (bound once: no closure per tower). */
+  private readonly arc = (a0: number, a1: number): void => {
+    this.glows.beginPath();
+    this.glows.arc(this.arcX, this.arcY, this.arcR, a0, a1);
+    this.glows.strokePath();
+  };
 
   /** One dash (bound once: no closure per line). */
   private readonly seg = (ax: number, ay: number, bx: number, by: number): void => {
