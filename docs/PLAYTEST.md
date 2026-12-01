@@ -144,3 +144,4 @@ Progress lives in IndexedDB with a copy of the profile in localStorage. If the b
 - 2026-11-29: **1.0.1** (main 5cf1c46) republished to the same link, version 1795935357-6adf: Continue (Freeplay) works, heroes show pops, and freeplay rounds show "Round N".
 - 2026-11-29: **1.1.0** (main cd8b837, Wave 5, G5 PASS) republished to the same link, version 1795959391-df6a, 44 files.
 - 2026-11-29: **1.2.0** (main eca9825, Wave 6, G6 PASS) republished to the same link, version 1795988950-a3e5, 48 files: 3×5 upgrade paths, T5s (one per type), multi-boss rounds, Radar Uplink is range-only, clean map exits.
+- 2026-11-30: **1.3.0 look test** (wave/7 2a4c360, Wave 7 visual overhaul, before G7) published to the same link, version 1796097691-ed18, 148 files.
