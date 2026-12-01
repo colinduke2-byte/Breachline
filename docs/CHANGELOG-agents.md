@@ -922,3 +922,6 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - Props clustered in 5 kinds (slag boulders, obsidian shards, fumaroles, cog/anvil debris, glowing cracks) plus small fillers in the narrow lane corridors; no empty patch over ~200 px.
 - Geometry unchanged (map JSON untouched; path/pad/blocker overlay checked in `docs/screens/p7-4x-cinder-rift-sheet.png`). Only `tsc` run.
 - Note: `inPoly` in gen-common-bg.ts never toggles (`inside = true`), wrong for concave tests; I used a local fixed copy. TODO for whoever owns gen-common-bg.
+
+- P7-41 (sonnet-builder): crystal-caverns map repaint (STYLE-v2). Layered floor, 5 raised rock ledges with crystal/mushroom/stalagmite clusters, faceted 3-tone crystals with glow pools, worn path with cast shadow, detailed cave mouths and core. Geometry untouched (overlay-checked). Owned: tools/gen-crystal-caverns-bg.ts, bg-crystal-caverns.svg, sheet docs/screens/p7-41-crystal-caverns-sheet.png.
+- TODO/bug for Orchestrator: gen-common-bg.ts inPoly sets `inside = true` instead of toggling, so makeClear/distToPoly treat every point level with a polygon as inside it (empty decals near blockers on all maps). This generator uses local correct copies; common not edited.
