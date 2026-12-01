@@ -990,3 +990,8 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 - F2: ground/snow/dune fills capped at channel 224 (Rimeholm ground now `#9fb0c7` with `#b8c6d8` tops). Bright-pixel share (any channel > 0.9): Dustfall 8.76 to 1.84, Rimeholm 24.73 to 1.41, Orbit 0.54 to 0.53, Docks 2.11 to 2.00, Cinder 3.31 to 3.34 (lava glow only).
 - F6: Docks small-prop density halved, plaza piles removed, prop outlines 2 px, barrels desaturated; Cinder corners lifted (net vignette about 0.2 via a counter-lift in the generator, `gen-common-bg.ts` untouched).
 - Sheets: `docs/screens/p7-4x-<map>-g7fix-sheet.png` (before | after, blockers in red). TODO: the bright-pixel test and the STYLE-v2 wording belong to opus/orchestrator.
+
+## P7-53 unit status and pops (sonnet-builder, p7/53)
+- Redrew fx-{camo,regen,frozen,burn,stun,flying}.svg to STYLE-v2 (outline plus `glow` group); overlays now animate pooled from the scene clock (camo spin and shimmer, frozen glint, burn flicker, stun orbit; static under Reduce motion, hidden on Low as before).
+- UnitFx: layer-coloured pop confetti (5-8 shards by tier plus white ring; Low 3 shards), speed trails under fast types (def.speed >= 2.8), fortified steel plates, armour-chip sparks, spawn/pop squash-and-stretch (UnitViews). Tuning in new `src/game/views/unitFxConfig.ts`; tests `tests/game/p7-53-unit-fx.test.ts`.
+- TODO(P7-50): armour chips watch the unit HP column (no per-unit hit event exists); switch to P7-50 impact events if added. Hit flash left to P7-50.
