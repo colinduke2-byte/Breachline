@@ -159,7 +159,7 @@ describe('AudioManager', () => {
     expect(m.started()).toBe(1 + (THROTTLE_MAX.pop as number) + 1);
   });
 
-  it('unlocks on the first gesture', () => {
+  it('unlocks on the first gesture', async () => {
     const m = mockContext();
     const handlers = new Map<string, () => void>();
     const target = {
@@ -170,8 +170,35 @@ describe('AudioManager', () => {
     am.attachUnlock();
     expect([...handlers.keys()].sort()).toEqual(['keydown', 'pointerdown', 'touchend']);
     handlers.get('pointerdown')?.();
-    expect(handlers.size).toBe(0);
     expect(m.resume).toHaveBeenCalled();
+    await vi.waitFor(() => expect(handlers.size).toBe(0));
+  });
+
+  it('1.4.1: keeps listening until the context runs, and again after the system stops it', async () => {
+    const m = mockContext();
+    const handlers = new Map<string, () => void>();
+    const target = {
+      addEventListener: (t: string, h: () => void) => void handlers.set(t, h),
+      removeEventListener: (t: string) => void handlers.delete(t),
+    };
+    const am = new AudioManager({ createContext: () => m.ctx, target });
+    am.attachUnlock();
+    // touch: `pointerdown` is no user activation, so the browser leaves the resume pending
+    m.resume.mockImplementationOnce(() => new Promise<void>(() => undefined));
+    handlers.get('pointerdown')?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handlers.size).toBe(3);
+    handlers.get('touchend')?.();
+    await vi.waitFor(() => expect(handlers.size).toBe(0));
+    expect(am.unlocked).toBe(true);
+    // a phone call interrupts the context: the next tap must be able to bring it back
+    const ctx = m.ctx as unknown as { state: string; onstatechange: () => void };
+    ctx.state = 'interrupted';
+    ctx.onstatechange();
+    expect(handlers.size).toBe(3);
+    handlers.get('touchend')?.();
+    await vi.waitFor(() => expect(am.unlocked).toBe(true));
+    await vi.waitFor(() => expect(handlers.size).toBe(0));
   });
 });
 

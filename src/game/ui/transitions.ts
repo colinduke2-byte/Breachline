@@ -161,7 +161,7 @@ export function installSceneTransitions(scene: Phaser.Scene): void {
  * Opt-in press feel for a container-based button (what `makeButton` returns): finds its
  * interactive child and scales the container about its CENTRE down on press, springing back with
  * a small overshoot on release. Replaces nothing: the widget's own handlers still run.
- * (TODO P5-53: call this from `makeButton` so every button gets it; see docs/requests.md.)
+ * Only the match-end panel uses it today (docs/BACKLOG.md: give every button the same feel).
  */
 export function addPressSpring(scene: Phaser.Scene, c: Phaser.GameObjects.Container): void {
   const hit = c.list.find((o) => o.input) as Phaser.GameObjects.Zone | undefined;

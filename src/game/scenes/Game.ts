@@ -34,6 +34,7 @@ import {
   type MatchConfig,
 } from '../matchContent';
 import { Hud } from '../ui/hud/Hud';
+import { upgradeHotkeyPath } from '../ui/hud/shopLayout';
 import { installRotateOverlay } from '../ui/rotateOverlay';
 import { SettingsPanel } from '../ui/settings';
 import { SimUiPort } from '../ui/simPort';
@@ -227,6 +228,15 @@ export class GameScene extends Phaser.Scene {
   init(data?: GameSceneData): void {
     this.matchConfig = data?.config ?? null;
     this.resume = data?.resume === true;
+    // 1.4.1: Phaser reuses this instance for every match, so per-match state starts clean here.
+    // Quitting from the pause panel used to leave `userPaused` set and freeze the next match.
+    this.userPaused = false;
+    this.portraitPaused = false;
+    this.dragging = false;
+    this.finger = null;
+    this.lastFrameAt = 0;
+    this.matchSummary = null;
+    this.stepper.reset();
     // G7 F8: start fetching the background now, so it overlaps create() (`lazyBackground` picks
     // the same load up). Resume and deep links resolve their map in create().
     const bgKey = standardContent.maps?.find(
@@ -769,12 +779,17 @@ export class GameScene extends Phaser.Scene {
       }
       if (this.settingsPanel.isOpen && ev.key !== 'p' && ev.key !== 'P') return;
       if (this.port.getViewModel().result) return;
+      // 1.4.1: a held key never repeats a purchase, and browser shortcuts are not hotkeys
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const sel = this.port.selectedTowerId;
+      const path = upgradeHotkeyPath(ev.key);
       if (ev.key === 'Tab') {
         ev.preventDefault();
         this.port.cycleTargeting();
-      } else if ((ev.key === ',' || ev.key === '.') && sel !== null) {
-        this.port.upgrade(sel, ev.key === ',' ? 0 : 1);
+      } else if (path !== null && sel !== null) {
+        ev.preventDefault(); // Firefox opens Quick Find on `/`
+        const tiers = this.port.world.getTower(sel)?.state.tiers;
+        if (tiers && path < tiers.length) this.port.upgrade(sel, path);
       } else if (ev.key === 'p' || ev.key === 'P') {
         this.toggleSettings();
       }
@@ -855,7 +870,12 @@ export class GameScene extends Phaser.Scene {
         onComplete: () => v.destroy(),
       });
     };
-    const state = loadBackground(this, key, show);
+    // 1.4.1: a failed download lifts the veil (flat fill), else it would block the map for good
+    const lift = (): void => {
+      veil?.destroy();
+      veil = null;
+    };
+    const state = loadBackground(this, key, show, lift);
     if (state !== 'loading') return;
     const rect = this.add
       .rectangle(0, 0, PLAY_AREA.w, PLAY_AREA.h, COLORS.playArea)

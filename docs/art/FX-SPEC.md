@@ -116,12 +116,20 @@ The trail object has these fields:
 
 Trails are pooled (64 ribbons). When the pool is full, new shots simply have no ribbon. Keep ribbons for towers whose shots are big or slow. A fast spray tower that shoots dozens of pellets per second should use no trail, or a sparse particle trail.
 
+### Photosensitivity (applies to every effect)
+
+- An effect that flashes the whole play area must ask `screenFlashGate.request(now)`
+  (`src/game/render/fx/screenFlash.ts`) and skip its flash when refused. All sources share one gap
+  of at least a second.
+- Hit flashes stay under 3 per second per unit. Bosses get a rim, never a full silhouette
+  (`PHOTO_SAFETY` in fxTuning.ts).
+
 ### `impact`: where a shot lands
 
 Impacts play at:
 
 - every pop credited to the tower (budgeted per frame),
-- every splash or on-impact detonation (never dropped),
+- every splash or on-impact detonation (its own per-frame budget, `FX_TUNING.forcedImpactBudget`),
 - the far end of each chain jump or beam, and on ramp beams about every 110 ms.
 
 | Field | Meaning |

@@ -27,6 +27,8 @@ Template:
 
 ## Entries
 
+> 2026-12-22 (1.4.1 review): what is still open here was re-checked and moved to `docs/BACKLOG.md`, sorted by priority. Entries without a status below are history.
+
 (none yet)
 
 ## 2026-11-27 · G0 F4 · Same-round sell refund
@@ -423,4 +425,4 @@ Shipped as data (src/data/difficulties.ts `// P5-64` block, challenges.ts, src/m
   - **tests/ui/p7-54-ui.test.ts** + **src/game/ui/hud/fx/model.ts**: `roundBossName` (standard set only) is unused by the game since D4 and marked `@deprecated`; delete it together with the test case "boss rounds come from the round data" (tests/game/g7-d1-round-boss.test.ts covers the replacement).
   - **tools/shots-p7.mjs** (optional): print `updateMs` (frame overlay) and the Game scene's display-object count in `--perf` rows; docs/perf/p7-7b.md used a throwaway copy that did this.
 - Why: G7 delta 1 D1, D2, D3, D4 changed behaviour those files describe or test.
-- Status: open
+- Status: done in 1.4.1, except the optional tools/shots-p7.mjs columns.

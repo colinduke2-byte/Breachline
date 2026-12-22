@@ -2,7 +2,7 @@
  * G8 F5: `World.buffKeyOf` (the UI's per-frame "did the selected tower's buffs change?" key).
  * Property over random standard boards: two towers' keys are equal exactly when their
  * breakdowns are equal (source, kind, buff content, whole seconds left). Plus the cases the old
- * UI key missed (same source id, different buff), timed seconds, purity and no allocation.
+ * UI key missed (same source id, different buff), timed seconds and purity.
  */
 import { describe, expect, it } from 'vitest';
 import { standardContent } from '@data/standard';

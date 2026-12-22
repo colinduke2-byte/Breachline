@@ -3,10 +3,9 @@
  * the top-row layout, the round splash timing / boss rounds and the cash pop-up timing.
  */
 import { describe, expect, it } from 'vitest';
-import { standardContent } from '@data/standard';
 import type { UpgradeSlotVM } from '@game/ui/port';
 import { popupFrame, popupText } from '@game/ui/hud/fx/model';
-import { roundBossName, splashDuration, splashFrame } from '@game/ui/hud/fx/model';
+import { splashDuration, splashFrame } from '@game/ui/hud/fx/model';
 import {
   CARD_ART,
   cardGreyed,
@@ -123,18 +122,6 @@ describe('round splash', () => {
     expect(splashFrame(0, false, true).scale).toBe(1);
     expect(splashFrame(300, false, true).scale).toBe(1);
     expect(splashFrame(300, false, true).alpha).toBe(1);
-  });
-  it('boss rounds come from the round data', () => {
-    const set = standardContent.roundSets![0]!;
-    const units = new Map(standardContent.units!.map((u) => [u.id, u]));
-    let bosses = 0;
-    for (const r of set.rounds) {
-      const has = r.groups.some((g) => units.get(g.unit)?.boss === true);
-      expect(roundBossName(r.round) !== null).toBe(has);
-      if (has) bosses++;
-    }
-    expect(bosses).toBeGreaterThan(0);
-    expect(roundBossName(1)).toBeNull();
   });
 });
 

@@ -236,7 +236,8 @@ export function registerAtlasAliases(textures: Phaser.Textures.TextureManager): 
  * canvas pixels) or decoded from its pre-rasterised PNG (`backgroundSource`). Other `bg-*` textures are removed first, so at most one background (4.6 MB)
  * stays resident. Returns `'ready'` when the texture already exists (`onReady` has run),
  * `'loading'` when a load was started, or `'missing'` when the key has no bundled SVG (test maps;
- * `onReady` never runs).
+ * `onReady` never runs). A second call while the scene is already loading the key shares that load
+ * (Game asks in init() and again in create()). `onError` runs if the download fails.
  *
  * @example
  *   // Game.create: draw a veil, then swap the art in when it lands.
@@ -247,6 +248,7 @@ export function loadBackground(
   scene: Phaser.Scene,
   key: string,
   onReady: () => void,
+  onError?: () => void,
 ): 'ready' | 'loading' | 'missing' {
   evictBackgrounds(scene.textures, key);
   if (scene.textures.exists(key)) {
@@ -258,10 +260,26 @@ export function loadBackground(
   const onAdd = (added: string): void => {
     if (added !== key) return;
     scene.textures.off(TEXTURE_ADD, onAdd);
+    backgroundLoads.get(scene)?.delete(key);
     onReady();
   };
   scene.textures.on(TEXTURE_ADD, onAdd);
-  scene.events.once(SCENE_SHUTDOWN, () => scene.textures.off(TEXTURE_ADD, onAdd));
+  let pending = backgroundLoads.get(scene);
+  if (!pending) backgroundLoads.set(scene, (pending = new Set()));
+  const loads = pending;
+  const onFail = (file: { key: string }): void => {
+    if (file.key !== key) return;
+    loads.delete(key);
+    onError?.();
+  };
+  scene.load.on(LOAD_ERROR, onFail);
+  scene.events.once(SCENE_SHUTDOWN, () => {
+    scene.textures.off(TEXTURE_ADD, onAdd);
+    scene.load.off(LOAD_ERROR, onFail);
+    loads.clear();
+  });
+  if (loads.has(key)) return 'loading';
+  loads.add(key);
   if (src.kind === 'image') scene.load.image(key, src.url);
   else scene.load.svg(key, src.url, { width: src.width, height: src.height });
   scene.load.start();
@@ -298,6 +316,11 @@ export function backgroundSource(
 /** `Phaser.Textures.Events.ADD` / `Phaser.Scenes.Events.SHUTDOWN` as literals (Node-importable). */
 const TEXTURE_ADD = 'addtexture';
 const SCENE_SHUTDOWN = 'shutdown';
+/** `Phaser.Loader.Events.FILE_LOAD_ERROR`. */
+const LOAD_ERROR = 'loaderror';
+
+/** Backgrounds each scene is loading right now (cleared at its shutdown). */
+const backgroundLoads = new WeakMap<Phaser.Scene, Set<string>>();
 
 /** G7 F8: removes every loaded `bg-*` texture except `keep`. Returns how many were removed. */
 export function evictBackgrounds(

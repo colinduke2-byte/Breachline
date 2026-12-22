@@ -117,14 +117,13 @@ export class TowerViews {
 
   /**
    * P5-50 hook: head kick offset in px (`Effects.recoilFor`), applied to the head and mods along
-   * the aim vector. Skipped on Low / Reduce motion. TODO(P5-54): Game.ts must call this, see
-   * docs/requests.md.
+   * the aim vector. Skipped on Low / Reduce motion. Game.ts sets it.
    */
   setRecoilSource(fn: ((towerId: number, nowMs: number) => { x: number; y: number }) | null): void {
     this.recoilFor = fn;
   }
 
-  /** P5-54: Graphics Low keeps the T4 glow static. TODO(P5-54): Game.ts should call this, see docs/requests.md. */
+  /** P5-54: Graphics Low keeps the T4 glow static. Called by Game.applyGraphics. */
   setReducedEffects(low: boolean): void {
     this.staticGlow = low || isReduceMotion(); // P5-58: Low never re-enables motion
     this.shadows.setEnabled(!low); // P5-58

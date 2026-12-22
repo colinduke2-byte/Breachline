@@ -1,8 +1,8 @@
 /**
  * P7-54: the round-start splash ("ROUND 37" stamped at the centre top for 0.8 s; "BOSS ROUND"
  * bigger and red, 1.3 s). Two parts:
- * - pure model (`splashFrame`, `roundBossName`): timing, alpha and scale from the age, and which
- *   rounds have a boss (read from the round data, so no tuning lives here);
+ * - pure model (`splashFrame`): timing, alpha and scale from the age (boss rounds come from
+ *   `UiViewModel.roundHasBoss`);
  * - `RoundSplash`: three pooled game objects created ONCE (backing bar, title, subtitle); a
  *   splash only sets text, alpha and scale (no per-frame allocation).
  * Reduce motion: no slam and no bar, the text just fades in and out.
@@ -12,7 +12,7 @@ import { NO_BAKE } from '../../bake';
 import { C, DEPTH, FONT, FX_UI, T } from '../theme';
 import { textStyle } from '../widgets';
 import { splashFrame } from './model';
-export { roundBossName, splashFrame, splashDuration } from './model';
+export { splashFrame, splashDuration } from './model';
 
 const S = FX_UI.splash;
 

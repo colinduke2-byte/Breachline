@@ -16,7 +16,7 @@ The first Easy Dustfall game has a short skippable tutorial. You can replay it f
 | Pick a tower | Click a shop card or press its number | Tap a shop card |
 | Place it | Click a spot beside the path | Drag on the map, then tap the green check |
 | Select a tower | Click it | Tap it |
-| Upgrade | Click the cost button (or `,` and `.`) | Tap the cost button |
+| Upgrade | Click the cost button (or `,` `.` `/` for the three paths) | Tap the cost button |
 | Targeting | Click Target or press `Tab` | Tap Target |
 | Start round / fast-forward | Click START or press `Space` | Tap START |
 | Cancel / deselect | `Esc` or right click | Tap the X |

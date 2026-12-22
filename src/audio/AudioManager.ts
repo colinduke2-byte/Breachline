@@ -101,7 +101,12 @@ export class AudioManager {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
-  /** Register first-gesture listeners (pointerdown/keydown/touchend) that unlock audio. */
+  /**
+   * Register gesture listeners (pointerdown/keydown/touchend) that unlock audio. They stay until
+   * the context really runs: on touch screens `pointerdown` is not a user activation, so only the
+   * `touchend` after it can start the sound. `unlock` re-registers them when the system stops the
+   * context (a phone call, Siri), so the next tap brings the sound back.
+   */
   attachUnlock(): void {
     const target =
       this.opts.target === undefined
@@ -111,8 +116,12 @@ export class AudioManager {
         : this.opts.target;
     if (!target || this.unlockHandler) return;
     const handler = (): void => {
-      void this.unlock();
-      this.detachUnlock();
+      this.unlock().then(
+        () => {
+          if (this.unlocked) this.detachUnlock();
+        },
+        () => undefined, // refused: the listeners stay for the next gesture
+      );
     };
     this.unlockHandler = handler;
     for (const ev of ['pointerdown', 'keydown', 'touchend'] as const)
@@ -134,6 +143,9 @@ export class AudioManager {
       const make = this.opts.createContext ?? ((): AudioContext => new AudioContext());
       const ctx = make();
       this.ctx = ctx;
+      ctx.onstatechange = () => {
+        if (ctx.state !== 'running') this.attachUnlock();
+      };
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -6;
       limiter.knee.value = 0;

@@ -11,7 +11,7 @@ export const HELP_TEXT = {
   controls: {
     pc: [
       'Click a shop card, or press its number key, then click beside the path to build.',
-      'Click a tower to upgrade it. Press , and . to buy the first or second upgrade. Hold the button to keep buying.',
+      'Click a tower to upgrade it. Press , . or / to buy from the first, second or third path. Hold the button to keep buying.',
       'With more than nine towers the shop has pages: use the arrows. Keys 1-9, 0, - and = pick towers 1-12.',
       `Selling a tower worth over $${SELL_CONFIRM.aboveCash} asks you to tap Sell twice.`,
       'Tab or the targeting button cycles First / Last / Strong / Close.',

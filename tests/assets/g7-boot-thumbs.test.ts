@@ -95,16 +95,23 @@ function fakeScene(keys: string[]) {
       for (const h of [...handlers]) h(k);
     },
   };
+  const shutdown: (() => void)[] = [];
+  const failed: ((f: { key: string }) => void)[] = [];
   const scene = {
     textures,
-    events: { once: () => undefined },
+    events: { once: (_e: string, fn: () => void) => void shutdown.push(fn) },
     load: {
+      on: (_e: string, fn: (f: { key: string }) => void) => void failed.push(fn),
+      off: (_e: string, fn: (f: { key: string }) => void) =>
+        void failed.splice(failed.indexOf(fn), 1),
       svg: (key: string, _url: string, o: { width: number; height: number }) =>
         svgLoads.push({ key, w: o.width, h: o.height }),
       start: () => started++,
     },
   };
-  return { scene, set, svgLoads, started: () => started, handlers };
+  const fail = (key: string): void => [...failed].forEach((fn) => fn({ key }));
+  const stop = (): void => shutdown.splice(0).forEach((fn) => fn());
+  return { scene, set, svgLoads, started: () => started, handlers, fail, stop, failed };
 }
 
 describe('backgroundSource', () => {
@@ -155,6 +162,42 @@ describe('loadBackground / evictBackgrounds', () => {
     f.scene.textures.add('bg-dustfall-mine');
     expect(n).toBe(1);
     expect(f.handlers.length).toBe(0);
+  });
+
+  it('1.4.1: two calls in one scene share one download, and both hear about it', () => {
+    const f = fakeScene([]);
+    let n = 0;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const load = () => loadBackground(f.scene as any, 'bg-dustfall-mine', () => n++);
+    expect(load()).toBe('loading');
+    expect(load()).toBe('loading');
+    expect(f.svgLoads).toHaveLength(1);
+    f.scene.textures.add('bg-dustfall-mine');
+    expect(n).toBe(2);
+  });
+
+  it('1.4.1: a failed download calls onError, and a later call (or scene run) loads again', () => {
+    const f = fakeScene([]);
+    let bad = 0;
+    const load = () =>
+      loadBackground(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        f.scene as any,
+        'bg-dustfall-mine',
+        () => undefined,
+        () => bad++,
+      );
+    load();
+    f.fail('unit-x');
+    expect(bad).toBe(0);
+    f.fail('bg-dustfall-mine');
+    expect(bad).toBe(1);
+    load();
+    expect(f.svgLoads).toHaveLength(2);
+    f.stop(); // scene shutdown drops the load
+    expect(f.failed).toHaveLength(0);
+    load();
+    expect(f.svgLoads).toHaveLength(3);
   });
 
   it('missing for a key with no bundled SVG', () => {

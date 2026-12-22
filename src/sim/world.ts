@@ -1125,7 +1125,7 @@ export class World {
    * per-frame "did the selected tower's buffs change?" check. Mixes, per applied entry in order:
    * the source id, the kind, the buff's identity by content (stackKey characters, priority, every
    * add / mul value, grantCamo: a hero level-up or a pathMods variant that swaps the buff object
-   * changes it) and the whole seconds left of timed entries (the HUD countdown), plus the count.
+   * changes it; `pathMods` count only as present / absent) and the whole seconds left of timed entries (the HUD countdown), plus the count.
    * 32-bit multiplicative mixing, so unequal breakdowns collide only by hash chance (~2^-32).
    * Unknown tower → 0. Read-only; the sim never calls it.
    */

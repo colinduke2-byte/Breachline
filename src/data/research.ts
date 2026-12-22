@@ -478,9 +478,9 @@ const TOWER_GATED: { towerId: string; node: Raw }[] = [
 ];
 
 /**
- * Tower ids present in `standardContent` (src/data/standard.ts). TODO(P5-60): add 'gravity',
- * 'radar' and 'inferno' here when those towers are merged; tests/sim/p5-62-research.test.ts fails
- * loudly if a tower is in the bundle but its research node is still hidden.
+ * Tower ids present in `standardContent` (src/data/standard.ts). Add each new tower here;
+ * tests/sim/p5-62-research.test.ts fails loudly if a tower is in the bundle but its research node
+ * is still hidden.
  * (Not derived from standard.ts: that file imports this one.)
  */
 export const RESEARCH_AVAILABLE_TOWERS: readonly string[] = [

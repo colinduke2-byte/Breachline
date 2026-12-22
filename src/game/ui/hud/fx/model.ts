@@ -2,7 +2,6 @@
  * P7-54: pure (Phaser-free) models of the round splash and the cash pop-ups, so tests can import
  * them without loading Phaser. `roundSplash.ts` / `cashPopups.ts` draw them.
  */
-import { standardContent } from '@data/standard';
 import { formatCash } from '../format';
 import { FX_UI } from '../theme';
 
@@ -31,37 +30,6 @@ export function splashFrame(age: number, boss: boolean, reduce: boolean): Splash
   const k = Math.min(1, age / S.slamMs);
   const ease = 1 - (1 - k) * (1 - k); // ease-out
   return { active: true, alpha, scale: S.slamScale + (1 - S.slamScale) * ease };
-}
-
-let bossNames: Map<number, string> | null = null;
-
-/**
- * Name of the boss unit of `round` in the STANDARD round set, or null (no boss that round).
- * @deprecated G7-D4: the HUD uses `UiViewModel.roundHasBoss` (the active round set, from the
- * port). Kept only for tests/ui/p7-54-ui.test.ts; see docs/requests.md to delete both.
- */
-export function roundBossName(round: number): string | null {
-  if (!bossNames) {
-    bossNames = new Map();
-    const units = new Map<string, { boss?: boolean; name: string }>();
-    for (const u of (standardContent.units ?? []) as readonly {
-      id: string;
-      boss?: boolean;
-      name: string;
-    }[])
-      units.set(u.id, u);
-    const set = standardContent.roundSets?.[0];
-    for (const r of set?.rounds ?? []) {
-      for (const g of r.groups) {
-        const u = units.get(g.unit);
-        if (u?.boss) {
-          bossNames.set(r.round, u.name);
-          break;
-        }
-      }
-    }
-  }
-  return bossNames.get(round) ?? null;
 }
 
 export interface PopupFrame {

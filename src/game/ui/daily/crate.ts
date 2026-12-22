@@ -6,8 +6,8 @@
  *
  * Cheap on purpose: one container, one 350 ms tween for the lid, no particles. Tap the crate (or
  * Skip) to open it; tap anywhere or Continue to close.
- * TODO(P5-53, docs/requests.md "Daily crate on launch"): Menu calls `claimAndShowCrate(this)` once
- * from `create()`. Until then the Stats screen offers the same crate with a button.
+ * The Menu calls `claimAndShowCrate(this)` from `create()`; the Stats screen offers the same crate
+ * with a button.
  */
 import type Phaser from 'phaser';
 import { standardContent } from '@data/standard';

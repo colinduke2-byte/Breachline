@@ -14,7 +14,7 @@ import { loadContent } from '@data/validate';
 import { createWorld, type World } from '@sim/world';
 // Dev tool only (like HudPreview): the preview cheats cash and spawns units on purpose.
 import { internals } from '@sim/testing';
-import { preloadAll } from '@game/assets/manifest';
+import { loadBackground, preloadAll } from '@game/assets/manifest';
 import { DEPTHS } from '@game/config';
 import { COLORS, PLAY_AREA } from '@game/layout';
 import { FixedStepper } from '@game/loop/stepper';
@@ -147,11 +147,13 @@ export class ViewPreviewScene extends Phaser.Scene {
     const cheat = internals(w);
     cheat.state.cash = 100_000;
 
-    this.add
-      .image(PLAY_AREA.x, PLAY_AREA.y, 'bg-dustfall-mine')
-      .setOrigin(0)
-      .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
-      .setDepth(DEPTHS.background);
+    loadBackground(this, 'bg-dustfall-mine', () =>
+      this.add
+        .image(PLAY_AREA.x, PLAY_AREA.y, 'bg-dustfall-mine')
+        .setOrigin(0)
+        .setDisplaySize(PLAY_AREA.w, PLAY_AREA.h)
+        .setDepth(DEPTHS.background),
+    );
     this.towers = new TowerViews(this);
     this.units = new UnitViews(this);
     this.projectiles = new ProjectileViews(this);

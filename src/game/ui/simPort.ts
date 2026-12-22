@@ -646,7 +646,6 @@ export class SimUiPort implements UiPort {
     this.selectedId = null;
     this.clearGhost();
     this.toasts = [];
-    this.totalPops = 0;
     this.shownPops = 0;
     this.attach();
     this.tap();
@@ -675,6 +674,10 @@ export class SimUiPort implements UiPort {
     this.bossMax = 0;
     this.bossRoot = -1;
     this.roundBossOf = -1; // G7-D4
+    // 1.4.1: a resumed match keeps its pops (towers by type incl. sold ones, plus the hero)
+    this.totalPops = 0;
+    for (const n of Object.values(w.state.towerXpPops)) this.totalPops += n;
+    for (const t of w.towerList()) if (t.state.hero) this.totalPops += t.state.pops;
     const markHard = (): void => {
       this.hard = true;
       this.ghostResult = null;
@@ -800,7 +803,8 @@ export class SimUiPort implements UiPort {
 
     const finalRound = w.content.difficulty.finalRound;
     const phase = s.phase as PhaseVM;
-    const round = phase === 'build' ? Math.min(s.round + 1, finalRound) : s.round;
+    // The next round while building. Never past `finalRound` before Freeplay: clearing it is 'won'.
+    const round = phase === 'build' ? s.round + 1 : s.round;
     const speed = (s.speed >= 3 ? 3 : s.speed <= 1 ? 1 : 2) as SpeedVM;
 
     return {
@@ -1032,7 +1036,7 @@ export class SimUiPort implements UiPort {
       flavor: def.flavor,
       iconKey: def.visualKey,
       damageType: primaryDamage(loadout),
-      canHitCamo: loadout.camoDetection,
+      canHitCamo: loadout.camoDetection || t.buffs.grantCamo,
       canHitAir: loadout.targets !== 'ground',
       canHitGround: loadout.targets !== 'air',
       pops: st.pops,

@@ -611,6 +611,11 @@ export class Hud {
     if (this.opts.isBlocked?.()) return;
     const vm = this.port.getViewModel();
     if (vm.result) return;
+    // 1.4.1: a held key fires once (Space cycled the speed), and Ctrl+C is not "Collect all"
+    if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) {
+      if (ev.key === ' ') ev.preventDefault();
+      return;
+    }
     if (ev.key === 'Escape') {
       if (this.gesture.open)
         this.closeDetail(); // G6-fix-ui: Escape closes the detail first

@@ -1,8 +1,10 @@
+import { standardContent } from '@data/standard';
 import { GAME_VERSION } from '@data/tutorial';
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
 import { sharedMeta, sharedMetaIfReady, type MetaService } from '@meta/service'; // P3-01
+import { loadBackground } from '../assets/manifest';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { C, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, textStyle } from '../ui/hud/widgets';
@@ -139,6 +141,7 @@ export class MenuScene extends Phaser.Scene {
     // P3-01: "Continue match" once the profile has loaded, plus one-shot save notices.
     const token = ++this.createToken;
     void sharedMeta().then((meta) => {
+      if (token !== this.createToken || !this.sys.isActive()) return; // 1.4.1: menu already left
       // P4-11 N4: a failed read / write is retried on entering the menu and when the tab returns.
       if (meta.storageWarning) void meta.retryStorage();
       const onVisible = () => {
@@ -148,7 +151,7 @@ export class MenuScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         document.removeEventListener('visibilitychange', onVisible),
       );
-      if (token === this.createToken && this.sys.isActive()) this.showMeta(meta);
+      this.showMeta(meta);
     });
     // P5-58 (P5-65): the daily reward crate, once per UTC day, over the menu
     if (!navigator.webdriver) void claimAndShowCrate(this);
@@ -168,6 +171,7 @@ export class MenuScene extends Phaser.Scene {
       this.settingsPanel?.destroy();
       this.settingsPanel = null;
       this.credits = null;
+      this.storageLine = null; // 1.4.1: died with the scene; the next menu makes its own
     });
   }
 
@@ -177,6 +181,9 @@ export class MenuScene extends Phaser.Scene {
   private showMeta(meta: MetaService): void {
     const save = meta.matchSave;
     if (save) {
+      // 1.4.1: fetch its map art now, so Continue opens without the "Loading map" veil
+      const map = standardContent.maps?.find((m) => m.id === save.config.mapId);
+      if (map) loadBackground(this, map.backgroundKey, () => undefined);
       const w = 640;
       makeButton(this, {
         x: GAME_WIDTH / 2 - w / 2,

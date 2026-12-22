@@ -5,9 +5,7 @@
  *   once per frame), the `BossEntrance` (siren banner, darken, camera nudge, name cards), the
  *   stacked `BossBars` (up to 4 rows, furthest along first) and the `BossDamageFx` (spark
  *   bursts at the dmg-frame stages, smoke trails at 25 %). The death lives in BossExplosions.
- * - `BossBarFx` is kept as an inert shim so `Juice.ts` (P7-50's file) needs no change this
- *   wave; docs/requests.md asks to drop it there.
- * The class names stay because Juice.ts constructs them; `ensureVignette` is shared.
+ * The class name stays because Juice.ts constructs it; `ensureVignette` is shared.
  */
 import type Phaser from 'phaser';
 import type { World } from '@sim/world';
@@ -33,21 +31,6 @@ export function ensureVignette(scene: Phaser.Scene): string {
   ctx.fillRect(0, 0, w, h);
   tex.refresh();
   return key;
-}
-
-/**
- * P5-51 ghost bar over the HUD's single boss bar. Superseded by the P7-52 stacked bars (which
- * draw their own ghosts): an inert shim with the old API until Juice.ts stops creating it.
- */
-export class BossBarFx {
-  // eslint-disable-next-line @typescript-eslint/no-useless-constructor -- Juice.ts passes the scene
-  constructor(_scene: Phaser.Scene) {}
-  reset(): void {}
-  update(_now: number, _deltaMs: number, _boss: unknown): void {}
-  /** Chunks in flight: always 0 now (kept for old callers). */
-  get chunks(): number {
-    return 0;
-  }
 }
 
 /** What e2e reads through `window.__breachlineBossFx` (P7-52). */

@@ -910,8 +910,7 @@ const RAW: TowerFxTable = {
     },
   },
   // ── Ore Extractor: economy; only Blast Mining (path C) has combat events (charges = burst
-  //    muzzle at the tower, drill bolts at c3+). A and B draw nothing in combat (see
-  //    docs/requests.md); their patches are kept so a future collect FX looks right ──
+  //    muzzle at the tower, drill bolts at c3+). A and B play on every payout (`towerCash`) ──
   'ore-extractor': {
     base: {
       muzzle: { sprite: 'fx:burst', scale: 0.9, color: 0xffcf6b, ms: 90 },

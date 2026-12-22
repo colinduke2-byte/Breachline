@@ -91,6 +91,11 @@ export function shopHotkeys(shop: readonly ShopItemVM[]): Map<string, string> {
   return out;
 }
 
+/** Upgrade path index a key buys on the selected tower (`,` `.` `/` = A, B, C), or null. */
+export function upgradeHotkeyPath(key: string): 0 | 1 | 2 | null {
+  return key === ',' ? 0 : key === '.' ? 1 : key === '/' ? 2 : null;
+}
+
 /** G5 F6: where the parts of a (non-wide) shop card sit for a card of height `h`. */
 export interface ShopCardMetrics {
   iconSize: number;
