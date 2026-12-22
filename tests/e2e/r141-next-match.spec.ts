@@ -88,3 +88,36 @@ test('held keys buy once, and Tab and / never reach the browser', async ({ page 
   });
   expect(r).toEqual({ tiers: [0, 0, 1], prevented: [true, true, true, true], ctrlTab: false });
 });
+
+for (const how of ['not an image', 'failed request'])
+  test(`map art that does not load (${how}) never blocks the map`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.route(/bg-verdant-hollow.*\.png/, (r) =>
+      how === 'failed request'
+        ? r.abort()
+        : r.fulfill({ status: 200, contentType: 'text/html', body: '<p>nope</p>' }),
+    );
+    await page.goto('/');
+    await page.waitForFunction(() => (window as any).__breachline?.scene?.isActive('Menu'), null, {
+      timeout: 60_000,
+    });
+    await page.evaluate(() =>
+      (window as any).__breachline.scene.getScene('Menu').scene.start('Game', {
+        config: { mapId: 'verdant-hollow', difficultyId: 'medium', mode: 'standard' },
+      }),
+    );
+    await page.waitForFunction(() => (window as any).__breachlineTest !== undefined, null, {
+      timeout: 60_000,
+    });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as any).__breachline.scene.getScene('Game').children.getByName('bg-veil') ===
+              null,
+          ),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+  });

@@ -199,13 +199,27 @@ describe('loadBackground / evictBackgrounds', () => {
     expect(bad).toBe(1);
     load();
     expect(f.svgLoads).toHaveLength(2);
-    bad = 0;
-    f.complete(); // finished, but the answer was not an image
-    expect(bad).toBeGreaterThan(0);
     f.stop(); // scene shutdown drops the load
     expect(f.failed).toHaveLength(0);
     load();
     expect(f.svgLoads).toHaveLength(3);
+  });
+
+  it('1.4.1: an answer that is not an image tells every caller once (Game: init, then the veil)', () => {
+    const f = fakeScene([]);
+    let bad = 0;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    loadBackground(f.scene as any, 'bg-dustfall-mine', () => undefined); // init(): no onError
+    loadBackground(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      f.scene as any,
+      'bg-dustfall-mine',
+      () => undefined,
+      () => bad++,
+    );
+    f.complete();
+    f.complete();
+    expect(bad).toBe(1);
   });
 
   it('missing for a key with no bundled SVG', () => {

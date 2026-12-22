@@ -48,3 +48,22 @@ Checked and fine:
 - Why it matters: F1 slipped through for this reason, and F2 would show up as a console error the spec does not collect.
 - Fix direction: with the F1 fix, add an e2e step that dispatches a `keydown` with `repeat: true` for `,` and for Tab and expects no second purchase and `defaultPrevented === true`. With the F2 fix, add the two-scene unit test named there. Collect console errors in the r141 spec like the other specs do.
 - Owner: sonnet
+
+## Delta 1 — 2026-12-22
+Verdict: PASS WITH FIXES
+Summary: F1, F2, F4 and F5 are closed. The F3 fix does not reach the Game scene, which is the one place it was for: one finding (D1) is still open.
+
+Scope: `git diff a631ad8..f35f0f6`. Read only; I did not run `npm run check` or the e2e (the engineer reports exit 0 and 8 desktop e2e passed).
+
+- F1 closed. `preventDefault` for Tab and the path keys runs before the repeat return, after the modifier return (Game.ts:783-787). `/` with no tower selected is covered too. The new e2e checks repeat, Tab and Ctrl+Tab.
+- F2 closed by removal. The Menu prefetch is gone (Menu.ts), the CHANGELOG line now says "a match downloads its map background once", and the Map Select case is BACKLOG item 27. That item is accurate.
+- F4 closed. The Boss Rush claim is gone.
+- F5 closed as far as it applies. The Menu early return and `storageLine` reset remain untested; accepted, both are three-line guards.
+- No early `complete`: `loadBackground` is the only loader use in Game and Map Select, and on success the texture is added (and the key leaves the Set) before `complete` fires.
+
+### D1 [minor] The `complete` fallback only tells the first caller, and Game's veil belongs to the second
+- Where: src/game/assets/manifest.ts:276-278 (`onComplete`), :270-274 (`onFail`); callers src/game/scenes/Game.ts:245 (init, no `onError`) and :879 (`lazyBackground`, `lift`)
+- Problem: every `loadBackground` call registers its own `onComplete`, and each one is gated on the shared Set: `if (loads.has(key) && ...) onFail({ key })`. Listeners run in registration order. The first caller's `onComplete` passes the gate, and its `onFail` deletes the key. The second caller's `onComplete` then sees `loads.has(key) === false` and does nothing. In Game the first caller is `init()` with no `onError`, and the second is `lazyBackground` with `lift`, so on an undecodable response the veil still stays. The `loaderror` path is not affected, because `onFail` checks only the file key.
+- Why it matters: F3 is unfixed in the only scene that shows a veil. The new unit case hides it: both of its callers pass `onError`, and it asserts `toBeGreaterThan(0)`, which the first caller alone satisfies.
+- Fix direction: do not gate on the shared Set. Give each call its own `settled` flag, set in `onAdd` and `onFail`, and let `onComplete` call `onFail` when `!settled && !scene.textures.exists(key)`. In the test, make the first caller pass no `onError` (as Game does) and expect the second caller's `onError` exactly once.
+- Owner: opus
