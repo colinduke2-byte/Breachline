@@ -272,10 +272,16 @@ export function loadBackground(
     loads.delete(key);
     onError?.();
   };
+  // an answer that is not an image ends the load with no 'loaderror'
+  const onComplete = (): void => {
+    if (loads.has(key) && !scene.textures.exists(key)) onFail({ key });
+  };
   scene.load.on(LOAD_ERROR, onFail);
+  scene.load.on(LOAD_COMPLETE, onComplete);
   scene.events.once(SCENE_SHUTDOWN, () => {
     scene.textures.off(TEXTURE_ADD, onAdd);
     scene.load.off(LOAD_ERROR, onFail);
+    scene.load.off(LOAD_COMPLETE, onComplete);
     loads.clear();
   });
   if (loads.has(key)) return 'loading';
@@ -318,6 +324,8 @@ const TEXTURE_ADD = 'addtexture';
 const SCENE_SHUTDOWN = 'shutdown';
 /** `Phaser.Loader.Events.FILE_LOAD_ERROR`. */
 const LOAD_ERROR = 'loaderror';
+/** `Phaser.Loader.Events.COMPLETE`. */
+const LOAD_COMPLETE = 'complete';
 
 /** Backgrounds each scene is loading right now (cleared at its shutdown). */
 const backgroundLoads = new WeakMap<Phaser.Scene, Set<string>>();

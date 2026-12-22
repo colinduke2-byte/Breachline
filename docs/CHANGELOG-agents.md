@@ -1085,6 +1085,6 @@ Rule results (Dustfall, seed 2026, lives left after r14):
 
 ## 1.4.1 code review (Opus 5.6, 2026-12-22)
 - Fixed: next match frozen after quitting from the pause panel (`GameScene.init` resets per-match state); Freeplay round label stuck on the final round between rounds; Camo badge ignored buffs; pops restarted at 0 after Continue; sound could stay locked on touch screens or after a phone call; a failed map download left the "Loading map" veil up for good; storage warning missing on the second menu visit.
-- Added: `/` buys path C; held keys no longer repeat purchases; Continue prefetches its map; each map background downloads once, not twice.
+- Added: `/` buys path C; held keys no longer repeat purchases; a match downloads its map background once, not twice.
 - Cleaned: stale TODOs, `roundBossName`, `BossBarFx`, FX-SPEC photosensitivity rule. Everything else is in `docs/BACKLOG.md`.
 - Tests: tests/game/r141-port, tests/e2e/r141-next-match, plus cases in audio and g7-boot-thumbs. Golden hash unchanged.

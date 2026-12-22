@@ -1,10 +1,8 @@
-import { standardContent } from '@data/standard';
 import { GAME_VERSION } from '@data/tutorial';
 import Phaser from 'phaser';
 import { sharedAudio } from '@audio/index';
 import { SettingsStore } from '@meta/settings';
 import { sharedMeta, sharedMetaIfReady, type MetaService } from '@meta/service'; // P3-01
-import { loadBackground } from '../assets/manifest';
 import { GAME_HEIGHT, GAME_WIDTH } from '../layout';
 import { C, FS_BIG, FS_BODY, T } from '../ui/hud/theme';
 import { makeButton, textStyle } from '../ui/hud/widgets';
@@ -181,9 +179,6 @@ export class MenuScene extends Phaser.Scene {
   private showMeta(meta: MetaService): void {
     const save = meta.matchSave;
     if (save) {
-      // 1.4.1: fetch its map art now, so Continue opens without the "Loading map" veil
-      const map = standardContent.maps?.find((m) => m.id === save.config.mapId);
-      if (map) loadBackground(this, map.backgroundKey, () => undefined);
       const w = 640;
       makeButton(this, {
         x: GAME_WIDTH / 2 - w / 2,

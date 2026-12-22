@@ -54,7 +54,7 @@ M = a few hours, L = a day or more.
 | 24 | `world.ts` (4,400 lines) and `Hud.ts` (2,500) are too big to change safely. Split commands, queries and the damage pipeline out of the world, and one file per panel out of the HUD. No behaviour change; the golden test guards it. | L |
 | 25 | Test hooks (`__breachlineTest`, `__breachlineBuffHud`) ship in the public build. Harmless in a single-player game. Keep them behind a flag if scores ever go online. | S |
 | 26 | About 800 unit and tower colours are exempt from the palette test, so it guards little. | M |
-| 27 | Boss Rush lives on a hidden difficulty because a Challenge can't set its own rounds or start cash. | M |
+| 27 | **Map art can download twice** if you leave Map Select before it lands, and Continue on the menu waits for its map. Track downloads game-wide, then prefetch the saved match's map on the menu. |  M |
 | 28 | `drawDailyCard` (src/game/scenes/DailyCard.ts) is not used anywhere. Use it or delete it. | S |
 | 29 | About 100 old git worktrees can be removed from the build machine. | S |
 

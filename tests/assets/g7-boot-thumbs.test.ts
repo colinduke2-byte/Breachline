@@ -97,13 +97,18 @@ function fakeScene(keys: string[]) {
   };
   const shutdown: (() => void)[] = [];
   const failed: ((f: { key: string }) => void)[] = [];
+  const completed: ((f: { key: string }) => void)[] = [];
+  const complete = (): void => [...completed].forEach((fn) => fn({ key: '' }));
   const scene = {
     textures,
     events: { once: (_e: string, fn: () => void) => void shutdown.push(fn) },
     load: {
-      on: (_e: string, fn: (f: { key: string }) => void) => void failed.push(fn),
-      off: (_e: string, fn: (f: { key: string }) => void) =>
-        void failed.splice(failed.indexOf(fn), 1),
+      on: (e: string, fn: (f: { key: string }) => void) =>
+        void (e === 'complete' ? completed : failed).push(fn),
+      off: (e: string, fn: (f: { key: string }) => void) => {
+        const l = e === 'complete' ? completed : failed;
+        l.splice(l.indexOf(fn), 1);
+      },
       svg: (key: string, _url: string, o: { width: number; height: number }) =>
         svgLoads.push({ key, w: o.width, h: o.height }),
       start: () => started++,
@@ -111,7 +116,7 @@ function fakeScene(keys: string[]) {
   };
   const fail = (key: string): void => [...failed].forEach((fn) => fn({ key }));
   const stop = (): void => shutdown.splice(0).forEach((fn) => fn());
-  return { scene, set, svgLoads, started: () => started, handlers, fail, stop, failed };
+  return { scene, set, svgLoads, started: () => started, handlers, fail, stop, failed, complete };
 }
 
 describe('backgroundSource', () => {
@@ -194,6 +199,9 @@ describe('loadBackground / evictBackgrounds', () => {
     expect(bad).toBe(1);
     load();
     expect(f.svgLoads).toHaveLength(2);
+    bad = 0;
+    f.complete(); // finished, but the answer was not an image
+    expect(bad).toBeGreaterThan(0);
     f.stop(); // scene shutdown drops the load
     expect(f.failed).toHaveLength(0);
     load();

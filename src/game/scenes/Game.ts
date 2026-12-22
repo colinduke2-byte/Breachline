@@ -780,14 +780,15 @@ export class GameScene extends Phaser.Scene {
       if (this.settingsPanel.isOpen && ev.key !== 'p' && ev.key !== 'P') return;
       if (this.port.getViewModel().result) return;
       // 1.4.1: a held key never repeats a purchase, and browser shortcuts are not hotkeys
-      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const sel = this.port.selectedTowerId;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const path = upgradeHotkeyPath(ev.key);
+      // before the repeat check: a held Tab would move focus out, `/` opens Firefox Quick Find
+      if (ev.key === 'Tab' || path !== null) ev.preventDefault();
+      if (ev.repeat) return;
+      const sel = this.port.selectedTowerId;
       if (ev.key === 'Tab') {
-        ev.preventDefault();
         this.port.cycleTargeting();
       } else if (path !== null && sel !== null) {
-        ev.preventDefault(); // Firefox opens Quick Find on `/`
         const tiers = this.port.world.getTower(sel)?.state.tiers;
         if (tiers && path < tiers.length) this.port.upgrade(sel, path);
       } else if (ev.key === 'p' || ev.key === 'P') {
