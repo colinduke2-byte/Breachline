@@ -67,3 +67,13 @@ Scope: `git diff a631ad8..f35f0f6`. Read only; I did not run `npm run check` or 
 - Why it matters: F3 is unfixed in the only scene that shows a veil. The new unit case hides it: both of its callers pass `onError`, and it asserts `toBeGreaterThan(0)`, which the first caller alone satisfies.
 - Fix direction: do not gate on the shared Set. Give each call its own `settled` flag, set in `onAdd` and `onFail`, and let `onComplete` call `onFail` when `!settled && !scene.textures.exists(key)`. In the test, make the first caller pass no `onError` (as Game does) and expect the second caller's `onError` exactly once.
 - Owner: opus
+
+## Delta 2 — 2026-12-22
+Verdict: PASS
+Summary: D1 is closed. No findings.
+
+Scope: `git diff f35f0f6..HEAD` (b5f8fd8). Read only; I did not run `npm run check` or the e2e (the engineer reports exit 0 with 3,489 tests and 9 desktop e2e passed).
+
+- D1 closed. Each `loadBackground` call has its own `settled` flag, set on add and on failure, and `onComplete` no longer looks at the shared Set (src/game/assets/manifest.ts:260-281). Every caller hears about a failed load once, whether it ends in `loaderror` or in a `complete` with no texture, and a later `complete` cannot report a second time.
+- The tests now prove it. The unit case uses a first caller with no `onError`, as `Game.init` does, and expects exactly one `onError` on the second across two `complete` events. The e2e covers both causes in the real scene (HTML served with 200, and an aborted request) and waits for the `bg-veil` object to go.
+- Removing the Set gate adds no false failure: on success the texture exists before `complete` fires, and in Map Select a second pick is still in the loader's lists when the first lands, so `complete` waits for both.
